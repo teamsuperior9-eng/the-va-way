@@ -7,6 +7,7 @@ import { addEvent, bedReady } from "./ops-launch";
 import { DEFAULT_DUE, dueDayFor, firstPayment, planAmount } from "./placement-steps";
 import { isLate, loanMonthly, monthOf, nextLoanDue } from "./money";
 import { DOC_TEMPLATES, deadlineFrom } from "./run-data";
+import { setUnsubscribed, stopOnReply } from "./ops-grow";
 
 const today = (now: string) => dayString(new Date(now));
 const bedsMap = (h: House, fn: (b: Bed) => Bed): House => ({ ...h, rooms: h.rooms.map((r) => ({ ...r, beds: r.beds.map(fn) })) });
@@ -326,6 +327,11 @@ export function logMessage(s: AppState, m: Omit<Message, "id" | "orgId" | "read"
   const msg: Message = { read: m.dir === "out", ...m, id: uid("msg"), orgId: s.org.id };
   let state: AppState = { ...s, messages: [...s.messages, msg] };
   if (m.dir === "out") state = activity(state, { at: m.at, kind: m.channel === "call" ? "call" : "note", text: `${m.channel === "text" ? "Text" : m.channel === "email" ? "Email" : "Call"} to ${s.people.find((p) => p.id === m.personId)?.name ?? "contact"} (you sent it): ${m.body.slice(0, 80)}${m.body.length > 80 ? "…" : ""}`, personId: m.personId, houseId: m.houseId });
+  if (m.dir === "in") {
+    // A reply stops their campaign sequences; "stop" or "unsubscribe" also keeps them out of new ones.
+    state = stopOnReply(state, m.personId);
+    if (/^\s*(stop|unsubscribe)\b/i.test(m.body)) state = setUnsubscribed(state, m.personId, true, m.at);
+  }
   return state;
 }
 

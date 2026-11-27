@@ -198,7 +198,7 @@ describe("saved data", () => {
     for (const k of ["accounts", "payments", "bills", "deposits", "loans", "repairs", "vendors", "turnovers", "safety", "policies", "incidents", "docs", "files", "messages"]) delete v2[k];
     const old = { ...v2, version: 2, org: { ...fresh.org, name: "My Co-Living" }, settings: { ...fresh.settings, money: undefined, supportServices: undefined } };
     const up = fromSaved(JSON.parse(JSON.stringify(old)))!;
-    expect(up.version).toBe(3);
+    expect(up.version).toBe(4);
     expect(up.org.name).toBe("My Co-Living");
     expect(up.accounts.length).toBe(fresh.accounts.length);
     expect(up.settings.money.graceDays).toBe(2);

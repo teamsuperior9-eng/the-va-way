@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { addNote, bedsOf, toggleTask, updateHouse } from "@/lib/ops";
+import { addNote, bedsOf, dayString, toggleTask, updateHouse } from "@/lib/ops";
 import { DEAL_STEPS, stepTitle } from "@/lib/deal-steps";
-import { MODULES } from "@/lib/arch";
+import { monthOf, profitByHouse } from "@/lib/money";
+import { SAFETY_ITEMS, safetyCell } from "@/lib/run-data";
 import { ago, dueLabel, Empty, HouseChip, money, NumberField, PersonLink, SOURCE_LABEL, Stat, TextField, useToast } from "@/components/ui";
 
 export default function HouseRecord() {
@@ -24,7 +25,17 @@ export default function HouseRecord() {
   const deal = state.deals.find((d) => d.id === h.dealId) ?? state.deals.find((d) => d.houseId === h.id && d.status !== "lost");
   const tasks = state.tasks.filter((t) => t.houseId === h.id);
   const log = state.activities.filter((a) => a.houseId === h.id);
-  const later = (["money", "upkeep", "documents"] as const).map((k) => MODULES[k]);
+  const today = dayString(new Date());
+  const hp = profitByHouse(state, monthOf(today), today).find((x) => x.house?.id === h.id);
+  const repairs = state.repairs.filter((r) => r.houseId === h.id && r.status !== "done").length;
+  const safetyOk = SAFETY_ITEMS.every((i) => safetyCell(state, h.id, i.key, today).tone === "g");
+  const docs = state.docs.filter((d) => d.houseId === h.id);
+  const files = state.files.filter((f) => f.houseId === h.id).length;
+  const run = [
+    { label: "Money", href: "/money", text: hp ? `${money(hp.collected)} collected of ${money(hp.income)} this month · ${money(hp.profit)} profit` : "No rent or bills this month yet" },
+    { label: "Upkeep & safety", href: "/upkeep", text: `${repairs ? `${repairs} open ${repairs === 1 ? "repair" : "repairs"}` : "No open repairs"} · safety checks ${safetyOk ? "up to date" : "due"}${h.lease ? ` · lease ends ${new Date(h.lease.end + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}` },
+    { label: "Documents", href: "/documents", text: `${docs.filter((d) => d.status === "signed" || d.status === "signed_both").length} signed · ${docs.filter((d) => d.status === "sent" || d.status === "opened").length} waiting · ${files} ${files === 1 ? "file" : "files"}` },
+  ];
 
   return (
     <div className="flex flex-col gap-5">
@@ -135,13 +146,13 @@ export default function HouseRecord() {
       </div>
 
       <section className="card flex flex-col gap-3">
-        <h3>Coming to this record</h3>
+        <h3>Running this house</h3>
         <div className="grid gap-3 md:grid-cols-3">
-          {later.map((m) => (
-            <div key={m.key} className="rounded-[16px] border border-dashed border-[#cfdad5] p-4">
-              <div className="flex items-center justify-between"><b>{m.label}</b><span className="chip">Stage {m.buildStage}</span></div>
-              <p className="muted mt-1 text-[13px]">{m.purpose}</p>
-            </div>
+          {run.map((m) => (
+            <Link key={m.label} href={m.href} className="rounded-[16px] border border-[var(--line)] p-4 no-underline hover:border-[var(--acc)]">
+              <div className="flex items-center justify-between"><b>{m.label}</b><span aria-hidden="true">→</span></div>
+              <p className="muted mt-1 text-[13px]">{m.text}</p>
+            </Link>
           ))}
         </div>
         {deal ? <p className="faint text-[12.5px]">Deal progress: {deal.completed.length} of {DEAL_STEPS.length} steps.</p> : null}

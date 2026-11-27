@@ -2,7 +2,7 @@
 // Mirrors the approved mockups (System map): 4 business stages, 17 modules.
 
 /** Build stages that are live. Modules with a higher buildStage show their plan instead. */
-export const LIVE_STAGE = 3;
+export const LIVE_STAGE = 4;
 
 export type StageKey = "find" | "launch" | "fill" | "run";
 export type AreaKey = StageKey | "work" | "records" | "grow" | "settings";
@@ -57,7 +57,7 @@ export const MODULES: Record<ModuleKey, Module> = {
   leads: { key: "leads", area: "find", label: "Leads", purpose: "Owners and houses from every source in one list", owner: "VA", next: "deal", buildStage: 1,
     tabs: [{ key: "hunt", label: "House hunt", href: "/leads" }, { key: "fb", label: "Facebook finder", href: "/leads/facebook" }, { key: "market", label: "Market check", href: "/leads/market" }] },
   deal: { key: "deal", area: "find", label: "Deals", purpose: "One guided workspace per house, from first call to signed lease", owner: "Owner", next: "launch", buildStage: 1,
-    tabs: [{ key: "pipeline", label: "Pipeline", href: "/deals" }, { key: "analyze", label: "Analyze a deal", href: "/deals/analyze" }] },
+    tabs: [{ key: "pipeline", label: "Pipeline", href: "/deals" }, { key: "analyze", label: "Analyze a deal", href: "/deals/analyze" }, { key: "homeowner", label: "Homeowner & ADU", href: "/deals/homeowner" }] },
   launch: { key: "launch", area: "launch", label: "House launches", purpose: "Guided setup from signed lease to open beds", owner: "House manager", next: "placement", buildStage: 2,
     tabs: [{ key: "launchflow", label: "Launch steps", href: "/launch" }, { key: "rules", label: "House rules & poster", href: "/launch/rules" }, { key: "listing", label: "Photos & listing", href: "/launch/listing" }],
     plan: ["8 guided steps: lease, city rules & insurance, utilities, furnishing, safety, house rules poster, photos & listing, open beds", "Starts on its own when a deal's lease is signed", "Opening beds sends them to the caseworker portal and your listing"] },
@@ -119,8 +119,8 @@ export function locate(pathname: string): { module: Module; tab?: Tab } {
     }
   }
   if (best) {
-    // Deal workspaces (/deals/:id) belong to the pipeline tab, not "analyze".
-    if (best.module.key === "deal" && pathname !== "/deals/analyze") return { module: best.module, tab: best.module.tabs[0] };
+    // Deal workspaces (/deals/:id) belong to the pipeline tab; the other deal tabs are their own pages.
+    if (best.module.key === "deal" && !best.module.tabs.some((t) => t.href === pathname)) return { module: best.module, tab: best.module.tabs[0] };
     return { module: best.module, tab: best.tab };
   }
   return { module: MODULES.home };

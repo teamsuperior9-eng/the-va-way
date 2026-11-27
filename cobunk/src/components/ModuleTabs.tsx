@@ -24,7 +24,7 @@ export function ModuleTabs() {
           ))}
         </nav>
         <div className="flex items-center gap-2 text-[13px]">
-          <span className="chip">Owner: {m.owner}</span>
+          <span className="chip">Run by: {m.owner}</span>
           {next ? (
             <Link href={moduleHref(next.key)} className="chip g no-underline">
               Next: {next.label} <Icon name="arrow" size={13} strokeWidth={2.4} />

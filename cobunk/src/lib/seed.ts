@@ -5,6 +5,7 @@ import { blankDeal } from "./ops";
 import { defaultSettings } from "./settings-data";
 import { SHOTS } from "./listing";
 import { runSeed } from "./seed-run";
+import { growSeed } from "./seed-grow";
 
 export const ORG_ID = "sunrise";
 const T = "2026-11-26T15:00:00.000Z";
@@ -232,10 +233,11 @@ export function seed(): AppState {
   settings.setup = { city: true, market: true };
 
   const org = { id: ORG_ID, name: "Sunrise Co-Living", city: "Riverside", ownerName: "Alex" };
-  const { tasks: runTasks, ...run } = runSeed({ org, people, houses });
+  const { tasks: runTasks, messages: runMessages, ...run } = runSeed({ org, people, houses });
+  settings.outreach.mailingAddress = "Sunrise Co-Living LLC, 100 Main St, Suite 4, Riverside";
 
   return {
-    version: 3,
+    version: 4,
     org,
     people,
     houses,
@@ -249,6 +251,7 @@ export function seed(): AppState {
     events,
     settings,
     ...run,
+    ...growSeed(ORG_ID, runMessages),
   };
 }
 

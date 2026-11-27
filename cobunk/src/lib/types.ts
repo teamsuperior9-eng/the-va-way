@@ -23,6 +23,7 @@ export type Person = {
   title?: string; // e.g. "VA", "House manager"
   notes?: string;
   rentersInsurance?: boolean; // members: optional, never required
+  unsubscribed?: boolean; // asked for no more campaign email
   createdAt: ISO;
 };
 
@@ -209,6 +210,12 @@ export type Settings = {
   money: MoneySettings;
   /** Non-medical assessment for a licensed care or support program. Off unless they are one. */
   supportServices: boolean;
+  /** Campaign sending rules. The mailing address goes in every email footer. */
+  outreach: OutreachSettings;
+  /** The saved Grow plan. */
+  grow: GrowInputs;
+  /** What the Facebook finder looks for. */
+  finder: FinderSearch[];
 };
 
 // ---------- Stage 3: run homes ----------
@@ -396,12 +403,13 @@ export type Message = {
   /** Outbound: you sent it yourself after CoBunk copied it. Inbound: you logged it. */
   via: "copied" | "logged";
   seconds?: number; // calls and voicemails
+  campaignId?: ID; // sent as a campaign step or announcement
 };
 
 export type MoneySettings = { graceDays: number; lateFee: number; returnedFee: number };
 
 export type AppState = {
-  version: 3;
+  version: 4;
   org: Org;
   people: Person[];
   houses: House[];
@@ -429,4 +437,62 @@ export type AppState = {
   docs: Doc[];
   files: FileRecord[];
   messages: Message[];
+  // Stage 4
+  campaigns: Campaign[];
+  enrollments: Enrollment[];
+  posts: FbPost[];
+};
+
+// ---------- Stage 4: grow ----------
+
+export type Audience = "landlords" | "caseworkers" | "applicants" | "members";
+export type StepKind = "email" | "text" | "task";
+/** One step of a sequence. `day` counts from the day someone is added (0 = right away). */
+export type CampaignStep = { id: ID; day: number; kind: StepKind; subject?: string; body: string };
+export type Campaign = {
+  id: ID;
+  orgId: ID;
+  name: string;
+  audience: Audience;
+  status: "draft" | "running" | "paused";
+  steps: CampaignStep[];
+  createdAt: ISO;
+};
+/** One person going through one sequence. Stops when they reply or unsubscribe. */
+export type Enrollment = {
+  id: ID;
+  orgId: ID;
+  campaignId: ID;
+  personId: ID;
+  startedOn: string;
+  step: number; // index of the next step
+  nextOn?: string;
+  status: "active" | "replied" | "done" | "stopped" | "unsubscribed";
+  sent: number;
+  createdAt: ISO;
+};
+export type OutreachSettings = { mailingAddress: string; dailyLimit: number; sendFrom: string; windowFrom: string; windowTo: string; weekdaysOnly: boolean };
+export type GrowInputs = { goal: number; perBed?: number; bedsPerHouse: number; perQuarter: number; cashPerHouse: number; savedOn?: string };
+
+export type FinderSearch = { id: ID; words: string; where: "marketplace" | "groups"; area: string; on: boolean };
+export type FbPost = {
+  id: ID;
+  orgId: ID;
+  url?: string;
+  where: string; // group or "Marketplace"
+  area?: string;
+  foundOn: string;
+  title: string;
+  text: string;
+  author: string;
+  who: "owner" | "agent" | "not_house";
+  bedrooms?: number;
+  bathrooms?: number;
+  rent?: number;
+  phone?: string;
+  email?: string;
+  status: "new" | "messaged" | "saved" | "skipped";
+  leadId?: ID;
+  draft?: string;
+  sample?: boolean; // sample posts link nowhere
 };

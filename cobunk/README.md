@@ -7,7 +7,7 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
 - **Today**: tasks for everyone (filter by Owner, VA, House manager or Bookkeeper), "Pick up where you left off" for unfinished deals, key numbers, calls to make, and recent activity.
 - **Leads**
   - House hunt: every owner and house in one list. Add a lead without making duplicates (people are matched by phone or email, houses by address). Log calls with a call script. Start a deal.
-  - Facebook finder: the plan for the AI finder (coming in build stage 4), plus a form to save a post you found yourself.
+  - Facebook finder: see Stage 4.
   - Market check: compare nearby room prices and send the suggested price into a deal.
 - **Deals**
   - Pipeline: the six steps as columns, plus signed deals.
@@ -18,7 +18,6 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
     - Works for leasing a house or buying it with seller financing.
   - Analyze a deal: a quick lease or buy calculator.
 - **Houses** and **People**: one record each, with linked deals, tasks, beds, notes and history.
-- **Later modules** (Campaigns, Grow): an honest page that says what each will do and when, so no link leads nowhere.
 
 ## Stage 2: Launch houses and fill rooms
 
@@ -48,7 +47,30 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
 - **Documents & signatures**: who has signed and who you're waiting on, with reminders; templates for members and landlords; files by house (as links); and the support-services switch, off unless you run a licensed program.
 - **Wired into stages 1 and 2**: signing a lease files it in Documents, adds the rent bill and a renewal reminder; a seller-finance close adds the loan; a move-in starts the member's rent (with a pro-rated first payment), holds the deposit and files the signed agreement; a move-out opens the turnover. Today, the sidebar and the calendar show late rent, unread messages, safety checks due, signatures waiting, and every rent and bill date.
 
-Nothing is sent or charged for you. Connecting email, texts, card payments, e-signing and uploads arrives with cloud accounts; until then CoBunk copies the message for you to send, and you record payments and signatures yourself.
+## Stage 4: Grow
+
+- **Campaigns**
+  - Follow-up sequences for landlords, caseworkers, applicants and members: email, text and task steps on set days after someone is added.
+  - "Due today" lists each step that is ready. Copy & mark sent logs it on the person's record. You can also skip a step or turn it into a call task.
+  - A reply stops that person's sequence. A message that starts with "stop" unsubscribes them.
+  - Safeguards:
+    - Every email gets your mailing address and a way to stop.
+    - Texts go only to people who agreed to texts, and landlord sequences have no text steps.
+    - Unsubscribed people are skipped, and there is a daily limit and a sending window.
+  - Announcements: one message to a whole group, copied for BCC and logged on each person.
+- **Grow plan**: set a monthly profit goal and see the filled beds, new houses, quarters, launch cash and team milestones it takes. It starts from this month's real profit per bed, and you can save the plan.
+- **Facebook finder**
+  - Posts are sorted into owner, agent and not-a-house. CoBunk reads the bedrooms, rent, phone and email and runs a quick deal check.
+  - You get a first message to edit and copy, and you can save the owner to House hunt.
+  - Searches are kept as a list. A post you found yourself can be pasted in and read the same way.
+  - The browser extension that runs the searches arrives with cloud accounts. You send every message, comment and group request yourself.
+- **Homeowner & ADU** (Deals tab):
+  - Rent rooms in a home you live in.
+  - Add an ADU, with build cost, payback and a home equity line payment.
+  - Partner with a homeowner who leases their house to your company.
+- **Map** arrives with cloud accounts (it needs a Google Maps key).
+
+Nothing is sent or charged for you. Connecting email, texts, card payments, e-signing, uploads and the Facebook extension arrives with cloud accounts. Until then CoBunk copies each message for you to send, and you record payments and signatures yourself.
 
 ## Public site
 
@@ -64,7 +86,7 @@ Nothing is sent or charged for you. Connecting email, texts, card payments, e-si
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided steps, launches, placements, calendar, rent and loans
+npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns and the grow plan
 npm run typecheck
 npm run lint
 npm run build
@@ -74,7 +96,7 @@ npm run build
 
 | Path | What it holds |
 | --- | --- |
-| `src/lib/arch.ts` | The 4 stages, 17 modules, sidebar groups and tabs. One source for the navigation and the placeholder pages. |
+| `src/lib/arch.ts` | The 4 stages, 17 modules, sidebar groups and tabs. One source for the navigation, and for the placeholder page of any module not built yet (none right now). |
 | `src/lib/types.ts` | Shared records: Org, Person, House (rooms and beds), Lead, Deal, Task, Activity, Launch, Placement, Agency, CalEvent, Settings. |
 | `src/lib/deal-math.ts` | Lease and buy deal math. Pure functions with tests. |
 | `src/lib/deal-steps.ts` | The six guided steps: what each one needs and what it does automatically. |
@@ -85,11 +107,13 @@ npm run build
 | `src/lib/ops-run.ts` | Stage 3 changes: rent accounts and payments, bills, deposits, loans, repairs, turnovers, safety, documents, files and messages. Also the hooks the earlier flows call (move-in, signed lease, seller note). |
 | `src/lib/money.ts` | Rent due dates and status (paid, part, late, due), the month summary, profit by house, loan schedules and balloons, CSV exports. Pure functions with tests. |
 | `src/lib/run-data.ts` | Safety status, renewals, turnover checklist, document templates and the inbox threads and ready-made replies. |
+| `src/lib/grow.ts` | Campaign audiences, who can be sent what, templates with the email footer, steps due today, the grow plan, reading Facebook posts and the homeowner and ADU math. Pure functions with tests. |
+| `src/lib/ops-grow.ts` | Stage 4 changes: campaigns, adding people, sending or skipping steps, stopping on reply, unsubscribes, announcements, outreach safeguards, Facebook posts and searches, the grow plan. |
 | `src/lib/listing.ts` | The photo shot list and the ad wording check. |
 | `src/lib/calendar.ts` | Builds the calendar from tasks, events, launches, move-ins, each member's rent dates and bills. |
 | `src/lib/settings-data.ts` | Default house rules, screening rules, alerts, money rules, setup and business checklists, integrations. |
-| `src/lib/seed.ts`, `src/lib/seed-run.ts` | Sample company (Sunrise Co-Living), with rent since June, bills, loans, repairs and messages. Every name and address is made up. |
+| `src/lib/seed.ts`, `src/lib/seed-run.ts`, `src/lib/seed-grow.ts` | Sample company (Sunrise Co-Living), with rent since June, bills, loans, repairs, messages, campaigns and sample Facebook posts. Every name and address is made up. |
 | `src/lib/migrate.ts` | Upgrades data saved by an earlier build. |
 | `src/lib/store.tsx` | Keeps the data and saves it in this browser (`localStorage`). |
 
-**Data is saved in the browser for now.** Every page changes data only through the functions in `ops*.ts`, so moving to Firestore (`orgs/{orgId}/...` in the `cobunk-app` Firebase project) means replacing the store, not the pages. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stage 1 or 2 (version 1 or 2) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.
+**Data is saved in the browser for now.** Every page changes data only through the functions in `ops*.ts`, so moving to Firestore (`orgs/{orgId}/...` in the `cobunk-app` Firebase project) means replacing the store, not the pages. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stages 1 to 3 (versions 1 to 3) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.

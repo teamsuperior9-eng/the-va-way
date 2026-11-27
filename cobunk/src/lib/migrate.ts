@@ -5,28 +5,29 @@ import { seed } from "./seed";
 
 type Saved = { version: number } & Omit<Partial<AppState>, "version">;
 
+const STAGE4 = ["campaigns", "enrollments", "posts"] as const;
 const STAGE3 = ["accounts", "payments", "bills", "deposits", "loans", "repairs", "vendors", "turnovers", "safety", "policies", "incidents", "docs", "files", "messages"] as const;
 
 /** Saved data as the app uses it now, or null if it isn't CoBunk data we know. */
 export function fromSaved(raw: unknown): AppState | null {
   const s = raw as Saved | null;
   if (!s || typeof s !== "object") return null;
-  if (s.version === 3) return s as AppState;
-  if (s.version === 1 || s.version === 2) return upgrade(s);
+  if (s.version === 4) return s as AppState;
+  if (s.version === 1 || s.version === 2 || s.version === 3) return upgrade(s);
   return null;
 }
 
 /**
  * Data saved by an earlier stage keeps everything it had and gets the sample records for
- * what's new: stage 2 (launches, placements, partners, calendar, settings) and stage 3
- * (money, upkeep, documents, inbox).
+ * what's new: stage 2 (launches, placements, partners, calendar, settings), stage 3
+ * (money, upkeep, documents, inbox) and stage 4 (campaigns, the Facebook finder, the Grow plan).
  */
 function upgrade(old: Saved): AppState {
   const fresh = seed();
-  const s = { ...fresh, ...old, version: 3 } as AppState;
+  const s = { ...fresh, ...old, version: 4 } as AppState;
   if (old.version === 1) Object.assign(s, { launches: fresh.launches, placements: fresh.placements, agencies: fresh.agencies, events: fresh.events, settings: fresh.settings });
-  s.settings = { ...fresh.settings, ...s.settings, money: s.settings.money ?? fresh.settings.money, supportServices: s.settings.supportServices ?? false };
-  for (const k of STAGE3) (s as Record<string, unknown>)[k] = old[k] ?? fresh[k];
+  s.settings = { ...fresh.settings, ...s.settings, money: s.settings.money ?? fresh.settings.money, supportServices: s.settings.supportServices ?? false, outreach: s.settings.outreach ?? fresh.settings.outreach, grow: s.settings.grow ?? fresh.settings.grow, finder: s.settings.finder ?? fresh.settings.finder };
+  for (const k of [...STAGE3, ...STAGE4]) (s as Record<string, unknown>)[k] = old[k] ?? fresh[k];
   // People, house details and tasks the stage 3 samples refer to.
   const ids = new Set(s.people.map((p) => p.id));
   s.people = [...s.people, ...fresh.people.filter((p) => !ids.has(p.id))];

@@ -7,6 +7,7 @@ import { useStore } from "@/lib/store";
 import { dayString } from "@/lib/ops";
 import { lateRows } from "@/lib/money";
 import { safetyDue, unreadCount } from "@/lib/run-data";
+import { dueSends } from "@/lib/grow";
 import { Icon, Logo } from "./Icon";
 
 export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
@@ -26,6 +27,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
     money: new Set(lateRows(state, today).map((r) => r.account?.id)).size,
     upkeep: state.repairs.filter((r) => r.status === "new").length + safetyDue(state, today).length,
     documents: state.docs.filter((d) => d.status === "sent" || d.status === "opened").length,
+    campaigns: dueSends(state, today).length,
   };
 
   return (
@@ -57,7 +59,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
       ))}
 
       <div className="mt-auto px-3 pt-6 text-[12px] leading-relaxed text-[#7e9a9d]">
-        Stages 1–3 of 4 are live: <b className="text-[#cfe3df]">find houses, launch them, fill the rooms and run your homes</b>.
+        All 4 stages are live: <b className="text-[#cfe3df]">find houses, launch them, fill the rooms, run your homes and grow</b>. Sending, payments and sync arrive with cloud accounts.
       </div>
     </nav>
   );

@@ -61,6 +61,14 @@ export function defaultSettings(): Settings {
     digest: true,
     money: { graceDays: 2, lateFee: 25, returnedFee: 35 },
     supportServices: false,
+    outreach: { mailingAddress: "", dailyLimit: 40, sendFrom: "", windowFrom: "08:00", windowTo: "18:00", weekdaysOnly: true },
+    grow: { goal: 40000, bedsPerHouse: 8, perQuarter: 2, cashPerHouse: 12000 },
+    finder: [
+      { id: "fs1", words: "house for rent by owner", where: "marketplace", area: "Westgate", on: true },
+      { id: "fs2", words: "3 bedroom house for rent", where: "marketplace", area: "Riverside", on: true },
+      { id: "fs3", words: "for rent, no agents", where: "groups", area: "Eastside", on: true },
+      { id: "fs4", words: "inherited house what to do", where: "groups", area: "All areas", on: false },
+    ],
   };
 }
 
@@ -97,18 +105,18 @@ export function setupDone(s: AppState, key: string) {
   return !!s.settings.setup[key] || !!step?.auto?.(s);
 }
 
-export type Integration = { key: string; name: string; does: string; stage: 3 | 4; note?: string };
+export type Integration = { key: string; name: string; does: string; note?: string };
 
 /** Connections CoBunk will offer. Each one is set up with your own account; none are live in this build yet. */
 export const INTEGRATIONS: Integration[] = [
-  { key: "stripe", name: "Stripe", does: "Rent, deposits and late fees, paid straight into your own account", stage: 3, note: "Money goes from members to your Stripe account. CoBunk never holds it." },
-  { key: "twilio", name: "Twilio", does: "Business phone line, calls, texts and voicemail", stage: 3, note: "Texts go only to people who said yes to texts. No cold auto-texts." },
-  { key: "email", name: "Email (Resend)", does: "Inbox, follow-ups and campaigns, with unsubscribe on every email", stage: 3 },
-  { key: "gcal", name: "Google Calendar", does: "Two-way sync for tours, move-ins and inspections", stage: 3 },
-  { key: "quickbooks", name: "QuickBooks", does: "Send rent, bills and profit by house", stage: 3 },
-  { key: "background", name: "Background checks", does: "Applicant consent and the report, on the placement", stage: 3 },
-  { key: "padsplit", name: "PadSplit", does: "Import payout reports (CSV, no live link)", stage: 3 },
-  { key: "rentcast", name: "RentCast", does: "Listing facts and rent comps for Market check", stage: 4 },
-  { key: "lob", name: "Lob", does: "Postcards and letters to owners", stage: 4 },
-  { key: "facebook", name: "Facebook finder extension", does: "Searches Facebook in its own window. You send every message yourself.", stage: 4 },
+  { key: "stripe", name: "Stripe", does: "Rent, deposits and late fees, paid straight into your own account", note: "Money goes from members to your Stripe account. CoBunk never holds it." },
+  { key: "twilio", name: "Twilio", does: "Business phone line, calls, texts and voicemail", note: "Texts go only to people who said yes to texts. No cold auto-texts." },
+  { key: "email", name: "Email (Resend)", does: "Inbox, follow-ups and campaigns, with unsubscribe on every email" },
+  { key: "gcal", name: "Google Calendar", does: "Two-way sync for tours, move-ins and inspections" },
+  { key: "quickbooks", name: "QuickBooks", does: "Send rent, bills and profit by house" },
+  { key: "background", name: "Background checks", does: "Applicant consent and the report, on the placement" },
+  { key: "padsplit", name: "PadSplit", does: "Import payout reports (CSV, no live link)" },
+  { key: "rentcast", name: "RentCast", does: "Listing facts and rent comps for Market check" },
+  { key: "lob", name: "Lob", does: "Postcards and letters to owners" },
+  { key: "facebook", name: "Facebook finder extension", does: "Searches Facebook in its own window. You send every message yourself." },
 ];
