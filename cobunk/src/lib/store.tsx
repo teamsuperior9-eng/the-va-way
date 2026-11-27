@@ -1,13 +1,22 @@
 "use client";
 
-// Holds the workspace in memory and saves every change to this browser right away,
-// so people can stop mid-step and pick up later. Swappable for Firestore later:
-// the rest of the app only calls `act` with the pure functions in ops.ts.
+// Holds the workspace in memory and saves every change right away, so people can stop
+// mid-step and pick up later. Pages only call `act` with the pure functions in ops*.ts.
+//
+// Two ways to save, picked by cloud/firebase.ts:
+//   sample mode    the sample company, saved in this browser (localStorage)
+//   accounts mode  your company in Firestore, shared with your team and kept in sync live
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { AppState } from "./types";
 import { seed, ORG_ID } from "./seed";
 import { fromSaved } from "./migrate";
+import { cloudEnabled, firebase } from "./cloud/firebase";
+import { useAuth } from "./cloud/auth";
+import { commitWrites, watchCompany, watchMe } from "./cloud/sync";
+import { diffState, type Orders } from "./cloud/state";
+import { canEditSettings } from "./cloud/team";
 
 const KEY = `cobunk:v1:${ORG_ID}`;
 
@@ -15,10 +24,31 @@ type Store = {
   state: AppState;
   act: (fn: (s: AppState, now: string) => AppState) => void;
   savedAt: string | null;
+  /** Sample mode only: put the sample company back. */
   reset: () => void;
+  mode: "local" | "cloud";
+  /** Changes not yet confirmed by the server. */
+  saving: boolean;
+  error: string | null;
+  clearError: () => void;
 };
 
 const Ctx = createContext<Store | null>(null);
+
+function Opening() {
+  return (
+    <div className="loading" role="status" aria-live="polite">
+      <span className="win lit" style={{ width: 18 }} aria-hidden="true" />
+      Opening your workspace…
+    </div>
+  );
+}
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  return cloudEnabled ? <CloudStore>{children}</CloudStore> : <LocalStore>{children}</LocalStore>;
+}
+
+// ---------- Sample mode: this browser ----------
 
 function load(): AppState {
   try {
@@ -33,7 +63,7 @@ function load(): AppState {
   return seed();
 }
 
-export function StoreProvider({ children }: { children: React.ReactNode }) {
+function LocalStore({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const skipSave = useRef(true);
@@ -83,15 +113,111 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSavedAt(null);
   }, []);
 
-  const value = useMemo(() => ({ state: state as AppState, act, savedAt, reset }), [state, act, savedAt, reset]);
+  const value = useMemo<Store>(
+    () => ({ state: state as AppState, act, savedAt, reset, mode: "local", saving: false, error: null, clearError: () => {} }),
+    [state, act, savedAt, reset],
+  );
+
+  if (!state) return <Opening />;
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+// ---------- Accounts mode: Firestore ----------
+
+function CloudStore({ children }: { children: React.ReactNode }) {
+  const auth = useAuth();
+  const router = useRouter();
+  const gone = auth.ready && (!auth.user || !auth.orgId);
+
+  useEffect(() => {
+    if (!auth.ready) return;
+    if (!auth.user) router.replace("/signin");
+    else if (!auth.orgId) router.replace("/start");
+  }, [auth.ready, auth.user, auth.orgId, router]);
+
+  if (!auth.ready || gone || !auth.orgId) return <Opening />;
+  // A new key per company starts each one fresh.
+  return <CompanyStore key={auth.orgId} orgId={auth.orgId}>{children}</CompanyStore>;
+}
+
+function friendly(e: unknown) {
+  const code = (e as { code?: string })?.code;
+  if (code === "permission-denied") return "That change wasn't saved: your role doesn't allow it. Ask an owner.";
+  if (code === "unavailable") return "You're offline. Changes will save when you're back online.";
+  return `That change wasn't saved. ${(e as Error)?.message ?? ""}`.trim();
+}
+
+function CompanyStore({ orgId, children }: { orgId: string; children: React.ReactNode }) {
+  const { role, user, refresh } = useAuth();
+  const [state, setState] = useState<AppState | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [pending, setPending] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef<AppState | null>(null);
+  const orders = useRef<Orders>(new Map());
+  const roleRef = useRef(role);
+
+  useEffect(() => {
+    roleRef.current = role;
+  }, [role]);
+
+  useEffect(() => {
+    const { db } = firebase();
+    return watchCompany(
+      db,
+      orgId,
+      orders.current,
+      (s) => {
+        latest.current = s;
+        setState(s);
+      },
+      (e) => {
+        // Reading fails once you're no longer on the team; the membership watch below moves you on.
+        if ((e as { code?: string }).code !== "permission-denied") setError(friendly(e));
+      },
+    );
+  }, [orgId]);
+
+  // A new role takes effect right away; if you were removed, open your next company (or /start).
+  useEffect(() => {
+    if (!user) return;
+    const seen = { first: true };
+    return watchMe(firebase().db, orgId, user.uid, (r) => {
+      if (seen.first) { seen.first = false; if (r === roleRef.current) return; }
+      refresh();
+    });
+  }, [orgId, user, refresh]);
+
+  const act = useCallback((fn: (s: AppState, now: string) => AppState) => {
+    const prev = latest.current;
+    if (!prev) return;
+    const now = new Date().toISOString();
+    const next = fn(prev, now);
+    if (next === prev) return;
+    if (prev.settings !== next.settings && !canEditSettings(roleRef.current)) {
+      setError("Only an owner or a VA can change settings.");
+      return;
+    }
+    const writes = diffState(prev, next, orders.current);
+    latest.current = next;
+    setState(next);
+    if (!writes.length) return;
+    setPending((n) => n + 1);
+    commitWrites(firebase().db, orgId, writes)
+      .then(() => setSavedAt(new Date().toISOString()))
+      // A refused change is rolled back by Firestore, and the live listener puts the screen back.
+      .catch((e) => setError(friendly(e)))
+      .finally(() => setPending((n) => n - 1));
+  }, [orgId]);
+
+  const clearError = useCallback(() => setError(null), []);
+  const value = useMemo<Store>(
+    () => ({ state: state as AppState, act, savedAt, reset: () => {}, mode: "cloud", saving: pending > 0, error, clearError }),
+    [state, act, savedAt, pending, error, clearError],
+  );
 
   if (!state) {
-    return (
-      <div className="loading" role="status" aria-live="polite">
-        <span className="win lit" style={{ width: 18 }} aria-hidden="true" />
-        Opening your workspace…
-      </div>
-    );
+    return error ? <div className="loading" role="alert">{error}</div> : <Opening />;
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

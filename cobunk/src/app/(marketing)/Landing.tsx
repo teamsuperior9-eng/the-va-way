@@ -38,7 +38,7 @@ export default function Landing() {
             </a>
             <a href="#faq" style={{ color: "#D5E2E1", textDecoration: "none" }}>{"FAQs"}
             </a>
-            <a href="/today" style={{ color: "#fff", textDecoration: "none" }}>{"Sign in"}
+            <a href="/signin" style={{ color: "#fff", textDecoration: "none" }}>{"Sign in"}
             </a>
           </nav>
           <a className="lp-gbtn" href="#pricing" style={{ minHeight: "46px" }}>{"Start free trial "}
@@ -2903,7 +2903,7 @@ export default function Landing() {
           <span>{"© 2026 CoBunk · cobunk.com"}
           </span>
           <span style={{ display: "flex", gap: "20px" }}>
-            <a href="/today" style={{ color: "var(--muted)" }}>{"Sign in"}
+            <a href="/signin" style={{ color: "var(--muted)" }}>{"Sign in"}
             </a>
           </span>
         </div>

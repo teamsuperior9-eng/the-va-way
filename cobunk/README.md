@@ -72,6 +72,45 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
 
 Nothing is sent or charged for you. Connecting email, texts, card payments, e-signing, uploads and the Facebook extension arrives with cloud accounts. Until then CoBunk copies each message for you to send, and you record payments and signatures yourself.
 
+## Stage 5: Accounts
+
+- **Sign in** (`/signin`)
+  - Sign in with email and password or Google, and reset a forgotten password.
+  - A new account sets up its company on `/start`, empty or with the sample records (best kept as a separate practice company).
+  - One person can belong to several companies and switch between them in the sidebar.
+- **Team** (Settings → Team)
+  - Roles: Owner, VA, House manager, Bookkeeper.
+  - Owners invite people by email. CoBunk doesn't send the email yet, so you copy the invite message and send it yourself.
+  - The invited person signs in with that email, confirms it, and joins with the role they were given.
+  - Owners change roles and remove people, and changes reach that person right away.
+- **Your data in Firestore**
+  - Each company's records live under `orgs/{orgId}/`, one document per record, and only its members can read them.
+  - Every change writes only the records it touched, and everyone on the team sees it live.
+- **Rules** (`firestore.rules`, tested in `rules/`)
+  - Only members see a company.
+  - Only owners manage the team and the company details.
+  - Only owners and VAs change settings.
+  - An invite can only be used by the person whose confirmed email it was sent to, with the role it names.
+- **Sample mode is unchanged.** With no Firebase settings, CoBunk runs on the sample company in your browser, as before.
+
+### Turn accounts on
+
+Local test mode (nothing touches a real Firebase project):
+
+```
+cp .env.example .env.local        # NEXT_PUBLIC_FIREBASE_EMULATOR=1
+npm run emulators                 # sign-in on :9199, Firestore on :8180, emulator UI on :4100
+npm run dev
+```
+
+The emulators start empty each time. To confirm an email address in test mode, open the link listed in the emulator UI (Authentication).
+
+For the real `cobunk-app` project:
+1. Add a web app in the Firebase console.
+2. Put its settings in `.env.local` (see `.env.example`).
+3. Turn on the Email/Password and Google sign-in methods.
+4. Publish the rules and indexes with `firebase deploy --only firestore`.
+
 ## Public site
 
 `/` is the landing page from the approved mockup (v35): the animated house cutaway, the street, "Follow one house" (five scenes you click through), tools, sample stories, pricing and FAQ.
@@ -86,7 +125,9 @@ Nothing is sent or charged for you. Connecting email, texts, card payments, e-si
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns and the grow plan
+npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan and saving to Firestore
+npm run test:rules # firestore.rules against the Firestore emulator (needs Java)
+npm run emulators  # local sign-in and Firestore for accounts mode
 npm run typecheck
 npm run lint
 npm run build
@@ -114,6 +155,10 @@ npm run build
 | `src/lib/settings-data.ts` | Default house rules, screening rules, alerts, money rules, setup and business checklists, integrations. |
 | `src/lib/seed.ts`, `src/lib/seed-run.ts`, `src/lib/seed-grow.ts` | Sample company (Sunrise Co-Living), with rent since June, bills, loans, repairs, messages, campaigns and sample Facebook posts. Every name and address is made up. |
 | `src/lib/migrate.ts` | Upgrades data saved by an earlier build. |
-| `src/lib/store.tsx` | Keeps the data and saves it in this browser (`localStorage`). |
+| `src/lib/store.tsx` | Keeps the data and saves every change: in this browser (sample mode) or to your company in Firestore (accounts mode). |
+| `src/lib/cloud/state.ts` | Turns the app's state into Firestore documents and back, and works out which records a change touched. Pure functions with tests. |
+| `src/lib/cloud/sync.ts`, `src/lib/cloud/auth.tsx` | Reading and writing companies, the team and invites; who is signed in and which company is open. |
+| `src/lib/cloud/team.ts`, `src/lib/cloud/firebase.ts` | Roles and what each can do; Firebase setup from `.env.local`. |
+| `firestore.rules`, `rules/` | Who can read and change what, and its tests. |
 
-**Data is saved in the browser for now.** Every page changes data only through the functions in `ops*.ts`, so moving to Firestore (`orgs/{orgId}/...` in the `cobunk-app` Firebase project) means replacing the store, not the pages. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stages 1 to 3 (versions 1 to 3) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.
+**Pages never talk to the database.** Every page changes data only through the functions in `ops*.ts` and the store's `act`, so sample mode and accounts mode share every page. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stages 1 to 3 (versions 1 to 3) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.

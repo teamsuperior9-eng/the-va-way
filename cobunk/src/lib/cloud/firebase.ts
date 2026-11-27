@@ -1,0 +1,49 @@
+// Firebase for CoBunk accounts. Turned on by environment variables (see .env.example):
+//   NEXT_PUBLIC_FIREBASE_EMULATOR=1        use the local emulators (npm run emulators)
+//   NEXT_PUBLIC_FIREBASE_API_KEY, ...      use a real Firebase project
+// With neither, CoBunk runs on the sample company saved in this browser, as before.
+
+import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
+import { connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
+import {
+  connectFirestoreEmulator,
+  initializeFirestore,
+  memoryLocalCache,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from "firebase/firestore";
+
+const emulator = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === "1";
+
+const config = {
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || (emulator ? "demo-key" : undefined),
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || (emulator ? "demo-cobunk.firebaseapp.com" : undefined),
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || (emulator ? "demo-cobunk" : undefined),
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || undefined,
+};
+
+/** True when accounts are on (emulator or a real project). */
+export const cloudEnabled = emulator || !!(config.apiKey && config.projectId);
+export const usingEmulator = emulator;
+
+let cached: { app: FirebaseApp; auth: Auth; db: Firestore } | null = null;
+
+/** Firebase, started on first use in the browser. */
+export function firebase() {
+  if (cached) return cached;
+  if (!cloudEnabled) throw new Error("Accounts are not turned on in this build.");
+  const app = getApps()[0] ?? initializeApp(config);
+  const auth = getAuth(app);
+  const db = initializeFirestore(app, {
+    ignoreUndefinedProperties: true,
+    // Works offline and across tabs; the emulator starts empty each time, so keep it in memory there.
+    localCache: emulator ? memoryLocalCache() : persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  });
+  if (emulator) {
+    connectAuthEmulator(auth, "http://127.0.0.1:9199", { disableWarnings: true });
+    connectFirestoreEmulator(db, "127.0.0.1", 8180);
+  }
+  cached = { app, auth, db };
+  return cached;
+}

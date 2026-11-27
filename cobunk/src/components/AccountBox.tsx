@@ -1,0 +1,48 @@
+"use client";
+
+import Link from "next/link";
+import { useAccount } from "@/lib/cloud/auth";
+import { ROLE_LABEL } from "@/lib/cloud/team";
+
+/** Bottom of the sidebar: who is signed in, their role, switching company and signing out. */
+export function AccountBox({ onNavigate }: { onNavigate: () => void }) {
+  const acc = useAccount();
+  if (!acc) {
+    return (
+      <div className="mt-auto px-3 pt-6 text-[12px] leading-relaxed text-[#7e9a9d]">
+        All 4 stages are live: <b className="text-[#cfe3df]">find houses, launch them, fill the rooms, run your homes and grow</b>. This copy runs on the sample company in this browser. Sending and payments arrive with cloud accounts.
+      </div>
+    );
+  }
+  const { me, role, memberships, invites, orgId, switchOrg, signOut } = acc;
+  return (
+    <div className="mt-auto px-2 pt-6">
+      {invites.length ? (
+        <Link href="/start" onClick={onNavigate} className="mb-2 flex items-center gap-2 rounded-[12px] bg-[var(--gold)] px-3 py-2 text-[12.5px] font-bold text-[var(--ink)] no-underline">
+          {invites.length === 1 ? `Invite to join ${invites[0].orgName}` : `${invites.length} invites waiting`} →
+        </Link>
+      ) : null}
+      <div className="rounded-[12px] bg-white/[.06] p-3 text-[12.5px] text-[#cfe3df]">
+        <div className="truncate text-[13.5px] font-bold text-white">{me?.name}</div>
+        <div className="truncate text-[#8fb3b0]">{me?.email}</div>
+        <div className="mt-0.5 text-[#8fb3b0]">{role ? ROLE_LABEL[role] : ""}</div>
+        {memberships.length > 1 ? (
+          <label className="mt-2 block">
+            <span className="sr-only">Company</span>
+            <select
+              className="w-full rounded-[8px] border border-white/15 bg-transparent px-2 py-1.5 text-[12.5px] text-white"
+              value={orgId ?? ""}
+              onChange={(e) => { switchOrg(e.target.value); onNavigate(); }}
+            >
+              {memberships.map((m) => <option key={m.orgId} value={m.orgId} className="text-black">{m.orgName}</option>)}
+            </select>
+          </label>
+        ) : null}
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+          <Link href="/start" className="font-bold text-[#cfe3df] underline" onClick={onNavigate}>Add a company</Link>
+          <button className="font-bold text-[#cfe3df] underline" onClick={() => signOut()}>Sign out</button>
+        </div>
+      </div>
+    </div>
+  );
+}

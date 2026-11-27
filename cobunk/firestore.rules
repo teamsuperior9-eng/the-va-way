@@ -1,0 +1,106 @@
+rules_version = '2';
+
+// CoBunk: every company (org) keeps its data under orgs/{orgId}. Only its members can see it.
+//   orgs/{orgId}                 name, city, who created it
+//   orgs/{orgId}/members/{uid}   the team: owner, va, manager (house manager), bookkeeper
+//   orgs/{orgId}/invites/{email} people invited to join, until they accept
+//   orgs/{orgId}/meta/settings   company settings (owner and VA can change them)
+//   orgs/{orgId}/{list}/{id}     one document per record: houses, leads, deals, people, tasks...
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function hasEmail() { return signedIn() && request.auth.token.email != null; }
+    function verified() { return request.auth.token.email_verified == true; }
+    function validRole(r) { return r in ['owner', 'va', 'manager', 'bookkeeper']; }
+
+    function orgPath(orgId) { return /databases/$(database)/documents/orgs/$(orgId); }
+    function memberPath(orgId, uid) { return /databases/$(database)/documents/orgs/$(orgId)/members/$(uid); }
+    function invitePath(orgId, email) { return /databases/$(database)/documents/orgs/$(orgId)/invites/$(email); }
+
+    // Before this request.
+    function isMember(orgId) { return signedIn() && exists(memberPath(orgId, request.auth.uid)); }
+    function role(orgId) { return get(memberPath(orgId, request.auth.uid)).data.role; }
+    function isOwner(orgId) { return isMember(orgId) && role(orgId) == 'owner'; }
+    // After this request (so a new company can be set up in one batch).
+    function memberAfter(orgId) { return signedIn() && existsAfter(memberPath(orgId, request.auth.uid)); }
+    function roleAfter(orgId) { return getAfter(memberPath(orgId, request.auth.uid)).data.role; }
+
+    function memberShape(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'email', 'name', 'role', 'joinedAt'])
+        && d.uid == uid && d.email is string && d.name is string && validRole(d.role);
+    }
+
+    // "Which companies am I in?" and "Who invited me?" across all companies.
+    match /{path=**}/members/{uid} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /{path=**}/invites/{email} {
+      allow read: if hasEmail() && resource.data.email == myEmail();
+    }
+
+    match /orgs/{orgId} {
+      allow read: if isMember(orgId);
+      // Creating a company also makes you its first owner, in the same batch.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'city', 'ownerName', 'createdBy', 'createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.createdBy == request.auth.uid
+        && getAfter(memberPath(orgId, request.auth.uid)).data.role == 'owner';
+      allow update: if isOwner(orgId)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.keys().hasOnly(['name', 'city', 'ownerName', 'createdBy', 'createdAt']);
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow read: if isMember(orgId);
+        allow create: if signedIn() && uid == request.auth.uid && memberShape(uid) && (
+          // The person who creates the company becomes its owner.
+          (!exists(orgPath(orgId)) && getAfter(orgPath(orgId)).data.createdBy == request.auth.uid
+            && request.resource.data.role == 'owner')
+          ||
+          // Someone invited joins with the role they were invited for, and the invite is used up.
+          (hasEmail() && verified()
+            && request.resource.data.email == myEmail()
+            && exists(invitePath(orgId, myEmail()))
+            && get(invitePath(orgId, myEmail())).data.role == request.resource.data.role
+            && !existsAfter(invitePath(orgId, myEmail())))
+        );
+        // Owners change other people's roles. Anyone can update their own name, but not their role.
+        allow update: if memberShape(uid) && request.resource.data.email == resource.data.email && (
+          (isOwner(orgId) && uid != request.auth.uid)
+          || (uid == request.auth.uid && request.resource.data.role == resource.data.role)
+        );
+        // Owners remove other people; anyone but an owner can leave.
+        allow delete: if (isOwner(orgId) && uid != request.auth.uid)
+          || (signedIn() && uid == request.auth.uid && resource.data.role != 'owner');
+      }
+
+      match /invites/{email} {
+        allow read: if isMember(orgId) || (hasEmail() && email == myEmail());
+        allow create, update: if isOwner(orgId)
+          && request.resource.data.keys().hasOnly(['email', 'role', 'orgName', 'invitedBy', 'createdAt'])
+          && request.resource.data.email == email && email == email.lower()
+          && validRole(request.resource.data.role);
+        // Owners cancel invites; the invited person accepts (with joining) or declines.
+        allow delete: if isOwner(orgId) || (hasEmail() && email == myEmail());
+      }
+
+      match /meta/{docId} {
+        allow read: if isMember(orgId);
+        allow write: if memberAfter(orgId) && roleAfter(orgId) in ['owner', 'va'];
+      }
+
+      // Every list of records. Each record carries the company's id.
+      match /{list}/{id} {
+        allow read: if isMember(orgId) && !(list in ['members', 'invites', 'meta']);
+        allow create, update: if !(list in ['members', 'invites', 'meta'])
+          && memberAfter(orgId)
+          && request.resource.data.orgId == orgId;
+        allow delete: if !(list in ['members', 'invites', 'meta']) && memberAfter(orgId);
+      }
+    }
+  }
+}

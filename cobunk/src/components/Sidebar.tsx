@@ -9,6 +9,7 @@ import { lateRows } from "@/lib/money";
 import { safetyDue, unreadCount } from "@/lib/run-data";
 import { dueSends } from "@/lib/grow";
 import { Icon, Logo } from "./Icon";
+import { AccountBox } from "./AccountBox";
 
 export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
   const pathname = usePathname();
@@ -58,9 +59,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
         </div>
       ))}
 
-      <div className="mt-auto px-3 pt-6 text-[12px] leading-relaxed text-[#7e9a9d]">
-        All 4 stages are live: <b className="text-[#cfe3df]">find houses, launch them, fill the rooms, run your homes and grow</b>. Sending, payments and sync arrive with cloud accounts.
-      </div>
+      <AccountBox onNavigate={onNavigate} />
     </nav>
   );
 }
