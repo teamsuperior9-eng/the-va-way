@@ -441,8 +441,10 @@ export type Message = {
   dealId?: ID;
   placementId?: ID;
   read: boolean;
-  /** Outbound: you sent it yourself after CoBunk copied it. Inbound: you logged it. */
-  via: "copied" | "logged";
+  /** Outbound: CoBunk sent it ("sent"), or you sent it yourself after CoBunk copied it. Inbound: you logged it. */
+  via: "copied" | "logged" | "sent";
+  /** Sent by CoBunk: its email in orgs/{orgId}/outbox, which says whether it went. */
+  mailId?: ID;
   seconds?: number; // calls and voicemails
   campaignId?: ID; // sent as a campaign step or announcement
 };

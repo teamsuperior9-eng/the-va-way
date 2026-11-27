@@ -6,6 +6,7 @@ import { useStore } from "@/lib/store";
 import { useAccount } from "@/lib/cloud/auth";
 import { firebase } from "@/lib/cloud/firebase";
 import { deleteInvite, removeMember, sendInvite, setMemberRole, watchTeam } from "@/lib/cloud/sync";
+import { InviteEmailButton } from "@/components/Email";
 import { ROLES, ROLE_LABEL, canManageTeam, inviteMessage, normEmail, validEmail, type Invite, type Member, type TeamRole } from "@/lib/cloud/team";
 import { useToast } from "@/components/ui";
 
@@ -148,8 +149,11 @@ function Team() {
               </form>
               {justInvited ? (
                 <div className="rounded-[12px] bg-[var(--mint)] p-3 text-[13.5px]">
-                  <b>Invite saved for {justInvited.email}.</b> CoBunk doesn&apos;t send email yet, so send them this message yourself. When they sign in with that email, they can join.
-                  <div className="mt-2"><button className="btn sm pri" onClick={() => copy(justInvited)}>Copy invite message</button></div>
+                  <b>Invite saved for {justInvited.email}.</b> Email it from CoBunk, or copy the message and send it yourself. When they sign in with that email, they can join.
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <InviteEmailButton kind="invite" inviteEmail={justInvited.email} subject={`Join ${state.org.name} on CoBunk`} text={message(justInvited)} onDone={toast.show} />
+                    <button className="btn sm" onClick={() => copy(justInvited)}>Copy invite message</button>
+                  </div>
                 </div>
               ) : null}
             </>
@@ -165,6 +169,7 @@ function Team() {
                   <span className="min-w-0 flex-1"><b>{i.email}</b> <span className="muted">· {ROLE_LABEL[i.role]}</span></span>
                   {owner ? (
                     <>
+                      {i.email !== justInvited?.email ? <InviteEmailButton kind="invite" inviteEmail={i.email} subject={`Join ${state.org.name} on CoBunk`} text={message(i)} onDone={toast.show} /> : null}
                       <button className="btn sm" onClick={() => copy(i)}>Copy message</button>
                       <button className="btn sm ghost" onClick={() => run(() => deleteInvite(firebase().db, orgId, i.email), "Invite cancelled.")}>Cancel</button>
                     </>

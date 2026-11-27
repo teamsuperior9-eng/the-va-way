@@ -85,7 +85,7 @@ function DueToday({ due, left, onDone }: { due: DueSend[]; left: number; onDone:
     <section className="card flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-2">
         <h3 className="mr-auto">Due today</h3>
-        <span className="muted text-[13px]">CoBunk copies each message. You paste it into your email or phone and send it yourself.</span>
+        <span className="muted text-[13px]">CoBunk copies each message. You paste it into your email or phone and send it yourself. CoBunk sends only the single emails you write and send from the Inbox.</span>
       </div>
       {due.map((d) => {
         const msg = d.step.kind === "email" ? `Subject: ${d.subject ?? ""}\n\n${d.body}` : d.body;

@@ -70,7 +70,7 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
   - Partner with a homeowner who leases their house to your company.
 - **Map** arrives with cloud accounts (it needs a Google Maps key).
 
-Nothing is sent or charged for you. Connecting email, texts, card payments, e-signing, uploads and the Facebook extension arrives with cloud accounts. Until then CoBunk copies each message for you to send, and you record payments and signatures yourself.
+Nothing is sent or charged for you. Campaign messages are copied for you to send, and you record payments and signatures yourself. (Uploads arrived in Stage 7 and single emails you send in Stage 8. Texts, card payments, e-signing and the Facebook extension come later.)
 
 ## Stage 5: Accounts
 
@@ -80,7 +80,7 @@ Nothing is sent or charged for you. Connecting email, texts, card payments, e-si
   - One person can belong to several companies and switch between them in the sidebar.
 - **Team** (Settings → Team)
   - Roles: Owner, VA, House manager, Bookkeeper.
-  - Owners invite people by email. CoBunk doesn't send the email yet, so you copy the invite message and send it yourself.
+  - Owners invite people by email, then email the invite from CoBunk (Stage 8) or copy the message and send it themselves.
   - The invited person signs in with that email, confirms it, and joins with the role they were given.
   - Owners change roles and remove people, and changes reach that person right away.
 - **Your data in Firestore**
@@ -99,7 +99,8 @@ Local test mode (nothing touches a real Firebase project):
 
 ```
 cp .env.example .env.local        # NEXT_PUBLIC_FIREBASE_EMULATOR=1
-npm run emulators                 # sign-in on :9199, Firestore on :8180, file storage on :9299, emulator UI on :4100
+npm --prefix functions install    # once: the server code's packages
+npm run emulators                 # sign-in on :9199, Firestore on :8180, file storage on :9299, functions on :5101, emulator UI on :4100
 npm run dev
 ```
 
@@ -110,7 +111,7 @@ For the real `cobunk-app` project:
 2. Put its settings in `.env.local` (see `.env.example`).
 3. Turn on the Email/Password and Google sign-in methods.
 4. Publish the rules and indexes with `firebase deploy --only firestore`.
-5. For uploads (Stage 7): see below.
+5. For uploads (Stage 7) and email (Stage 8): see below.
 
 ## Stage 6: Member app
 
@@ -123,7 +124,7 @@ The app for the people renting the rooms, at `/my`. It's built for phones, with 
 911 and the Veterans Crisis Line (988, then press 1) are on Home, Repairs and House.
 
 **Giving members access** (Settings → Member app, or the Member app card on a person's record)
-- Owners, VAs and house managers invite a member by the email on their person record. CoBunk doesn't send the email yet, so you copy the invite message and send it yourself.
+- Owners, VAs and house managers invite a member by the email on their person record, then email the invite from CoBunk (Stage 8) or copy it and send it themselves.
 - The member signs up at `/signin` with that email, confirms it, and opens their member app from `/start`. After that, signing in takes them straight to `/my`.
 - Remove access any time. It takes effect right away.
 
@@ -158,6 +159,31 @@ Photos and PDFs only, up to 15 MB (member photos up to 8 MB). Big photos are shr
 3. Publish the rules with `firebase deploy --only storage`.
 4. Let the app read files from its web address: `gcloud storage buckets update gs://<bucket> --cors-file=storage.cors.json`. Edit the list in `storage.cors.json` if the app runs somewhere else.
 
+## Stage 8: Email
+
+CoBunk sends the emails you write. Each one goes out only when someone on the team presses Send.
+- **Inbox**: email anyone with an address on their record. The email lands on their thread as "from CoBunk" with how it went. Texts are still copied for you to send from your phone.
+- **Settings → Team**: email a team invite. **Member app** cards: email a member app invite.
+- **Documents → Remind**: an email reminder to sign. The first request is still copied, because it needs the document attached.
+- **Placements**: email the referring caseworker an update written from where the application is now (only the client's first name and last initial in the subject), and email an applicant a proof-of-income reminder.
+- **Inbox → Sent email**: every email the company sent, newest first, with how it went and the day's count.
+- **Not sent from CoBunk:** campaigns, announcements and texts. You still copy them and send them yourself, so nothing goes out to a list or a cold contact on its own.
+
+Every email is from "Your company via CoBunk". Replies go to the email of the team member who sent it, and CoBunk adds a footer naming them. Plain text only, no attachments.
+
+**How it works**
+- The app saves the email to `orgs/{orgId}/outbox/{id}`: what it's about (a person, or an invite), the subject and the words.
+- The `sendMail` function (`functions/`) checks the sender is still on the team and their role may send it.
+- It reads the address from the person or invite record (the app never picks it), counts it against the company's limit of 100 emails a day, and sends it through Resend. Then it writes back sent, failed or "not sent" with the reason.
+- `firestore.rules`: only the team can save an email, only as themselves, only about a real person or open invite, and nobody can change one after that. The daily count (`mailCounts/{orgId}`) is out of the app's reach.
+- With no Resend key (always so on the emulators), the function writes the email to its log and marks it "Logged, not delivered". In sample mode emails are shown as sent but never leave the browser.
+
+**Turning it on for the real `cobunk-app` project** (needs the Blaze plan, like Storage):
+1. Own the sending domain (cobunk.com), create a Resend account, add the domain there and add the DNS records it gives you.
+2. Store the Resend API key as a secret: `firebase functions:secrets:set RESEND_API_KEY`.
+3. If the sending address isn't `mail@cobunk.com`, set `MAIL_FROM` when you deploy (the CLI asks for it, or put it in `functions/.env.cobunk-app`).
+4. Publish the rules and the function: `firebase deploy --only firestore,functions`.
+
 ## Public site
 
 `/` is the landing page from the approved mockup (v35): the animated house cutaway, the street, "Follow one house" (five scenes you click through), tools, sample stories, pricing and FAQ.
@@ -172,9 +198,10 @@ Photos and PDFs only, up to 15 MB (member photos up to 8 MB). Big photos are shr
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore and the member app
+npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads and email
 npm run test:rules # firestore.rules and storage.rules against the emulators (needs Java)
-npm run emulators  # local sign-in, Firestore and file storage for accounts mode
+npm run test:mail  # the sendMail function on the emulators
+npm run emulators  # local sign-in, Firestore, file storage and the email function for accounts mode
 npm run typecheck
 npm run lint
 npm run build
@@ -211,6 +238,10 @@ npm run build
 | `src/components/MemberAccess.tsx` | Inviting a member, copying the invite, cancelling it and removing access. |
 | `src/lib/attach.ts` | Uploads: storage paths, safe file names, what can be uploaded, who can open what, and attaching a file to the record it proves. Pure functions with tests. |
 | `src/lib/files.ts`, `src/components/Files.tsx` | Saving, opening and deleting the bytes (Firebase Storage or this browser), shrinking photos; upload buttons, photo thumbnails and file lists. |
+| `functions/src/compose.ts` | What an email from CoBunk looks like (sender, reply-to, footer), who may send which kind, size checks and the daily limit. Pure functions with tests, shared by the app and the server. |
+| `functions/src/index.ts`, `functions/src/resend.ts`, `functions/test/` | The `sendMail` function: checks an email, finds its recipient, counts it and sends it through Resend; with tests on the emulators. |
+| `src/lib/mail.tsx`, `src/lib/cloud/mail.ts`, `src/components/Email.tsx` | Sending from the app (Firestore outbox or this browser), each email's status, the email draft and invite buttons. |
+| `src/lib/mail-text.ts` | Ready-made emails: the caseworker update and the proof-of-income reminder. |
 | `firestore.rules`, `storage.rules`, `rules/` | Who can read and change what, and who can open, add and delete files, with tests. |
 
 **Pages never talk to the database.** Every page changes data only through the functions in `ops*.ts` and the store's `act`, so sample mode and accounts mode share every page. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stages 1 to 3 (versions 1 to 3) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.

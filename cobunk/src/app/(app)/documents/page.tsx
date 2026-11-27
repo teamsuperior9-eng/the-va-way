@@ -11,6 +11,7 @@ import type { Doc, FileAccess, Person } from "@/lib/types";
 import { ACCESS, ACCEPT_FILES, canOpen } from "@/lib/attach";
 import { useAccount } from "@/lib/cloud/auth";
 import { AttachedFiles, useUpload } from "@/components/Files";
+import { EmailDraft } from "@/components/Email";
 import { HouseLink, PersonLink, ROLE_LABEL, TextField, fmtDate, money, useToast } from "@/components/ui";
 
 const TEMPLATE_CHIP: Record<DocTemplate["status"], { text: string; tone: string }> = {
@@ -75,7 +76,10 @@ function DocRow({ d, onDone }: { d: Doc; onDone: (m: string) => void }) {
   const both = DOC_TEMPLATES.find((t) => t.key === d.template)?.signs === "both";
   const st = DOC_STATUS[d.status];
   const open = d.status === "sent" || d.status === "opened" || d.status === "draft";
+  const [reminding, setReminding] = useState(false);
+  const reminder = `Hi ${p?.name.split(" ")[0] ?? "there"}, just a reminder to sign the ${d.title.toLowerCase()}${h ? ` for ${h.address}` : ""}. Thank you!`;
   return (
+    <>
     <tr>
       <td><b className="font-semibold">{d.title}</b></td>
       <td>{p ? <PersonLink p={p} /> : "—"}<span className="muted text-[12.5px]">{p ? ` ${whoLabel(p).replace(p.name, "")}` : ""}</span></td>
@@ -88,7 +92,11 @@ function DocRow({ d, onDone }: { d: Doc; onDone: (m: string) => void }) {
             {d.status === "draft" ? (
               <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(docSignMessage(state, d.title, p, h)); act((s, now) => setDocStatus(s, d.id, "sent", now)); onDone("Message copied and marked sent. Attach the document and send it yourself."); }}>Copy &amp; mark sent</button>
             ) : (
-              <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(`Hi ${p?.name.split(" ")[0] ?? "there"}, just a reminder to sign the ${d.title.toLowerCase()}${h ? ` for ${h.address}` : ""}. Thank you!`); act((s, now) => remindDoc(s, d.id, now)); onDone(`Reminder copied${p ? ` for ${p.name}` : ""}. Send it yourself.`); }}>Remind</button>
+              p?.email ? (
+                <button className="btn sm" aria-expanded={reminding} onClick={() => setReminding(!reminding)}>Remind</button>
+              ) : (
+                <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(reminder); act((s, now) => remindDoc(s, d.id, now)); onDone(`Reminder copied${p ? ` for ${p.name}` : ""}. Send it yourself.`); }}>Remind</button>
+              )
             )}
             <select className="input !min-h-[34px] !w-auto !py-0 text-[13px]" aria-label={`Change status of ${d.title}`} value="" onChange={(e) => { if (e.target.value) act((s, now) => setDocStatus(s, d.id, e.target.value as Doc["status"], now)); }}>
               <option value="">Mark as…</option>
@@ -101,6 +109,21 @@ function DocRow({ d, onDone }: { d: Doc; onDone: (m: string) => void }) {
         )}
       </td>
     </tr>
+    {reminding && p ? (
+      <tr>
+        <td colSpan={6}>
+          <EmailDraft
+            person={p}
+            subject={`Reminder: please sign the ${d.title.toLowerCase()}`}
+            text={reminder}
+            about={{ houseId: d.houseId, dealId: d.dealId, placementId: d.placementId }}
+            onCancel={() => setReminding(false)}
+            onSent={(m) => { act((s, now) => remindDoc(s, d.id, now)); setReminding(false); onDone(m); }}
+          />
+        </td>
+      </tr>
+    ) : null}
+    </>
   );
 }
 

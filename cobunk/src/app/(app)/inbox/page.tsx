@@ -9,6 +9,8 @@ import { leadReplied, logMessage, markThreadRead } from "@/lib/ops-run";
 import { CHANNEL_LABEL, GROUP_LABEL, groupOf, houseFor, suggestedReplies, threads, type InboxGroup, type Thread } from "@/lib/run-data";
 import type { Channel, Person } from "@/lib/types";
 import { Empty, HouseLink, PersonLink, TextField, useToast } from "@/components/ui";
+import { MailChip, MailNote } from "@/components/Email";
+import { useMail } from "@/lib/mail";
 
 const GROUPS: InboxGroup[] = ["all", "landlords", "caseworkers", "members", "applicants"];
 
@@ -81,7 +83,7 @@ function Inbox() {
         </section>
         {person ? <ThreadView key={person.id} p={person} onDone={toast.show} /> : <Empty title="No conversation open">Pick one on the left, or start a new message.</Empty>}
       </div>
-      <p className="faint text-[12.5px]">Connecting your email and phone number arrives with cloud accounts. Until then, CoBunk writes and copies the message, you send it yourself, and log replies here so everything stays on the person&apos;s record.</p>
+      <p className="faint text-[12.5px]">Emails you write here are sent from CoBunk, and replies go to your own email. Texts are copied for you to send from your phone. Log the replies you get here, so everything stays on the person&apos;s record.</p>
       {toast.node}
     </div>
   );
@@ -150,7 +152,7 @@ function ThreadView({ p, onDone }: { p: Person; onDone: (m: string) => void }) {
                 {m.channel === "voicemail" || m.channel === "call" ? <span className="muted mb-1 block text-[12.5px]">{m.channel === "voicemail" ? "Voicemail" : "Call"}{m.seconds ? ` · ${duration(m.seconds)}` : ""}</span> : null}
                 {m.body}
               </div>
-              <span className="faint mt-1 text-[12px]">{CHANNEL_LABEL[m.channel]} · {when(m.at)}{out ? (m.via === "copied" ? " · you sent it" : " · logged") : m.via === "logged" ? " · you logged it" : ""}</span>
+              <span className={`faint mt-1 flex flex-wrap items-center gap-1.5 text-[12px] ${out ? "justify-end" : ""}`}>{CHANNEL_LABEL[m.channel]} · {when(m.at)}{out ? (m.via === "sent" ? " · from CoBunk" : m.via === "copied" ? " · you sent it" : " · logged") : m.via === "logged" ? " · you logged it" : ""}{m.mailId ? <MailChip id={m.mailId} /> : null}</span>
             </li>
           );
         })}
@@ -164,6 +166,9 @@ function ThreadView({ p, onDone }: { p: Person; onDone: (m: string) => void }) {
 
 function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone: (m: string) => void }) {
   const { state, act } = useStore();
+  const mail = useMail();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"email" | "text" | "call" | "got">(p.email ? "email" : p.textOk ? "text" : "call");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -179,6 +184,19 @@ function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone:
     act((s) => markThreadRead(logMessage(s, { personId: p.id, channel: mode as Channel, dir: "out", at: now(), subject: mode === "email" ? subject || undefined : undefined, body: body.trim(), houseId, via: "copied" }), p.id));
     reset();
     onDone(`Copied. Paste it into your ${mode === "email" ? "email" : "phone's messages"} and send it to ${p.name}.`);
+  };
+  const sendEmail = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await mail.email(p, subject, body, { houseId });
+      reset();
+      onDone(mail.mode === "local" ? `Shown as sent to ${p.name}. Sample mode doesn't really send email.` : `Sending to ${p.email}…`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
   const logCall = () => {
     const sec = Math.round(parseFloat(minutes || "0") * 60);
@@ -211,8 +229,12 @@ function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone:
           <label className="field">{mode === "email" ? `Email to ${p.email}` : `Text to ${p.phone ?? p.name}`}
             <textarea className="input min-h-[130px] py-2" value={body} onChange={(e) => setBody(e.target.value)} />
           </label>
-          {mode === "text" ? <p className="faint text-[12.5px]">{body.length} characters{body.length > 160 ? ` · ${Math.ceil(body.length / 153)} texts` : ""}. Texts only go to people who said yes to texts.</p> : null}
-          <button className="btn pri self-start" disabled={!body.trim()} onClick={send}>Copy &amp; log as sent</button>
+          {mode === "text" ? <p className="faint text-[12.5px]">{body.length} characters{body.length > 160 ? ` · ${Math.ceil(body.length / 153)} texts` : ""}. Texts only go to people who said yes to texts. You send texts from your phone.</p> : <MailNote />}
+          {error ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{error}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            {mode === "email" ? <button className="btn pri" disabled={busy || !body.trim() || !subject.trim() || !mail.can("message")} title={subject.trim() ? undefined : "Add a subject"} onClick={sendEmail}>{busy ? "Sending…" : "Send email"}</button> : null}
+            <button className={`btn ${mode === "text" ? "pri" : ""}`} disabled={!body.trim()} onClick={send}>{mode === "email" ? "Copy instead" : "Copy & log as sent"}</button>
+          </div>
         </>
       ) : mode === "call" ? (
         <>

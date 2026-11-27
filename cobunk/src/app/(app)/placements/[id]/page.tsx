@@ -12,6 +12,8 @@ import type { ApplicantSource, Placement, ScreenResult } from "@/lib/types";
 import { CheckRow, NeedsPanel, NotesHistory, StepRail, TaskBox } from "@/components/Guided";
 import { Icon } from "@/components/Icon";
 import { ProofList } from "@/components/Files";
+import { EmailButton } from "@/components/Email";
+import { callName, caseworkerUpdate, incomeReminder } from "@/lib/mail-text";
 import { ago, Empty, money, PersonLink, TextField, useToast } from "@/components/ui";
 
 export default function PlacementWorkspace() {
@@ -69,6 +71,11 @@ export default function PlacementWorkspace() {
             <PersonLink p={person} /> · {SOURCE_APPLICANT[p.source]}{c.caseworker ? <> · caseworker <PersonLink p={c.caseworker} />{c.caseworker.company ? ` (${c.caseworker.company})` : ""}</> : null}
             {c.bed ? <> · {bedName(c.house, c.bed)}</> : null}
           </div>
+          {c.caseworker ? (
+            <div className="mt-2">
+              <EmailButton small person={c.caseworker} label={`Email ${callName(c.caseworker)} an update`} {...caseworkerUpdate(state, p, person, c.caseworker)} about={{ placementId: p.id }} onSent={toast.show} />
+            </div>
+          ) : null}
         </div>
         <div className="flex flex-col items-end gap-2">
           <span className="faint flex items-center gap-2 text-[12.5px]" aria-live="polite"><span className="win lit" style={{ width: 9 }} aria-hidden="true" /> Saved {ago(p.savedAt)}</span>
@@ -173,8 +180,12 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
           {check("income", "Proof of income", "Pay stubs, a benefits letter (VA, SSI, SSDI), a voucher or a program letter all count the same.")}
           {check("consent", "Background check consent signed")}
         </ul>
-        {!p.checks.income && person.textOk ? (
-          <button className="btn self-start" onClick={() => { navigator.clipboard?.writeText(`Hi ${person.name.split(" ")[0]}, this is ${state.org.name}. To keep your spot on the waitlist, please send a photo of your proof of income (a pay stub or benefits letter). Thank you!`); toast.show("Reminder copied. Send it from your phone: texting from CoBunk arrives in build stage 3."); }}>
+        {!p.checks.income && person.email ? (
+          <div className="self-start">
+            <EmailButton person={person} label={`Email ${callName(person)} a reminder`} {...incomeReminder(state, person)} about={{ placementId: p.id }} onSent={toast.show} />
+          </div>
+        ) : !p.checks.income && person.textOk ? (
+          <button className="btn self-start" onClick={() => { navigator.clipboard?.writeText(incomeReminder(state, person).text); toast.show("Reminder copied. Send it from your phone."); }}>
             Copy a reminder text for {person.name}
           </button>
         ) : null}

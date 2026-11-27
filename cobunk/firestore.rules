@@ -12,6 +12,10 @@ rules_version = '2';
 //   orgs/{orgId}/residentInvites/{email}  member app invites, until they accept
 //   orgs/{orgId}/portal/{personId}        what that member may see, kept current by the team's app
 //   orgs/{orgId}/repairs/{id}             members may add a repair request for their own house
+//
+// Email. The team saves an email to orgs/{orgId}/outbox/{id}; the sendMail function (functions/)
+// looks up the recipient, sends it and writes back what happened. mailCounts/{orgId} (the daily
+// limit) is only for the function: no rule here allows it.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -27,9 +31,10 @@ service cloud.firestore {
     function residentPath(orgId, uid) { return /databases/$(database)/documents/orgs/$(orgId)/residents/$(uid); }
     function residentInvitePath(orgId, email) { return /databases/$(database)/documents/orgs/$(orgId)/residentInvites/$(email); }
     function portalPath(orgId, personId) { return /databases/$(database)/documents/orgs/$(orgId)/portal/$(personId); }
+    function personPath(orgId, personId) { return /databases/$(database)/documents/orgs/$(orgId)/people/$(personId); }
 
     // Lists with their own rules below, not the generic record rule.
-    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal']; }
+    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal', 'outbox']; }
 
     // Before this request.
     function isMember(orgId) { return signedIn() && exists(memberPath(orgId, request.auth.uid)); }
@@ -179,6 +184,39 @@ service cloud.firestore {
           && (!('photos' in request.resource.data) || myPhotos(orgId, request.resource.data.photos))
           && request.resource.data.createdAt is string
           && request.resource.data._o is number;
+      }
+
+      // ---------- email ----------
+
+      // The team saves an email; only the sendMail function changes it after that. The app picks
+      // what it's about (a person, or an invite), never the address: the function looks that up.
+      match /outbox/{id} {
+        allow read: if isMember(orgId);
+        allow create: if isMember(orgId)
+          && request.resource.data.keys().hasOnly(['id', 'kind', 'personId', 'inviteEmail', 'subject', 'text', 'createdBy', 'createdAt', 'status'])
+          && request.resource.data.id == id
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.status == 'queued'
+          && request.resource.data.createdAt is string
+          && request.resource.data.subject is string
+          && request.resource.data.subject.size() > 0 && request.resource.data.subject.size() <= 200
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 10000
+          && (
+            (request.resource.data.kind == 'message'
+              && !('inviteEmail' in request.resource.data)
+              && request.resource.data.personId is string
+              && exists(personPath(orgId, request.resource.data.personId)))
+            || (request.resource.data.kind == 'invite' && isOwner(orgId)
+              && !('personId' in request.resource.data)
+              && request.resource.data.inviteEmail is string
+              && exists(invitePath(orgId, request.resource.data.inviteEmail)))
+            || (request.resource.data.kind == 'memberInvite' && managesMembers(orgId)
+              && !('personId' in request.resource.data)
+              && request.resource.data.inviteEmail is string
+              && exists(residentInvitePath(orgId, request.resource.data.inviteEmail)))
+          );
+        allow update, delete: if false;
       }
 
       // Every list of records. Each record carries the company's id.

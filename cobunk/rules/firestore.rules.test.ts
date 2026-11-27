@@ -257,3 +257,54 @@ describe("the member app", () => {
     await assertFails(getDoc(doc(db(ROY), "orgs", ORG, "portal", "p-roy")));
   });
 });
+
+describe("email", () => {
+  const mail = (id: string, by: Who, extra: Record<string, unknown> = {}) => ({
+    id, kind: "message", personId: "p-kim", subject: "Your room", text: "It's ready.", createdBy: by.uid, createdAt: NOW, status: "queued", ...extra,
+  });
+  const out = (d: Firestore, id: string) => doc(d, "orgs", ORG, "outbox", id);
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore() as unknown as Firestore;
+      await setDoc(doc(d, "orgs", ORG, "people", "p-kim"), { id: "p-kim", orgId: ORG, name: "Kim", email: "kim@example.com", _o: 0 });
+      await setDoc(doc(d, "orgs", ORG, "residentInvites", "lee@example.com"), { email: "lee@example.com", personId: "p-lee", name: "Lee", orgName: "Sunrise", invitedBy: "Max", createdAt: NOW });
+    });
+  });
+
+  it("lets anyone on the team send a message to a person in their records", async () => {
+    await assertSucceeds(setDoc(out(db(MAX), "m1"), mail("m1", MAX)));
+    await assertSucceeds(getDoc(out(db(VIC), "m1")));
+    await assertFails(setDoc(out(db(EVE), "m2"), mail("m2", EVE)));
+    await assertFails(getDoc(out(db(EVE), "m1")));
+  });
+
+  it("never lets the app choose the address, the sender or the outcome", async () => {
+    const d = db(VIC);
+    await assertFails(setDoc(out(d, "m1"), mail("m1", VIC, { to: "anyone@example.com" })));
+    await assertFails(setDoc(out(d, "m1"), mail("m1", ANA)));
+    await assertFails(setDoc(out(d, "m1"), mail("m1", VIC, { status: "sent" })));
+    await assertFails(setDoc(out(d, "m1"), mail("m1", VIC, { personId: "p-nobody" })));
+    await assertFails(setDoc(out(d, "m1"), mail("m1", VIC, { subject: "" })));
+    await assertFails(setDoc(out(d, "m1"), mail("m1", VIC, { text: "x".repeat(10001) })));
+    await assertSucceeds(setDoc(out(d, "m1"), mail("m1", VIC)));
+    await assertFails(setDoc(out(d, "m1"), { ...mail("m1", VIC), status: "queued", text: "changed" }));
+    await assertFails(deleteDoc(out(d, "m1")));
+  });
+
+  it("lets only owners email a team invite, and managers a member app invite", async () => {
+    const team = (by: Who) => mail("i1", by, { kind: "invite", personId: undefined, inviteEmail: JOY.email });
+    const { personId: _p, ...teamInvite } = team(ANA);
+    void _p;
+    await assertFails(setDoc(out(db(VIC), "i1"), { ...teamInvite, createdBy: VIC.uid }));
+    await assertSucceeds(setDoc(out(db(ANA), "i1"), teamInvite));
+    await assertFails(setDoc(out(db(ANA), "i2"), { ...teamInvite, id: "i2", inviteEmail: "nobody@example.com" }));
+    const memberInvite = { ...teamInvite, id: "i3", kind: "memberInvite", inviteEmail: "lee@example.com", createdBy: MAX.uid };
+    await assertSucceeds(setDoc(out(db(MAX), "i3"), memberInvite));
+  });
+
+  it("keeps the daily count out of the app's reach", async () => {
+    await assertFails(getDoc(doc(db(ANA), "mailCounts", ORG)));
+    await assertFails(setDoc(doc(db(ANA), "mailCounts", ORG), { day: "2026-11-27", count: 0 }));
+  });
+});

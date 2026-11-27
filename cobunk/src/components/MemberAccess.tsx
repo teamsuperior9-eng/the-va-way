@@ -9,6 +9,7 @@ import { memberInviteMessage } from "@/lib/portal";
 import { useStore } from "@/lib/store";
 import type { Person } from "@/lib/types";
 import { fmtDate } from "./ui";
+import { InviteEmailButton } from "./Email";
 
 export type Links = { residents: Resident[]; invites: ResidentInvite[] };
 
@@ -77,6 +78,7 @@ export function MemberAccess({ person, links, onDone, hint = true }: { person: P
       ) : invite ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="chip y">Invited · {invite.email}</span>
+          <InviteEmailButton kind="memberInvite" inviteEmail={invite.email} subject={`Your member app for ${state.org.name}`} text={message(invite)} onDone={onDone} />
           <button className="btn sm" onClick={() => copy(invite)}>Copy invite message</button>
           {allowed ? <button className="btn sm" disabled={busy} onClick={() => run(() => deleteResidentInvite(firebase().db, orgId, invite.email), "Invite cancelled.")}>Cancel invite</button> : null}
         </div>
@@ -88,7 +90,7 @@ export function MemberAccess({ person, links, onDone, hint = true }: { person: P
         <div className="flex flex-wrap items-center gap-2">
           <button className="btn sm pri" disabled={busy} onClick={() => run(
             () => sendResidentInvite(firebase().db, orgId, { email: normEmail(person.email!), personId: person.id, name: person.name, orgName: state.org.name, invitedBy: acc.me?.name ?? "", createdAt: new Date().toISOString() }),
-            `Invite saved for ${person.email}. Copy the message and send it to them: CoBunk doesn't send email yet.`,
+            `Invite saved for ${person.email}. Email it to them from here, or copy the message.`,
           )}>{busy ? "Inviting…" : "Invite to the member app"}</button>
           <span className="faint text-[12.5px]">They sign up with {person.email}.</span>
         </div>
