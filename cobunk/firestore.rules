@@ -16,6 +16,9 @@ rules_version = '2';
 // Email. The team saves an email to orgs/{orgId}/outbox/{id}; the sendMail function (functions/)
 // looks up the recipient, sends it and writes back what happened. mailCounts/{orgId} (the daily
 // limit) is only for the function: no rule here allows it.
+//
+// RentCast. Find leads calls the findRentals and lookupOwner functions, which keep the API key.
+// rentcastCounts/{orgId} (the monthly limit) is only for them: no rule here allows it either.
 service cloud.firestore {
   match /databases/{database}/documents {
 

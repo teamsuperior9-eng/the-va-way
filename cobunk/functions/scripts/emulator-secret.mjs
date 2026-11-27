@@ -1,7 +1,10 @@
-// The emulator asks Google Secret Manager for RESEND_API_KEY unless .secret.local has one, which
-// takes about 20 seconds and fails. A placeholder skips that. The emulator never sends email
-// anyway (see src/index.ts), so the value is never used.
-import { existsSync, writeFileSync } from "node:fs";
+// The emulator asks Google Secret Manager for each secret (RESEND_API_KEY, RENTCAST_API_KEY) unless
+// .secret.local has it, which takes about 20 seconds and fails. A placeholder skips that. The
+// emulator never sends email or calls RentCast (see src/index.ts), so the values are never used.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
+const KEYS = ["RESEND_API_KEY", "RENTCAST_API_KEY"];
 const file = new URL("../.secret.local", import.meta.url);
-if (!existsSync(file)) writeFileSync(file, "RESEND_API_KEY=emulator-only\n");
+const have = existsSync(file) ? readFileSync(file, "utf8") : "";
+const missing = KEYS.filter((k) => !new RegExp(`^${k}=`, "m").test(have));
+if (missing.length) writeFileSync(file, `${have}${have && !have.endsWith("\n") ? "\n" : ""}${missing.map((k) => `${k}=emulator-only\n`).join("")}`);

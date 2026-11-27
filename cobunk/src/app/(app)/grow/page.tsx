@@ -43,7 +43,7 @@ export default function GrowPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
         <p className="muted mr-auto text-[14px]">How many houses it takes to reach your income goal, and when, starting from your real numbers.</p>
-        <Link className="btn sm" href="/leads">Start house hunt</Link>
+        <Link className="btn sm" href="/leads">Find leads</Link>
         <button className="btn sm pri" disabled={!changed} onClick={() => { act((s, now) => saveGrow(s, g, now)); toast.show("Plan saved."); }}>{changed ? "Save plan" : saved.savedOn ? `Saved ${fmtDate(saved.savedOn)}` : "Saved"}</button>
       </div>
 

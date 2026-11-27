@@ -63,7 +63,7 @@ describe("guided deal", () => {
     s = completeStep(s, id, NOW).state;
     expect(s.tasks.some((t) => t.title === "Call Mike S. about 14 Aspen Dr")).toBe(true);
 
-    // Step 2: the call logged in House hunt carries over; the rest blocks until answered.
+    // Step 2: the call logged in Leads carries over; the rest blocks until answered.
     expect(s.deals.find((d) => d.id === id)!.fields.callOutcome).toBe("Interested");
     const blocked = completeStep(s, id, NOW);
     expect(blocked.missing).toEqual(["Open to renting by the room?", "Best time to tour"]);

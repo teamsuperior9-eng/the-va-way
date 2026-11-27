@@ -63,7 +63,7 @@ export const DEAL_STEPS: DealStep[] = [
     title: "Lead found",
     owner: "VA",
     what: "Check you have the house and the owner's contact details. They're saved once on the house and person records.",
-    automatic: ["A call task for the VA, due today", "The lead shows in House hunt as Calling"],
+    automatic: ["A call task for the VA, due today", "The lead shows in Leads as Calling"],
     needs: (_d, h, p) => [
       { label: "Address", source: "record", value: h.address, ok: has(h.address) },
       { label: "Owner name", source: "record", value: p.name, ok: has(p.name) },

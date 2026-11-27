@@ -98,7 +98,7 @@ export const SETUP_STEPS: { key: string; t: string; what: string; href: string; 
   { key: "city", t: "Pick your city", what: "Choose a city with steady demand: jobs, a VA medical center or hospitals, and recent housing funding.", href: "/leads/market", cta: "Open Market check" },
   { key: "market", t: "Check the market", what: "Compare room prices nearby and the city's rules on unrelated adults per house.", href: "/leads/market", cta: "Open Market check" },
   { key: "prices", t: "Set room prices", what: "Run a deal check to see the profit at your room price.", href: "/deals/analyze", cta: "Open Analyze a deal", auto: (s) => s.deals.length > 0 },
-  { key: "outreach", t: "Start landlord outreach", what: "Add owners to House hunt and make your first calls.", href: "/leads", cta: "Open House hunt", auto: (s) => s.leads.some((l) => l.attempts > 0) },
+  { key: "outreach", t: "Start landlord outreach", what: "Find owners in Leads and make your first calls.", href: "/leads", cta: "Open Leads", auto: (s) => s.leads.some((l) => l.attempts > 0) },
   { key: "waitlist", t: "Build your waitlist", what: "Call agencies near your houses and add the people they refer.", href: "/partners/calls", cta: "Open Agency calls", auto: (s) => s.placements.length > 0 },
   { key: "rent", t: "Connect rent payments", what: "Connect your own Stripe account so members pay you directly.", href: "/settings/integrations", cta: "Open Integrations" },
   { key: "open", t: "Open your first house", what: "Sign a lease, finish the launch steps and open the beds.", href: "/launch", cta: "Open House launches", auto: (s) => s.launches.some((l) => l.status === "open") || s.houses.some((h) => h.status === "open" || h.status === "full") },
@@ -109,18 +109,18 @@ export function setupDone(s: AppState, key: string) {
   return !!s.settings.setup[key] || !!step?.auto?.(s);
 }
 
-export type Integration = { key: string; name: string; does: string; note?: string };
+export type Integration = { key: string; name: string; does: string; note?: string; built?: { href: string; cta: string } };
 
-/** Connections CoBunk will offer. Each one is set up with your own account; none are live in this build yet. */
+/** Connections CoBunk offers. Email and RentCast are built in; the rest will connect to your own accounts. */
 export const INTEGRATIONS: Integration[] = [
   { key: "stripe", name: "Stripe", does: "Rent, deposits and late fees, paid straight into your own account", note: "Money goes from members to your Stripe account. CoBunk never holds it." },
   { key: "twilio", name: "Twilio", does: "Business phone line, calls, texts and voicemail", note: "Texts go only to people who said yes to texts. No cold auto-texts." },
-  { key: "email", name: "Email", does: "CoBunk sends the emails you write: inbox replies, invites, reminders and caseworker updates", note: "Sent from \"Your company via CoBunk\". Replies go to your own email. Campaigns are still copied and sent by you." },
+  { key: "email", name: "Email", does: "CoBunk sends the emails you write: inbox replies, invites, reminders and caseworker updates", note: "Sent from \"Your company via CoBunk\". Replies go to your own email. Campaigns are still copied and sent by you.", built: { href: "/inbox/sent", cta: "See sent email" } },
   { key: "gcal", name: "Google Calendar", does: "Two-way sync for tours, move-ins and inspections" },
   { key: "quickbooks", name: "QuickBooks", does: "Send rent, bills and profit by house" },
   { key: "background", name: "Background checks", does: "Applicant consent and the report, on the placement" },
   { key: "padsplit", name: "PadSplit", does: "Import payout reports (CSV, no live link)" },
-  { key: "rentcast", name: "RentCast", does: "Listing facts and rent comps for Market check" },
+  { key: "rentcast", name: "RentCast", does: "Houses listed for rent in your area, and who owns a house, for Leads → Find leads", note: "Each search or owner lookup is one of your company's 40 a month. It gives owners' names and mailing addresses, not phone numbers.", built: { href: "/leads/find", cta: "Find leads" } },
   { key: "lob", name: "Lob", does: "Postcards and letters to owners" },
   { key: "facebook", name: "Facebook finder extension", does: "Searches Facebook in its own window. You send every message yourself." },
 ];

@@ -133,7 +133,7 @@ export function startDeal(s: AppState, leadId: string, now: string): { state: Ap
   const live = s.deals.find((d) => d.houseId === house.id && d.status !== "lost");
   if (live) return { state: s, dealId: live.id };
   const blank = blankDeal(uid("d"), s.org.id, { ...house, ownerId: house.ownerId ?? lead.personId }, now);
-  // A call already logged in House hunt carries into the First call step.
+  // A call already logged in Leads carries into the First call step.
   const called = lead.status !== "new" && lead.status !== "deal";
   const deal: Deal = called ? { ...blank, fields: { ...blank.fields, callOutcome: OUTCOME_LABEL[lead.status] } } : blank;
   let state: AppState = {

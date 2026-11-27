@@ -14,6 +14,7 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from "firebase/storage";
+import { connectFunctionsEmulator, getFunctions, type Functions } from "firebase/functions";
 
 const emulator = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === "1";
 
@@ -29,7 +30,7 @@ const config = {
 export const cloudEnabled = emulator || !!(config.apiKey && config.projectId);
 export const usingEmulator = emulator;
 
-let cached: { app: FirebaseApp; auth: Auth; db: Firestore; storage: FirebaseStorage } | null = null;
+let cached: { app: FirebaseApp; auth: Auth; db: Firestore; storage: FirebaseStorage; functions: Functions } | null = null;
 
 /** Firebase, started on first use in the browser. */
 export function firebase() {
@@ -44,11 +45,14 @@ export function firebase() {
   });
   // Files and photos (needs the Blaze plan on a real project).
   const storage = getStorage(app);
+  // Server code in functions/ that the app calls (RentCast searches).
+  const functions = getFunctions(app);
   if (emulator) {
     connectAuthEmulator(auth, "http://127.0.0.1:9199", { disableWarnings: true });
     connectFirestoreEmulator(db, "127.0.0.1", 8180);
     connectStorageEmulator(storage, "127.0.0.1", 9299);
+    connectFunctionsEmulator(functions, "127.0.0.1", 5101);
   }
-  cached = { app, auth, db, storage };
+  cached = { app, auth, db, storage, functions };
   return cached;
 }

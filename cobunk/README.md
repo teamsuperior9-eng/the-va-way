@@ -5,9 +5,9 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
 ## Stage 1: Find houses
 
 - **Today**: tasks for everyone (filter by Owner, VA, House manager or Bookkeeper), "Pick up where you left off" for unfinished deals, key numbers, calls to make, and recent activity.
-- **Leads**
-  - House hunt: every owner and house in one list. Add a lead without making duplicates (people are matched by phone or email, houses by address). Log calls with a call script. Start a deal.
-  - Facebook finder: see Stage 4.
+- **Leads** (one system since the Leads update; see "Leads and RentCast" below)
+  - Leads: every house from every source in one list, with stages New finds → To contact → Waiting on a reply → Interested → In a deal (or Not a fit). Add a lead without making duplicates (people are matched by phone or email, houses by address). Log calls with a call script. Start a deal.
+  - Find leads: search houses listed for rent (RentCast), and the Facebook searches.
   - Market check: compare nearby room prices and send the suggested price into a deal.
 - **Deals**
   - Pipeline: the six steps as columns, plus signed deals.
@@ -36,7 +36,7 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
 
 ## Stage 3: Run your homes
 
-- **Inbox**: one conversation per person, filtered by landlords, caseworkers, members and applicants. Ready-made replies for each role (templates, not AI). "Copy & log as sent" puts the message on their record; you can also log calls and messages you got. Text is turned off for anyone who hasn't agreed to texts. An owner who replies can be moved to Interested on the House hunt.
+- **Inbox**: one conversation per person, filtered by landlords, caseworkers, members and applicants. Ready-made replies for each role (templates, not AI). "Copy & log as sent" puts the message on their record; you can also log calls and messages you got. Text is turned off for anyone who hasn't agreed to texts. An owner who replies can be moved to Interested in Leads.
 - **Money**
   - Rent & bills: every payment due this month (weekly, every two weeks or monthly), what came in, who is late after the grace days, bills you pay, profit by house and deposits held apart from income. Record payments (including part payments), copy rent reminders and export the month for QuickBooks as CSV.
   - Rent plans: a default plan per house, late and returned-payment fees, and each member's plan.
@@ -59,10 +59,10 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
     - Unsubscribed people are skipped, and there is a daily limit and a sending window.
   - Announcements: one message to a whole group, copied for BCC and logged on each person.
 - **Grow plan**: set a monthly profit goal and see the filled beds, new houses, quarters, launch cash and team milestones it takes. It starts from this month's real profit per bed, and you can save the plan.
-- **Facebook finder**
+- **Facebook finder** (now part of Leads)
   - Posts are sorted into owner, agent and not-a-house. CoBunk reads the bedrooms, rent, phone and email and runs a quick deal check.
-  - You get a first message to edit and copy, and you can save the owner to House hunt.
-  - Searches are kept as a list. A post you found yourself can be pasted in and read the same way.
+  - New posts show in Leads as New finds. You get a first message to edit and copy, and you can make the post a lead.
+  - Searches are kept as a list in Find leads. A post you found yourself can be pasted in and read the same way.
   - The browser extension that runs the searches arrives with cloud accounts. You send every message, comment and group request yourself.
 - **Homeowner & ADU** (Deals tab):
   - Rent rooms in a home you live in.
@@ -184,6 +184,25 @@ Every email is from "Your company via CoBunk". Replies go to the email of the te
 3. If the sending address isn't `mail@cobunk.com`, set `MAIL_FROM` when you deploy (the CLI asks for it, or put it in `functions/.env.cobunk-app`).
 4. Publish the rules and the function: `firebase deploy --only firestore,functions`.
 
+## Leads and RentCast
+
+House hunt and the Facebook finder are now one system, **Leads**.
+- **Leads**: one list of every house you might lease, whatever it came from (a rental listing, Facebook, a mailer reply, county records, a referral). Each row shows where it came from, who to reach, the deal check and its stage. Filter by stage or source, or search.
+- **The side panel fits the lead**: who to call and what to say, the outcome buttons and Start the deal; the Facebook post and your first message for a post; the listing (days on market, agent or office) for a RentCast find. Every lead gets the same deal check.
+- **Find leads**: search houses listed for rent by city, state, ZIP, bedrooms, most rent, days listed and kind of house. Each result has the deal check and **Add to leads**. A house you already have shows as "In your leads" (matched by address), so nothing is added twice. The listing agent becomes the contact; with no one named on the listing, the lead waits as "Owner not known yet". Facebook searches, pasting a post and the safety rules are here too.
+- **Look up the owner** on any lead: the owner's name from public records, whether it's a person or a company or trust, their mailing address and whether they live there. A lead waiting for an owner takes their name. RentCast doesn't give phone numbers.
+- CoBunk never calls, texts or messages anyone from here. You do.
+
+**How it works**
+- The `findRentals` and `lookupOwner` functions (`functions/src/index.ts`) check the caller is on the company's team, take one request from the company's 40 a month (`rentcastCounts/{orgId}`, out of the app's reach) and call RentCast (`GET /listings/rental/long-term`, `GET /properties`). A failed call gives the request back.
+- The API key stays on the server. With no key (always so on the emulators) and in sample mode, both answer with made-up sample houses and owners, marked "Sample" everywhere they show.
+- What RentCast sends is turned into CoBunk's shapes in `functions/src/rentcast.ts`, shared with the app.
+
+**Turning it on for the real `cobunk-app` project** (needs the Blaze plan):
+1. Create a RentCast API account and an API key. The free plan has 50 requests a month and charges for each one after that; the 40-a-month limit is per company, so with several companies on one key pick a plan to match.
+2. Store the key as a secret: `firebase functions:secrets:set RENTCAST_API_KEY`.
+3. Deploy the functions: `firebase deploy --only functions`.
+
 ## Public site
 
 `/` is the landing page from the approved mockup (v35): the animated house cutaway, the street, "Follow one house" (five scenes you click through), tools, sample stories, pricing and FAQ.
@@ -198,10 +217,10 @@ Every email is from "Your company via CoBunk". Replies go to the email of the te
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads and email
+npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads, email, leads and RentCast
 npm run test:rules # firestore.rules and storage.rules against the emulators (needs Java)
 npm run test:mail  # the sendMail function on the emulators
-npm run emulators  # local sign-in, Firestore, file storage and the email function for accounts mode
+npm run emulators  # local sign-in, Firestore, file storage, email and RentCast (samples) for accounts mode
 npm run typecheck
 npm run lint
 npm run build
@@ -239,9 +258,12 @@ npm run build
 | `src/lib/attach.ts` | Uploads: storage paths, safe file names, what can be uploaded, who can open what, and attaching a file to the record it proves. Pure functions with tests. |
 | `src/lib/files.ts`, `src/components/Files.tsx` | Saving, opening and deleting the bytes (Firebase Storage or this browser), shrinking photos; upload buttons, photo thumbnails and file lists. |
 | `functions/src/compose.ts` | What an email from CoBunk looks like (sender, reply-to, footer), who may send which kind, size checks and the daily limit. Pure functions with tests, shared by the app and the server. |
-| `functions/src/index.ts`, `functions/src/resend.ts`, `functions/test/` | The `sendMail` function: checks an email, finds its recipient, counts it and sends it through Resend; with tests on the emulators. |
+| `functions/src/index.ts`, `functions/src/resend.ts`, `functions/test/` | The `sendMail` function: checks an email, finds its recipient, counts it and sends it through Resend; with tests on the emulators. Also `findRentals` and `lookupOwner` (RentCast). |
 | `src/lib/mail.tsx`, `src/lib/cloud/mail.ts`, `src/components/Email.tsx` | Sending from the app (Firestore outbox or this browser), each email's status, the email draft and invite buttons. |
 | `src/lib/mail-text.ts` | Ready-made emails: the caseworker update and the proof-of-income reminder. |
+| `src/lib/leads.ts` | The one list of leads (leads and Facebook posts, by stage), adding a RentCast find without duplicates and saving the owner on record. Pure functions with tests. |
+| `functions/src/rentcast.ts`, `src/lib/rentcast.ts` | RentCast searches and owner lookups: the query, reading what comes back, the monthly limit and sample results (shared); calling the functions from the app. |
+| `src/components/leads/` | The lead panel and owner lookup, the Facebook post panel, pasting a post, the RentCast search and the Facebook searches. |
 | `firestore.rules`, `storage.rules`, `rules/` | Who can read and change what, and who can open, add and delete files, with tests. |
 
 **Pages never talk to the database.** Every page changes data only through the functions in `ops*.ts` and the store's `act`, so sample mode and accounts mode share every page. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stages 1 to 3 (versions 1 to 3) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.

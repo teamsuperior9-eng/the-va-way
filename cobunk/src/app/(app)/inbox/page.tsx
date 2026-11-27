@@ -135,7 +135,7 @@ function ThreadView({ p, onDone }: { p: Person; onDone: (m: string) => void }) {
 
       {lead && repliedIn ? (
         <div className="flex flex-wrap items-center gap-2 rounded-[14px] bg-[#fff6d8] p-3 text-[14px]">
-          <span className="mr-auto">{p.name.split(" ")[0]} replied. Their lead is still <b>{lead.status.replace("_", " ")}</b> on the House hunt.</span>
+          <span className="mr-auto">{p.name.split(" ")[0]} replied. Their lead is still <b>{lead.status.replace("_", " ")}</b> in Leads.</span>
           <button className="btn sm pri" onClick={() => { act((s, now) => leadReplied(s, p.id, now)); onDone("Lead moved to Interested."); }}>Move to Interested</button>
         </div>
       ) : null}

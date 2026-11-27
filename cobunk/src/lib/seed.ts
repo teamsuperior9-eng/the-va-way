@@ -218,7 +218,7 @@ export function seed(): AppState {
   const ev = (id: string, date: string, title: string, kind: CalEvent["kind"], extra: Partial<CalEvent> = {}): CalEvent => ({ id, orgId: ORG_ID, date, title, kind, ...extra });
   const events: CalEvent[] = [
     ev("e1", "2026-11-26", "Caseworker call · Ms. Alvarez about Derrick's move-in", "tour", { time: "13:30", personId: "p-alvarez" }),
-    ev("e2", "2026-11-26", "House hunt call block · 60 min", "tour", { time: "15:00" }),
+    ev("e2", "2026-11-26", "Owner call block · 60 min", "tour", { time: "15:00" }),
     ev("e3", "2026-12-01", "Birch Ln seller-finance payment · $1,672", "money", { houseId: "birch" }),
     ev("e4", "2026-12-04", "Extinguisher check · 305 Elm St", "safe", { houseId: "elm" }),
     ev("e5", "2026-12-07", "Deep clean · 77 Oak Ct", "care", { houseId: "oak" }),

@@ -345,7 +345,7 @@ export function markThreadRead(s: AppState, personId: string): AppState {
   return { ...s, messages: s.messages.map((m) => (m.personId === personId ? { ...m, read: true } : m)) };
 }
 
-/** An owner replied: move their lead to Interested so it shows up on the House hunt. */
+/** An owner replied: move their lead to Interested so it shows up in Leads. */
 export function leadReplied(s: AppState, personId: string, now: string): AppState {
   const lead = s.leads.find((l) => l.personId === personId && ["new", "no_answer", "voicemail", "call_back"].includes(l.status));
   if (!lead) return s;

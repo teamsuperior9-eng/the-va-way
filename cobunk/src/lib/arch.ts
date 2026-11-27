@@ -55,7 +55,7 @@ export const MODULES: Record<ModuleKey, Module> = {
   calendar: { key: "calendar", area: "work", label: "Calendar & tasks", purpose: "Tours, move-ins, renewals and every task in one place", owner: "Everyone", buildStage: 2, tabs: [{ key: "cal", label: "Calendar & tasks", href: "/calendar" }],
     plan: ["Every task the guided steps create, by date", "Tours, move-ins, inspections and renewals", "Filter by person: owner, VA, house manager"] },
   leads: { key: "leads", area: "find", label: "Leads", purpose: "Owners and houses from every source in one list", owner: "VA", next: "deal", buildStage: 1,
-    tabs: [{ key: "hunt", label: "House hunt", href: "/leads" }, { key: "fb", label: "Facebook finder", href: "/leads/facebook" }, { key: "market", label: "Market check", href: "/leads/market" }] },
+    tabs: [{ key: "hunt", label: "Leads", href: "/leads" }, { key: "find", label: "Find leads", href: "/leads/find" }, { key: "market", label: "Market check", href: "/leads/market" }] },
   deal: { key: "deal", area: "find", label: "Deals", purpose: "One guided workspace per house, from first call to signed lease", owner: "Owner", next: "launch", buildStage: 1,
     tabs: [{ key: "pipeline", label: "Pipeline", href: "/deals" }, { key: "analyze", label: "Analyze a deal", href: "/deals/analyze" }, { key: "homeowner", label: "Homeowner & ADU", href: "/deals/homeowner" }] },
   launch: { key: "launch", area: "launch", label: "House launches", purpose: "Guided setup from signed lease to open beds", owner: "House manager", next: "placement", buildStage: 2,

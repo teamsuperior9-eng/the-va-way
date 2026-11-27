@@ -152,7 +152,7 @@ export default function TodayPage() {
           <section className="card flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <h3>Calls to make</h3>
-              <Link href="/leads" className="text-sm font-bold text-[var(--acc-ink)]">House hunt →</Link>
+              <Link href="/leads" className="text-sm font-bold text-[var(--acc-ink)]">Leads →</Link>
             </div>
             <ul className="flex flex-col gap-2">
               {calls.slice(0, 5).map((l) => {

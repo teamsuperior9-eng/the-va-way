@@ -58,6 +58,12 @@ export type House = {
   lease?: { start: string; end: string; rent: number; increase?: string };
   /** Rent plan new members at this house start on, from Money › Rent plans. */
   defaultPlan?: { plan: RentPlanKind; dueDay: number };
+  state?: string; // two letters, for owner lookups
+  zip?: string;
+  /** Found with Leads › Find leads: the RentCast listing it came from. */
+  listing?: { rentcastId: string; listedOn?: string; daysOnMarket?: number; contactKind?: "agent" | "office"; office?: string; sample?: boolean };
+  /** Who owns it, from public records (Leads › Look up the owner). */
+  ownerRecord?: { names: string[]; type?: "Individual" | "Organization"; mailing?: string; occupied?: boolean; checkedOn: string; sample?: boolean };
   createdAt: ISO;
 };
 

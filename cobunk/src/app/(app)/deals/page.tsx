@@ -21,7 +21,7 @@ export default function DealsPage() {
         <Link href="/leads" className="btn gold ml-auto"><Icon name="plus" size={16} strokeWidth={2.4} /> Start from a lead</Link>
       </div>
       {state.deals.length === 0 ? (
-        <Empty title="No deals yet">Start one from House hunt once an owner is open to it.</Empty>
+        <Empty title="No deals yet">Start one from Leads once an owner is open to it.</Empty>
       ) : (
         <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3">
           {cols.map((c, i) => (

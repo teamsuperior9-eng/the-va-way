@@ -116,9 +116,9 @@ export default function HomeownerPage() {
               </li>
             ))}
           </ol>
-          <p className="text-[14px]">Good homeowner leads: someone moving in with family, tired of tenant turnover, or heirs deciding whether to sell. Add them in House hunt with &ldquo;referral&rdquo; or &ldquo;other&rdquo; as the source.</p>
+          <p className="text-[14px]">Good homeowner leads: someone moving in with family, tired of tenant turnover, or heirs deciding whether to sell. Add them in Leads with &ldquo;referral&rdquo; or &ldquo;other&rdquo; as the source.</p>
           <div className="flex flex-wrap gap-2">
-            <Link className="btn" href="/leads">Add a homeowner to House hunt</Link>
+            <Link className="btn" href="/leads">Add a homeowner to Leads</Link>
             <Link className="btn pri" href="/deals/analyze">Build a company lease offer →</Link>
           </div>
         </section>

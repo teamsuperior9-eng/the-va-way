@@ -153,7 +153,7 @@ export function updatePost(s: AppState, id: string, patch: Partial<FbPost>): App
   return { ...s, posts: s.posts.map((p) => (p.id === id ? { ...p, ...patch } : p)) };
 }
 
-/** Saves the owner and house to House hunt (once: seeing the post again adds nothing new). */
+/** Saves the owner and house to Leads (once: seeing the post again adds nothing new). */
 export function savePost(s: AppState, id: string, input: { address: string; ownerName?: string; phone?: string; email?: string }, now: string): AppState {
   const p = s.posts.find((x) => x.id === id);
   if (!p || p.leadId) return s;

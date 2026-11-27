@@ -10,7 +10,7 @@ const GROUPS: { title: string; statuses: HouseStatus[]; note: string }[] = [
   { title: "Running", statuses: ["full", "open"], note: "Members living here and paying rent" },
   { title: "Launching", statuses: ["launching"], note: "Signed. Getting ready to open beds" },
   { title: "In a deal", statuses: ["deal"], note: "Being worked in Deals" },
-  { title: "Leads", statuses: ["lead"], note: "In House hunt" },
+  { title: "Leads", statuses: ["lead"], note: "In Leads" },
 ];
 
 export default function HousesPage() {

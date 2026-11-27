@@ -105,7 +105,7 @@ describe("Facebook finder", () => {
     expect(readPost("Renting one room in my house, $650").who).toBe("not_house");
   });
 
-  it("checks the deal and saves the owner to House hunt once", () => {
+  it("checks the deal and saves the owner to Leads once", () => {
     const s0 = seed();
     expect(postCheck(s0, { who: "owner", bedrooms: 5, rent: 2100 }).tone).toBe("g");
     expect(postCheck(s0, { who: "owner", bedrooms: 2, rent: 3400 }).tone).toBe("r");

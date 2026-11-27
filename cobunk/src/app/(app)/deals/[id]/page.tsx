@@ -66,7 +66,7 @@ export default function DealWorkspace() {
     const reason = prompt("Why is this deal closing? (optional)");
     if (reason === null) return;
     act((s, now) => loseDeal(s, d!.id, reason, now));
-    toast.show("Deal closed. The lead stays in House hunt as Not interested.");
+    toast.show("Deal closed. The lead stays in Leads as Not a fit.");
   }
 
   return (

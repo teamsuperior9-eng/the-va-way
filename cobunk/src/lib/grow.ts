@@ -214,7 +214,7 @@ export function postDraft(s: AppState, p: Pick<FbPost, "who" | "bedrooms" | "are
 export const POST_STATUS: Record<FbPost["status"], { text: string; tone: string }> = {
   new: { text: "New", tone: "b" },
   messaged: { text: "Messaged", tone: "y" },
-  saved: { text: "In House hunt", tone: "g" },
+  saved: { text: "In your leads", tone: "g" },
   skipped: { text: "Skipped", tone: "" },
 };
 

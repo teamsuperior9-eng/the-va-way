@@ -2,25 +2,25 @@ import Link from "next/link";
 import { INTEGRATIONS } from "@/lib/settings-data";
 
 export default function IntegrationsPage() {
-  const MAIN = ["stripe", "twilio", "email"];
+  const MAIN = ["email", "rentcast", "stripe", "twilio"];
   const main = INTEGRATIONS.filter((i) => MAIN.includes(i.key));
   const rest = INTEGRATIONS.filter((i) => !MAIN.includes(i.key));
   return (
     <div className="flex flex-col gap-5">
       <section className="card dusk flex flex-col gap-2 !border-0">
-        <h2 className="text-[22px] text-white">Email is built in. The rest connect to your own accounts</h2>
-        <p className="max-w-[70ch] text-[14.5px] text-[#bcd2cf]">CoBunk sends the emails you write, with replies going to your own email. Payments and texts will use your own Stripe and Twilio accounts, so money and messages go straight between you and your members.</p>
+        <h2 className="text-[22px] text-white">Email and RentCast are built in. The rest connect to your own accounts</h2>
+        <p className="max-w-[70ch] text-[14.5px] text-[#bcd2cf]">CoBunk sends the emails you write, with replies going to your own email, and searches RentCast for houses to lease. Payments and texts will use your own Stripe and Twilio accounts, so money and messages go straight between you and your members.</p>
       </section>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         {main.map((i) => (
           <section key={i.key} className="card flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <h3>{i.name}</h3>
-              <span className={`chip ${i.key === "email" ? "g" : ""}`}>{i.key === "email" ? "Built in" : "Coming next"}</span>
+              <span className={`chip ${i.built ? "g" : ""}`}>{i.built ? "Built in" : "Coming next"}</span>
             </div>
             <p className="text-[14px]">{i.does}</p>
             {i.note ? <p className="muted text-[13px]">{i.note}</p> : null}
-            {i.key === "email" ? <Link className="btn self-start" href="/inbox/sent">See sent email</Link> : <button className="btn self-start" disabled>Connect</button>}
+            {i.built ? <Link className="btn self-start" href={i.built.href}>{i.built.cta}</Link> : <button className="btn self-start" disabled>Connect</button>}
           </section>
         ))}
       </div>
