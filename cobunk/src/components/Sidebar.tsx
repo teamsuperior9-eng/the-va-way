@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MODULES, NAV, locate, moduleHref, type ModuleKey } from "@/lib/arch";
+import { LIVE_STAGE, MODULES, NAV, locate, moduleHref, type ModuleKey } from "@/lib/arch";
 import { useStore } from "@/lib/store";
 import { dayString } from "@/lib/ops";
 import { Icon, Logo } from "./Icon";
@@ -17,6 +17,9 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
     home: state.tasks.filter((t) => !t.done && t.due && t.due <= today).length,
     leads: state.leads.filter((l) => l.status === "new" || l.status === "call_back" || l.status === "interested").length,
     deal: state.deals.filter((d) => d.status === "active").length,
+    launch: state.launches.filter((l) => l.status === "active").length,
+    rooms: state.houses.filter((h) => h.status === "open" || h.status === "full").flatMap((h) => h.rooms.flatMap((r) => r.beds)).filter((b) => b.status === "open" && !b.matchedId).length,
+    placement: state.placements.filter((p) => p.status === "active").length,
   };
 
   return (
@@ -34,7 +37,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
           {g.label ? <div className="grp">{g.label}</div> : null}
           {g.keys.map((k) => {
             const m = MODULES[k];
-            const soon = m.buildStage > 1;
+            const soon = m.buildStage > LIVE_STAGE;
             const n = badge[k];
             return (
               <Link key={k} href={moduleHref(k)} onClick={onNavigate} className={`item ${here === k ? "on" : ""} ${soon ? "soon" : ""}`} aria-current={here === k ? "page" : undefined}>
@@ -48,7 +51,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
       ))}
 
       <div className="mt-auto px-3 pt-6 text-[12px] leading-relaxed text-[#7e9a9d]">
-        Stage 1 of 4 is live: <b className="text-[#cfe3df]">Find houses</b>, plus Today, Houses and People.
+        Stages 1 and 2 of 4 are live: <b className="text-[#cfe3df]">find houses, launch them and fill the rooms</b>.
       </div>
     </nav>
   );

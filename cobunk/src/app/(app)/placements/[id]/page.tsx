@@ -1,0 +1,327 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useState } from "react";
+import { useStore } from "@/lib/store";
+import { addNote, updatePerson } from "@/lib/ops";
+import { bedChoices, completePlacementStep, declinePlacement, goToPlacementStep, holdBed, updatePlacement, withdrawPlacement } from "@/lib/ops-fill";
+import { PLACEMENT_STEPS, RENT_PLAN_LABEL, SOURCE_APPLICANT, bedName, placementCtx, placementLabel, planAmount, proRated, type PlacementCtx, type RentPlan } from "@/lib/placement-steps";
+import { firstOpen } from "@/lib/flow";
+import type { ApplicantSource, Placement, ScreenResult } from "@/lib/types";
+import { CheckRow, NeedsPanel, NotesHistory, StepRail, TaskBox } from "@/components/Guided";
+import { Icon } from "@/components/Icon";
+import { ago, Empty, fmtDate, money, PersonLink, TextField, useToast } from "@/components/ui";
+
+export default function PlacementWorkspace() {
+  const { id } = useParams<{ id: string }>();
+  const { state, act } = useStore();
+  const router = useRouter();
+  const toast = useToast();
+  const [tried, setTried] = useState(false);
+
+  const p = state.placements.find((x) => x.id === id);
+  const c = p && placementCtx(state, p);
+  if (!p || !c) return <Empty title="We couldn't find that placement">It may have been removed. <Link className="underline" href="/placements">Back to the waitlist</Link></Empty>;
+  const { person } = c;
+
+  const N = PLACEMENT_STEPS.length;
+  const closed = p.status !== "active";
+  const stepIdx = Math.min(p.step, N - 1);
+  const step = PLACEMENT_STEPS[stepIdx];
+  const needs = step.needs(c);
+  const missing = needs.filter((n) => !n.ok);
+  const revisiting = p.completed.includes(stepIdx);
+  const lab = placementLabel(p);
+  const tasks = state.tasks.filter((t) => t.placementId === p.id || (t.personId === person.id && !t.dealId));
+  const log = state.activities.filter((a) => a.placementId === p.id || a.personId === person.id);
+  const patch = (fn: (x: Placement) => Placement) => act((s, now) => updatePlacement(s, p.id, fn, now));
+
+  function finish() {
+    setTried(true);
+    if (revisiting) {
+      act((s, now) => goToPlacementStep(s, p!.id, firstOpen(p!.completed, N), now));
+      setTried(false);
+      return;
+    }
+    let miss: string[] = [];
+    act((s, now) => {
+      const r = completePlacementStep(s, p!.id, now);
+      miss = r.missing;
+      return r.state;
+    });
+    if (miss.length) return toast.show(`Still needed: ${miss.join(", ")}.`);
+    setTried(false);
+    toast.show(stepIdx === N - 1 ? `${person.name} moved in. Their window is lit on the Room board.` : `${step.title} done. Next: ${PLACEMENT_STEPS[stepIdx + 1].title}.`);
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <section className="card flex flex-wrap items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-[26px]">{person.name}</h2>
+            <span className={`chip ${lab.tone}`}>{lab.text}</span>
+            {!closed ? <span className="chip g">Step {stepIdx + 1} of {N}</span> : null}
+          </div>
+          <div className="muted mt-1 text-sm">
+            <PersonLink p={person} /> · {SOURCE_APPLICANT[p.source]}{c.caseworker ? <> · caseworker <PersonLink p={c.caseworker} />{c.caseworker.company ? ` (${c.caseworker.company})` : ""}</> : null}
+            {c.bed ? <> · {bedName(c.house, c.bed)}</> : null}
+          </div>
+        </div>
+        <div className="flex flex-col items-end gap-2">
+          <span className="faint flex items-center gap-2 text-[12.5px]" aria-live="polite"><span className="win lit" style={{ width: 9 }} aria-hidden="true" /> Saved {ago(p.savedAt)}</span>
+          <div className="flex flex-wrap justify-end gap-2">
+            {person.phone ? <a className="btn sm" href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}><Icon name="phone" size={14} /> Call</a> : null}
+            {!closed ? <button className="btn sm ghost danger" onClick={() => { if (confirm(`Mark ${person.name} as withdrawn from the waitlist?`)) act((s, now) => withdrawPlacement(s, p.id, now)); }}>They withdrew</button> : null}
+            <button className="btn sm" onClick={() => { toast.show("Saved. It's on Today under Pick up where you left off."); setTimeout(() => router.push("/today"), 700); }}>Save &amp; finish later</button>
+          </div>
+        </div>
+      </section>
+
+      <StepRail steps={PLACEMENT_STEPS} completed={p.completed} current={closed ? -1 : stepIdx} onPick={(i) => act((s, now) => goToPlacementStep(s, p.id, i, now))} disabled={closed} label="Placement steps" cols="lg:grid-cols-6" />
+
+      {closed ? (
+        <Closed c={c} />
+      ) : (
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <section className="card flex flex-col gap-5">
+            <div>
+              <div className="text-[12px] font-bold uppercase tracking-[.1em] text-[#7a888c]">Step {stepIdx + 1} · {step.owner}</div>
+              <h2 className="mt-1 text-[24px]">{step.title}</h2>
+              <p className="muted mt-1 max-w-[70ch] text-[15px]">{step.what}</p>
+            </div>
+            <StepForm c={c} patch={patch} />
+          </section>
+          <aside className="flex flex-col gap-4">
+            <NeedsPanel needs={needs} tried={tried} automatic={step.automatic} link={step.link ? { href: step.link.href(c), label: step.link.label } : undefined}>
+              <button className="btn pri w-full" onClick={finish}>
+                {revisiting ? "Save & back to the current step" : missing.length ? `Finish step (${missing.length} left)` : step.key === "screening" ? "Approve & hold the bed" : stepIdx === N - 1 ? "Finish: moved in" : "Finish step"}
+                <Icon name="arrow" size={16} strokeWidth={2.2} />
+              </button>
+            </NeedsPanel>
+            <TaskBox title="Tasks for this person" tasks={tasks} />
+          </aside>
+        </div>
+      )}
+
+      <NotesHistory log={log} savedText="Saved on their record." onSave={(text) => act((s, now) => addNote(s, text, { personId: person.id }, now))} />
+      {toast.node}
+    </div>
+  );
+}
+
+function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) => Placement) => void }) {
+  const { state, act } = useStore();
+  const toast = useToast();
+  const { p, person } = c;
+  const key = PLACEMENT_STEPS[Math.min(p.step, PLACEMENT_STEPS.length - 1)].key;
+  const setField = (k: string, v: string) => patch((x) => ({ ...x, fields: { ...x.fields, [k]: v } }));
+  const check = (k: string, label: string, hint?: string) => <CheckRow key={k} label={label} hint={hint} checked={!!p.checks[k]} onChange={(v) => patch((x) => ({ ...x, checks: { ...x.checks, [k]: v } }))} />;
+
+  if (key === "inquiry") {
+    const caseworkers = state.people.filter((x) => x.roles.includes("caseworker"));
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="chip g self-start">Changes here save to {person.name}&apos;s record</div>
+        <div className="grid gap-4 md:grid-cols-3">
+          <TextField label="Name" value={person.name} onChange={(v) => act((s) => updatePerson(s, person.id, { name: v }))} />
+          <TextField label="Phone" type="tel" value={person.phone ?? ""} onChange={(v) => act((s) => updatePerson(s, person.id, { phone: v }))} />
+          <TextField label="Email" type="email" value={person.email ?? ""} onChange={(v) => act((s) => updatePerson(s, person.id, { email: v }))} />
+          <label className="field">
+            Came from
+            <select className="select" value={p.source} onChange={(e) => patch((x) => ({ ...x, source: e.target.value as ApplicantSource }))}>
+              {Object.entries(SOURCE_APPLICANT).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
+          {p.source === "referral" ? (
+            <label className="field">
+              Caseworker
+              <select className="select" value={p.caseworkerId ?? ""} onChange={(e) => { const cw = state.people.find((x) => x.id === e.target.value); patch((x) => ({ ...x, caseworkerId: cw?.id, agencyId: cw?.agencyId })); }}>
+                <option value="">Choose…</option>
+                {caseworkers.map((cw) => <option key={cw.id} value={cw.id}>{cw.name}{cw.company ? ` · ${cw.company}` : ""}</option>)}
+              </select>
+            </label>
+          ) : null}
+          <TextField label="Wants to move by" type="date" value={p.fields.wantsBy ?? ""} onChange={(v) => patch((x) => ({ ...x, fields: { ...x.fields, wantsBy: v, moveIn: x.fields.moveIn || v } }))} />
+        </div>
+        <label className="check"><input type="checkbox" checked={person.textOk} onChange={(e) => act((s) => updatePerson(s, person.id, { textOk: e.target.checked }))} /><span>{person.name} said yes to texts</span></label>
+        <TextField label="Accommodations (only what helps find the right bed)" value={p.fields.note ?? ""} onChange={(v) => setField("note", v)} placeholder="Needs a ground-floor room" />
+      </div>
+    );
+  }
+
+  if (key === "application") {
+    return (
+      <div className="flex flex-col gap-4">
+        <ul className="grid gap-2 md:grid-cols-2">
+          {check("applied", "Application filled in", "Same questions for everyone: contact details, move-in date, income, and an emergency contact.")}
+          {check("rulesRead", "Read the house rules", "The rules every member signs.")}
+        </ul>
+        <TextField label="Move-in date" type="date" value={p.fields.moveIn ?? ""} onChange={(v) => setField("moveIn", v)} />
+        <Link href="/launch/rules" className="text-[13.5px] font-bold text-[var(--acc-ink)]">See the house rules →</Link>
+      </div>
+    );
+  }
+
+  if (key === "documents") {
+    return (
+      <div className="flex flex-col gap-4">
+        <ul className="grid gap-2 md:grid-cols-3">
+          {check("id", "Photo ID")}
+          {check("income", "Proof of income", "Pay stubs, a benefits letter (VA, SSI, SSDI), a voucher or a program letter all count the same.")}
+          {check("consent", "Background check consent signed")}
+        </ul>
+        {!p.checks.income && person.textOk ? (
+          <button className="btn self-start" onClick={() => { navigator.clipboard?.writeText(`Hi ${person.name.split(" ")[0]}, this is ${state.org.name}. To keep your spot on the waitlist, please send a photo of your proof of income (a pay stub or benefits letter). Thank you!`); toast.show("Reminder copied. Send it from your phone: texting from CoBunk arrives in build stage 3."); }}>
+            Copy a reminder text for {person.name}
+          </button>
+        ) : null}
+        <p className="faint text-[12.5px]">Uploads arrive with Documents in build stage 3. For now, keep the files somewhere safe and tick them here.</p>
+        {toast.node}
+      </div>
+    );
+  }
+
+  if (key === "screening") return <Screening c={c} patch={patch} />;
+
+  if (key === "agreement") {
+    const plan = (p.fields.plan as RentPlan) || "";
+    const price = c.bed?.price ?? 0;
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="field">
+          Rent plan
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Rent plan">
+            {(Object.keys(RENT_PLAN_LABEL) as RentPlan[]).map((k) => (
+              <button key={k} className={`btn sm ${plan === k ? "pri" : ""}`} aria-pressed={plan === k} onClick={() => setField("plan", k)}>
+                {RENT_PLAN_LABEL[k]} · {money(planAmount(price, k))}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="grid gap-3 text-[14px] md:grid-cols-3">
+          <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">Bed</b>{bedName(c.house, c.bed) || "Choose a bed in screening"}</div>
+          <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">First payment</b>{p.fields.moveIn ? `${money(proRated(price, p.fields.moveIn))} for the rest of ${fmtDate(p.fields.moveIn, { month: "long" })}` : "Needs a move-in date"}</div>
+          <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">Deposit</b>{money(state.settings.deposit)}, held in the separate deposit account</div>
+        </div>
+        <ul className="grid gap-2 md:grid-cols-2">
+          {check("agreement", "Membership agreement and house rules signed")}
+          {check("deposit", "Deposit paid")}
+        </ul>
+        <p className="faint text-[12.5px]">E-signatures and online rent arrive with Documents and Money in build stage 3.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-4 md:grid-cols-2">
+        <TextField label="Move-in date" type="date" value={p.fields.moveIn ?? ""} onChange={(v) => setField("moveIn", v)} />
+        <TextField label="Time" type="time" value={p.fields.moveInTime ?? ""} onChange={(v) => setField("moveInTime", v)} />
+      </div>
+      <ul className="grid gap-2 md:grid-cols-2">
+        {check("keys", "Keys handed over")}
+        {check("walkthrough", "Room walk-through with photos", "Walk the room together and note anything already worn or broken.")}
+      </ul>
+    </div>
+  );
+}
+
+const RESULT: { v: ScreenResult; label: string; cls: string }[] = [
+  { v: "pass", label: "Pass", cls: "pri" },
+  { v: "waiting", label: "Waiting", cls: "" },
+  { v: "fail", label: "Doesn't meet it", cls: "danger" },
+];
+
+function Screening({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) => Placement) => void }) {
+  const { state, act } = useStore();
+  const { p, person } = c;
+  const [rule, setRule] = useState("");
+  const rules = state.settings.screeningRules;
+  const failed = rules.filter((r) => p.screen[r.id] === "fail");
+  const choices = bedChoices(state, person.id);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[16px]">Screening rules (the same for everyone)</h3>
+          <Link className="text-[13px] font-bold text-[var(--acc-ink)]" href="/placements/rules">Edit rules →</Link>
+        </div>
+        <ul className="flex flex-col gap-2">
+          {rules.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-[14px] border border-[var(--line)] p-3">
+              <span className="min-w-0 flex-1 text-[14px] font-semibold">{r.text}</span>
+              <div className="flex gap-1" role="group" aria-label={r.text}>
+                {RESULT.map((x) => (
+                  <button key={x.v} className={`btn sm ${p.screen[r.id] === x.v ? x.cls || "gold" : "ghost"}`} aria-pressed={p.screen[r.id] === x.v} onClick={() => patch((y) => ({ ...y, screen: { ...y.screen, [r.id]: x.v } }))}>{x.label}</button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <h3 className="text-[16px]">Bed</h3>
+        {c.bed ? <div className="chip g self-start">Holding {bedName(c.house, c.bed)}</div> : null}
+        <ul className="grid gap-2 md:grid-cols-2">
+          {choices.slice(0, 6).map(({ house, bed, room, when }) => {
+            const on = c.bed?.id === bed.id;
+            return (
+              <li key={bed.id}>
+                <button className={`flex w-full items-center gap-3 rounded-[14px] border p-3 text-left ${on ? "border-[var(--acc)] bg-[#f1faf5]" : "border-[var(--line)] bg-white hover:border-[var(--acc)]"}`} aria-pressed={on} onClick={() => act((s, now) => holdBed(s, p.id, house.id, bed.id, now))}>
+                  <span className={`win ${bed.status === "open" ? "open" : bed.status === "setup" ? "setup" : "turn"}`} style={{ width: 16 }} aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <b className="block text-[14px]">{house.address} · {room}, bed {bed.label}</b>
+                    <span className="faint text-[12.5px]">{money(bed.price)} a month · {when}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {!choices.length ? <p className="muted text-sm">No open beds right now. They stay on the waitlist until one opens.</p> : null}
+      </div>
+
+      <div className="flex flex-col gap-2 rounded-[16px] border border-[#f3c2bb] bg-[#fff8f6] p-4">
+        <b className="text-[14px]">Not approving?</b>
+        <p className="muted text-[13.5px]">Choose the written rule the decision is based on. CoBunk saves it on the record and makes a task to send the notice with the reason.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="select !w-auto" value={rule} onChange={(e) => setRule(e.target.value)} aria-label="Rule the decision is based on">
+            <option value="">Choose the rule…</option>
+            {(failed.length ? failed : rules).map((r) => <option key={r.id} value={r.id}>{r.text}</option>)}
+          </select>
+          <button className="btn sm danger" disabled={!rule} onClick={() => { if (confirm(`Decline ${person.name}, based on "${rules.find((r) => r.id === rule)?.text}"?`)) act((s, now) => declinePlacement(s, p.id, rule, now)); }}>Decline (reason required)</button>
+        </div>
+      </div>
+      <p className="faint text-[12.5px]">CoBunk doesn&apos;t ask for diagnoses, medical records, religion or ethnicity, and won&apos;t let a rule depend on where income comes from.</p>
+    </div>
+  );
+}
+
+function Closed({ c }: { c: PlacementCtx }) {
+  const { p, person } = c;
+  if (p.status === "moved_in") {
+    return (
+      <section className="card dusk flex flex-col items-start gap-4 !border-0 !p-8">
+        <span className="chip y">Moved in {ago(p.movedInAt)}</span>
+        <h2 className="text-[30px] text-white">{person.name} is home.</h2>
+        <span className="win lit" style={{ width: 40 }} aria-hidden="true" />
+        <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">{bedName(c.house, c.bed) || "Their bed"} is lit on the Room board. {c.caseworker ? `${c.caseworker.name} has been told.` : ""}</p>
+        <div className="flex flex-wrap gap-2">
+          <Link className="btn gold" href="/rooms">Open the Room board</Link>
+          <Link className="btn" href={`/people/${person.id}`}>Their record</Link>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="card flex flex-col gap-3">
+      <h3>{p.status === "declined" ? "Not approved" : "Withdrew from the waitlist"}</h3>
+      {p.declineRule ? <p className="text-[14px]">Based on the written rule: <b>&ldquo;{p.declineRule}&rdquo;</b>. Send the notice with this reason.</p> : <p className="muted text-[14px]">Their record stays in People. Add them again any time.</p>}
+      <Link className="btn self-start" href="/placements">Back to the waitlist</Link>
+    </section>
+  );
+}

@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { dayString, toggleTask, totals } from "@/lib/ops";
 import { DEAL_STEPS, stepTitle } from "@/lib/deal-steps";
+import { LAUNCH_STEPS } from "@/lib/launch-steps";
+import { PLACEMENT_STEPS } from "@/lib/placement-steps";
 import type { TaskOwner } from "@/lib/types";
 import { Icon } from "@/components/Icon";
 import { ago, dueLabel, Empty, LeadChip, money, Stat, Windows } from "@/components/ui";
@@ -21,6 +23,12 @@ export default function TodayPage() {
   const beds = running.flatMap((h) => h.rooms.flatMap((r) => r.beds));
 
   const resume = state.deals.filter((d) => d.status === "active").sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  type Resume = { id: string; href: string; title: string; sub: string; done: number; total: number; next: string; savedAt: string; kind: string };
+  const pickUp: Resume[] = [
+    ...resume.map((d) => ({ id: d.id, href: `/deals/${d.id}`, title: state.houses.find((x) => x.id === d.houseId)?.address ?? "Deal", sub: `${state.people.find((x) => x.id === d.ownerId)?.name ?? "Owner"} · Step ${Math.min(d.step, DEAL_STEPS.length - 1) + 1} of ${DEAL_STEPS.length}`, done: d.completed.length, total: DEAL_STEPS.length, next: stepTitle(d.step, d), savedAt: d.savedAt, kind: "Deal" })),
+    ...state.launches.filter((l) => l.status === "active").map((l) => ({ id: l.id, href: `/launch/${l.id}`, title: state.houses.find((x) => x.id === l.houseId)?.address ?? "Launch", sub: `Launch · Step ${Math.min(l.step, LAUNCH_STEPS.length - 1) + 1} of ${LAUNCH_STEPS.length}`, done: l.completed.length, total: LAUNCH_STEPS.length, next: LAUNCH_STEPS[Math.min(l.step, LAUNCH_STEPS.length - 1)].title, savedAt: l.savedAt, kind: "Launch" })),
+    ...state.placements.filter((p) => p.status === "active").map((p) => ({ id: p.id, href: `/placements/${p.id}`, title: state.people.find((x) => x.id === p.personId)?.name ?? "Applicant", sub: `Placement · Step ${Math.min(p.step, PLACEMENT_STEPS.length - 1) + 1} of ${PLACEMENT_STEPS.length}`, done: p.completed.length, total: PLACEMENT_STEPS.length, next: PLACEMENT_STEPS[Math.min(p.step, PLACEMENT_STEPS.length - 1)].title, savedAt: p.savedAt, kind: "Placement" })),
+  ].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   const tasks = state.tasks
     .filter((x) => who === "Everyone" || x.owner === who)
     .filter((x) => showDone || !x.done)
@@ -57,28 +65,24 @@ export default function TodayPage() {
       <section className="card flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h3>Pick up where you left off</h3>
-          <Link href="/deals" className="text-sm font-bold text-[var(--acc-ink)]">All deals →</Link>
+          <span className="faint text-[13px]">{pickUp.length > 6 ? `Showing 6 of ${pickUp.length}: ` : ""}deals, launches and placements</span>
         </div>
-        {resume.length ? (
+        {pickUp.length ? (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {resume.map((d) => {
-              const h = state.houses.find((x) => x.id === d.houseId);
-              const p = state.people.find((x) => x.id === d.ownerId);
-              return (
-                <Link key={d.id} href={`/deals/${d.id}`} className="flex flex-col gap-2 rounded-[16px] border border-[var(--line)] bg-white p-4 no-underline transition hover:-translate-y-0.5 hover:border-[var(--acc)]">
-                  <div className="flex items-center justify-between gap-2">
-                    <b>{h?.address}</b>
-                    <span className="faint text-[12px]">{ago(d.savedAt)}</span>
-                  </div>
-                  <div className="muted text-[13px]">{p?.name} · Step {Math.min(d.step, DEAL_STEPS.length - 1) + 1} of {DEAL_STEPS.length}</div>
-                  <div className="bar" aria-hidden="true"><span style={{ width: `${(d.completed.length / DEAL_STEPS.length) * 100}%` }} /></div>
-                  <div className="text-[13px] font-bold text-[var(--acc-ink)]">Continue: {stepTitle(d.step, d)} →</div>
-                </Link>
-              );
-            })}
+            {pickUp.slice(0, 6).map((r) => (
+              <Link key={r.id} href={r.href} className="flex flex-col gap-2 rounded-[16px] border border-[var(--line)] bg-white p-4 no-underline transition hover:-translate-y-0.5 hover:border-[var(--acc)]">
+                <div className="flex items-center justify-between gap-2">
+                  <b className="truncate">{r.title}</b>
+                  <span className="faint flex-none text-[12px]">{ago(r.savedAt)}</span>
+                </div>
+                <div className="muted text-[13px]">{r.sub}</div>
+                <div className="bar" aria-hidden="true"><span style={{ width: `${(r.done / r.total) * 100}%` }} /></div>
+                <div className="text-[13px] font-bold text-[var(--acc-ink)]">Continue: {r.next} →</div>
+              </Link>
+            ))}
           </div>
         ) : (
-          <Empty title="Nothing left half-done">When you stop in the middle of a deal, it waits here.</Empty>
+          <Empty title="Nothing left half-done">When you stop in the middle of a deal, a launch or a placement, it waits here.</Empty>
         )}
       </section>
 
@@ -102,7 +106,7 @@ export default function TodayPage() {
                       <div className={`text-[14.5px] font-semibold ${x.done ? "faint line-through" : ""}`}>{x.title}</div>
                       <div className="faint mt-0.5 flex flex-wrap gap-x-2 text-[12.5px]">
                         <span>{x.owner}</span>
-                        {h ? <Link className="underline" href={x.dealId ? `/deals/${x.dealId}` : `/houses/${h.id}`}>{h.address}</Link> : null}
+                        {h ? <Link className="underline" href={x.dealId ? `/deals/${x.dealId}` : x.launchId ? `/launch/${x.launchId}` : x.placementId ? `/placements/${x.placementId}` : `/houses/${h.id}`}>{h.address}</Link> : x.placementId ? <Link className="underline" href={`/placements/${x.placementId}`}>Placement</Link> : null}
                         {x.fromWorkflow ? <span>· made by {x.fromWorkflow}</span> : null}
                       </div>
                     </div>

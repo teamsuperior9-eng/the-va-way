@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MODULES, SOON_SLUG, moduleHref } from "@/lib/arch";
+import { LIVE_STAGE, MODULES, SOON_SLUG, moduleHref } from "@/lib/arch";
 
 // Modules that aren't built yet get an honest page: what it will do and when, never a dead end.
 export const dynamicParams = false;
@@ -32,11 +32,11 @@ export default async function SoonPage({ params }: { params: Promise<{ slug: str
       </section>
       <aside className="card flex flex-col gap-3 self-start">
         <h3>What you can do now</h3>
-        <p className="muted text-sm">Stage 1 is live: find houses and work each deal from first call to signed lease.</p>
+        <p className="muted text-sm">Find houses, launch them and fill the rooms: those steps are live now.</p>
         <div className="flex flex-col gap-2">
-          <Link className="btn pri" href="/leads">Go to House hunt</Link>
-          <Link className="btn" href="/deals">Open the deal pipeline</Link>
-          {next && next.buildStage === 1 ? <Link className="btn" href={moduleHref(next.key)}>{next.label}</Link> : null}
+          <Link className="btn pri" href="/today">Go to Today</Link>
+          <Link className="btn" href="/rooms">Open the Room board</Link>
+          {next && next.buildStage <= LIVE_STAGE ? <Link className="btn" href={moduleHref(next.key)}>{next.label}</Link> : null}
         </div>
       </aside>
     </div>

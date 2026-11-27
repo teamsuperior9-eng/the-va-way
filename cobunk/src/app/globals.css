@@ -106,6 +106,7 @@ h3 { font-size: 16px; letter-spacing: -0.02em; }
 .win.turn { background: #f8c38f; }
 .win.late::after { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px #fff; }
 .win.lightbg { background: #e1e8e5; }
+.win.setup { background: #22363b; outline: 1px dashed #6f8b8c; outline-offset: -2px; }
 .win.num { width: 30px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #c3d2d3; }
 .win.num.lit { color: #4a3300; }
 
@@ -167,3 +168,10 @@ h3 { font-size: 16px; letter-spacing: -0.02em; }
 .mtab { padding: 10px 14px; font-size: 14px; font-weight: 700; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .mtab:hover { color: var(--ink); }
 .mtab.on { color: var(--ink); border-bottom-color: var(--acc); }
+
+/* Printing the house rules poster: only the poster, with its colors. */
+@media print {
+  body * { visibility: hidden; }
+  .poster, .poster * { visibility: visible; }
+  .poster { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

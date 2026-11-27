@@ -23,13 +23,20 @@ function load(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const s = JSON.parse(raw) as AppState;
-      if (s && s.version === 1) return s;
+      const s = JSON.parse(raw) as AppState | (Omit<AppState, "version"> & { version: 1 });
+      if (s && s.version === 2) return s;
+      if (s && s.version === 1) return upgrade(s);
     }
   } catch {
     // fall through to sample data
   }
   return seed();
+}
+
+/** Data saved before Stage 2 keeps everything it had and gets the new sample records. */
+function upgrade(old: Omit<AppState, "version">): AppState {
+  const fresh = seed();
+  return { ...fresh, ...old, version: 2, launches: fresh.launches, placements: fresh.placements, agencies: fresh.agencies, events: fresh.events, settings: fresh.settings };
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {

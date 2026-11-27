@@ -1,7 +1,9 @@
 // Sample company used until the operator connects their own data. All names and addresses are made up.
 
-import type { AppState, Bed, Deal, House, Lead, Person, Room, Task, Activity } from "./types";
+import type { AppState, Bed, Deal, House, Lead, Person, Room, Task, Activity, Agency, CalEvent, Launch, Placement } from "./types";
 import { blankDeal } from "./ops";
+import { defaultSettings } from "./settings-data";
+import { SHOTS } from "./listing";
 
 export const ORG_ID = "sunrise";
 const T = "2026-11-26T15:00:00.000Z";
@@ -55,18 +57,24 @@ export function seed(): AppState {
     person("p-omar", "Omar J.", ["owner_lead"], { email: "omar.j@example.com", createdAt: at(0) }),
     person("p-rachel", "Rachel B.", ["owner_lead"], { phone: "(555) 018-2276", createdAt: at(5) }),
     person("p-steve", "Steve W.", ["owner_lead"], { phone: "(555) 016-7714", createdAt: at(1) }),
-    person("p-alvarez", "Ms. Alvarez", ["caseworker"], { company: "Westgate VA Medical Center", email: "alvarez@westgate-va.example", phone: "(555) 011-4000" }),
-    person("p-ortiz", "J. Ortiz", ["caseworker"], { company: "Riverside Mission", phone: "(555) 011-7788" }),
+    person("p-alvarez", "Ms. Alvarez", ["caseworker"], { company: "Westgate VA Medical Center", agencyId: "ag-va", title: "HUD-VASH social worker", email: "alvarez@westgate-va.example", phone: "(555) 011-4000" }),
+    person("p-ortiz", "J. Ortiz", ["caseworker"], { company: "Riverside Mission", agencyId: "ag-mission", title: "Case manager", phone: "(555) 011-7788" }),
+    person("p-shah", "P. Shah", ["caseworker"], { company: "Public Defender's Office", agencyId: "ag-pd", title: "Social worker", email: "pshah@pd.example" }),
     person("p-derrick", "Derrick H.", ["applicant"], { phone: "(555) 015-2299", textOk: true, notes: "Referred by Ms. Alvarez. Matched to 418 Pine St, Room 2. Moving in Dec 20." }),
     person("p-marcus", "Marcus L.", ["applicant"], { phone: "(555) 015-8812", notes: "Referred by J. Ortiz. Documents due." }),
+    person("p-tanya", "Tanya R.", ["applicant"], { phone: "(555) 015-3307", email: "tanya.r@example.com", textOk: true, createdAt: at(4) }),
+    person("p-rob", "Rob M.", ["applicant"], { phone: "(555) 015-6620", createdAt: at(6) }),
+    person("p-sam", "Sam O.", ["applicant"], { email: "sam.o@example.com", createdAt: at(0) }),
+    person("p-greg", "Greg F.", ["applicant"], { phone: "(555) 015-9014", createdAt: at(2) }),
   ];
 
   const elmRooms = rooms("elm", [
     { name: "Room 1", beds: [["1A", 1100, "filled", "Ray T."], ["1B", 1050, "filled", "Andre W.", true]] },
     { name: "Room 2", beds: [["2A", 1100, "filled", "Calvin B."], ["2B", 1100, "filled", "Terrence M."]] },
     { name: "Room 3", beds: [["3A", 1050, "filled", "James O."], ["3B", 1050, "open"]] },
-    { name: "Room 4", beds: [["4A", 1100, "filled", "Victor S."], ["4B", 1100, "open"]] },
+    { name: "Room 4", beds: [["4A", 1100, "filled", "Victor S."], ["4B", 1100, "turnover"]] },
   ], people);
+  elmRooms[3].beds[1].readyOn = "2026-12-02";
 
   const birchRooms = fullHouse("birch", 12, 800, people);
   birchRooms[2].beds[1].late = true; // Chris N. is late
@@ -78,15 +86,15 @@ export function seed(): AppState {
   const pineRooms: Room[] = [1, 2, 3, 4, 5, 6].map((n) => ({
     id: `pine-r${n}`,
     name: `Room ${n}`,
-    beds: [{ id: `pine-${n}a`, label: `${n}A`, price: 1000, status: "open" as const, matchedId: n === 2 ? "p-derrick" : undefined }],
+    beds: [{ id: `pine-${n}a`, label: `${n}A`, price: 1000, status: "setup" as const, matchedId: n === 2 ? "p-derrick" : undefined }],
   }));
 
   const houses: House[] = [
     { id: "oak", orgId: ORG_ID, address: "77 Oak Ct", city: "Riverside", ownerId: undefined, bedrooms: 5, bathrooms: 3, askingRent: 2400, status: "full", source: "listing", rooms: fullHouse("oak", 10, 900, people), managerId: "p-jordan", monthlyProfit: 5200, createdAt: at(400) },
-    { id: "maple", orgId: ORG_ID, address: "1420 Maple Ave", city: "Riverside", bedrooms: 2, bathrooms: 1, askingRent: 1500, status: "full", source: "mailer", rooms: fullHouse("maple", 4, 900, people), managerId: "p-jordan", monthlyProfit: 1650, createdAt: at(300) },
+    { id: "maple", orgId: ORG_ID, address: "1420 Maple Ave", city: "Riverside", bedrooms: 2, bathrooms: 1, askingRent: 1500, status: "full", source: "mailer", channel: "padsplit", rooms: fullHouse("maple", 4, 900, people), managerId: "p-jordan", monthlyProfit: 1650, createdAt: at(300) },
     { id: "birch", orgId: ORG_ID, address: "9 Birch Ln", city: "Riverside", bedrooms: 6, bathrooms: 3, askingRent: 2900, status: "open", source: "records", rooms: birchRooms, managerId: "p-jordan", monthlyProfit: 4900, createdAt: at(250) },
     { id: "elm", orgId: ORG_ID, address: "305 Elm St", city: "Riverside", ownerId: "p-harold", bedrooms: 4, bathrooms: 2, askingRent: 1800, status: "open", source: "listing", rooms: elmRooms, managerId: "p-jordan", monthlyProfit: 4100, createdAt: at(260) },
-    { id: "pine", orgId: ORG_ID, address: "418 Pine St", city: "Riverside", ownerId: "p-gloria", bedrooms: 6, bathrooms: 2, askingRent: 1500, status: "launching", source: "listing", rooms: pineRooms, managerId: "p-jordan", monthlyProfit: 3950, dealId: "d-pine", createdAt: at(40) },
+    { id: "pine", orgId: ORG_ID, address: "418 Pine St", city: "Riverside", ownerId: "p-gloria", bedrooms: 6, bathrooms: 2, askingRent: 1500, status: "launching", source: "listing", rooms: pineRooms, managerId: "p-jordan", monthlyProfit: 3950, dealId: "d-pine", launchId: "ln-pine", createdAt: at(40) },
     { id: "cedar", orgId: ORG_ID, address: "2210 Cedar Rd", city: "Riverside", ownerId: "p-paul", bedrooms: 5, bathrooms: 2, askingRent: 1650, status: "deal", source: "listing", rooms: [], dealId: "d-cedar", createdAt: at(6) },
     { id: "willow", orgId: ORG_ID, address: "58 Willow Way", city: "Riverside", ownerId: "p-dana", bedrooms: 4, bathrooms: 2, askingPrice: 165000, status: "deal", source: "records", rooms: [], dealId: "d-willow", createdAt: at(3) },
     { id: "aspen", orgId: ORG_ID, address: "14 Aspen Dr", city: "Riverside", ownerId: "p-mike", bedrooms: 4, bathrooms: 2, askingRent: 1700, status: "lead", source: "listing", rooms: [], createdAt: at(1) },
@@ -139,10 +147,13 @@ export function seed(): AppState {
   const tasks: Task[] = [
     { id: "t1", orgId: ORG_ID, title: "Tour 2210 Cedar Rd with Paul R.", owner: "Owner", due: "2026-11-28", done: false, houseId: "cedar", dealId: "d-cedar", personId: "p-paul", fromWorkflow: "Deal · Check the numbers", createdAt: at(1) },
     { id: "t2", orgId: ORG_ID, title: "Call Dana K. about 58 Willow Way", owner: "VA", due: "2026-11-26", done: false, houseId: "willow", dealId: "d-willow", personId: "p-dana", fromWorkflow: "Deal · Lead found", createdAt: at(2) },
-    { id: "t3", orgId: ORG_ID, title: "Safety check at 418 Pine St", owner: "House manager", due: "2026-11-30", done: false, houseId: "pine", fromWorkflow: "Deal · Sign lease & permission", createdAt: at(12) },
+    { id: "t3", orgId: ORG_ID, title: "Safety check · 418 Pine St", owner: "House manager", due: "2026-11-28", done: false, houseId: "pine", launchId: "ln-pine", fromWorkflow: "Launch · Furnish rooms", cal: "safe", createdAt: at(2) },
     { id: "t4", orgId: ORG_ID, title: "Remind Andre W. about rent (2 days late)", owner: "Bookkeeper", due: "2026-11-26", done: false, houseId: "elm", personId: "p-elm-1b", createdAt: at(0) },
     { id: "t5", orgId: ORG_ID, title: "Call back Steve W. — interested in 61 Juniper Ln", owner: "VA", due: "2026-11-26", done: false, houseId: "juniper", personId: "p-steve", createdAt: at(0) },
-    { id: "t6", orgId: ORG_ID, title: "Furnish rooms at 418 Pine St", owner: "House manager", due: "2026-11-24", done: true, houseId: "pine", fromWorkflow: "Deal · Sign lease & permission", createdAt: at(12) },
+    { id: "t6", orgId: ORG_ID, title: "Furnish rooms · 418 Pine St", owner: "House manager", due: "2026-11-24", done: true, houseId: "pine", launchId: "ln-pine", fromWorkflow: "Launch · Utilities & Wi-Fi", cal: "move", createdAt: at(12) },
+    { id: "t7", orgId: ORG_ID, title: "Collect proof of income from Marcus L.", owner: "VA", due: "2026-11-26", done: false, personId: "p-marcus", placementId: "pl-marcus", fromWorkflow: "Placement · Application", createdAt: at(2) },
+    { id: "t8", orgId: ORG_ID, title: "Send Derrick H. the membership agreement", owner: "VA", due: "2026-11-27", done: false, personId: "p-derrick", placementId: "pl-derrick", houseId: "pine", fromWorkflow: "Placement · Screening decision", createdAt: at(1) },
+    { id: "t9", orgId: ORG_ID, title: "Call County Hospital back about the provider list", owner: "VA", due: "2026-11-27", done: false, fromWorkflow: "Agency calls", createdAt: at(1) },
   ];
 
   const activities: Activity[] = [
@@ -154,8 +165,73 @@ export function seed(): AppState {
     { id: "a6", orgId: ORG_ID, at: at(5), kind: "note", text: "Ms. Alvarez referred Derrick H. Matched to 418 Pine St, Room 2.", personId: "p-derrick", houseId: "pine" },
   ];
 
+  const launches: Launch[] = [
+    {
+      id: "ln-pine",
+      orgId: ORG_ID,
+      houseId: "pine",
+      dealId: "d-pine",
+      step: 4,
+      completed: [0, 1, 2, 3],
+      checks: { rulesChecked: true, power: true, water: true, gas: true, internet: true, bedsSetUp: true, locks: true, smoke: true },
+      fields: {
+        peopleLimit: "6 unrelated adults",
+        policy: "RR-20817",
+        wifi: "PineSt-Members",
+        openDate: "2026-12-20",
+        ad: "Furnished private room in a clean shared home at 418 Pine St. Utilities, Wi-Fi and laundry included. Perfect for single working men. Close to the bus line and a grocery store. No Section 8. Quiet Christian household. $1,000 a month, move in this week.",
+      },
+      shots: Object.fromEntries(SHOTS.map((x, i) => [x.key, ![4, 6, 9, 12].includes(i)])),
+      status: "active",
+      createdAt: at(12),
+      savedAt: at(0, 14),
+    },
+  ];
+
+  const allPass = { sr1: "pass", sr2: "pass", sr3: "pass", sr4: "pass" } as const;
+  const placements: Placement[] = [
+    { id: "pl-derrick", orgId: ORG_ID, personId: "p-derrick", source: "referral", caseworkerId: "p-alvarez", agencyId: "ag-va", houseId: "pine", bedId: "pine-2a", step: 4, completed: [0, 1, 2, 3], checks: { applied: true, rulesRead: true, id: true, income: true, consent: true }, fields: { wantsBy: "2026-12-20", moveIn: "2026-12-20", moveInTime: "10:00", plan: "weekly", note: "Prefers a ground-floor room." }, screen: { ...allPass }, decision: "approved", status: "active", createdAt: at(5), savedAt: at(1, 16) },
+    { id: "pl-marcus", orgId: ORG_ID, personId: "p-marcus", source: "referral", caseworkerId: "p-ortiz", agencyId: "ag-mission", step: 2, completed: [0, 1], checks: { applied: true, rulesRead: true, id: true, consent: true }, fields: { wantsBy: "2026-12-20", moveIn: "2026-12-20" }, screen: {}, status: "active", createdAt: at(6), savedAt: at(1, 15) },
+    { id: "pl-tanya", orgId: ORG_ID, personId: "p-tanya", source: "facebook", step: 3, completed: [0, 1, 2], checks: { applied: true, rulesRead: true, id: true, income: true, consent: true }, fields: { wantsBy: "2026-12-05", moveIn: "2026-12-05", note: "Travel nurse, 13-week contract." }, screen: { sr1: "pass", sr3: "pass", sr4: "pass", sr2: "waiting" }, status: "active", createdAt: at(4), savedAt: at(0, 12) },
+    { id: "pl-rob", orgId: ORG_ID, personId: "p-rob", source: "referral", caseworkerId: "p-shah", agencyId: "ag-pd", step: 2, completed: [0, 1], checks: { applied: true, rulesRead: true }, fields: { wantsBy: "2026-12-15", moveIn: "2026-12-15" }, screen: {}, status: "active", createdAt: at(6), savedAt: at(3) },
+    { id: "pl-greg", orgId: ORG_ID, personId: "p-greg", source: "walk_in", step: 1, completed: [0], checks: {}, fields: { wantsBy: "2026-12-10", moveIn: "" }, screen: {}, status: "active", createdAt: at(2), savedAt: at(2) },
+    { id: "pl-sam", orgId: ORG_ID, personId: "p-sam", source: "facebook", step: 0, completed: [], checks: {}, fields: { wantsBy: "", moveIn: "" }, screen: {}, status: "active", createdAt: at(0), savedAt: at(0) },
+  ];
+
+  const ag = (id: string, name: string, kind: Agency["kind"], contactRole: string, providerList: Agency["providerList"], call: Agency["call"], extra: Partial<Agency> = {}): Agency =>
+    ({ id, orgId: ORG_ID, name, kind, contactRole, providerList, call, createdAt: at(60), ...extra });
+  const agencies: Agency[] = [
+    ag("ag-va", "Westgate VA Medical Center", "government", "HUD-VASH social work", "approved", "partner", { area: "Westgate", phone: "(555) 011-4000", lastCallAt: at(20), notes: "Serves about 40 veterans. Needs rooms under $1,000 near the bus line." }),
+    ag("ag-hospital", "County Hospital", "government", "Discharge planning", "applied", "talked", { area: "Riverside", phone: "(555) 011-5200", lastCallAt: at(1) }),
+    ag("ag-pd", "Public Defender's Office", "government", "Social worker", "not_asked", "talked", { phone: "(555) 011-6100", lastCallAt: at(8) }),
+    ag("ag-social", "County Social Services", "government", "Front desk: ask for the housing contact", "not_asked", "not_called", { phone: "(555) 011-3000" }),
+    ag("ag-reentry", "County Re-entry Office", "government", "Re-entry coordinator", "not_asked", "not_called", { phone: "(555) 011-3400" }),
+    ag("ag-ssvf", "Hope Street SSVF", "nonprofit", "Veteran rapid rehousing", "not_asked", "not_called", { phone: "(555) 012-1100" }),
+    ag("ag-mission", "Riverside Mission", "nonprofit", "Shelter case managers", "approved", "partner", { phone: "(555) 011-7788", lastCallAt: at(15) }),
+    ag("ag-stluke", "St. Luke Hospital", "health", "Discharge planning", "not_asked", "voicemail", { phone: "(555) 012-4500", lastCallAt: at(2) }),
+    ag("ag-church", "New Day Church", "faith", "Outreach ministry", "not_asked", "not_called", { phone: "(555) 012-8800" }),
+    ag("ag-jobs", "Westgate Workforce Center", "jobs", "Job placement", "not_asked", "not_called", { phone: "(555) 012-9300" }),
+  ];
+
+  const ev = (id: string, date: string, title: string, kind: CalEvent["kind"], extra: Partial<CalEvent> = {}): CalEvent => ({ id, orgId: ORG_ID, date, title, kind, ...extra });
+  const events: CalEvent[] = [
+    ev("e1", "2026-11-26", "Caseworker call · Ms. Alvarez about Derrick's move-in", "tour", { time: "13:30", personId: "p-alvarez" }),
+    ev("e2", "2026-11-26", "House hunt call block · 60 min", "tour", { time: "15:00" }),
+    ev("e3", "2026-12-01", "Birch Ln seller-finance payment · $1,672", "money", { houseId: "birch" }),
+    ev("e4", "2026-12-04", "Extinguisher check · 305 Elm St", "safe", { houseId: "elm" }),
+    ev("e5", "2026-12-07", "Deep clean · 77 Oak Ct", "care", { houseId: "oak" }),
+    ev("e6", "2026-12-21", "Chore chart resets", "care"),
+    ev("e7", "2026-12-28", "House meeting · 305 Elm St", "care", { time: "18:00", houseId: "elm" }),
+    ev("e8", "2026-12-28", "Renewal talk · 77 Oak Ct", "tour", { houseId: "oak" }),
+    ev("e9", "2026-12-31", "PadSplit payout · 1420 Maple Ave", "money", { houseId: "maple" }),
+  ];
+
+  const settings = defaultSettings();
+  settings.business = { name: true, llc: true, agent: true, ein: true, operating: true, bank: true };
+  settings.setup = { city: true, market: true };
+
   return {
-    version: 1,
+    version: 2,
     org: { id: ORG_ID, name: "Sunrise Co-Living", city: "Riverside", ownerName: "Alex" },
     people,
     houses,
@@ -163,6 +239,11 @@ export function seed(): AppState {
     deals: [cedar, willow, pine],
     activities,
     tasks,
+    launches,
+    placements,
+    agencies,
+    events,
+    settings,
   };
 }
 

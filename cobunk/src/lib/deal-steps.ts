@@ -4,8 +4,8 @@
 import type { Deal, House, Person } from "./types";
 import { buyDeal, leaseDeal, money } from "./deal-math";
 
-export type NeedSource = "record" | "needed" | "calculated";
-export type Need = { label: string; source: NeedSource; value?: string; ok: boolean };
+import { has, type Need } from "./flow";
+export type { Need, NeedSource } from "./flow";
 
 export type DealStep = {
   key: string;
@@ -16,7 +16,6 @@ export type DealStep = {
   needs: (d: Deal, h: House, p: Person) => Need[];
 };
 
-const has = (v?: string | number | null) => v !== undefined && v !== null && String(v).trim() !== "" && v !== 0;
 
 export const TOUR_ITEMS: { key: string; label: string; must: boolean }[] = [
   { key: "bedrooms", label: "Bedrooms match the listing and each has a door", must: true },

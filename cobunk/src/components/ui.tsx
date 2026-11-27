@@ -22,6 +22,13 @@ export function ago(iso?: string, now = Date.now()) {
 
 export { dayString } from "@/lib/ops";
 
+/** "Dec 20" from yyyy-mm-dd (local date, no time-zone slip). */
+export function fmtDate(d?: string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d ?? "");
+  if (!m) return d ?? "";
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).toLocaleDateString("en-US", opts);
+}
+
 export function dueLabel(due?: string, today = dayString(new Date())) {
   if (!due) return { text: "No date", tone: "" };
   if (due < today) return { text: "Overdue", tone: "r" };
@@ -101,8 +108,8 @@ export function Windows({ beds, size = 14, light = false }: { beds: Bed[]; size?
       {beds.map((b) => (
         <span
           key={b.id}
-          title={`Bed ${b.label}: ${b.status === "filled" ? "filled" : b.matchedId ? "matched, moving in" : b.status}${b.late ? ", rent late" : ""}`}
-          className={`win ${b.status === "filled" ? "lit" : b.status === "open" ? "open" : "turn"} ${b.late ? "late" : ""} ${light && b.status !== "filled" && b.status !== "open" ? "lightbg" : ""}`}
+          title={`Bed ${b.label}: ${b.status === "filled" ? "filled" : b.matchedId ? "matched, moving in" : b.status === "setup" ? "not open yet" : b.status === "turnover" ? "turning over" : "open"}${b.late ? ", rent late" : ""}`}
+          className={`win ${b.status === "filled" ? "lit" : b.status === "open" ? "open" : b.status === "setup" ? "setup" : "turn"} ${b.late ? "late" : ""} ${light && b.status === "turnover" ? "lightbg" : ""}`}
           style={{ width: size }}
         />
       ))}

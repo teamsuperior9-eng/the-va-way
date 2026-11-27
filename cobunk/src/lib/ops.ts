@@ -4,6 +4,7 @@
 import type { Activity, AppState, Deal, House, Lead, LeadSource, LeadStatus, Person, Task } from "./types";
 import { DEAL_STEPS, dealBeds, dealResult, stepTitle } from "./deal-steps";
 import { money } from "./deal-math";
+import { startLaunch } from "./ops-launch";
 
 let counter = 0;
 export function uid(prefix: string) {
@@ -48,10 +49,10 @@ export function blankDeal(id: string, orgId: string, h: House, now: string): Dea
   };
 }
 
-function activity(s: AppState, a: Omit<Activity, "id" | "orgId">): AppState {
+export function activity(s: AppState, a: Omit<Activity, "id" | "orgId">): AppState {
   return { ...s, activities: [{ ...a, id: uid("a"), orgId: s.org.id }, ...s.activities] };
 }
-function task(s: AppState, t: Omit<Task, "id" | "orgId" | "done" | "createdAt">, now: string): AppState {
+export function task(s: AppState, t: Omit<Task, "id" | "orgId" | "done" | "createdAt">, now: string): AppState {
   return { ...s, tasks: [...s.tasks, { ...t, id: uid("t"), orgId: s.org.id, done: false, createdAt: now }] };
 }
 
@@ -222,17 +223,16 @@ export function completeStep(s: AppState, dealId: string, now: string): { state:
       const rooms = Array.from({ length: plan.rooms }, (_, i) => ({
         id: `${h.id}-r${i + 1}`,
         name: `Room ${i + 1}`,
-        beds: Array.from({ length: plan.perRoom }, (_, j) => ({ id: `${h.id}-${i + 1}${String.fromCharCode(97 + j)}`, label: `${i + 1}${String.fromCharCode(65 + j)}`, price: plan.price, status: "open" as const })),
+        beds: Array.from({ length: plan.perRoom }, (_, j) => ({ id: `${h.id}-${i + 1}${String.fromCharCode(97 + j)}`, label: `${i + 1}${String.fromCharCode(65 + j)}`, price: plan.price, status: "setup" as const })),
       }));
       state = updateHouse(state, h.id, { status: "launching", rooms: h.rooms.length ? h.rooms : rooms, monthlyProfit: Math.round(dealResult(d).profit) });
       if (!buy) state = updatePerson(state, p.id, { roles: Array.from(new Set([...p.roles.filter((r) => r !== "owner_lead"), "landlord" as const])) });
       const start = (buy ? d.fields.closingDate : d.fields.leaseStart) || addDays(now, 7);
-      const launch: [string, number][] = [["Set up utilities & Wi-Fi", 0], ["Furnish rooms", 3], ["Safety check: alarms, exits, extinguishers", 5], ["Print and post the house rules poster", 6], ["Take listing photos and post the listing", 7]];
-      for (const [t, days] of launch) state = task(state, { title: `${t} · ${h.address}`, owner: "House manager", due: addDays(start, days), houseId: h.id, fromWorkflow: wf }, now);
+      state = startLaunch(state, h.id, dealId, start, now).state;
       state = activity(state, {
         at: now,
         kind: "system",
-        text: buy ? `Purchase agreement signed for ${h.address}. ${beds} beds created. Launch started.` : `Lease and room-rental permission signed for ${h.address}. ${beds} beds created. Launch started.`,
+        text: buy ? `Purchase agreement signed for ${h.address}. ${beds} beds created. Launch steps started.` : `Lease and room-rental permission signed for ${h.address}. ${beds} beds created. Launch steps started.`,
         houseId: h.id,
         personId: p.id,
         dealId,

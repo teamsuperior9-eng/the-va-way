@@ -1,6 +1,9 @@
 // CoBunk information architecture: one source for the sidebar, module tabs and placeholder pages.
 // Mirrors the approved mockups (System map): 4 business stages, 17 modules.
 
+/** Build stages that are live. Modules with a higher buildStage show their plan instead. */
+export const LIVE_STAGE = 2;
+
 export type StageKey = "find" | "launch" | "fill" | "run";
 export type AreaKey = StageKey | "work" | "records" | "grow" | "settings";
 export type Role = "Everyone" | "Owner" | "VA" | "House manager" | "Bookkeeper";
@@ -39,7 +42,7 @@ export type Module = {
   owner: Role;
   next?: ModuleKey;
   tabs: Tab[];
-  /** Stage in which this module gets built. 1 = available now. */
+  /** Build stage that delivers this module (see LIVE_STAGE). */
   buildStage: 1 | 2 | 3 | 4;
   /** What the module will do, shown on its placeholder page until it's built. */
   plan?: string[];
@@ -56,16 +59,16 @@ export const MODULES: Record<ModuleKey, Module> = {
   deal: { key: "deal", area: "find", label: "Deals", purpose: "One guided workspace per house, from first call to signed lease", owner: "Owner", next: "launch", buildStage: 1,
     tabs: [{ key: "pipeline", label: "Pipeline", href: "/deals" }, { key: "analyze", label: "Analyze a deal", href: "/deals/analyze" }] },
   launch: { key: "launch", area: "launch", label: "House launches", purpose: "Guided setup from signed lease to open beds", owner: "House manager", next: "placement", buildStage: 2,
-    tabs: [{ key: "launchflow", label: "Launch steps", href: "/launch" }],
+    tabs: [{ key: "launchflow", label: "Launch steps", href: "/launch" }, { key: "rules", label: "House rules & poster", href: "/launch/rules" }, { key: "listing", label: "Photos & listing", href: "/launch/listing" }],
     plan: ["8 guided steps: lease, city rules & insurance, utilities, furnishing, safety, house rules poster, photos & listing, open beds", "Starts on its own when a deal's lease is signed", "Opening beds sends them to the caseworker portal and your listing"] },
   rooms: { key: "rooms", area: "fill", label: "Room board", purpose: "Every bed in every house: filled, open or turning over", owner: "Owner", next: "placement", buildStage: 2,
     tabs: [{ key: "board", label: "Room board", href: "/rooms" }],
     plan: ["Every bed as a window: lit when filled, pulsing when open", "Drag a matched applicant onto an open bed", "Turnover and late-rent flags on each bed"] },
   placement: { key: "placement", area: "fill", label: "Placements", purpose: "Guided steps from inquiry to move-in, the same rules for everyone", owner: "VA", next: "house", buildStage: 2,
-    tabs: [{ key: "placeflow", label: "Placement steps", href: "/placements" }],
+    tabs: [{ key: "waitlist", label: "Waitlist & applicants", href: "/placements" }, { key: "screen", label: "Screening rules", href: "/placements/rules" }],
     plan: ["6 guided steps: inquiry, application, documents, screening, agreement & deposit, move-in", "Same written screening rules for every applicant", "Move-in starts the rent plan and tells the caseworker"] },
   partners: { key: "partners", area: "fill", label: "Referral partners", purpose: "Caseworkers and agencies who send residents", owner: "VA", next: "placement", buildStage: 2,
-    tabs: [{ key: "partnerlist", label: "Partners", href: "/partners" }],
+    tabs: [{ key: "partnerlist", label: "Partners", href: "/partners" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }, { key: "portal", label: "Caseworker portal", href: "/partners/portal" }],
     plan: ["Agencies and caseworkers with their referrals", "Agency call sessions", "Caseworker portal with your open beds"] },
   house: { key: "house", area: "run", label: "Houses", purpose: "One record per house: rooms, members, money, upkeep, documents", owner: "House manager", next: "money", buildStage: 1,
     tabs: [{ key: "record", label: "All houses", href: "/houses" }] },
@@ -87,7 +90,7 @@ export const MODULES: Record<ModuleKey, Module> = {
     tabs: [{ key: "grow", label: "Grow plan", href: "/grow" }],
     plan: ["Your income goal turned into houses and beds", "Startup cash needed per house", "A month-by-month plan from your real numbers"] },
   settings: { key: "settings", area: "settings", label: "Settings", purpose: "Setup guide, business setup, integrations and alerts", owner: "Owner", buildStage: 2,
-    tabs: [{ key: "guide", label: "Setup guide", href: "/settings" }],
+    tabs: [{ key: "guide", label: "Setup guide", href: "/settings" }, { key: "business", label: "Business setup", href: "/settings/business" }, { key: "alerts", label: "Alerts", href: "/settings/alerts" }, { key: "integrations", label: "Integrations", href: "/settings/integrations" }],
     plan: ["Setup guide for new operators", "Business setup checklist", "Stripe, Twilio and email connections", "Alerts and reminders"] },
 };
 
@@ -126,6 +129,6 @@ export function locate(pathname: string): { module: Module; tab?: Tab } {
 /** Slug used in URLs for modules that are not built yet. */
 export const SOON_SLUG: Record<string, ModuleKey> = Object.fromEntries(
   Object.values(MODULES)
-    .filter((m) => m.buildStage > 1)
+    .filter((m) => m.buildStage > LIVE_STAGE)
     .map((m) => [m.tabs[0].href.slice(1), m.key]),
 );

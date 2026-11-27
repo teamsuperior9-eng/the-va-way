@@ -392,10 +392,11 @@ function Signed({ d, h }: { d: Deal; h: House }) {
         ))}
       </div>
       <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">
-        {beds.length} beds are on the house record. The house manager has the launch tasks on Today: utilities, furniture, the safety check, the house rules poster and the listing. Guided launch steps arrive in Stage 2.
+        {beds.length} beds are on the house record, waiting for open day. The guided launch takes it from here: city rules, utilities, furniture, the safety check, the house rules poster, photos and the listing, then open beds.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Link className="btn gold" href={`/houses/${h.id}`}>Open the house record</Link>
+        {h.launchId ? <Link className="btn gold" href={`/launch/${h.launchId}`}>Open the launch steps</Link> : null}
+        <Link className="btn" href={`/houses/${h.id}`}>Open the house record</Link>
         <Link className="btn" href="/today">See today&apos;s tasks</Link>
       </div>
     </section>

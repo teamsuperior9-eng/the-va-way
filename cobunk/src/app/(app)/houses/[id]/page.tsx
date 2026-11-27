@@ -45,6 +45,7 @@ export default function HouseRecord() {
         </div>
         <div className="flex gap-2">
           {deal ? <Link className="btn pri" href={`/deals/${deal.id}`}>{deal.status === "signed" ? "Open the signed deal" : `Deal: ${stepTitle(deal.step, deal)}`}</Link> : null}
+          {h.launchId && h.status === "launching" ? <Link className="btn gold" href={`/launch/${h.launchId}`}>Launch steps</Link> : null}
           <button className="btn" onClick={() => setEdit((v) => !v)} aria-expanded={edit}>{edit ? "Done" : "Edit details"}</button>
         </div>
       </section>

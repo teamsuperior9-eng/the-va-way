@@ -96,7 +96,12 @@ describe("guided deal", () => {
     expect(house.status).toBe("launching");
     expect(house.rooms.flatMap((r) => r.beds).length).toBe(4);
     expect(s.people.find((p) => p.id === "p-mike")!.roles).toContain("landlord");
-    expect(s.tasks.filter((t) => t.houseId === "aspen" && t.owner === "House manager").length).toBe(5);
+    expect(house.rooms.flatMap((r) => r.beds).every((b) => b.status === "setup")).toBe(true);
+    // Signing hands the house to the guided launch, with the lease step already done.
+    const launch = s.launches.find((l) => l.houseId === "aspen")!;
+    expect(launch).toMatchObject({ dealId: id, step: 1, completed: [0], status: "active" });
+    expect(launch.fields.openDate).toBe("2027-01-03");
+    expect(s.tasks.some((t) => t.launchId === launch.id && t.title.startsWith("City rules & insurance"))).toBe(true);
   });
 
   it("runs a buy-mode deal (58 Willow Way) with purchase steps", () => {
