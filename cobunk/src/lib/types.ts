@@ -269,6 +269,8 @@ export type Payment = {
   method: PayMethod;
   label?: string; // e.g. "First payment, pro-rated"
   createdAt: ISO;
+  /** Paid online with Stripe: the checkout it came from. Settled once the team's app has logged it. */
+  online?: { session: string; test?: true; settled?: true };
 };
 
 export type BillKind = "rent" | "mortgage" | "utilities" | "internet" | "insurance" | "taxes" | "repairs" | "supplies" | "other";

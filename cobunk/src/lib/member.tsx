@@ -4,6 +4,9 @@
 //
 //   sample mode    any member of the sample company, built from the sample data in this browser
 //   accounts mode  your own portal document, written by your house's team app
+//
+// Paying rent online (Stripe): sample mode records a test payment here; accounts mode asks the
+// payRent function, which sends you to Stripe Checkout (or records a test payment, with no keys).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -14,6 +17,8 @@ import type { Home } from "./cloud/team";
 import { StoreProvider, useStore } from "./store";
 import { addMemberRepair, appMembers, buildPortal, memberRepair, type Portal, type PortalRepair, type RepairInput } from "./portal";
 import { dayString, uid as newId } from "./ops";
+import { payOnlineSample } from "./online";
+import { sampleOnline, startRentPayment, watchStripe, type StripeStatus } from "./stripe";
 import { memberPhotoPath, uploadProblem } from "./attach";
 import { saveFile, shrinkImage } from "./files";
 
@@ -26,6 +31,10 @@ type Member = {
   sendRepair: (input: RepairInput) => Promise<void>;
   /** Uploads a photo for a repair request and returns where it's stored. */
   savePhoto: (file: File) => Promise<string>;
+  /** Paying rent online: on when the house has connected Stripe. Test means no money moves. */
+  online: { ready: boolean; test: boolean };
+  /** Pays what's owed now (or the next rent). Accounts mode leaves for Stripe Checkout. */
+  payRent: () => Promise<{ amount: number; test?: boolean; leaving?: boolean }>;
   /** Sample mode: see the app as another member. */
   sample?: { people: { id: string; name: string }[]; pick: (id: string) => void };
   /** Accounts mode. */
@@ -98,6 +107,17 @@ function SampleMember({ children }: { children: React.ReactNode }) {
 
   const savePhoto = useCallback((file: File) => storePhoto("local", state.org.id, `sample-${id}`, file), [state.org.id, id]);
 
+  const [online, setOnline] = useState<StripeStatus | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOnline(sampleOnline());
+  }, []);
+  const payRent = useCallback(async () => {
+    let amount = 0;
+    if (id) act((s, now) => { const r = payOnlineSample(s, id, now); amount = r.amount; return r.state; });
+    return { amount, test: true };
+  }, [act, id]);
+
   const value = useMemo<Member | null>(() => portal ? ({
     mode: "sample",
     portal,
@@ -105,8 +125,10 @@ function SampleMember({ children }: { children: React.ReactNode }) {
     repairs: portal.repairs,
     sendRepair: send,
     savePhoto,
+    online: { ready: !!online?.ready, test: true },
+    payRent,
     sample: { people: people.map((p) => ({ id: p.id, name: p.name })), pick },
-  }) : null, [portal, people, pick, send, savePhoto]);
+  }) : null, [portal, people, pick, send, savePhoto, online, payRent]);
 
   if (!value) return <Note>The sample company has no members living in a house yet.</Note>;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -197,6 +219,17 @@ function HomeMember({ home, switchHome, children }: { home: Home; switchHome: (o
 
   const savePhoto = useCallback((file: File) => storePhoto("cloud", home.orgId, uid, file), [home.orgId, uid]);
 
+  const [online, setOnline] = useState<StripeStatus | null>(null);
+  useEffect(() => watchStripe(home.orgId, setOnline, () => setOnline(null)), [home.orgId]);
+  const payRent = useCallback(async () => {
+    const r = await startRentPayment(home.orgId, dayString(new Date()));
+    if (!r.test) {
+      window.location.assign(r.url);
+      return { amount: r.amount, leaving: true };
+    }
+    return { amount: r.amount, test: true };
+  }, [home.orgId]);
+
   const value = useMemo<Member | null>(() => portal ? ({
     mode: "cloud",
     portal,
@@ -204,8 +237,10 @@ function HomeMember({ home, switchHome, children }: { home: Home; switchHome: (o
     repairs,
     sendRepair: send,
     savePhoto,
+    online: { ready: !!online?.ready, test: !!online?.test },
+    payRent,
     account: { email: auth.me?.email ?? "", homes: auth.homes, orgId: home.orgId, switchHome, signOut: auth.signOut, onTeam: auth.memberships.length > 0 },
-  }) : null, [portal, repairs, send, savePhoto, auth.me?.email, auth.homes, auth.signOut, auth.memberships.length, home.orgId, switchHome]);
+  }) : null, [portal, repairs, send, savePhoto, online, payRent, auth.me?.email, auth.homes, auth.signOut, auth.memberships.length, home.orgId, switchHome]);
 
   if (error) return <Note role="alert">{error}</Note>;
   if (portal === undefined) return <Note>Opening your member app…</Note>;

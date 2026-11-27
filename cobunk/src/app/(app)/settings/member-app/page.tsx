@@ -64,7 +64,7 @@ export default function MemberAppPage() {
               onChange={(e) => act((s) => updateSettings(s, (x) => ({ ...x, memberApp: { ...x.memberApp, payHow: e.target.value } })))}
             />
           </label>
-          <p className="faint text-[12.5px]">{canEdit ? "Say how and where to pay: money order to the house manager, your Cash App, an agency voucher. Card payments through your own Stripe account aren't connected yet." : "Owners and VAs change this."}</p>
+          <p className="faint text-[12.5px]">{canEdit ? "Say how and where to pay: money order to the house manager, your Cash App, an agency voucher. With Stripe connected (Settings → Integrations), members also get a Pay now button, and this shows as other ways to pay." : "Owners and VAs change this."}</p>
         </section>
         <section className="card flex flex-col gap-2">
           <h3>What members see</h3>

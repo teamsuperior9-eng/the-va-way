@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useMember } from "@/lib/member";
 import { memberRent, planText, REPAIR_STATUS, type MemberDue, type PortalRepair } from "@/lib/portal";
 import type { RentStatus } from "@/lib/money";
@@ -74,8 +75,45 @@ export function RentCard({ more = true }: { more?: boolean }) {
       ) : (
         <p className="text-[14px]">Nothing due.</p>
       )}
+      {!byAgency ? <PayButton /> : null}
       {more ? <Link className="btn sm self-start" href="/my/rent">Rent & payments</Link> : null}
     </section>
+  );
+}
+
+/** Pay rent online: what's owed now, or the next rent early. Shows only when the house takes rent online. */
+export function PayButton() {
+  const { portal, today, online, payRent } = useMember();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const rent = memberRent(portal, today);
+  if (!online.ready || !rent || portal.account?.payer !== "member") return null;
+  if (!rent.pay.length) return note ? <p role="status" className="text-[13.5px] font-semibold text-[#0f6b4f]">{note.text}</p> : null;
+  const early = !rent.owed.length;
+  const pay = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await payRent();
+      if (r.leaving) return; // off to Stripe Checkout
+      setNote({ text: r.test ? `Paid ${money(r.amount)}. This was a test, so no money moved.` : `Paid ${money(r.amount)}. Thank you!` });
+    } catch (e) {
+      setNote({ text: (e as Error).message, bad: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <button className="btn pri" disabled={busy} onClick={pay}>
+        {busy ? "Opening…" : early ? `Pay ${money(rent.payTotal)} early` : `Pay ${money(rent.payTotal)} now`}
+      </button>
+      <p className="faint text-[12.5px]">
+        {early ? `Your next rent, due ${fmtDate(rent.pay[0].due, long)}. ` : rent.pay.length > 1 ? `Covers ${rent.pay.length} payments. ` : ""}
+        By card or bank, through Stripe. The money goes straight to {portal.orgName}.{online.test ? " Test mode: no money moves." : ""}{rent.late.length && portal.lateFee ? " Late fees aren't included; your house manager will tell you about any." : ""}
+      </p>
+      {note ? <p role={note.bad ? "alert" : "status"} className={`text-[13.5px] font-semibold ${note.bad ? "text-[#b42318]" : "text-[#0f6b4f]"}`}>{note.text}</p> : null}
+    </div>
   );
 }
 

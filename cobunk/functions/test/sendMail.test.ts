@@ -1,4 +1,4 @@
-// The sendMail function on the emulators. Run with `npm run test:mail`. With no RESEND_API_KEY
+// The sendMail function on the emulators. Run with `npm run test:functions`. With no RESEND_API_KEY
 // (always so in the emulator), emails are logged and marked sent with `test: true`.
 
 import { readFileSync } from "node:fs";

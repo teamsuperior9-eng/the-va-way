@@ -3,32 +3,17 @@
 
 import type { AppState, Bill, House, Loan, Payment, PayMethod, Person, RentAccount } from "./types";
 import { addDays, dayString } from "./ops";
+import { addMonths, day, daysBetween, dueDates, monthEnd, monthOf, statusFor, type RentStatus } from "../../functions/src/rent";
+
+// Rent schedule math lives in functions/src/rent.ts, shared with the payRent function.
+export { addMonths, day, daysBetween, dueDates, monthEnd, monthOf, statusFor, type RentStatus };
 import { monthlyPayment } from "./deal-math";
 
 export const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/** yyyy-mm-dd read as local noon, so date math never slips a day. */
-export function day(iso: string) {
-  return new Date(iso.slice(0, 10) + "T12:00:00");
-}
-export function monthOf(iso: string) {
-  return iso.slice(0, 7);
-}
-export function daysBetween(a: string, b: string) {
-  return Math.round((day(b).getTime() - day(a).getTime()) / 86400000);
-}
 export function monthStart(ym: string) {
   return `${ym}-01`;
-}
-export function monthEnd(ym: string) {
-  const [y, m] = ym.split("-").map(Number);
-  return dayString(new Date(y, m, 0, 12));
-}
-export function addMonths(ym: string, n: number) {
-  const [y, m] = ym.split("-").map(Number);
-  const d = new Date(y, m - 1 + n, 1, 12);
-  return dayString(d).slice(0, 7);
 }
 export function monthLabel(ym: string, long = true) {
   const [y, m] = ym.split("-").map(Number);
@@ -43,42 +28,11 @@ export function addMonthsToDay(iso: string, n: number) {
 
 // ---------- rent schedules ----------
 
-/** Every due date for an account between two dates (both included). */
-export function dueDates(a: RentAccount, from: string, to: string): string[] {
-  const start = a.startOn > from ? a.startOn : from;
-  const end = a.endOn && a.endOn < to ? a.endOn : to;
-  if (start > end) return [];
-  const out: string[] = [];
-  if (a.plan === "monthly") {
-    let ym = monthOf(start);
-    while (ym <= monthOf(end)) {
-      const last = Number(monthEnd(ym).slice(8));
-      const d = `${ym}-${String(Math.min(a.dueDay, last)).padStart(2, "0")}`;
-      if (d >= start && d <= end) out.push(d);
-      ym = addMonths(ym, 1);
-    }
-    return out;
-  }
-  // Weekly plans fall on a weekday; every-two-weeks plans count from the first one after startOn.
-  const first = day(a.startOn);
-  first.setDate(first.getDate() + ((a.dueDay - first.getDay() + 7) % 7));
-  const step = a.plan === "weekly" ? 7 : 14;
-  const anchor = dayString(first);
-  let k = Math.max(0, Math.ceil(daysBetween(anchor, start) / step));
-  for (;;) {
-    const d = addDays(anchor, k * step);
-    if (d > end) break;
-    if (d >= start) out.push(d);
-    k += 1;
-  }
-  return out;
-}
 
 export function nextDue(a: RentAccount, today: string, count = 1): string[] {
   return dueDates(a, today, addDays(today, 70)).slice(0, count);
 }
 
-export type RentStatus = "paid" | "part" | "late" | "due" | "upcoming";
 export type RentRow = {
   key: string;
   account?: RentAccount;
@@ -100,13 +54,6 @@ export function bedLabel(h: House, bedId?: string) {
   return "";
 }
 
-export function statusFor(amount: number, paid: number, due: string, today: string, grace: number): { status: RentStatus; daysLate: number } {
-  if (paid >= amount) return { status: "paid", daysLate: 0 };
-  const late = daysBetween(due, today);
-  if (late > grace) return { status: "late", daysLate: late };
-  if (late >= 0) return { status: "due", daysLate: 0 };
-  return { status: paid > 0 ? "part" : "upcoming", daysLate: 0 };
-}
 
 /** One row per due date between two dates, plus payments that weren't for a scheduled due. */
 export function rentRows(s: AppState, from: string, to: string, today: string): RentRow[] {

@@ -19,6 +19,10 @@ rules_version = '2';
 //
 // RentCast. Find leads calls the findRentals and lookupOwner functions, which keep the API key.
 // rentcastCounts/{orgId} (the monthly limit) is only for them: no rule here allows it either.
+//
+// Stripe. orgs/{orgId}/stripe/account says whether the company takes rent online. Only the
+// Stripe functions write it; the team and the house's members read it. Payments paid online are
+// saved by those functions too (the app never says a payment was made online on its own).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -37,7 +41,7 @@ service cloud.firestore {
     function personPath(orgId, personId) { return /databases/$(database)/documents/orgs/$(orgId)/people/$(personId); }
 
     // Lists with their own rules below, not the generic record rule.
-    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal', 'outbox']; }
+    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal', 'outbox', 'stripe']; }
 
     // Before this request.
     function isMember(orgId) { return signedIn() && exists(memberPath(orgId, request.auth.uid)); }
@@ -187,6 +191,13 @@ service cloud.firestore {
           && (!('photos' in request.resource.data) || myPhotos(orgId, request.resource.data.photos))
           && request.resource.data.createdAt is string
           && request.resource.data._o is number;
+      }
+
+      // ---------- rent online (Stripe) ----------
+
+      match /stripe/{docId} {
+        allow read: if isMember(orgId) || isResident(orgId);
+        allow write: if false;
       }
 
       // ---------- email ----------

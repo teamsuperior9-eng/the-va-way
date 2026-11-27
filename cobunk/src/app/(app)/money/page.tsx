@@ -89,7 +89,7 @@ export default function MoneyPage() {
                 </table>
               </div>
             ) : <div className="p-5"><Empty title="Nothing here">No rent rows match this filter for {monthLabel(ym)}.</Empty></div>}
-            <p className="faint px-4 py-3 text-[12.5px]">Record each payment as it arrives. Card and bank payments straight to your own Stripe account arrive with cloud accounts. Late fee: {money(state.settings.money.lateFee)} after a {state.settings.money.graceDays}-day grace period (<Link className="underline" href="/money/plans">change</Link>).</p>
+            <p className="faint px-4 py-3 text-[12.5px]">Record each payment as it arrives. Rent members pay online through your Stripe account records itself (<Link className="underline" href="/settings/integrations">Stripe</Link>). Late fee: {money(state.settings.money.lateFee)} after a {state.settings.money.graceDays}-day grace period (<Link className="underline" href="/money/plans">change</Link>).</p>
           </section>
         </div>
       ) : null}
@@ -116,7 +116,7 @@ function statusChip(r: RentRow) {
 function RentLine({ r, onPay, onRemind }: { r: RentRow; onPay: () => void; onRemind: () => void }) {
   const a = r.account;
   const name = r.person?.name ?? (r.house.channel === "padsplit" ? "PadSplit payout" : "Rent");
-  const paidBy = r.payments.length ? r.payments.map((p) => METHOD_LABEL[p.method]).filter((v, i, x) => x.indexOf(v) === i).join(" + ") : a ? (a.autopay ? "Autopay" : PAYER_LABEL[a.payer]) : "";
+  const paidBy = r.payments.length ? r.payments.map((p) => (p.online ? `${METHOD_LABEL[p.method]}, online` : METHOD_LABEL[p.method])).filter((v, i, x) => x.indexOf(v) === i).join(" + ") : a ? (a.autopay ? "Autopay" : PAYER_LABEL[a.payer]) : "";
   return (
     <tr>
       <td>

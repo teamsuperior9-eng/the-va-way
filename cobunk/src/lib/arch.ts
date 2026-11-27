@@ -74,7 +74,7 @@ export const MODULES: Record<ModuleKey, Module> = {
     tabs: [{ key: "record", label: "All houses", href: "/houses" }] },
   money: { key: "money", area: "run", label: "Money", purpose: "Rent, rent plans, bills, deposits and seller-finance loans", owner: "Bookkeeper", next: "upkeep", buildStage: 3,
     tabs: [{ key: "rent", label: "Rent & bills", href: "/money" }, { key: "plans", label: "Rent plans", href: "/money/plans" }, { key: "loans", label: "Seller-finance loans", href: "/money/loans" }],
-    plan: ["Rent schedules, payments and late rent (card payments through your own Stripe account arrive with cloud accounts)", "Weekly and every-two-weeks rent plans", "Profit by house, deposits held apart, seller-finance loans"] },
+    plan: ["Rent schedules, payments and late rent, with rent paid online into your own Stripe account", "Weekly and every-two-weeks rent plans", "Profit by house, deposits held apart, seller-finance loans"] },
   upkeep: { key: "upkeep", area: "run", label: "Upkeep & safety", purpose: "Repairs, turnovers, inspections and renewals", owner: "House manager", buildStage: 3,
     tabs: [{ key: "repairs", label: "Repairs & turnover", href: "/upkeep" }, { key: "safety", label: "Safety & renewals", href: "/upkeep/safety" }],
     plan: ["Repair requests from the member app", "Turnover checklists between members", "Safety checks, insurance and renewal reminders"] },

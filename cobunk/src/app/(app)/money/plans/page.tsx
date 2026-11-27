@@ -114,7 +114,7 @@ function PlanBuilder({ onSaved }: { onSaved: (m: string) => void }) {
   const [price, setPrice] = useState(firstBed?.price ?? 1000);
   const per = planAmount(price, plan);
   const perYear = plan === "weekly" ? per * 52 : plan === "biweekly" ? per * 26 : per * 12;
-  const dates = dueDates({ id: "x", orgId: "", houseId, plan, amount: per, dueDay, startOn: today, payer: "member", autopay: false, createdAt: "" }, today, addDays(today, 140)).slice(0, 4);
+  const dates = dueDates({ id: "x", plan, amount: per, dueDay, startOn: today }, today, addDays(today, 140)).slice(0, 4);
   const isDefault = house?.defaultPlan?.plan === plan && house.defaultPlan.dueDay === dueDay;
 
   const pick = (id: string) => {

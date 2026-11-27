@@ -16,6 +16,7 @@ import { cloudEnabled, firebase } from "./cloud/firebase";
 import { useAuth } from "./cloud/auth";
 import { commitWrites, watchCompany, watchMe, watchPortals, watchResidents } from "./cloud/sync";
 import { portalWrites } from "./portal";
+import { settleOnline, unsettled } from "./online";
 import { diffState, type Orders } from "./cloud/state";
 import { canEditSettings } from "./cloud/team";
 
@@ -212,6 +213,14 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
   }, [orgId]);
 
   usePortalSync(orgId, state);
+
+  // Rent paid online is saved by the server; the first team app to see it marks the bed paid and logs it.
+  const toSettle = state ? unsettled(state).length : 0;
+  useEffect(() => {
+    if (!toSettle) return;
+    const t = setTimeout(() => act(settleOnline), 500);
+    return () => clearTimeout(t);
+  }, [toSettle, act]);
 
   const clearError = useCallback(() => setError(null), []);
   const value = useMemo<Store>(

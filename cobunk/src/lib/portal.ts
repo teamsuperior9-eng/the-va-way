@@ -7,8 +7,9 @@
 // same thing straight from the sample company.
 
 import type { AppState, DepositStatus, PayMethod, RentAccount, RentPlanKind, Repair, RepairStatus } from "./types";
-import { bedLabel, dueDates, statusFor, WEEKDAY, type RentStatus } from "./money";
-import { addDays, uid } from "./ops";
+import { bedLabel, WEEKDAY } from "./money";
+import { uid } from "./ops";
+import { currentAccount as current, dueRows, toPay, total, type DueRow } from "../../functions/src/rent";
 
 export type PortalRepair = { id: string; title: string; where?: string; note?: string; photos?: string[]; status: RepairStatus; when?: string; doneOn?: string; createdAt: string };
 export type PortalPayment = { id: string; amount: number; on: string; forDue: string; method: PayMethod; label?: string };
@@ -32,8 +33,7 @@ export type Portal = {
 
 /** The rent account a member pays on now: the newest one, preferring one they haven't moved out of. */
 function currentAccount(s: AppState, personId: string) {
-  const mine = s.accounts.filter((a) => a.personId === personId).sort((a, b) => b.startOn.localeCompare(a.startOn));
-  return mine.find((a) => !a.endOn) ?? mine[0];
+  return current(s.accounts, personId);
 }
 
 /** Removes undefined fields, the same way Firestore stores them, so documents compare equal. */
@@ -109,7 +109,7 @@ export function portalWrites(s: AppState, personIds: Iterable<string>, saved: Ma
 
 // ---------- rent, as the member sees it ----------
 
-export type MemberDue = { due: string; amount: number; paid: number; status: RentStatus; daysLate: number; label?: string };
+export type MemberDue = DueRow;
 
 export function planText(a: Pick<PortalAccount, "plan" | "amount" | "dueDay">) {
   const amt = `$${a.amount.toLocaleString()}`;
@@ -119,31 +119,17 @@ export function planText(a: Pick<PortalAccount, "plan" | "amount" | "dueDay">) {
 
 export const PLAN_LABEL: Record<RentPlanKind, string> = { weekly: "Weekly", biweekly: "Every two weeks", monthly: "Monthly" };
 
-/** Rent from 90 days back to 60 days ahead: what's owed now, and what's next. */
+/** Rent from 90 days back to 60 days ahead: what's owed now, what's next, and what paying online covers. */
 export function memberRent(p: Portal, today: string) {
   const a = p.account;
   if (!a) return null;
-  const from = addDays(today, -90);
-  const to = addDays(today, 60);
-  const acct = { ...a, orgId: "", houseId: p.house?.id ?? "", createdAt: "" } as RentAccount;
-  const dues: { due: string; amount: number; label?: string }[] = dueDates(acct, from, to).map((due) => ({ due, amount: a.amount }));
-  if (a.first && a.first.due >= from && a.first.due <= to) {
-    const i = dues.findIndex((d) => d.due === a.first!.due);
-    const first = { due: a.first.due, amount: a.first.amount, label: "First payment, pro-rated" };
-    if (i >= 0) dues[i] = first;
-    else dues.unshift(first);
-  }
-  const rows: MemberDue[] = dues
-    .sort((x, y) => x.due.localeCompare(y.due))
-    .map((d) => {
-      const paid = p.payments.filter((x) => x.forDue === d.due).reduce((n, x) => n + x.amount, 0);
-      return { ...d, paid, ...statusFor(d.amount, paid, d.due, today, p.graceDays) };
-    });
+  const rows: MemberDue[] = dueRows(a, p.payments, today, p.graceDays);
   const owed = rows.filter((r) => r.due <= today && r.paid < r.amount);
   const owedTotal = owed.reduce((n, r) => n + (r.amount - r.paid), 0);
   const next = rows.find((r) => r.due > today && r.paid < r.amount);
   const late = owed.filter((r) => r.status === "late");
-  return { rows, owed, owedTotal, late, next, upcoming: rows.filter((r) => r.due > today).slice(0, 4) };
+  const pay = toPay(rows, today);
+  return { rows, owed, owedTotal, late, next, upcoming: rows.filter((r) => r.due > today).slice(0, 4), pay, payTotal: total(pay) };
 }
 
 // ---------- repair requests from the member app ----------

@@ -14,17 +14,9 @@ export function uid(prefix: string) {
   return `${prefix}-${rnd}${counter}`;
 }
 
-/** yyyy-mm-dd in the user's own time zone, so "today" matches their calendar. */
-export function dayString(d: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-export function addDays(iso: string, days: number) {
-  // A bare date (yyyy-mm-dd) is read as local noon so adding days never slips across midnight.
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + "T12:00:00") : new Date(iso);
-  d.setDate(d.getDate() + days);
-  return dayString(d);
-}
+// Dates in the user's own time zone, shared with the server (functions/src/rent.ts).
+export { addDays, dayString } from "../../functions/src/rent";
+import { addDays, dayString } from "../../functions/src/rent";
 
 const norm = (s?: string) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const digits = (s?: string) => (s ?? "").replace(/\D/g, "");

@@ -186,6 +186,19 @@ describe("the member app", () => {
     await assertFails(setDoc(doc(d, "orgs", ORG, "tasks", "t9"), { id: "t9", orgId: ORG }));
   });
 
+  it("shows the team and members whether rent can be paid online, and lets only the server change it", async () => {
+    const ok = { accountId: "acct_1", ready: true, detailsSubmitted: true, chargesEnabled: true, payoutsEnabled: true, updatedAt: NOW };
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore() as unknown as Firestore, "orgs", ORG, "stripe", "account"), ok);
+    });
+    await assertSucceeds(getDoc(doc(db(ROY), "orgs", ORG, "stripe", "account")));
+    await assertSucceeds(getDoc(doc(db(MAX), "orgs", ORG, "stripe", "account")));
+    await assertFails(getDoc(doc(db(EVE), "orgs", ORG, "stripe", "account")));
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "stripe", "account"), { ...ok, accountId: "acct_mine" }));
+    await assertFails(setDoc(doc(db(ROY), "orgs", ORG, "stripe", "account"), ok));
+    await assertFails(deleteDoc(doc(db(ANA), "orgs", ORG, "stripe", "account")));
+  });
+
   it("lets a member send a repair request for their own house only", async () => {
     const d = db(ROY);
     await assertSucceeds(setDoc(doc(d, "orgs", ORG, "repairs", "r1"), repair("r1", { note: "Under the sink" })));

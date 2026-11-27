@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useMember } from "@/lib/member";
 import { memberRent } from "@/lib/portal";
 import { METHOD_LABEL } from "@/lib/money";
@@ -8,13 +9,28 @@ import { fmtDate, money } from "@/components/ui";
 
 const DEPOSIT: Record<string, string> = { held: "Held for you", returned: "Returned", kept_part: "Part kept for charges", kept_all: "Kept for charges" };
 
+/** Back from Stripe Checkout: ?paid=<session> after paying, ?paid=cancelled if they backed out. */
+function usePaidNote() {
+  const [paid, setPaid] = useState<string | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPaid(new URLSearchParams(window.location.search).get("paid"));
+  }, []);
+  if (!paid) return null;
+  if (paid === "cancelled") return { text: "Payment cancelled. Nothing was charged.", tone: "" };
+  if (paid === "test") return { text: "Paid. This was a test, so no money moved.", tone: "g" };
+  return { text: "Thank you! Your payment is going through. A card payment shows below in a moment; a bank payment takes a few business days.", tone: "g" };
+}
+
 export default function MemberRent() {
-  const { portal, today } = useMember();
+  const { portal, today, online } = useMember();
+  const paidNote = usePaidNote();
   const rent = memberRent(portal, today);
   const owedOrNext = rent ? [...rent.owed, ...rent.upcoming] : [];
   return (
     <>
       <h1 className="text-[26px]">Rent</h1>
+      {paidNote ? <p role="status" className={`chip ${paidNote.tone} !h-auto !whitespace-normal !py-2 text-[13.5px]`}>{paidNote.text}</p> : null}
       <RentCard more={false} />
       {owedOrNext.length ? (
         <section className="card flex flex-col gap-1">
@@ -23,7 +39,7 @@ export default function MemberRent() {
         </section>
       ) : null}
       <section className="card flex flex-col gap-2">
-        <h3 className="text-[16px]">How to pay</h3>
+        <h3 className="text-[16px]">{online.ready ? "Other ways to pay" : "How to pay"}</h3>
         <p className="whitespace-pre-line text-[14.5px]">{portal.payHow}</p>
       </section>
       <section className="card flex flex-col gap-1">

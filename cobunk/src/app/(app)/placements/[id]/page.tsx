@@ -229,7 +229,7 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
           {check("agreement", "Membership agreement and house rules signed")}
           {check("deposit", "Deposit paid")}
         </ul>
-        <p className="faint text-[12.5px]">At move-in, CoBunk starts their rent schedule in Money, holds the deposit apart and files the signed agreement in Documents. E-signing and card payments arrive with cloud accounts.</p>
+        <p className="faint text-[12.5px]">At move-in, CoBunk starts their rent schedule in Money, holds the deposit apart and files the signed agreement in Documents. Once you connect Stripe, they can pay rent online from the member app. E-signing comes later.</p>
       </div>
     );
   }

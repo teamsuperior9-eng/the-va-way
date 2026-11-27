@@ -70,7 +70,7 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
   - Partner with a homeowner who leases their house to your company.
 - **Map** arrives with cloud accounts (it needs a Google Maps key).
 
-Nothing is sent or charged for you. Campaign messages are copied for you to send, and you record payments and signatures yourself. (Uploads arrived in Stage 7 and single emails you send in Stage 8. Texts, card payments, e-signing and the Facebook extension come later.)
+Nothing is sent or charged for you. Campaign messages are copied for you to send, and you record payments and signatures yourself. (Uploads arrived in Stage 7, single emails you send in Stage 8 and rent paid online in Stage 9. Texts, e-signing and the Facebook extension come later.)
 
 ## Stage 5: Accounts
 
@@ -203,6 +203,28 @@ House hunt and the Facebook finder are now one system, **Leads**.
 2. Store the key as a secret: `firebase functions:secrets:set RENTCAST_API_KEY`.
 3. Deploy the functions: `firebase deploy --only functions`.
 
+## Stage 9: Rent paid online (Stripe)
+
+Members pay rent by card or bank from the member app, straight into the company's own Stripe account. CoBunk never holds the money and takes no fee; Stripe's own fees come out of each payment.
+- **Settings → Integrations → Stripe**: an owner presses Connect Stripe and finishes Stripe's own sign-up (a new Stripe account, or the company's details for one). The card shows whether Stripe still needs anything, and links to the Stripe Dashboard once it's on.
+- **Member app → Rent**: a **Pay now** button pays everything owed now (oldest first, up to 6 due dates), or the next rent early when nothing is owed. It opens Stripe Checkout; coming back shows "Thank you" or "Cancelled". The house's own "How to pay" text stays as other ways to pay. Members whose agency pays don't get the button.
+- **Money**: payments made online record themselves ("Card, online"), mark the bed paid, close the rent reminder and log "Rent paid online" on Today. Bank payments show once they clear, a few business days later.
+- Late fees aren't added online; record them the usual way.
+
+**How it works**
+- `connectStripe` (owners only) creates the company's Stripe account: the full Stripe Dashboard, the company pays its own Stripe fees, and Stripe (not CoBunk) covers losses and collects what it needs. Then it sends the owner to Stripe's sign-up. `refreshStripe` and the `account.updated` webhook keep `orgs/{orgId}/stripe/account` current. Only these functions write it; the team and members read it.
+- `payRent` (members only) works out what's owed from the rent records, using the same rent math as the app (`functions/src/rent.ts`), never an amount from the app. It makes a Stripe Checkout Session on the company's account (a direct charge), with the due dates in its metadata.
+- `stripeWebhook` checks Stripe's signature, then for a paid checkout (or a bank payment that cleared) saves one payment per due date (ids from the checkout, so a repeat changes nothing) and adds them to the member's page. The first team app to see them settles them (`src/lib/online.ts`): bed no longer late, reminder done, one log entry.
+- Stripe only sends people back to CoBunk's own addresses (`APP_ORIGINS`).
+- With no Stripe key (always so on the emulators) Connect turns on test mode, and Pay records the payment at once, marked "no money moved". In sample mode it all happens in this browser.
+
+**Turning it on for the real `cobunk-app` project** (needs the Blaze plan):
+1. Create CoBunk's own Stripe account and turn on Connect (Platform). Use test mode first.
+2. Store the secret key: `firebase functions:secrets:set STRIPE_SECRET_KEY`.
+3. Deploy: `firebase deploy --only firestore,functions`. Then in Stripe, add a webhook endpoint for **connected accounts** at the `stripeWebhook` function's address, with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `account.updated`.
+4. Store its signing secret: `firebase functions:secrets:set STRIPE_WEBHOOK_SECRET`, and deploy the functions again.
+5. If the app runs somewhere other than cobunk.com or cobunk-app.web.app, set `APP_ORIGINS` when you deploy.
+
 ## Public site
 
 `/` is the landing page from the approved mockup (v35): the animated house cutaway, the street, "Follow one house" (five scenes you click through), tools, sample stories, pricing and FAQ.
@@ -217,10 +239,10 @@ House hunt and the Facebook finder are now one system, **Leads**.
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads, email, leads and RentCast
+npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads, email, leads, RentCast and rent paid online
 npm run test:rules # firestore.rules and storage.rules against the emulators (needs Java)
-npm run test:mail  # the sendMail function on the emulators
-npm run emulators  # local sign-in, Firestore, file storage, email and RentCast (samples) for accounts mode
+npm run test:functions  # the email and Stripe functions on the emulators
+npm run emulators  # local sign-in, Firestore, file storage, email, RentCast (samples) and Stripe (test mode) for accounts mode
 npm run typecheck
 npm run lint
 npm run build
@@ -258,12 +280,15 @@ npm run build
 | `src/lib/attach.ts` | Uploads: storage paths, safe file names, what can be uploaded, who can open what, and attaching a file to the record it proves. Pure functions with tests. |
 | `src/lib/files.ts`, `src/components/Files.tsx` | Saving, opening and deleting the bytes (Firebase Storage or this browser), shrinking photos; upload buttons, photo thumbnails and file lists. |
 | `functions/src/compose.ts` | What an email from CoBunk looks like (sender, reply-to, footer), who may send which kind, size checks and the daily limit. Pure functions with tests, shared by the app and the server. |
-| `functions/src/index.ts`, `functions/src/resend.ts`, `functions/test/` | The `sendMail` function: checks an email, finds its recipient, counts it and sends it through Resend; with tests on the emulators. Also `findRentals` and `lookupOwner` (RentCast). |
+| `functions/src/index.ts`, `functions/src/resend.ts`, `functions/test/` | The `sendMail` function: checks an email, finds its recipient, counts it and sends it through Resend; with tests on the emulators. Also `findRentals` and `lookupOwner` (RentCast), and `connectStripe`, `refreshStripe`, `payRent` and `stripeWebhook`. |
 | `src/lib/mail.tsx`, `src/lib/cloud/mail.ts`, `src/components/Email.tsx` | Sending from the app (Firestore outbox or this browser), each email's status, the email draft and invite buttons. |
 | `src/lib/mail-text.ts` | Ready-made emails: the caseworker update and the proof-of-income reminder. |
 | `src/lib/leads.ts` | The one list of leads (leads and Facebook posts, by stage), adding a RentCast find without duplicates and saving the owner on record. Pure functions with tests. |
 | `functions/src/rentcast.ts`, `src/lib/rentcast.ts` | RentCast searches and owner lookups: the query, reading what comes back, the monthly limit and sample results (shared); calling the functions from the app. |
 | `src/components/leads/` | The lead panel and owner lookup, the Facebook post panel, pasting a post, the RentCast search and the Facebook searches. |
+| `functions/src/rent.ts` | Rent schedules, what's owed and what paying online covers, and the payment records it makes. Pure functions with tests, shared by the app and `payRent`. |
+| `functions/src/stripe.ts` | Stripe requests, the company's account settings and status, the rent checkout, and checking webhook signatures. Pure helpers with tests. |
+| `src/lib/online.ts`, `src/lib/stripe.ts`, `src/components/StripeConnect.tsx` | Settling online payments and sample-mode paying; the Stripe status and calls from the app; the Stripe card in Integrations. |
 | `firestore.rules`, `storage.rules`, `rules/` | Who can read and change what, and who can open, add and delete files, with tests. |
 
 **Pages never talk to the database.** Every page changes data only through the functions in `ops*.ts` and the store's `act`, so sample mode and accounts mode share every page. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stages 1 to 3 (versions 1 to 3) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.
