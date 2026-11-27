@@ -1,10 +1,11 @@
 // One calendar from everything that has a date: tasks, events, launch open days,
-// move-ins and rent due dates. Nothing is entered twice.
+// move-ins, rent due dates and bills. Nothing is entered twice.
 
 import type { AppState, CalKind } from "./types";
 import { addDays } from "./ops";
+import { billsFor, dueDates } from "./money";
 
-export type CalItem = { id: string; date: string; time?: string; title: string; kind: CalKind; href?: string; from: "task" | "event" | "launch" | "move-in" | "rent"; done?: boolean; owner?: string };
+export type CalItem = { id: string; date: string; time?: string; title: string; kind: CalKind; href?: string; from: "task" | "event" | "launch" | "move-in" | "rent" | "bill"; done?: boolean; owner?: string };
 
 export const CAL_KIND: Record<CalKind, { label: string; tone: string }> = {
   money: { label: "Rent, bills & loans", tone: "y" },
@@ -46,11 +47,21 @@ export function calendarItems(s: AppState, from: string, to: string): CalItem[] 
     const who = s.people.find((x) => x.id === p.personId);
     out.push({ id: `mi-${p.id}`, date: p.fields.moveIn, time: p.fields.moveInTime, title: `Move-in · ${who?.name ?? "member"}`, kind: "move", href: `/placements/${p.id}`, from: "move-in" });
   }
-  // Rent is due on the 1st for every house with members.
-  const running = s.houses.some((h) => h.rooms.some((r) => r.beds.some((b) => b.status === "filled")));
-  if (running) {
-    for (let d = from.slice(0, 8) + "01"; d <= to; d = addDays(d.slice(0, 8) + "28", 7).slice(0, 8) + "01") {
-      if (d >= from) out.push({ id: `rent-${d}`, date: d, title: "Rent due · all houses", kind: "money", href: "/rooms", from: "rent" });
+  // Rent from each member's schedule (weekly, every two weeks or monthly), one line per day.
+  const rent = new Map<string, { n: number; total: number }>();
+  for (const a of s.accounts) {
+    const dates = dueDates(a, from, to);
+    if (a.first && inRange(a.first.due) && !dates.includes(a.first.due)) dates.push(a.first.due);
+    for (const d of dates) {
+      const cur = rent.get(d) ?? { n: 0, total: 0 };
+      rent.set(d, { n: cur.n + 1, total: cur.total + (a.first?.due === d ? a.first.amount : a.amount) });
+    }
+  }
+  for (const [d, r] of rent) out.push({ id: `rent-${d}`, date: d, title: `Rent due · ${r.n} ${r.n === 1 ? "member" : "members"} · $${Math.round(r.total).toLocaleString()}`, kind: "money", href: "/money", from: "rent" });
+  // Bills you pay: landlord rent, loan payments, utilities.
+  for (let ym = from.slice(0, 7); ym <= to.slice(0, 7); ym = addDays(ym + "-28", 7).slice(0, 7)) {
+    for (const b of billsFor(s, ym)) {
+      if (inRange(b.due)) out.push({ id: `bill-${b.bill.id}-${ym}`, date: b.due, title: `Pay ${b.bill.payee} · $${Math.round(b.bill.amount).toLocaleString()}${b.house ? ` · ${b.house.address}` : ""}`, kind: "money", href: "/money", from: "bill", done: !!b.paidOn });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99"));

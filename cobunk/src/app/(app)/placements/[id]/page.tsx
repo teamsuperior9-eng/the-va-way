@@ -6,12 +6,12 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { addNote, updatePerson } from "@/lib/ops";
 import { bedChoices, completePlacementStep, declinePlacement, goToPlacementStep, holdBed, updatePlacement, withdrawPlacement } from "@/lib/ops-fill";
-import { PLACEMENT_STEPS, RENT_PLAN_LABEL, SOURCE_APPLICANT, bedName, placementCtx, placementLabel, planAmount, proRated, type PlacementCtx, type RentPlan } from "@/lib/placement-steps";
+import { PLACEMENT_STEPS, RENT_PLAN_LABEL, SOURCE_APPLICANT, bedName, placementCtx, placementLabel, planAmount, firstPaymentText, type PlacementCtx, type RentPlan } from "@/lib/placement-steps";
 import { firstOpen } from "@/lib/flow";
 import type { ApplicantSource, Placement, ScreenResult } from "@/lib/types";
 import { CheckRow, NeedsPanel, NotesHistory, StepRail, TaskBox } from "@/components/Guided";
 import { Icon } from "@/components/Icon";
-import { ago, Empty, fmtDate, money, PersonLink, TextField, useToast } from "@/components/ui";
+import { ago, Empty, money, PersonLink, TextField, useToast } from "@/components/ui";
 
 export default function PlacementWorkspace() {
   const { id } = useParams<{ id: string }>();
@@ -177,7 +177,7 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
             Copy a reminder text for {person.name}
           </button>
         ) : null}
-        <p className="faint text-[12.5px]">Uploads arrive with Documents in build stage 3. For now, keep the files somewhere safe and tick them here.</p>
+        <p className="faint text-[12.5px]">Uploads arrive with cloud accounts. For now, keep the files somewhere safe and tick them here.</p>
         {toast.node}
       </div>
     );
@@ -202,14 +202,14 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
         </div>
         <div className="grid gap-3 text-[14px] md:grid-cols-3">
           <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">Bed</b>{bedName(c.house, c.bed) || "Choose a bed in screening"}</div>
-          <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">First payment</b>{p.fields.moveIn ? `${money(proRated(price, p.fields.moveIn))} for the rest of ${fmtDate(p.fields.moveIn, { month: "long" })}` : "Needs a move-in date"}</div>
+          <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">First payment</b>{firstPaymentText(price, plan || "monthly", p.fields.moveIn, c.house)}</div>
           <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">Deposit</b>{money(state.settings.deposit)}, held in the separate deposit account</div>
         </div>
         <ul className="grid gap-2 md:grid-cols-2">
           {check("agreement", "Membership agreement and house rules signed")}
           {check("deposit", "Deposit paid")}
         </ul>
-        <p className="faint text-[12.5px]">E-signatures and online rent arrive with Documents and Money in build stage 3.</p>
+        <p className="faint text-[12.5px]">At move-in, CoBunk starts their rent schedule in Money, holds the deposit apart and files the signed agreement in Documents. E-signing and card payments arrive with cloud accounts.</p>
       </div>
     );
   }

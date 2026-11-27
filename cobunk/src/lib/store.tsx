@@ -7,6 +7,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { AppState } from "./types";
 import { seed, ORG_ID } from "./seed";
+import { fromSaved } from "./migrate";
 
 const KEY = `cobunk:v1:${ORG_ID}`;
 
@@ -23,20 +24,13 @@ function load(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const s = JSON.parse(raw) as AppState | (Omit<AppState, "version"> & { version: 1 });
-      if (s && s.version === 2) return s;
-      if (s && s.version === 1) return upgrade(s);
+      const s = fromSaved(JSON.parse(raw));
+      if (s) return s;
     }
   } catch {
     // fall through to sample data
   }
   return seed();
-}
-
-/** Data saved before Stage 2 keeps everything it had and gets the new sample records. */
-function upgrade(old: Omit<AppState, "version">): AppState {
-  const fresh = seed();
-  return { ...fresh, ...old, version: 2, launches: fresh.launches, placements: fresh.placements, agencies: fresh.agencies, events: fresh.events, settings: fresh.settings };
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {

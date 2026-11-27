@@ -158,7 +158,10 @@ describe("partners & calendar & setup", () => {
 
   it("puts rent, move-ins and open day on December's calendar", () => {
     const items = calendarItems(seed(), "2026-12-01", "2026-12-31");
-    expect(items.filter((i) => i.from === "rent").map((i) => i.date)).toEqual(["2026-12-01"]);
+    const rent = items.filter((i) => i.from === "rent").map((i) => i.date);
+    expect(rent).toContain("2026-12-01"); // monthly members
+    expect(rent).toContain("2026-12-04"); // weekly on Friday
+    expect(items.some((i) => i.from === "bill" && i.date === "2026-12-01" && i.title.startsWith("Pay "))).toBe(true);
     expect(items.some((i) => i.from === "move-in" && i.date === "2026-12-20" && i.title.includes("Derrick"))).toBe(true);
     expect(items.some((i) => i.from === "launch" && i.date === "2026-12-20")).toBe(true);
   });

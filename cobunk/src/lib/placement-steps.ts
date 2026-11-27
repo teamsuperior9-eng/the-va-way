@@ -1,20 +1,59 @@
 // The guided placement: six steps from inquiry to move-in, with the same written rules for everyone.
 
-import type { AppState, Bed, House, Person, Placement } from "./types";
+import type { AppState, Bed, House, Person, Placement, RentPlanKind } from "./types";
 import { has, type FlowStep, type Need } from "./flow";
 
 export type PlacementCtx = { p: Placement; person: Person; s: AppState; house?: House; bed?: Bed; caseworker?: Person };
 
 const yes = (v: boolean | undefined, label: string, source: Need["source"] = "needed"): Need => ({ label, source, value: v ? "Done" : "Not yet", ok: !!v });
 
-export type RentPlan = "weekly" | "biweekly" | "monthly";
+export type RentPlan = RentPlanKind;
 export const RENT_PLAN_LABEL: Record<RentPlan, string> = { weekly: "Weekly", biweekly: "Every two weeks", monthly: "Monthly" };
 
-/** What each payment is on a plan, from the monthly bed price. */
+/** What each payment is on a plan, from the monthly bed price. Rounded up to the next dollar,
+ *  so a year of weekly payments is never less than 12 monthly ones. */
 export function planAmount(monthly: number, plan: RentPlan) {
-  if (plan === "weekly") return Math.round((monthly * 12) / 52);
-  if (plan === "biweekly") return Math.round((monthly * 12) / 26);
+  if (plan === "weekly") return Math.ceil((monthly * 12) / 52);
+  if (plan === "biweekly") return Math.ceil((monthly * 12) / 26);
   return monthly;
+}
+
+/** Weekly plans are due Fridays and monthly plans on the 1st, unless the house has its own default. */
+export const DEFAULT_DUE: Record<RentPlan, number> = { weekly: 5, biweekly: 5, monthly: 1 };
+export function dueDayFor(house: House | undefined, plan: RentPlan) {
+  return house?.defaultPlan && house.defaultPlan.plan === plan ? house.defaultPlan.dueDay : DEFAULT_DUE[plan];
+}
+
+/**
+ * The first payment covers move-in day up to the first regular due date, so nobody pays twice.
+ * Monthly plans due on the 1st: the rest of the month. Weekly plans: the days until the first payday.
+ */
+export function firstPayment(monthly: number, plan: RentPlan, moveIn: string, dueDay: number): { amount: number; until: string } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(moveIn);
+  if (!m) return null;
+  const start = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+  const next = new Date(start);
+  if (plan === "monthly") {
+    next.setDate(1);
+    next.setMonth(next.getMonth() + (Number(m[3]) >= dueDay ? 1 : 0));
+    next.setDate(Math.min(dueDay, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()));
+  } else {
+    next.setDate(next.getDate() + 1 + ((dueDay - ((start.getDay() + 1) % 7) + 7) % 7));
+  }
+  const days = Math.round((next.getTime() - start.getTime()) / 86400000);
+  const monthDays = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+  const amount = plan === "monthly" ? Math.ceil((monthly * days) / monthDays) : Math.ceil(((monthly * 12) / 365) * days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const lastDay = new Date(next);
+  lastDay.setDate(lastDay.getDate() - 1);
+  return { amount: Math.min(amount, plan === "monthly" ? monthly : amount), until: `${lastDay.getFullYear()}-${pad(lastDay.getMonth() + 1)}-${pad(lastDay.getDate())}` };
+}
+
+export function firstPaymentText(price: number, plan: RentPlan, moveIn: string, house?: House) {
+  const f = firstPayment(price, plan, moveIn, dueDayFor(house, plan));
+  if (!f) return "Needs a move-in date";
+  const until = new Date(f.until + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `$${f.amount.toLocaleString()} for move-in day through ${until}`;
 }
 
 /** Rent for the rest of the move-in month. */
@@ -101,7 +140,7 @@ export const PLACEMENT_STEPS: FlowStep<PlacementCtx>[] = [
       return [
         { label: "Bed", source: "record", value: bed ? bedName(house, bed) : "", ok: !!bed },
         { label: "Rent plan", source: "needed", value: plan ? `${RENT_PLAN_LABEL[plan]} · $${planAmount(price, plan).toLocaleString()}` : "", ok: !!plan },
-        { label: "First payment", source: "calculated", value: p.fields.moveIn ? `$${proRated(price, p.fields.moveIn).toLocaleString()} for the rest of the month` : "Needs a move-in date", ok: has(p.fields.moveIn) },
+        { label: "First payment", source: "calculated", value: firstPaymentText(price, plan || "monthly", p.fields.moveIn, house), ok: has(p.fields.moveIn) },
         { label: "Deposit", source: "record", value: `$${s.settings.deposit.toLocaleString()} · held apart`, ok: true },
         yes(p.checks.agreement, "Agreement signed"),
         yes(p.checks.deposit, "Deposit paid"),

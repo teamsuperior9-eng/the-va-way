@@ -2,7 +2,7 @@
 
 The CRM for rent-by-the-room operators. A separate product from The VA Way's own website and app (`../web`, `../app`). CoBunk is sold to other co-living operators, so every record carries an `orgId`.
 
-## Stage 1 (this build): Find houses
+## Stage 1: Find houses
 
 - **Today**: tasks for everyone (filter by Owner, VA, House manager or Bookkeeper), "Pick up where you left off" for unfinished deals, key numbers, calls to make, and recent activity.
 - **Leads**
@@ -18,7 +18,7 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
     - Works for leasing a house or buying it with seller financing.
   - Analyze a deal: a quick lease or buy calculator.
 - **Houses** and **People**: one record each, with linked deals, tasks, beds, notes and history.
-- **Later modules** (Inbox, Money and the rest): an honest page that says what each will do and when, so no link leads nowhere.
+- **Later modules** (Campaigns, Grow): an honest page that says what each will do and when, so no link leads nowhere.
 
 ## Stage 2: Launch houses and fill rooms
 
@@ -33,9 +33,22 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
   - Placement workspace: Inquiry → Application → Documents → Screening decision → Agreement & deposit → Move-in.
   - Screening rules: the same written rules for everyone. A decline must name one of them, and the editor blocks rules about protected classes or where income comes from.
 - **Referral partners**: agencies and caseworkers, an agency call queue with a script and outcomes that create the follow-up tasks, and a preview of the caseworker portal.
-- **Settings**: a setup guide (ticks itself where it can see the work in your data), a business setup checklist, alert rules and the integrations planned for stages 3 and 4.
+- **Settings**: a setup guide (ticks itself where it can see the work in your data), a business setup checklist, alert rules and the integrations that arrive with cloud accounts.
 
-Nothing is sent for you. Texts, email, payments, e-signing and uploads arrive in build stage 3; until then CoBunk copies the message for you to send.
+## Stage 3: Run your homes
+
+- **Inbox**: one conversation per person, filtered by landlords, caseworkers, members and applicants. Ready-made replies for each role (templates, not AI). "Copy & log as sent" puts the message on their record; you can also log calls and messages you got. Text is turned off for anyone who hasn't agreed to texts. An owner who replies can be moved to Interested on the House hunt.
+- **Money**
+  - Rent & bills: every payment due this month (weekly, every two weeks or monthly), what came in, who is late after the grace days, bills you pay, profit by house and deposits held apart from income. Record payments (including part payments), copy rent reminders and export the month for QuickBooks as CSV.
+  - Rent plans: a default plan per house, late and returned-payment fees, and each member's plan.
+  - Seller-finance loans: payment schedule, balloon date and readiness, escrow, credit lines and cards with promo end dates, and an income summary (collected rent only) as CSV.
+- **Upkeep & safety**
+  - Repairs & turnover: New, Scheduled and Done boards; whose job it is (yours or the landlord's, with a copied request); a repair you pay for becomes a paid bill in Money. The turnover checklist links the deposit and reopens the bed. Vendors and the monthly deep clean.
+  - Safety & renewals: monthly checks per house (smoke, CO, extinguisher with its expiry, exits), tasks for the house manager, lease renewal dates, insurance and members' renters insurance (optional), an incident log with no medical details, and the crisis card (911; Veterans Crisis Line: dial 988, then press 1).
+- **Documents & signatures**: who has signed and who you're waiting on, with reminders; templates for members and landlords; files by house (as links); and the support-services switch, off unless you run a licensed program.
+- **Wired into stages 1 and 2**: signing a lease files it in Documents, adds the rent bill and a renewal reminder; a seller-finance close adds the loan; a move-in starts the member's rent (with a pro-rated first payment), holds the deposit and files the signed agreement; a move-out opens the turnover. Today, the sidebar and the calendar show late rent, unread messages, safety checks due, signatures waiting, and every rent and bill date.
+
+Nothing is sent or charged for you. Connecting email, texts, card payments, e-signing and uploads arrives with cloud accounts; until then CoBunk copies the message for you to send, and you record payments and signatures yourself.
 
 ## Public site
 
@@ -51,7 +64,7 @@ Nothing is sent for you. Texts, email, payments, e-signing and uploads arrive in
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided deals, launches, placements and calendar
+npm test           # deal math, guided steps, launches, placements, calendar, rent and loans
 npm run typecheck
 npm run lint
 npm run build
@@ -69,10 +82,14 @@ npm run build
 | `src/lib/launch-steps.ts`, `src/lib/placement-steps.ts` | The eight launch steps and six placement steps. |
 | `src/lib/ops.ts` | Every change to the data, as pure functions with tests. |
 | `src/lib/ops-launch.ts`, `src/lib/ops-fill.ts` | Changes for launches and the room board; placements, agencies and settings. |
+| `src/lib/ops-run.ts` | Stage 3 changes: rent accounts and payments, bills, deposits, loans, repairs, turnovers, safety, documents, files and messages. Also the hooks the earlier flows call (move-in, signed lease, seller note). |
+| `src/lib/money.ts` | Rent due dates and status (paid, part, late, due), the month summary, profit by house, loan schedules and balloons, CSV exports. Pure functions with tests. |
+| `src/lib/run-data.ts` | Safety status, renewals, turnover checklist, document templates and the inbox threads and ready-made replies. |
 | `src/lib/listing.ts` | The photo shot list and the ad wording check. |
-| `src/lib/calendar.ts` | Builds the calendar from tasks, events, launches, move-ins and rent. |
-| `src/lib/settings-data.ts` | Default house rules, screening rules, alerts, setup and business checklists, integrations. |
-| `src/lib/seed.ts` | Sample company (Sunrise Co-Living). Every name and address is made up. |
+| `src/lib/calendar.ts` | Builds the calendar from tasks, events, launches, move-ins, each member's rent dates and bills. |
+| `src/lib/settings-data.ts` | Default house rules, screening rules, alerts, money rules, setup and business checklists, integrations. |
+| `src/lib/seed.ts`, `src/lib/seed-run.ts` | Sample company (Sunrise Co-Living), with rent since June, bills, loans, repairs and messages. Every name and address is made up. |
+| `src/lib/migrate.ts` | Upgrades data saved by an earlier build. |
 | `src/lib/store.tsx` | Keeps the data and saves it in this browser (`localStorage`). |
 
-**Data is saved in the browser for now.** Every page changes data only through the functions in `ops.ts`, so moving to Firestore (`orgs/{orgId}/...` in the `cobunk-app` Firebase project) means replacing the store, not the pages. "Reset sample data" at the bottom of every page restores the sample company. Saved data from stage 1 (version 1) is upgraded on load: the new launches, placements, agencies, events and settings come from the sample company.
+**Data is saved in the browser for now.** Every page changes data only through the functions in `ops*.ts`, so moving to Firestore (`orgs/{orgId}/...` in the `cobunk-app` Firebase project) means replacing the store, not the pages. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stage 1 or 2 (version 1 or 2) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.

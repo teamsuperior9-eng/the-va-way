@@ -43,7 +43,7 @@ export default function PartnersPage() {
             <div className="mt-3 flex flex-wrap gap-2">
               <button className="btn sm pri" onClick={() => { navigator.clipboard?.writeText(note); toast.show("Announcement copied."); }}>Copy the note</button>
               <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(caseworkers.map((c) => c.email).filter(Boolean).join(", ")); toast.show("Caseworker emails copied. Paste them into BCC."); }}>Copy caseworker emails</button>
-              <span className="faint self-center text-[12.5px]">You send it. Sending from CoBunk, with unsubscribe, arrives with email in build stage 3.</span>
+              <span className="faint self-center text-[12.5px]">You send it. Sending from CoBunk, with unsubscribe, arrives with cloud accounts.</span>
             </div>
           </div>
         ) : null}

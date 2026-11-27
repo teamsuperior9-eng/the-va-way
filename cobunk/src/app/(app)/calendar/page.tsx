@@ -13,7 +13,7 @@ const KINDS = Object.keys(CAL_KIND) as CalKind[];
 const OWNERS: ("Everyone" | TaskOwner)[] = ["Everyone", "Owner", "VA", "House manager", "Bookkeeper"];
 const TONE_BG: Record<CalKind, string> = { money: "#F8EECB", tour: "#E4E9FB", move: "#DDF1E8", safe: "#FBE4E1", care: "#EEF0F3" };
 const TONE_FG: Record<CalKind, string> = { money: "#6B4E08", tour: "#2B45A8", move: "#0B5D43", safe: "#9B2C1F", care: "#3B4350" };
-const FROM_LABEL: Record<CalItem["from"], string> = { task: "Task", event: "Event", launch: "Launch", "move-in": "Placement", rent: "Rent" };
+const FROM_LABEL: Record<CalItem["from"], string> = { task: "Task", event: "Event", launch: "Launch", "move-in": "Placement", rent: "Rent", bill: "Bill" };
 
 export default function CalendarPage() {
   const { state, act } = useStore();
@@ -105,8 +105,8 @@ export default function CalendarPage() {
           </section>
           <section className="card flex flex-col gap-2 text-[13.5px]">
             <h3>Where these come from</h3>
-            <p className="muted">Tasks from every guided step, launch open days, approved move-ins and rent due dates show up here on their own. Add anything else as an event.</p>
-            <p className="faint text-[12.5px]">Two-way Google Calendar sync and a tour booking link arrive with integrations in build stage 3.</p>
+            <p className="muted">Tasks from every guided step, launch open days, approved move-ins, every member&apos;s rent due dates and the bills you pay show up here on their own. Add anything else as an event.</p>
+            <p className="faint text-[12.5px]">Two-way Google Calendar sync and a tour booking link arrive with cloud accounts.</p>
           </section>
         </aside>
       </div>

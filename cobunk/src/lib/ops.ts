@@ -5,6 +5,7 @@ import type { Activity, AppState, Deal, House, Lead, LeadSource, LeadStatus, Per
 import { DEAL_STEPS, dealBeds, dealResult, stepTitle } from "./deal-steps";
 import { money } from "./deal-math";
 import { startLaunch } from "./ops-launch";
+import { recordSellerNote, recordSignedLease } from "./ops-run";
 
 let counter = 0;
 export function uid(prefix: string) {
@@ -229,6 +230,9 @@ export function completeStep(s: AppState, dealId: string, now: string): { state:
       if (!buy) state = updatePerson(state, p.id, { roles: Array.from(new Set([...p.roles.filter((r) => r !== "owner_lead"), "landlord" as const])) });
       const start = (buy ? d.fields.closingDate : d.fields.leaseStart) || addDays(now, 7);
       state = startLaunch(state, h.id, dealId, start, now).state;
+      state = buy
+        ? recordSellerNote(state, { houseId: h.id, dealId, ownerId: p.id, closing: start, price: Number(d.fields.offerPrice) || d.buy.askingPrice, down: d.buy.down, ratePct: d.buy.ratePct, years: d.buy.years, balloonYears: d.buy.balloonYears, taxesInsurance: d.buy.taxesInsurance }, now)
+        : recordSignedLease(state, { houseId: h.id, dealId, ownerId: p.id, start, termMonths: d.offer.termMonths || 12, rent: d.offer.monthlyRent || d.lease.rent }, now);
       state = activity(state, {
         at: now,
         kind: "system",

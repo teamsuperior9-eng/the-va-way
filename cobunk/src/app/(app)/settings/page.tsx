@@ -66,7 +66,7 @@ export default function SetupGuide() {
             <li className="flex justify-between gap-2"><Link className="underline" href="/launch/rules">House rules poster</Link><span className="chip">Poster</span></li>
             <li className="flex justify-between gap-2"><Link className="underline" href="/placements/rules">Screening rules</Link><span className="chip">Rules</span></li>
           </ul>
-          <p className="faint text-[12.5px]">The member agreement template arrives with Documents in build stage 3, for your lawyer to review.</p>
+          <p className="faint text-[12.5px]">The membership agreement template is in <Link className="underline" href="/documents">Documents</Link>, for your lawyer to review.</p>
         </section>
       </aside>
     </div>

@@ -39,7 +39,7 @@ export default function AlertsPage() {
             ))}
           </tbody>
         </table>
-        <p className="faint px-5 py-3 text-[12.5px]">Today shows every alert now. Email and text delivery arrive with those integrations in build stage 3; these choices are saved for then.</p>
+        <p className="faint px-5 py-3 text-[12.5px]">Today shows every alert now. Email and text delivery arrive with cloud accounts; these choices are saved for then.</p>
       </section>
 
       <aside className="flex flex-col gap-4">

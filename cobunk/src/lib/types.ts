@@ -22,6 +22,7 @@ export type Person = {
   agencyId?: ID; // caseworkers: the referral partner they work for
   title?: string; // e.g. "VA", "House manager"
   notes?: string;
+  rentersInsurance?: boolean; // members: optional, never required
   createdAt: ISO;
 };
 
@@ -52,6 +53,10 @@ export type House = {
   monthlyProfit?: number; // from the deal check
   channel?: "direct" | "padsplit"; // who fills the rooms
   launchId?: ID;
+  /** The company lease with the landlord (leased houses). Owned houses have a loan instead. */
+  lease?: { start: string; end: string; rent: number; increase?: string };
+  /** Rent plan new members at this house start on, from Money › Rent plans. */
+  defaultPlan?: { plan: RentPlanKind; dueDay: number };
   createdAt: ISO;
 };
 
@@ -201,10 +206,202 @@ export type Settings = {
   quietFrom: string;
   quietTo: string;
   digest: boolean;
+  money: MoneySettings;
+  /** Non-medical assessment for a licensed care or support program. Off unless they are one. */
+  supportServices: boolean;
 };
 
+// ---------- Stage 3: run homes ----------
+
+export type RentPlanKind = "weekly" | "biweekly" | "monthly";
+export type Payer = "member" | "agency" | "payee" | "padsplit";
+export type PayMethod = "card" | "bank" | "autopay" | "cash" | "money_order" | "check" | "agency" | "padsplit" | "other";
+
+/**
+ * Who pays rent for a bed and on what schedule. Weekly and every-two-weeks plans fall on a
+ * weekday (dueDay 0-6, Sunday = 0); monthly plans on a day of the month (dueDay 1-28).
+ * A PadSplit house has one account for the whole house and no personId.
+ */
+export type RentAccount = {
+  id: ID;
+  orgId: ID;
+  personId?: ID;
+  houseId: ID;
+  bedId?: ID;
+  plan: RentPlanKind;
+  amount: number; // each payment
+  dueDay: number;
+  startOn: string; // first due date counts from here
+  first?: { due: string; amount: number }; // pro-rated first payment at move-in
+  endOn?: string; // moved out
+  payer: Payer;
+  agencyId?: ID;
+  autopay: boolean;
+  createdAt: ISO;
+};
+
+export type Payment = {
+  id: ID;
+  orgId: ID;
+  accountId?: ID;
+  personId?: ID;
+  houseId: ID;
+  amount: number;
+  on: string; // yyyy-mm-dd it arrived
+  forDue: string; // the due date it pays toward
+  method: PayMethod;
+  label?: string; // e.g. "First payment, pro-rated"
+  createdAt: ISO;
+};
+
+export type BillKind = "rent" | "mortgage" | "utilities" | "internet" | "insurance" | "taxes" | "repairs" | "supplies" | "other";
+export type Bill = {
+  id: ID;
+  orgId: ID;
+  houseId?: ID; // none = all houses
+  payee: string;
+  kind: BillKind;
+  amount: number;
+  dueDay: number; // day of the month
+  repeat: "monthly" | "once";
+  month?: string; // yyyy-mm, for one-time bills
+  from?: string; // yyyy-mm, the first month a monthly bill is due
+  estimated: boolean; // amount changes month to month
+  paid: Record<string, string>; // yyyy-mm -> date paid
+  loanId?: ID;
+  createdAt: ISO;
+};
+
+export type DepositStatus = "held" | "returned" | "kept_part" | "kept_all";
+export type Deposit = {
+  id: ID;
+  orgId: ID;
+  personId: ID;
+  houseId: ID;
+  amount: number;
+  heldOn: string;
+  status: DepositStatus;
+  charges: { what: string; amount: number }[];
+  returnBy?: string; // set when the member moves out
+  closedOn?: string;
+  createdAt: ISO;
+};
+
+export type LoanKind = "seller_note" | "card" | "credit_line" | "private";
+export type Loan = {
+  id: ID;
+  orgId: ID;
+  kind: LoanKind;
+  name: string; // "Seller-finance note", "Business card"
+  lender: string;
+  houseId?: ID;
+  purpose?: string;
+  principal: number; // amount borrowed (seller note: price minus down)
+  ratePct: number;
+  years: number; // amortization, 0 for cards and lines
+  interestOnly: boolean;
+  firstDue?: string; // first payment date
+  balloonOn?: string;
+  price?: number;
+  down?: number;
+  escrowMonthly?: number;
+  balance?: number; // cards, lines and private loans: what's owed today
+  monthly?: number; // cards, lines and private loans: the usual payment
+  promoEnds?: string;
+  promoRatePct?: number; // the rate after the promo
+  dueOn?: string; // credit lines: pay by
+  paidCount: number; // seller notes: payments made
+  notes?: string;
+  createdAt: ISO;
+};
+
+export type RepairStatus = "new" | "scheduled" | "done";
+export type Repair = {
+  id: ID;
+  orgId: ID;
+  houseId: ID;
+  where?: string; // "Room 2", "Kitchen"
+  title: string;
+  from: "member" | "manager" | "inspection" | "you";
+  whose: "landlord" | "ours";
+  status: RepairStatus;
+  vendorId?: ID;
+  when?: string; // scheduled date
+  quote?: number;
+  cost?: number;
+  doneOn?: string;
+  billId?: ID;
+  createdAt: ISO;
+};
+
+export type Vendor = { id: ID; orgId: ID; name: string; trade: string; phone?: string; createdAt: ISO };
+
+export type TurnoverCheck = "inspection" | "keys" | "deposit" | "clean" | "linens" | "reopen";
+export type Turnover = {
+  id: ID;
+  orgId: ID;
+  houseId: ID;
+  bedId: ID;
+  fromPersonId?: ID;
+  startedOn: string;
+  readyOn: string;
+  checks: Partial<Record<TurnoverCheck, boolean>>;
+  photos: number;
+  status: "active" | "done";
+  doneOn?: string;
+  createdAt: ISO;
+};
+
+export type SafetyItem = "smoke" | "co" | "extinguisher" | "exits";
+/** The last time each safety item was checked at a house, and when extinguishers expire. */
+export type SafetyLog = { houseId: ID; checked: Partial<Record<SafetyItem, string>>; extinguisherExpires?: string };
+
+export type Policy = { id: ID; orgId: ID; kind: "liability" | "property"; name: string; houseId?: ID; renews: string; note?: string };
+
+export type Incident = { id: ID; orgId: ID; houseId: ID; on: string; kind: string; summary: string; status: "open" | "closed"; createdAt: ISO };
+
+export type DocStatus = "draft" | "sent" | "opened" | "signed" | "signed_both";
+export type Doc = {
+  id: ID;
+  orgId: ID;
+  template: string; // key in DOC_TEMPLATES
+  title: string;
+  personId?: ID;
+  houseId?: ID;
+  dealId?: ID;
+  placementId?: ID;
+  status: DocStatus;
+  sentOn?: string;
+  signedOn?: string;
+  remindedOn?: string;
+  createdAt: ISO;
+};
+
+export type FileRecord = { id: ID; orgId: ID; houseId?: ID; personId?: ID; name: string; kind: string; link?: string; addedOn: string; createdAt: ISO };
+
+export type Channel = "email" | "text" | "call" | "voicemail";
+export type Message = {
+  id: ID;
+  orgId: ID;
+  personId: ID;
+  channel: Channel;
+  dir: "in" | "out";
+  at: ISO;
+  subject?: string;
+  body: string;
+  houseId?: ID;
+  dealId?: ID;
+  placementId?: ID;
+  read: boolean;
+  /** Outbound: you sent it yourself after CoBunk copied it. Inbound: you logged it. */
+  via: "copied" | "logged";
+  seconds?: number; // calls and voicemails
+};
+
+export type MoneySettings = { graceDays: number; lateFee: number; returnedFee: number };
+
 export type AppState = {
-  version: 2;
+  version: 3;
   org: Org;
   people: Person[];
   houses: House[];
@@ -217,4 +414,19 @@ export type AppState = {
   agencies: Agency[];
   events: CalEvent[];
   settings: Settings;
+  // Stage 3
+  accounts: RentAccount[];
+  payments: Payment[];
+  bills: Bill[];
+  deposits: Deposit[];
+  loans: Loan[];
+  repairs: Repair[];
+  vendors: Vendor[];
+  turnovers: Turnover[];
+  safety: SafetyLog[];
+  policies: Policy[];
+  incidents: Incident[];
+  docs: Doc[];
+  files: FileRecord[];
+  messages: Message[];
 };

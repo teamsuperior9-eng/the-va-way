@@ -192,7 +192,7 @@ function StepForm({ c, patch }: { c: LaunchCtx; patch: (fn: (x: Launch) => Launc
           {check("extinguisher", "Fire extinguisher mounted in the kitchen")}
           {check("exits", "Exits clear and bedroom windows open")}
         </ul>
-        <p className="faint text-[12.5px]">Keep a photo of each. Photo uploads arrive with Documents in build stage 3.</p>
+        <p className="faint text-[12.5px]">Keep a photo of each. Photo uploads arrive with cloud accounts; the check is logged in Upkeep › Safety.</p>
       </div>
     );
   }

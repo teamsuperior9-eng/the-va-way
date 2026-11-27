@@ -1,9 +1,10 @@
 // Stage 2 state changes for filling rooms: applicants and placements, referral partners,
 // calendar events and settings. Pure functions, like ops.ts.
 
-import type { Agency, AgencyCall, AppState, ApplicantSource, Bed, House, Person, Placement, Settings } from "./types";
+import type { Agency, AgencyCall, AppState, ApplicantSource, Bed, House, Person, Placement, RentPlanKind, Settings } from "./types";
 import { activity, addDays, dayString, task, uid, updateHouse, updatePerson } from "./ops";
 import { PLACEMENT_STEPS, bedName, placementCtx } from "./placement-steps";
+import { addDoc, startMembership } from "./ops-run";
 
 const norm = (s?: string) => (s ?? "").toLowerCase().trim();
 const digits = (s?: string) => (s ?? "").replace(/\D/g, "");
@@ -134,6 +135,7 @@ export function completePlacementStep(s: AppState, id: string, now: string): { s
       if (c.caseworker) state = activity(state, { at: now, kind: "system", text: `${c.caseworker.name} was told ${who.name} is approved.`, personId: c.caseworker.id, placementId: id });
       break;
     case "agreement":
+      state = addDoc(state, { template: "membership", title: "Membership agreement + house rules", personId: who.id, houseId: p.houseId, placementId: id, status: "signed", sentOn: today, signedOn: today }, now).state;
       state = task(state, { title: `Move in ${who.name} · ${bedName(c.house, c.bed)}${p.fields.moveInTime ? " at " + p.fields.moveInTime : ""}`, owner: "House manager", due: p.fields.moveIn || today, ...links, fromWorkflow: wf, cal: "move" }, now);
       break;
     case "movein": {
@@ -141,6 +143,7 @@ export function completePlacementStep(s: AppState, id: string, now: string): { s
         state = { ...state, houses: state.houses.map((h) => (h.id === c.house!.id ? bedsMap(h, (b) => (b.id === c.bed!.id ? { ...b, status: "filled", memberId: who.id, matchedId: undefined, late: false } : b)) : h)) };
         const beds = state.houses.find((h) => h.id === c.house!.id)!.rooms.flatMap((r) => r.beds);
         if (c.house.status === "open" || c.house.status === "full") state = updateHouse(state, c.house.id, { status: beds.every((b) => b.status === "filled") ? "full" : "open" });
+        state = startMembership(state, { personId: who.id, houseId: c.house.id, bedId: c.bed.id, plan: (p.fields.plan as RentPlanKind) || "monthly", moveIn: p.fields.moveIn || today, deposit: p.checks.deposit ? s.settings.deposit : 0, agencyId: p.agencyId }, now);
       }
       state = updatePerson(state, who.id, { roles: Array.from(new Set([...who.roles.filter((r) => r !== "applicant"), "member" as const])) });
       if (c.caseworker) state = activity(state, { at: now, kind: "system", text: `${c.caseworker.name} was told ${who.name} moved in.`, personId: c.caseworker.id, placementId: id });

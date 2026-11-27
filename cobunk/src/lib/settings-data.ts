@@ -59,6 +59,8 @@ export function defaultSettings(): Settings {
     quietFrom: "21:00",
     quietTo: "07:00",
     digest: true,
+    money: { graceDays: 2, lateFee: 25, returnedFee: 35 },
+    supportServices: false,
   };
 }
 

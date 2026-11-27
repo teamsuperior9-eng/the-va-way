@@ -83,7 +83,7 @@ function Listing() {
             </label>
           </div>
           <p className="faint text-[13px]"><b>Every shot:</b> {EVERY_SHOT}</p>
-          <p className="faint text-[12.5px]">Photo uploads arrive with Documents in build stage 3. For now, tick each shot as you take it.</p>
+          <p className="faint text-[12.5px]">Photo uploads arrive with cloud accounts. For now, tick each shot as you take it.</p>
         </section>
 
         <section className="card flex flex-col gap-4">

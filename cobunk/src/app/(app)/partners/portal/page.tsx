@@ -89,7 +89,7 @@ export default function PortalPreview() {
                 })}
                 {!mine.length ? <li className="muted text-sm">No referrals yet.</li> : null}
               </ul>
-              <p className="faint text-[12.5px]">Caseworkers get an email when a status changes (with email, build stage 3).</p>
+              <p className="faint text-[12.5px]">Caseworkers will get an email when a status changes, once cloud accounts arrive.</p>
             </div>
           </section>
 

@@ -4,6 +4,7 @@ import type { AppState, Bed, Deal, House, Lead, Person, Room, Task, Activity, Ag
 import { blankDeal } from "./ops";
 import { defaultSettings } from "./settings-data";
 import { SHOTS } from "./listing";
+import { runSeed } from "./seed-run";
 
 export const ORG_ID = "sunrise";
 const T = "2026-11-26T15:00:00.000Z";
@@ -230,20 +231,24 @@ export function seed(): AppState {
   settings.business = { name: true, llc: true, agent: true, ein: true, operating: true, bank: true };
   settings.setup = { city: true, market: true };
 
+  const org = { id: ORG_ID, name: "Sunrise Co-Living", city: "Riverside", ownerName: "Alex" };
+  const { tasks: runTasks, ...run } = runSeed({ org, people, houses });
+
   return {
-    version: 2,
-    org: { id: ORG_ID, name: "Sunrise Co-Living", city: "Riverside", ownerName: "Alex" },
+    version: 3,
+    org,
     people,
     houses,
     leads,
     deals: [cedar, willow, pine],
     activities,
-    tasks,
+    tasks: [...tasks, ...runTasks],
     launches,
     placements,
     agencies,
     events,
     settings,
+    ...run,
   };
 }
 

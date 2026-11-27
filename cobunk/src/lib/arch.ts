@@ -2,7 +2,7 @@
 // Mirrors the approved mockups (System map): 4 business stages, 17 modules.
 
 /** Build stages that are live. Modules with a higher buildStage show their plan instead. */
-export const LIVE_STAGE = 2;
+export const LIVE_STAGE = 3;
 
 export type StageKey = "find" | "launch" | "fill" | "run";
 export type AreaKey = StageKey | "work" | "records" | "grow" | "settings";
@@ -73,15 +73,15 @@ export const MODULES: Record<ModuleKey, Module> = {
   house: { key: "house", area: "run", label: "Houses", purpose: "One record per house: rooms, members, money, upkeep, documents", owner: "House manager", next: "money", buildStage: 1,
     tabs: [{ key: "record", label: "All houses", href: "/houses" }] },
   money: { key: "money", area: "run", label: "Money", purpose: "Rent, rent plans, bills, deposits and seller-finance loans", owner: "Bookkeeper", next: "upkeep", buildStage: 3,
-    tabs: [{ key: "rent", label: "Rent & bills", href: "/money" }],
-    plan: ["Rent through your own Stripe account", "Weekly and every-two-weeks rent plans", "Profit by house, deposits held apart, seller-finance loans"] },
+    tabs: [{ key: "rent", label: "Rent & bills", href: "/money" }, { key: "plans", label: "Rent plans", href: "/money/plans" }, { key: "loans", label: "Seller-finance loans", href: "/money/loans" }],
+    plan: ["Rent schedules, payments and late rent (card payments through your own Stripe account arrive with cloud accounts)", "Weekly and every-two-weeks rent plans", "Profit by house, deposits held apart, seller-finance loans"] },
   upkeep: { key: "upkeep", area: "run", label: "Upkeep & safety", purpose: "Repairs, turnovers, inspections and renewals", owner: "House manager", buildStage: 3,
-    tabs: [{ key: "repairs", label: "Repairs & turnover", href: "/upkeep" }],
+    tabs: [{ key: "repairs", label: "Repairs & turnover", href: "/upkeep" }, { key: "safety", label: "Safety & renewals", href: "/upkeep/safety" }],
     plan: ["Repair requests from the member app", "Turnover checklists between members", "Safety checks, insurance and renewal reminders"] },
   people: { key: "people", area: "records", label: "People", purpose: "One record per person, whatever their role", owner: "Everyone", buildStage: 1,
     tabs: [{ key: "person", label: "All people", href: "/people" }] },
   documents: { key: "documents", area: "records", label: "Documents", purpose: "Templates, e-signatures and every signed file", owner: "Owner", buildStage: 3,
-    tabs: [{ key: "docs", label: "Documents & e-sign", href: "/documents" }],
+    tabs: [{ key: "docs", label: "Documents & signatures", href: "/documents" }],
     plan: ["Company lease, room-rental permission and member agreement templates", "E-signatures", "Every signed file on the records it belongs to"] },
   campaigns: { key: "campaigns", area: "grow", label: "Campaigns", purpose: "Email and text sequences to owners, partners and members", owner: "VA", buildStage: 4,
     tabs: [{ key: "camp", label: "Campaigns", href: "/campaigns" }],

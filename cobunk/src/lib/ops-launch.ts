@@ -4,6 +4,7 @@ import type { AppState, Bed, CalEvent, House, Launch } from "./types";
 import { activity, addDays, dayString, task, uid, updateHouse } from "./ops";
 import { LAUNCH_STEPS, launchCtx, roomPrice } from "./launch-steps";
 import { defaultAd } from "./listing";
+import { logSafety, openTurnover } from "./ops-run";
 
 export function updateLaunch(s: AppState, id: string, fn: (l: Launch) => Launch, now: string): AppState {
   return { ...s, launches: s.launches.map((l) => (l.id === id ? { ...fn(l), savedAt: now } : l)) };
@@ -89,6 +90,7 @@ export function completeLaunchStep(s: AppState, id: string, now: string): { stat
       break;
     case "safety":
       state = addEvent(state, { date: addDays(now, 365), title: `Yearly safety check · ${h.address}`, kind: "safe", houseId: h.id });
+      state = logSafety(state, h.id, ["smoke", "co", "extinguisher", "exits"], dayString(new Date(now)), now);
       break;
     case "listing":
       state = activity(state, { at: now, kind: "system", text: `Listing for ${h.address} passed the wording check. Beds show in the caseworker portal.`, ...links });
@@ -160,7 +162,7 @@ export function startTurnover(s: AppState, houseId: string, bedId: string, ready
   state = updateHouse(state, houseId, { status: "open" });
   state = activity(state, { at: now, kind: "system", text: `${p?.name ?? "A member"} moved out of ${h.address}, bed ${b.label}. Turnover until ${readyOn}.`, houseId, personId: p?.id });
   state = task(state, { title: `Turn over bed ${b.label}: clean, check, new photos · ${h.address}`, owner: "House manager", due: readyOn, houseId, fromWorkflow: "Room board", cal: "care" }, now);
-  return state;
+  return openTurnover(state, houseId, bedId, p?.id, readyOn, now);
 }
 
 export function bedReady(s: AppState, houseId: string, bedId: string, now: string): AppState {
@@ -169,5 +171,9 @@ export function bedReady(s: AppState, houseId: string, bedId: string, now: strin
   if (!h || !b || b.status !== "turnover") return s;
   let state = editBed(s, houseId, bedId, (x) => ({ ...x, status: "open", readyOn: undefined }));
   state = refreshHouseStatus(state, houseId);
+  // Reopening from the Room board finishes the turnover checklist too.
+  const on = dayString(new Date(now));
+  state = { ...state, turnovers: state.turnovers.map((t) => (t.status === "active" && t.houseId === houseId && t.bedId === bedId ? { ...t, status: "done", doneOn: on, checks: { ...t.checks, reopen: true } } : t)) };
+  state = { ...state, tasks: state.tasks.map((t) => (!t.done && t.houseId === houseId && t.title.startsWith(`Turn over bed ${b.label}:`) ? { ...t, done: true } : t)) };
   return activity(state, { at: now, kind: "system", text: `Bed ${b.label} at ${h.address} is ready and open.`, houseId });
 }

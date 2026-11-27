@@ -7,6 +7,8 @@ import { dayString, toggleTask, totals } from "@/lib/ops";
 import { DEAL_STEPS, stepTitle } from "@/lib/deal-steps";
 import { LAUNCH_STEPS } from "@/lib/launch-steps";
 import { PLACEMENT_STEPS } from "@/lib/placement-steps";
+import { monthOf, monthSummary } from "@/lib/money";
+import { safetyDue, unreadCount } from "@/lib/run-data";
 import type { TaskOwner } from "@/lib/types";
 import { Icon } from "@/components/Icon";
 import { ago, dueLabel, Empty, LeadChip, money, Stat, Windows } from "@/components/ui";
@@ -35,6 +37,18 @@ export default function TodayPage() {
     .sort((a, b) => Number(a.done) - Number(b.done) || (a.due ?? "9").localeCompare(b.due ?? "9"));
   const dueNow = state.tasks.filter((x) => !x.done && x.due && x.due <= today).length;
   const calls = state.leads.filter((l) => l.status === "new" || l.status === "call_back" || l.status === "interested" || l.status === "voicemail");
+  const ms = monthSummary(state, monthOf(today), today);
+  const unread = unreadCount(state);
+  const safety = safetyDue(state, today);
+  const signing = state.docs.filter((d) => d.status === "sent" || d.status === "opened").length;
+  const repairs = state.repairs.filter((r) => r.status === "new").length;
+  const needs = [
+    { n: unread, href: "/inbox", text: `${unread} unread ${unread === 1 ? "message" : "messages"}`, tone: "y" },
+    { n: ms.lateCount, href: "/money", text: `${ms.latePeople} late on rent · ${money(ms.lateAmount)}`, tone: "r" },
+    { n: safety.length, href: "/upkeep/safety", text: `Safety checks due at ${safety.length} ${safety.length === 1 ? "house" : "houses"}`, tone: "y" },
+    { n: repairs, href: "/upkeep", text: `${repairs} new repair ${repairs === 1 ? "request" : "requests"}`, tone: "y" },
+    { n: signing, href: "/documents", text: `${signing} ${signing === 1 ? "document" : "documents"} waiting on a signature`, tone: "b" },
+  ].filter((x) => x.n);
   const hour = new Date().getHours();
   const hello = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
@@ -57,8 +71,8 @@ export default function TodayPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Beds filled" value={`${t.filled}/${t.total}`} sub={`${t.houses} houses running`} />
-        <Stat label="Rent this month" value={money(t.rent)} sub="From filled beds" tone="g" />
-        <Stat label="Late rent" value={t.late} sub={t.late ? "Reminder tasks below" : "Everyone's paid"} tone={t.late ? "r" : undefined} />
+        <Stat label="Rent this month" value={money(ms.collected)} sub={`of ${money(ms.expected)} expected`} tone="g" />
+        <Stat label="Late rent" value={<Link className="no-underline" href="/money">{ms.latePeople}</Link>} sub={ms.latePeople ? `${money(ms.lateAmount)} past the grace days` : "Everyone's paid"} tone={ms.latePeople ? "r" : undefined} />
         <Stat label="Deals in progress" value={resume.length} sub={`${state.leads.filter((l) => l.status === "new").length} new leads to call`} tone="y" />
       </div>
 
@@ -125,6 +139,16 @@ export default function TodayPage() {
         </section>
 
         <div className="flex flex-col gap-5">
+          {needs.length ? (
+            <section className="card flex flex-col gap-2">
+              <h3 className="mb-1">Needs you</h3>
+              {needs.map((x) => (
+                <Link key={x.href} href={x.href} className="flex items-center justify-between gap-2 rounded-[12px] px-2 py-2 text-[14px] font-semibold no-underline hover:bg-[#f4f8f6]">
+                  <span className="flex items-center gap-2"><span className={`chip ${x.tone}`}>{x.n}</span>{x.text}</span><span aria-hidden="true">→</span>
+                </Link>
+              ))}
+            </section>
+          ) : null}
           <section className="card flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <h3>Calls to make</h3>
