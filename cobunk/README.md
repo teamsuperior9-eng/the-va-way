@@ -99,7 +99,7 @@ Local test mode (nothing touches a real Firebase project):
 
 ```
 cp .env.example .env.local        # NEXT_PUBLIC_FIREBASE_EMULATOR=1
-npm run emulators                 # sign-in on :9199, Firestore on :8180, emulator UI on :4100
+npm run emulators                 # sign-in on :9199, Firestore on :8180, file storage on :9299, emulator UI on :4100
 npm run dev
 ```
 
@@ -110,13 +110,14 @@ For the real `cobunk-app` project:
 2. Put its settings in `.env.local` (see `.env.example`).
 3. Turn on the Email/Password and Google sign-in methods.
 4. Publish the rules and indexes with `firebase deploy --only firestore`.
+5. For uploads (Stage 7): see below.
 
 ## Stage 6: Member app
 
 The app for the people renting the rooms, at `/my`. It's built for phones, with four tabs:
 - **Home**: what they owe now or their next payment, open repair requests, the house manager to call or text.
 - **Rent**: their rent plan, what's coming up, every payment you recorded, their deposit, and how to pay (you write that in Settings → Member app).
-- **Repairs**: report a problem and follow it from Sent to Scheduled to Fixed. Requests land in Upkeep → Repairs with the member's name and note. Requests come in as yours to fix; under a company lease you can mark one the landlord's job. Photos aren't supported yet.
+- **Repairs**: report a problem and follow it from Sent to Scheduled to Fixed. Requests land in Upkeep → Repairs with the member's name and note. Requests come in as yours to fix; under a company lease you can mark one the landlord's job. Members can add up to 3 photos.
 - **House**: their address and bed, the house manager and the house rules.
 
 911 and the Veterans Crisis Line (988, then press 1) are on Home, Repairs and House.
@@ -133,6 +134,30 @@ The app for the people renting the rooms, at `/my`. It's built for phones, with 
 
 **Sample mode**: open `/my` (or "See their member app" on a member's record) to see the app as any sample member.
 
+## Stage 7: Files and photos
+
+Upload photos and PDFs where the work happens, and each upload ticks what it proves:
+- **Documents → Add a file**: upload to a house (or link to it, as before) and pick who can open it: everyone on the team, owners and VAs, or owners only. Uploads show under Files by house.
+- **Launch → Photos & listing**: upload each shot on the list. It's ticked for you.
+- **Launch → Safety**: a photo of the smoke alarms, CO alarm, extinguisher and exits.
+- **Placement → Documents**: the applicant's photo ID, proof of income and signed consent. Only owners and VAs can open these.
+- **Upkeep**: photos on any repair (before and after) and on a turnover's move-out inspection (counted for you).
+- **Member app → Repairs**: members add up to 3 photos to a request. You see them on the repair card.
+- **Settings → Business**: put the EIN letter and operating agreement in Documents as owners only.
+
+Photos and PDFs only, up to 15 MB (member photos up to 8 MB). Big photos are shrunk to 1600 px on the long side before upload, so a phone photo is usually well under 1 MB. SVG isn't allowed because it can carry scripts. Deleting a file removes it for good.
+
+**Where files live**
+- Sample mode: in this browser (IndexedDB), next to the sample company.
+- Accounts mode: Firebase Storage, at `orgs/{orgId}/{team|office|owners}/{fileId}/{name}`, and `orgs/{orgId}/fromMembers/{uid}/{fileId}/{name}` for member photos. The file's record (name, size, what it's attached to) is in Firestore with the rest.
+- `storage.rules` checks the team list in Firestore for every read, upload and delete. Files are opened through the rules, never through public links, so removing someone from the team cuts off their access at once. Members can add photos only to their own folder in the company they live in, and can't delete them.
+
+**Turning it on for the real `cobunk-app` project** (needs the Blaze plan, which Cloud Storage requires):
+1. Firebase console → Storage → Get started (pick the same region as Firestore).
+2. Add the bucket name to `.env.local` as `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`.
+3. Publish the rules with `firebase deploy --only storage`.
+4. Let the app read files from its web address: `gcloud storage buckets update gs://<bucket> --cors-file=storage.cors.json`. Edit the list in `storage.cors.json` if the app runs somewhere else.
+
 ## Public site
 
 `/` is the landing page from the approved mockup (v35): the animated house cutaway, the street, "Follow one house" (five scenes you click through), tools, sample stories, pricing and FAQ.
@@ -148,8 +173,8 @@ The app for the people renting the rooms, at `/my`. It's built for phones, with 
 npm install
 npm run dev        # http://localhost:3100
 npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore and the member app
-npm run test:rules # firestore.rules against the Firestore emulator (needs Java)
-npm run emulators  # local sign-in and Firestore for accounts mode
+npm run test:rules # firestore.rules and storage.rules against the emulators (needs Java)
+npm run emulators  # local sign-in, Firestore and file storage for accounts mode
 npm run typecheck
 npm run lint
 npm run build
@@ -184,6 +209,8 @@ npm run build
 | `src/lib/portal.ts` | The member app's data: what a member may see (their portal page), which pages the team's app writes, rent as the member sees it, and repair requests. Pure functions with tests. |
 | `src/lib/member.tsx`, `src/app/(member)/` | The member app: its data in sample and accounts mode, and its four pages. |
 | `src/components/MemberAccess.tsx` | Inviting a member, copying the invite, cancelling it and removing access. |
-| `firestore.rules`, `rules/` | Who can read and change what, and its tests. |
+| `src/lib/attach.ts` | Uploads: storage paths, safe file names, what can be uploaded, who can open what, and attaching a file to the record it proves. Pure functions with tests. |
+| `src/lib/files.ts`, `src/components/Files.tsx` | Saving, opening and deleting the bytes (Firebase Storage or this browser), shrinking photos; upload buttons, photo thumbnails and file lists. |
+| `firestore.rules`, `storage.rules`, `rules/` | Who can read and change what, and who can open, add and delete files, with tests. |
 
 **Pages never talk to the database.** Every page changes data only through the functions in `ops*.ts` and the store's `act`, so sample mode and accounts mode share every page. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stages 1 to 3 (versions 1 to 3) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.

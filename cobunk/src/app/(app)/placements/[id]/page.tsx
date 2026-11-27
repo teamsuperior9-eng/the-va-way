@@ -11,6 +11,7 @@ import { firstOpen } from "@/lib/flow";
 import type { ApplicantSource, Placement, ScreenResult } from "@/lib/types";
 import { CheckRow, NeedsPanel, NotesHistory, StepRail, TaskBox } from "@/components/Guided";
 import { Icon } from "@/components/Icon";
+import { ProofList } from "@/components/Files";
 import { ago, Empty, money, PersonLink, TextField, useToast } from "@/components/ui";
 
 export default function PlacementWorkspace() {
@@ -177,7 +178,15 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
             Copy a reminder text for {person.name}
           </button>
         ) : null}
-        <p className="faint text-[12.5px]">Uploads arrive with cloud accounts. For now, keep the files somewhere safe and tick them here.</p>
+        <ProofList
+          title="Upload the papers"
+          rows={[["id", "Photo ID"], ["income", "Proof of income"], ["consent", "Signed consent"]]}
+          target={(k) => ({ placementId: p.id, personId: p.personId, check: k })}
+          access="office"
+          kind="Record"
+          onSaved={(label) => toast.show(`${label} saved and ticked.`)}
+          note={<>A photo or a PDF. Only owners and VAs can open these, and they stay with {person.name}&apos;s record. Uploading one ticks it above.</>}
+        />
         {toast.node}
       </div>
     );

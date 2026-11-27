@@ -12,6 +12,7 @@ import { checkAd, SHOTS } from "@/lib/listing";
 import type { Launch } from "@/lib/types";
 import { CheckRow, NeedsPanel, NotesHistory, StepRail, TaskBox } from "@/components/Guided";
 import { Icon } from "@/components/Icon";
+import { ProofList } from "@/components/Files";
 import { ago, Empty, fmtDate, PersonLink, TextField, useToast, Windows } from "@/components/ui";
 
 export default function LaunchWorkspace() {
@@ -192,7 +193,13 @@ function StepForm({ c, patch }: { c: LaunchCtx; patch: (fn: (x: Launch) => Launc
           {check("extinguisher", "Fire extinguisher mounted in the kitchen")}
           {check("exits", "Exits clear and bedroom windows open")}
         </ul>
-        <p className="faint text-[12.5px]">Keep a photo of each. Photo uploads arrive with cloud accounts; the check is logged in Upkeep › Safety.</p>
+        <ProofList
+          title="A photo of each"
+          rows={[["smoke", "Smoke alarms"], ["co", "CO alarm"], ["extinguisher", "Extinguisher"], ["exits", "Exits and windows"]]}
+          target={(k) => ({ launchId: l.id, houseId: h.id, check: k })}
+          photosOnly
+          note="Photos are proof for inspections and insurance. The check is logged in Upkeep › Safety."
+        />
       </div>
     );
   }

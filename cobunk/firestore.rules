@@ -40,6 +40,14 @@ service cloud.firestore {
     // A member of a house (resident) with member app access, and their person record.
     function isResident(orgId) { return signedIn() && exists(residentPath(orgId, request.auth.uid)); }
     function myPersonId(orgId) { return get(residentPath(orgId, request.auth.uid)).data.personId; }
+    // Up to 3 photos, each one the member uploaded to their own folder (see storage.rules).
+    function myPhoto(orgId, p) { return p is string && p.matches('orgs/' + orgId + '/fromMembers/' + request.auth.uid + '/[^/]+/[^/]+'); }
+    function myPhotos(orgId, ps) {
+      return ps is list && ps.size() <= 3
+        && (ps.size() < 1 || myPhoto(orgId, ps[0]))
+        && (ps.size() < 2 || myPhoto(orgId, ps[1]))
+        && (ps.size() < 3 || myPhoto(orgId, ps[2]));
+    }
     // After this request (so a new company can be set up in one batch).
     function memberAfter(orgId) { return signedIn() && existsAfter(memberPath(orgId, request.auth.uid)); }
     function roleAfter(orgId) { return getAfter(memberPath(orgId, request.auth.uid)).data.role; }
@@ -155,7 +163,7 @@ service cloud.firestore {
       // Members can't read repairs; their portal shows the ones they sent.
       match /repairs/{id} {
         allow create: if isResident(orgId)
-          && request.resource.data.keys().hasOnly(['id', 'orgId', 'houseId', 'where', 'title', 'note', 'from', 'whose', 'status', 'memberId', 'reportedBy', 'createdAt', '_o'])
+          && request.resource.data.keys().hasOnly(['id', 'orgId', 'houseId', 'where', 'title', 'note', 'photos', 'from', 'whose', 'status', 'memberId', 'reportedBy', 'createdAt', '_o'])
           && request.resource.data.id == id
           && request.resource.data.orgId == orgId
           && request.resource.data.from == 'member'
@@ -168,6 +176,7 @@ service cloud.firestore {
           && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
           && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 2000))
           && (!('where' in request.resource.data) || (request.resource.data.where is string && request.resource.data.where.size() <= 100))
+          && (!('photos' in request.resource.data) || myPhotos(orgId, request.resource.data.photos))
           && request.resource.data.createdAt is string
           && request.resource.data._o is number;
       }

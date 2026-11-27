@@ -65,7 +65,7 @@ export default function BusinessSetup() {
           </div>
           <div className="card flex flex-col gap-2 text-[14px]">
             <h3>{state.org.name}</h3>
-            <p className="muted">Add links to the articles of organization, EIN letter, operating agreement and insurance certificate in Documents. Uploads arrive with cloud accounts, and only owners on your team will see them.</p>
+            <p className="muted">Upload the articles of organization, EIN letter, operating agreement and insurance certificate in Documents › Add a file. Pick &ldquo;Owners only&rdquo; and no one else on your team can open them.</p>
           </div>
           <p className="faint text-[12.5px]">This checklist is general information, not legal or tax advice. Fees and rules differ by state. Ask a local attorney or CPA before you file.</p>
         </section>

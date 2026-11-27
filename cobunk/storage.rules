@@ -1,0 +1,47 @@
+rules_version = '2';
+
+// Who can open, add and delete uploaded files. Checks the team and member lists in Firestore
+// (see firestore.rules). Tests: rules/storage.rules.test.ts.
+//
+//   orgs/{orgId}/team/{fileId}/{name}                 everyone on the team
+//   orgs/{orgId}/office/{fileId}/{name}               owners and VAs (an applicant's ID, proof of income)
+//   orgs/{orgId}/owners/{fileId}/{name}               owners only (business papers)
+//   orgs/{orgId}/fromMembers/{uid}/{fileId}/{name}    a member's repair photos: they add them, the team sees them
+//
+// Files are never changed after upload, only added and deleted.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function memberDoc(orgId) { return /databases/(default)/documents/orgs/$(orgId)/members/$(request.auth.uid); }
+    function residentDoc(orgId) { return /databases/(default)/documents/orgs/$(orgId)/residents/$(request.auth.uid); }
+
+    function isMember(orgId) { return signedIn() && firestore.exists(memberDoc(orgId)); }
+    function role(orgId) { return firestore.get(memberDoc(orgId)).data.role; }
+    function isResident(orgId) { return signedIn() && firestore.exists(residentDoc(orgId)); }
+
+    function canOpen(orgId, access) {
+      return isMember(orgId)
+        && (access == 'team'
+          || (access == 'office' && role(orgId) in ['owner', 'va'])
+          || (access == 'owners' && role(orgId) == 'owner'));
+    }
+
+    // Photos (not SVG, which can carry scripts) and PDFs.
+    function photo() { return request.resource.contentType.matches('image/(jpeg|png|webp|gif|heic|heif)'); }
+    function pdf() { return request.resource.contentType == 'application/pdf'; }
+    function under(mb) { return request.resource.size > 0 && request.resource.size <= mb * 1024 * 1024; }
+
+    match /orgs/{orgId}/{access}/{fileId}/{name} {
+      allow read, delete: if access in ['team', 'office', 'owners'] && canOpen(orgId, access);
+      allow create: if resource == null && access in ['team', 'office', 'owners'] && canOpen(orgId, access)
+        && (photo() || pdf()) && under(15);
+    }
+
+    match /orgs/{orgId}/fromMembers/{uid}/{fileId}/{name} {
+      allow create: if resource == null && signedIn() && request.auth.uid == uid && isResident(orgId) && photo() && under(8);
+      allow read: if (signedIn() && request.auth.uid == uid && isResident(orgId)) || isMember(orgId);
+      allow delete: if isMember(orgId);
+    }
+  }
+}

@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "emulators": "firebase emulators:start --project demo-cobunk",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-cobunk \"vitest run -c vitest.rules.config.ts\""
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-cobunk \"vitest run -c vitest.rules.config.ts\""
   },
   "dependencies": {
     "firebase": "^12.19.0",

@@ -10,6 +10,8 @@ import { TURNOVER_CHECKS } from "@/lib/run-data";
 import { monthOf } from "@/lib/money";
 import type { Repair, Turnover } from "@/lib/types";
 import { Empty, NumberField, TextField, fmtDate, money, useToast } from "@/components/ui";
+import { AttachedFiles, StoredImage, UploadButton } from "@/components/Files";
+import { filesFor } from "@/lib/attach";
 
 const FROM_LABEL: Record<Repair["from"], string> = { member: "from a member", manager: "from the house manager", inspection: "found at a check", you: "added by you" };
 
@@ -82,7 +84,8 @@ export default function UpkeepPage() {
 }
 
 function RepairCard({ r, open, onToggle, onDone }: { r: Repair; open: boolean; onToggle: () => void; onDone: (m: string) => void }) {
-  const { state, act } = useStore();
+  const { state, act, mode } = useStore();
+  const ours = filesFor(state, { repairId: r.id });
   const today = dayString(new Date());
   const h = state.houses.find((x) => x.id === r.houseId);
   const v = state.vendors.find((x) => x.id === r.vendorId);
@@ -105,6 +108,17 @@ function RepairCard({ r, open, onToggle, onDone }: { r: Repair; open: boolean; o
           {r.status === "done" ? <span className="chip g">Done {fmtDate(r.doneOn)}{r.cost ? ` · ${money(r.cost)}` : r.whose === "landlord" ? " · landlord paid" : ""}</span> : null}
         </span>
       </button>
+      {r.photos?.length || ours.length ? (
+        <div className="flex flex-wrap items-start gap-2">
+          {r.photos?.map((p, i) => <StoredImage key={p} mode={mode} path={p} alt={`Photo ${i + 1} from ${member?.name ?? "the member"}`} size={64} />)}
+          <AttachedFiles files={ours} />
+        </div>
+      ) : null}
+      {open ? (
+        <div className="flex items-center gap-2">
+          <UploadButton target={{ repairId: r.id, houseId: r.houseId }} photosOnly label={r.status === "done" ? "Add an after photo" : "Add a photo"} onDone={(n) => { if (n) onDone(n === 1 ? "Photo added to the repair." : `${n} photos added to the repair.`); }} />
+        </div>
+      ) : null}
       {open && r.status === "new" && r.whose === "landlord" ? (
         <div className="flex flex-col gap-2 border-t border-[var(--line)] pt-2">
           <p className="text-[13px]">Under the company lease this is usually the landlord&apos;s to fix. Send them the request, then mark it done when it&apos;s fixed.</p>
@@ -171,6 +185,7 @@ function TurnoverCard({ t, onDone }: { t: Turnover; onDone: (m: string) => void 
                 <button className="btn sm !min-h-[26px] !px-2" onClick={() => act((s) => setTurnoverPhotos(s, t.id, t.photos - 1))} aria-label="One fewer photo">−</button>
                 {t.photos} photos
                 <button className="btn sm !min-h-[26px] !px-2" onClick={() => act((s) => setTurnoverPhotos(s, t.id, t.photos + 1))} aria-label="One more photo">+</button>
+                <span className="faint">(or upload them below)</span>
               </span>
             ) : c.key === "deposit" ? (
               deposit ? <span className="mt-1 block text-[12.5px]">{money(deposit.amount)} held · due back {fmtDate(deposit.returnBy)} · <Link className="underline" href="/money">Settle in Money › Deposits</Link></span> : who ? <span className="faint mt-1 block text-[12.5px]">No deposit held for {who.name}.</span> : null
@@ -187,6 +202,12 @@ function TurnoverCard({ t, onDone }: { t: Turnover; onDone: (m: string) => void 
                 }} />
                 <span><b className="text-[14px] font-semibold">{c.label}</b>{extra}</span>
               </label>
+              {c.key === "inspection" ? (
+                <div className="mt-2 flex flex-col gap-2 pl-7">
+                  <AttachedFiles target={{ turnoverId: t.id }} />
+                  <UploadButton target={{ turnoverId: t.id, houseId: t.houseId }} photosOnly label="Upload photos" onDone={(n) => { if (n) onDone(`${n} ${n === 1 ? "photo" : "photos"} saved with the move-out inspection.`); }} />
+                </div>
+              ) : null}
             </li>
           );
         })}

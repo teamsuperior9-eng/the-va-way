@@ -7,7 +7,10 @@ import { dayString } from "@/lib/ops";
 import { updateSettings } from "@/lib/ops-fill";
 import { addDoc, addFile, remindDoc, removeFile, setDocStatus } from "@/lib/ops-run";
 import { DOC_STATUS, DOC_TEMPLATES, docSignMessage, type DocTemplate } from "@/lib/run-data";
-import type { Doc, Person } from "@/lib/types";
+import type { Doc, FileAccess, Person } from "@/lib/types";
+import { ACCESS, ACCEPT_FILES, canOpen } from "@/lib/attach";
+import { useAccount } from "@/lib/cloud/auth";
+import { AttachedFiles, useUpload } from "@/components/Files";
 import { HouseLink, PersonLink, ROLE_LABEL, TextField, fmtDate, money, useToast } from "@/components/ui";
 
 const TEMPLATE_CHIP: Record<DocTemplate["status"], { text: string; tone: string }> = {
@@ -181,7 +184,7 @@ function FilesByHouse({ onAdd }: { onAdd: () => void }) {
           </button>
           {open === h.id ? (
             <ul className="mb-3 flex flex-col gap-1.5 text-[13.5px]">
-              {files.map((f) => (
+              {files.filter((f) => !f.path).map((f) => (
                 <li key={f.id} className="flex items-center gap-2">
                   <span className="chip">{f.kind}</span>
                   {f.link ? <a className="underline" href={f.link} target="_blank" rel="noreferrer">{f.name}</a> : <span>{f.name}</span>}
@@ -190,34 +193,78 @@ function FilesByHouse({ onAdd }: { onAdd: () => void }) {
                 </li>
               ))}
               {!files.length ? <li className="faint">No files yet.</li> : null}
+              {files.some((f) => f.path) ? <li><AttachedFiles files={files.filter((f) => f.path)} /></li> : null}
             </ul>
           ) : null}
         </div>
       ))}
-      <p className="faint mt-2 text-[12.5px]">Signed copies stay locked in the list. Uploading files arrives with cloud accounts; for now, link to where the file is saved.</p>
+      <p className="faint mt-2 text-[12.5px]">Photos and PDFs you upload are kept with the house. Signed copies stay locked in the list. Photos from repairs, turnovers and listings show here too.</p>
     </section>
   );
 }
 
 function FileForm({ onDone }: { onDone: (m?: string) => void }) {
   const { state, act } = useStore();
+  const role = useAccount()?.role;
+  const upload = useUpload();
   const houses = state.houses.filter((h) => h.status !== "lead");
+  const [how, setHow] = useState<"upload" | "link">("upload");
   const [houseId, setHouseId] = useState(houses[0]?.id ?? "");
   const [name, setName] = useState("");
   const [kind, setKind] = useState("Record");
   const [link, setLink] = useState("");
+  const [access, setAccess] = useState<FileAccess>("team");
+  const [picked, setPicked] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [problems, setProblems] = useState<string[]>([]);
   const okLink = !link || /^https:\/\//.test(link);
+  const levels = (Object.keys(ACCESS) as FileAccess[]).filter((a) => canOpen(a, role));
+
+  const send = async () => {
+    setBusy(true);
+    setProblems([]);
+    const files = picked.length === 1 && name.trim() ? [new File([picked[0]], name.trim() + (picked[0].name.match(/\.[^.]+$/)?.[0] ?? ""), { type: picked[0].type })] : picked;
+    const p = await upload(files, { target: { houseId }, access, kind });
+    setBusy(false);
+    if (p.length) return setProblems(p);
+    onDone(files.length === 1 ? "File uploaded." : `${files.length} files uploaded.`);
+  };
+
   return (
     <section className="card flex flex-col gap-3 border-[var(--acc)]" aria-label="Add a file">
-      <h3>Add a file</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="mr-auto">Add a file</h3>
+        <div className="flex gap-1.5" role="group" aria-label="How to add it">
+          <button className={`btn sm ${how === "upload" ? "pri" : ""}`} aria-pressed={how === "upload"} onClick={() => setHow("upload")}>Upload</button>
+          <button className={`btn sm ${how === "link" ? "pri" : ""}`} aria-pressed={how === "link"} onClick={() => setHow("link")}>Link to it</button>
+        </div>
+      </div>
       <div className="grid gap-3 md:grid-cols-4">
         <label className="field">House<select className="input" value={houseId} onChange={(e) => setHouseId(e.target.value)}>{houses.map((h) => <option key={h.id} value={h.id}>{h.address}</option>)}</select></label>
-        <TextField label="Name" value={name} onChange={setName} placeholder="Water bill, October" required />
+        <TextField label="Name" value={name} onChange={setName} placeholder="Water bill, October" required={how === "link"} hint={how === "upload" ? (picked.length > 1 ? "Each file keeps its own name." : "Optional. Uses the file's name.") : undefined} />
         <label className="field">Kind<select className="input" value={kind} onChange={(e) => setKind(e.target.value)}><option>Record</option><option>Photos</option><option>Receipt</option><option>Signed</option></select></label>
-        <TextField label="Link" value={link} onChange={setLink} placeholder="https://drive.google.com/…" hint={okLink ? "Optional. Where the file is saved." : "Use a link that starts with https://"} />
+        {how === "link" ? (
+          <TextField label="Link" value={link} onChange={setLink} placeholder="https://drive.google.com/…" hint={okLink ? "Where the file is saved." : "Use a link that starts with https://"} />
+        ) : (
+          <label className="field">Who can open it
+            <select className="input" value={access} onChange={(e) => setAccess(e.target.value as FileAccess)}>{levels.map((a) => <option key={a} value={a}>{ACCESS[a].label}</option>)}</select>
+          </label>
+        )}
       </div>
+      {how === "upload" ? (
+        <label className="field">
+          Photos or PDFs
+          <input className="input" type="file" multiple accept={ACCEPT_FILES} onChange={(e) => setPicked(Array.from(e.target.files ?? []))} />
+          <span className="faint text-[12.5px] font-normal">Up to 15 MB each. Big photos are made smaller so they open fast. {ACCESS[access].who}</span>
+        </label>
+      ) : null}
+      {problems.length ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{problems.join(" ")}</p> : null}
       <div className="flex gap-2">
-        <button className="btn pri" disabled={!name.trim() || !houseId || !okLink} onClick={() => { act((s, now) => addFile(s, { houseId, name: name.trim(), kind, link: link.trim() || undefined }, now)); onDone("File added."); }}>Add file</button>
+        {how === "upload" ? (
+          <button className="btn pri" disabled={!picked.length || !houseId || busy} onClick={send}>{busy ? "Uploading…" : picked.length > 1 ? `Upload ${picked.length} files` : "Upload"}</button>
+        ) : (
+          <button className="btn pri" disabled={!name.trim() || !houseId || !okLink} onClick={() => { act((s, now) => addFile(s, { houseId, name: name.trim(), kind, link: link.trim() || undefined }, now)); onDone("File added."); }}>Add file</button>
+        )}
         <button className="btn ghost" onClick={() => onDone()}>Cancel</button>
       </div>
     </section>

@@ -13,7 +13,9 @@ import { sendRepair, watchPortal } from "./cloud/sync";
 import type { Home } from "./cloud/team";
 import { StoreProvider, useStore } from "./store";
 import { addMemberRepair, appMembers, buildPortal, memberRepair, type Portal, type PortalRepair, type RepairInput } from "./portal";
-import { dayString } from "./ops";
+import { dayString, uid as newId } from "./ops";
+import { memberPhotoPath, uploadProblem } from "./attach";
+import { saveFile, shrinkImage } from "./files";
 
 type Member = {
   mode: "sample" | "cloud";
@@ -22,6 +24,8 @@ type Member = {
   /** Requests sent, newest first: from the portal, plus ones sent here that it doesn't show yet. */
   repairs: PortalRepair[];
   sendRepair: (input: RepairInput) => Promise<void>;
+  /** Uploads a photo for a repair request and returns where it's stored. */
+  savePhoto: (file: File) => Promise<string>;
   /** Sample mode: see the app as another member. */
   sample?: { people: { id: string; name: string }[]; pick: (id: string) => void };
   /** Accounts mode. */
@@ -29,6 +33,16 @@ type Member = {
 };
 
 const Ctx = createContext<Member | null>(null);
+
+/** Shrinks and saves one repair photo in the member's own folder. */
+async function storePhoto(mode: "local" | "cloud", orgId: string, folder: string, raw: File) {
+  const f = await shrinkImage(raw);
+  const problem = uploadProblem(f, true);
+  if (problem) throw new Error(problem);
+  const path = memberPhotoPath(orgId, folder, newId("file"), f.name);
+  await saveFile(mode, path, f);
+  return path;
+}
 
 export function useMember(): Member {
   const v = useContext(Ctx);
@@ -82,14 +96,17 @@ function SampleMember({ children }: { children: React.ReactNode }) {
     if (id) act((s, now) => addMemberRepair(s, id, input, now));
   }, [act, id]);
 
+  const savePhoto = useCallback((file: File) => storePhoto("local", state.org.id, `sample-${id}`, file), [state.org.id, id]);
+
   const value = useMemo<Member | null>(() => portal ? ({
     mode: "sample",
     portal,
     today: dayString(new Date()),
     repairs: portal.repairs,
     sendRepair: send,
+    savePhoto,
     sample: { people: people.map((p) => ({ id: p.id, name: p.name })), pick },
-  }) : null, [portal, people, pick, send]);
+  }) : null, [portal, people, pick, send, savePhoto]);
 
   if (!value) return <Note>The sample company has no members living in a house yet.</Note>;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -173,10 +190,12 @@ function HomeMember({ home, switchHome, children }: { home: Home; switchHome: (o
     const r = memberRepair(portal, home.orgId, input, new Date().toISOString(), uid);
     await sendRepair(firebase().db, home.orgId, r);
     const key = pendingKey(uid, home.orgId);
-    const next = [{ id: r.id, title: r.title, where: r.where, note: r.note, status: r.status, createdAt: r.createdAt }, ...readPending(key)].slice(0, 20);
+    const next = [{ id: r.id, title: r.title, where: r.where, note: r.note, photos: r.photos, status: r.status, createdAt: r.createdAt }, ...readPending(key)].slice(0, 20);
     localStorage.setItem(key, JSON.stringify(next));
     setPending(next);
   }, [portal, home.orgId, uid]);
+
+  const savePhoto = useCallback((file: File) => storePhoto("cloud", home.orgId, uid, file), [home.orgId, uid]);
 
   const value = useMemo<Member | null>(() => portal ? ({
     mode: "cloud",
@@ -184,8 +203,9 @@ function HomeMember({ home, switchHome, children }: { home: Home; switchHome: (o
     today: dayString(new Date()),
     repairs,
     sendRepair: send,
+    savePhoto,
     account: { email: auth.me?.email ?? "", homes: auth.homes, orgId: home.orgId, switchHome, signOut: auth.signOut, onTeam: auth.memberships.length > 0 },
-  }) : null, [portal, repairs, send, auth.me?.email, auth.homes, auth.signOut, auth.memberships.length, home.orgId, switchHome]);
+  }) : null, [portal, repairs, send, savePhoto, auth.me?.email, auth.homes, auth.signOut, auth.memberships.length, home.orgId, switchHome]);
 
   if (error) return <Note role="alert">{error}</Note>;
   if (portal === undefined) return <Note>Opening your member app…</Note>;

@@ -4,9 +4,12 @@ import { useState } from "react";
 import { useMember } from "@/lib/member";
 import { REPAIR_PLACES } from "@/lib/portal";
 import { RepairItem } from "@/components/MemberParts";
+import { PhotoPicker } from "@/components/Files";
 
 export default function MemberRepairs() {
-  const { portal, repairs, sendRepair } = useMember();
+  const { portal, repairs, sendRepair, savePhoto } = useMember();
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [step, setStep] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [where, setWhere] = useState(REPAIR_PLACES[0]);
   const [note, setNote] = useState("");
@@ -22,14 +25,23 @@ export default function MemberRepairs() {
     setError(null);
     setBusy(true);
     try {
-      await sendRepair({ title, where, note });
+      const paths: string[] = [];
+      for (const [i, f] of photos.entries()) {
+        setStep(photos.length > 1 ? `Adding photo ${i + 1} of ${photos.length}…` : "Adding your photo…");
+        paths.push(await savePhoto(f));
+      }
+      setStep("Sending…");
+      await sendRepair({ title, where, note, photos: paths });
       setSent(`Sent to ${portal.orgName}. You'll see it change here when it's scheduled and fixed.`);
       setTitle("");
       setNote("");
-    } catch {
-      setError("That didn't send. Check your connection and try again, or call your house manager.");
+      setPhotos([]);
+    } catch (err) {
+      const msg = (err as Error)?.message;
+      setError(msg?.startsWith('"') ? msg : "That didn't send. Check your connection and try again, or call your house manager.");
     } finally {
       setBusy(false);
+      setStep(null);
     }
   };
 
@@ -53,9 +65,13 @@ export default function MemberRepairs() {
             <span>Anything else? <span className="faint font-semibold">(optional)</span></span>
             <textarea className="textarea" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder="When it started, how bad it is, when someone can come in" />
           </label>
+          <div className="field">
+            <span>Photos <span className="faint font-semibold">(optional, up to 3)</span></span>
+            <PhotoPicker files={photos} onChange={setPhotos} />
+          </div>
           {error ? <p role="alert" className="text-[13.5px] font-semibold text-[#b42318]">{error}</p> : null}
           {sent ? <p role="status" className="text-[13.5px] font-semibold text-[var(--acc-ink)]">{sent}</p> : null}
-          <button className="btn pri" type="submit" disabled={busy}>{busy ? "Sending…" : "Send request"}</button>
+          <button className="btn pri" type="submit" disabled={busy}>{busy ? step ?? "Sending…" : "Send request"}</button>
         </form>
         <p className="faint text-[12.5px]">Water pouring, no heat, a gas smell or anything unsafe? Call your house manager now, or 911 if anyone is in danger.</p>
       </section>

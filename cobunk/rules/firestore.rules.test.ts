@@ -206,6 +206,16 @@ describe("the member app", () => {
     await assertFails(setDoc(doc(db(EVE), "orgs", ORG, "repairs", "r3"), repair("r3", { reportedBy: EVE.uid })));
   });
 
+  it("lets a member add up to 3 photos from their own folder", async () => {
+    const d = db(ROY);
+    const mine = (n: number) => `orgs/${ORG}/fromMembers/${ROY.uid}/f${n}/sink.jpg`;
+    await assertSucceeds(setDoc(doc(d, "orgs", ORG, "repairs", "r4"), repair("r4", { photos: [mine(1), mine(2), mine(3)] })));
+    await assertFails(setDoc(doc(d, "orgs", ORG, "repairs", "r5"), repair("r5", { photos: [mine(1), mine(2), mine(3), mine(4)] })));
+    await assertFails(setDoc(doc(d, "orgs", ORG, "repairs", "r6"), repair("r6", { photos: [`orgs/${ORG}/office/f1/id.pdf`] })));
+    await assertFails(setDoc(doc(d, "orgs", ORG, "repairs", "r7"), repair("r7", { photos: [`orgs/${ORG}/fromMembers/lee/f1/x.jpg`] })));
+    await assertFails(setDoc(doc(d, "orgs", ORG, "repairs", "r8"), repair("r8", { photos: "not a list" })));
+  });
+
   it("lets owners, VAs and house managers invite members, not bookkeepers or members", async () => {
     const i = (email: string) => ({ email, personId: "p-x", name: "X", orgName: "Sunrise", invitedBy: "Max", createdAt: NOW });
     await assertSucceeds(setDoc(doc(db(MAX), "orgs", ORG, "residentInvites", "x@example.com"), i("x@example.com")));

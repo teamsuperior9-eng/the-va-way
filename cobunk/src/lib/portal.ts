@@ -10,7 +10,7 @@ import type { AppState, DepositStatus, PayMethod, RentAccount, RentPlanKind, Rep
 import { bedLabel, dueDates, statusFor, WEEKDAY, type RentStatus } from "./money";
 import { addDays, uid } from "./ops";
 
-export type PortalRepair = { id: string; title: string; where?: string; note?: string; status: RepairStatus; when?: string; doneOn?: string; createdAt: string };
+export type PortalRepair = { id: string; title: string; where?: string; note?: string; photos?: string[]; status: RepairStatus; when?: string; doneOn?: string; createdAt: string };
 export type PortalPayment = { id: string; amount: number; on: string; forDue: string; method: PayMethod; label?: string };
 export type PortalAccount = Pick<RentAccount, "id" | "plan" | "amount" | "dueDay" | "startOn" | "first" | "endOn" | "payer" | "autopay">;
 
@@ -60,7 +60,7 @@ export function buildPortal(s: AppState, personId: string): Portal | undefined {
     .filter((r) => r.memberId === personId)
     .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
     .slice(0, 20)
-    .map((r) => ({ id: r.id, title: r.title, where: r.where, note: r.note, status: r.status, when: r.when, doneOn: r.doneOn, createdAt: r.createdAt }));
+    .map((r) => ({ id: r.id, title: r.title, where: r.where, note: r.note, photos: r.photos?.length ? r.photos : undefined, status: r.status, when: r.when, doneOn: r.doneOn, createdAt: r.createdAt }));
   return clean({
     personId,
     name: p.name,
@@ -150,7 +150,8 @@ export function memberRent(p: Portal, today: string) {
 
 export const REPAIR_PLACES = ["My room", "Kitchen", "Bathroom", "Living room", "Laundry", "Outside", "Somewhere else"];
 
-export type RepairInput = { title: string; where?: string; note?: string };
+/** `photos`: stored paths of photos the member already uploaded (at most 3). */
+export type RepairInput = { title: string; where?: string; note?: string; photos?: string[] };
 
 /** A repair request from a member. The team decides later whose job it is. */
 export function memberRepair(p: Portal, orgId: string, input: RepairInput, now: string, reportedBy?: string): Repair {
@@ -161,6 +162,7 @@ export function memberRepair(p: Portal, orgId: string, input: RepairInput, now: 
     title: input.title.trim().slice(0, 200),
     where: input.where?.trim() || undefined,
     note: input.note?.trim().slice(0, 2000) || undefined,
+    photos: input.photos?.length ? input.photos.slice(0, 3) : undefined,
     from: "member" as const,
     whose: "ours" as const,
     status: "new" as const,

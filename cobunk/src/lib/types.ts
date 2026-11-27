@@ -348,6 +348,8 @@ export type Repair = {
   memberId?: ID;
   /** Their sign-in account, when they sent it from the member app with accounts on. */
   reportedBy?: string;
+  /** Photos the member added (stored file paths). */
+  photos?: string[];
   createdAt: ISO;
 };
 
@@ -394,7 +396,36 @@ export type Doc = {
   createdAt: ISO;
 };
 
-export type FileRecord = { id: ID; orgId: ID; houseId?: ID; personId?: ID; name: string; kind: string; link?: string; addedOn: string; createdAt: ISO };
+/** Who on the team can open an uploaded file. */
+export type FileAccess = "team" | "office" | "owners";
+
+/**
+ * A file: a link to where it's saved, or an upload (with `path`). Uploads can be attached to the
+ * record they belong to: a repair, a turnover, a listing shot, a launch check or a placement check.
+ */
+export type FileRecord = {
+  id: ID;
+  orgId: ID;
+  houseId?: ID;
+  personId?: ID;
+  name: string;
+  kind: string;
+  link?: string;
+  addedOn: string;
+  createdAt: ISO;
+  /** Uploaded file: where it's stored, its type and size. */
+  path?: string;
+  type?: string;
+  size?: number;
+  access?: FileAccess;
+  repairId?: ID;
+  turnoverId?: ID;
+  launchId?: ID;
+  placementId?: ID;
+  /** The shot (listing) or check (launch, placement) this file is proof of. */
+  shot?: string;
+  check?: string;
+};
 
 export type Channel = "email" | "text" | "call" | "voicemail";
 export type Message = {

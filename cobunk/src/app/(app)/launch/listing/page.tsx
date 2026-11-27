@@ -9,6 +9,8 @@ import { shotsDone } from "@/lib/launch-steps";
 import { checkAd, EVERY_SHOT, fixAd, SHOTS } from "@/lib/listing";
 import { Icon } from "@/components/Icon";
 import { Empty, useToast } from "@/components/ui";
+import { AttachedFiles, UploadButton } from "@/components/Files";
+import { filesFor } from "@/lib/attach";
 
 export default function ListingPage() {
   return (
@@ -33,6 +35,7 @@ function Listing() {
   const ad = l.fields.ad ?? "";
   const flags = checkAd(ad);
 
+  const photoCount = (key: string) => filesFor(state, { launchId: l.id, shot: key }).length;
   const setShotDone = (key: string, v: boolean) => act((s, now) => updateLaunch(s, l.id, (x) => ({ ...x, shots: { ...x.shots, [key]: v } }), now));
   const setAd = (v: string) => act((s, now) => updateLaunch(s, l.id, (x) => ({ ...x, fields: { ...x.fields, ad: v } }), now));
 
@@ -65,7 +68,7 @@ function Listing() {
                     aria-pressed={i === shot}
                     className={`flex h-full w-full flex-col gap-2 rounded-[14px] border-2 p-3 text-left transition ${i === shot ? "border-[var(--acc)]" : "border-transparent"} ${ok ? "bg-[linear-gradient(135deg,#F7E3B5,#D9B98A)]" : "bg-[#f4f6f5] outline-1 outline-dashed outline-[#c6d3ce] -outline-offset-4"}`}
                   >
-                    <span className={`chip self-start ${ok ? "g" : "y"}`}>{ok ? "Done" : "Needed"}</span>
+                    <span className={`chip self-start ${ok ? "g" : "y"}`}>{ok ? (photoCount(s.key) ? `${photoCount(s.key)} ${photoCount(s.key) === 1 ? "photo" : "photos"}` : "Done") : "Needed"}</span>
                     <span className="text-[11.5px] font-bold uppercase tracking-[.08em] text-[#5e6e73]">{s.area}</span>
                     <span className="text-[14px] font-bold leading-tight">{s.t}</span>
                   </button>
@@ -77,13 +80,19 @@ function Listing() {
             <div className="text-[12px] font-bold uppercase tracking-[.08em] text-[#7a888c]">{cur.area} · how to shoot it</div>
             <h3 className="mt-1">{cur.t}</h3>
             <p className="mt-1 text-[14.5px]">{cur.tip}</p>
-            <label className="check mt-3">
-              <input type="checkbox" checked={!!l.shots[cur.key]} onChange={(e) => setShotDone(cur.key, e.target.checked)} />
-              <span>I took this photo</span>
-            </label>
+            <div className="mt-3 flex flex-col gap-3">
+              <AttachedFiles target={{ launchId: l.id, shot: cur.key }} />
+              <div className="flex flex-wrap items-center gap-3">
+                <UploadButton target={{ launchId: l.id, houseId: l.houseId, shot: cur.key }} photosOnly label={photoCount(cur.key) ? "Add another" : "Upload this photo"} onDone={(n) => { if (n) toast.show(n === 1 ? "Photo saved. Shot ticked." : `${n} photos saved. Shot ticked.`); }} />
+                <label className="check">
+                  <input type="checkbox" checked={!!l.shots[cur.key]} onChange={(e) => setShotDone(cur.key, e.target.checked)} />
+                  <span>I took this photo</span>
+                </label>
+              </div>
+            </div>
           </div>
           <p className="faint text-[13px]"><b>Every shot:</b> {EVERY_SHOT}</p>
-          <p className="faint text-[12.5px]">Photo uploads arrive with cloud accounts. For now, tick each shot as you take it.</p>
+          <p className="faint text-[12.5px]">Upload each shot here and it&apos;s ticked for you. The photos are kept with the house, ready for your listing.</p>
         </section>
 
         <section className="card flex flex-col gap-4">

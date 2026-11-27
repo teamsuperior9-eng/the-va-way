@@ -80,6 +80,12 @@ h3 { font-size: 16px; letter-spacing: -0.02em; }
 .chip.b { background: var(--blue-l); color: var(--blue-ink); }
 .chip.dark { background: var(--ink); color: var(--gold); }
 
+/* Uploaded photos */
+.thumb { display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 10px; background: #eef2f0; border: 1px solid #e2e7e5; font-size: 11px; font-weight: 700; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+a.thumb:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.thumb-x { position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 14px; line-height: 22px; text-align: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+
 /* forms */
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: #3e4f54; }
 .input, .select, .textarea {

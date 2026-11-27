@@ -6,6 +6,7 @@ import { memberRent, planText, REPAIR_STATUS, type MemberDue, type PortalRepair 
 import type { RentStatus } from "@/lib/money";
 import { fmtDate, money } from "./ui";
 import { Icon } from "./Icon";
+import { StoredImage } from "./Files";
 
 export const DUE_STATUS: Record<RentStatus, { label: string; tone: string }> = {
   paid: { label: "Paid", tone: "g" },
@@ -79,6 +80,7 @@ export function RentCard({ more = true }: { more?: boolean }) {
 }
 
 export function RepairItem({ r }: { r: PortalRepair }) {
+  const { mode } = useMember();
   const s = REPAIR_STATUS[r.status];
   return (
     <li className="flex flex-col gap-1 border-b border-[#f0f2f1] py-3 last:border-0">
@@ -88,6 +90,11 @@ export function RepairItem({ r }: { r: PortalRepair }) {
       </div>
       <span className="faint text-[12.5px]">{r.where ? `${r.where} · ` : ""}sent {fmtDate(r.createdAt.slice(0, 10))}</span>
       {r.note ? <p className="muted text-[13px]">{r.note}</p> : null}
+      {r.photos?.length ? (
+        <div className="flex flex-wrap gap-2 pt-1">
+          {r.photos.map((p, i) => <StoredImage key={p} mode={mode === "cloud" ? "cloud" : "local"} path={p} alt={`Your photo ${i + 1}`} size={56} />)}
+        </div>
+      ) : null}
     </li>
   );
 }

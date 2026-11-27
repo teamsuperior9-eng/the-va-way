@@ -13,6 +13,7 @@ import {
   persistentMultipleTabManager,
   type Firestore,
 } from "firebase/firestore";
+import { connectStorageEmulator, getStorage, type FirebaseStorage } from "firebase/storage";
 
 const emulator = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === "1";
 
@@ -20,6 +21,7 @@ const config = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || (emulator ? "demo-key" : undefined),
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || (emulator ? "demo-cobunk.firebaseapp.com" : undefined),
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || (emulator ? "demo-cobunk" : undefined),
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || (emulator ? "demo-cobunk.appspot.com" : undefined),
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || undefined,
 };
 
@@ -27,7 +29,7 @@ const config = {
 export const cloudEnabled = emulator || !!(config.apiKey && config.projectId);
 export const usingEmulator = emulator;
 
-let cached: { app: FirebaseApp; auth: Auth; db: Firestore } | null = null;
+let cached: { app: FirebaseApp; auth: Auth; db: Firestore; storage: FirebaseStorage } | null = null;
 
 /** Firebase, started on first use in the browser. */
 export function firebase() {
@@ -40,10 +42,13 @@ export function firebase() {
     // Works offline and across tabs; the emulator starts empty each time, so keep it in memory there.
     localCache: emulator ? memoryLocalCache() : persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
   });
+  // Files and photos (needs the Blaze plan on a real project).
+  const storage = getStorage(app);
   if (emulator) {
     connectAuthEmulator(auth, "http://127.0.0.1:9199", { disableWarnings: true });
     connectFirestoreEmulator(db, "127.0.0.1", 8180);
+    connectStorageEmulator(storage, "127.0.0.1", 9299);
   }
-  cached = { app, auth, db };
+  cached = { app, auth, db, storage };
   return cached;
 }
