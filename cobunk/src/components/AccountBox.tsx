@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable @next/next/no-html-link-for-pages -- the member app opens as a fresh page on purpose, so it never shares the team app's store. */
+
 import Link from "next/link";
 import { useAccount } from "@/lib/cloud/auth";
 import { ROLE_LABEL } from "@/lib/cloud/team";
@@ -10,16 +12,17 @@ export function AccountBox({ onNavigate }: { onNavigate: () => void }) {
   if (!acc) {
     return (
       <div className="mt-auto px-3 pt-6 text-[12px] leading-relaxed text-[#7e9a9d]">
-        All 4 stages are live: <b className="text-[#cfe3df]">find houses, launch them, fill the rooms, run your homes and grow</b>. This copy runs on the sample company in this browser. Sending and payments arrive with cloud accounts.
+        All 4 stages are live: <b className="text-[#cfe3df]">find houses, launch them, fill the rooms, run your homes and grow</b>, plus the <a href="/my" className="font-bold text-[#cfe3df] underline">member app</a>. This copy runs on the sample company in this browser. Sending and payments aren&apos;t connected yet.
       </div>
     );
   }
-  const { me, role, memberships, invites, orgId, switchOrg, signOut } = acc;
+  const { me, role, memberships, invites, memberInvites, homes, orgId, switchOrg, signOut } = acc;
+  const waiting = invites.length + memberInvites.length;
   return (
     <div className="mt-auto px-2 pt-6">
-      {invites.length ? (
+      {waiting ? (
         <Link href="/start" onClick={onNavigate} className="mb-2 flex items-center gap-2 rounded-[12px] bg-[var(--gold)] px-3 py-2 text-[12.5px] font-bold text-[var(--ink)] no-underline">
-          {invites.length === 1 ? `Invite to join ${invites[0].orgName}` : `${invites.length} invites waiting`} →
+          {waiting > 1 ? `${waiting} invites waiting` : invites[0] ? `Invite to join ${invites[0].orgName}` : `Member app invite from ${memberInvites[0].orgName}`} →
         </Link>
       ) : null}
       <div className="rounded-[12px] bg-white/[.06] p-3 text-[12.5px] text-[#cfe3df]">
@@ -40,6 +43,7 @@ export function AccountBox({ onNavigate }: { onNavigate: () => void }) {
         ) : null}
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
           <Link href="/start" className="font-bold text-[#cfe3df] underline" onClick={onNavigate}>Add a company</Link>
+          {homes.length ? <a href="/my" className="font-bold text-[#cfe3df] underline">Your member app</a> : null}
           <button className="font-bold text-[#cfe3df] underline" onClick={() => signOut()}>Sign out</button>
         </div>
       </div>

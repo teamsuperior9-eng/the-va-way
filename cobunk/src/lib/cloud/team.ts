@@ -39,3 +39,19 @@ export function newOrgId(name: string, rand: () => number = Math.random) {
 export function inviteMessage(i: { orgName: string; role: TeamRole; from: string; link: string; email: string }) {
   return `Hi, ${i.from} added you to ${i.orgName} on CoBunk as ${ROLE_LABEL[i.role]}.\n\nTo join, sign in at ${i.link} with this email address: ${i.email}\n\nIf you use a password, CoBunk will ask you to confirm your email first.`;
 }
+
+// ---------- members of a house (residents) and the member app ----------
+// "Members" in CoBunk are the people who rent the rooms. In Firestore they are "residents", so
+// they never mix with the team in orgs/{orgId}/members.
+
+/** A member's access to the member app: orgs/{orgId}/residents/{uid}. */
+export type Resident = { uid: string; email: string; name: string; personId: string; joinedAt: string };
+/** An invite to the member app: orgs/{orgId}/residentInvites/{email}. */
+export type ResidentInvite = { email: string; personId: string; name: string; orgName: string; invitedBy: string; createdAt: string };
+/** A company where you're a member (you rent a room there). */
+export type Home = { orgId: string; orgName: string; personId: string };
+
+/** Owners, VAs and house managers give members access to the member app. */
+export function canManageMembers(r: TeamRole | undefined) {
+  return r === "owner" || r === "va" || r === "manager";
+}

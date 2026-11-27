@@ -6,8 +6,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { onAuthStateChanged, signOut as fbSignOut, type User } from "firebase/auth";
 import { cloudEnabled, firebase } from "./firebase";
-import { myInvites, myMemberships, type Me } from "./sync";
-import type { Invite, Membership, TeamRole } from "./team";
+import { myHomes, myInvites, myMemberships, myResidentInvites, type Me } from "./sync";
+import type { Home, Invite, Membership, ResidentInvite, TeamRole } from "./team";
 
 type Auth = {
   /** False until Firebase has said whether someone is signed in (and their companies are loaded). */
@@ -16,6 +16,9 @@ type Auth = {
   me: Me | null;
   memberships: Membership[];
   invites: (Invite & { orgId: string })[];
+  /** Companies where you rent a room, and their member app invites. */
+  homes: Home[];
+  memberInvites: (ResidentInvite & { orgId: string })[];
   orgId: string | null;
   role: TeamRole | undefined;
   switchOrg: (orgId: string) => void;
@@ -36,19 +39,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [invites, setInvites] = useState<(Invite & { orgId: string })[]>([]);
+  const [homes, setHomes] = useState<Home[]>([]);
+  const [memberInvites, setMemberInvites] = useState<(ResidentInvite & { orgId: string })[]>([]);
   const [orgId, setOrgId] = useState<string | null>(null);
 
   const load = useCallback(async (u: User | null, preferOrg?: string) => {
     if (!u) {
       setMemberships([]);
       setInvites([]);
+      setHomes([]);
+      setMemberInvites([]);
       setOrgId(null);
       return;
     }
     const { db } = firebase();
-    const [ms, inv] = await Promise.all([myMemberships(db, u.uid), u.email ? myInvites(db, u.email) : Promise.resolve([])]);
+    const [ms, inv, hs, minv] = await Promise.all([
+      myMemberships(db, u.uid),
+      u.email ? myInvites(db, u.email) : Promise.resolve([]),
+      myHomes(db, u.uid),
+      u.email ? myResidentInvites(db, u.email) : Promise.resolve([]),
+    ]);
     setMemberships(ms);
     setInvites(inv);
+    setHomes(hs);
+    setMemberInvites(minv);
     const saved = preferOrg ?? localStorage.getItem(lastOrgKey(u.uid));
     const pick = ms.find((m) => m.orgId === saved)?.orgId ?? ms[0]?.orgId ?? null;
     if (pick) localStorage.setItem(lastOrgKey(u.uid), pick);
@@ -90,12 +104,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     me: user ? meFrom(user) : null,
     memberships,
     invites,
+    homes,
+    memberInvites,
     orgId,
     role: memberships.find((m) => m.orgId === orgId)?.role,
     switchOrg,
     refresh,
     signOut,
-  }), [ready, user, memberships, invites, orgId, switchOrg, refresh, signOut]);
+  }), [ready, user, memberships, invites, homes, memberInvites, orgId, switchOrg, refresh, signOut]);
 
   // Sample mode: no accounts, so useAccount() returns null.
   if (!cloudEnabled) return <>{children}</>;

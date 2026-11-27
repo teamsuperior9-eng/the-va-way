@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { sendEmailVerification } from "firebase/auth";
 import { cloudEnabled, firebase } from "@/lib/cloud/firebase";
 import { useAccount } from "@/lib/cloud/auth";
-import { acceptInvite, createCompany, deleteInvite } from "@/lib/cloud/sync";
+import { acceptInvite, acceptResidentInvite, createCompany, deleteInvite, deleteResidentInvite } from "@/lib/cloud/sync";
 import { ROLE_LABEL } from "@/lib/cloud/team";
 
 export default function StartPage() {
@@ -26,7 +26,14 @@ export default function StartPage() {
   if (!acc?.ready || !acc.user || !acc.me) {
     return <section className="card muted text-center text-[14.5px]" role="status">Checking your account…</section>;
   }
-  const { user, me, invites, memberships, refresh, switchOrg, signOut } = acc;
+  const { user, me, invites, memberships, homes, memberInvites, refresh, switchOrg, signOut } = acc;
+  const anyInvites = invites.length + memberInvites.length > 0;
+  // People who rent a room and don't run a company see the company form folded away.
+  const memberOnly = !memberships.length && (homes.length > 0 || memberInvites.length > 0);
+  const openHome = (orgId: string) => {
+    localStorage.setItem(`cobunk:home:${user.uid}`, orgId);
+    router.push("/my");
+  };
   const needsVerify = !user.emailVerified && user.providerData.some((p) => p.providerId === "password");
 
   const run = async (key: string, fn: () => Promise<void>) => {
@@ -57,7 +64,7 @@ export default function StartPage() {
 
   return (
     <>
-      {invites.length ? (
+      {anyInvites ? (
         <section className="card flex flex-col gap-3">
           <h2>You&apos;re invited</h2>
           {needsVerify ? (
@@ -81,6 +88,30 @@ export default function StartPage() {
               </button>
             </div>
           ))}
+          {memberInvites.map((i) => (
+            <div key={`m-${i.orgId}`} className="flex flex-wrap items-center gap-3 rounded-[12px] border border-[var(--line)] p-3">
+              <div className="min-w-0 flex-1">
+                <b className="block">{i.orgName}</b>
+                <span className="muted text-[13px]">Member app · your rent, house rules and repairs</span>
+              </div>
+              <button className="btn sm" disabled={!!busy} onClick={() => run(`mno-${i.orgId}`, async () => { await deleteResidentInvite(firebase().db, i.orgId, i.email); await refresh(); })}>Decline</button>
+              <button className="btn sm pri" disabled={!!busy || needsVerify} onClick={() => run(`mjoin-${i.orgId}`, async () => { await acceptResidentInvite(firebase().db, me, i); await refresh(); openHome(i.orgId); })}>
+                {busy === `mjoin-${i.orgId}` ? "Opening…" : "Open my member app"}
+              </button>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
+      {homes.length ? (
+        <section className="card flex flex-col gap-2">
+          <h2>Your member app</h2>
+          {homes.map((h) => (
+            <div key={h.orgId} className="flex items-center gap-3 border-b border-[#f0f2f1] py-2 last:border-0">
+              <div className="min-w-0 flex-1"><b>{h.orgName}</b> <span className="muted text-[13px]">· where you rent a room</span></div>
+              <button className="btn sm" onClick={() => openHome(h.orgId)}>Open</button>
+            </div>
+          ))}
         </section>
       ) : null}
 
@@ -96,12 +127,23 @@ export default function StartPage() {
         </section>
       ) : null}
 
-      <section className="card flex flex-col gap-4">
-        <div>
-          <h2>{memberships.length ? "Add a company" : "Set up your company"}</h2>
-          <p className="muted text-[14px]">{invites.length && !memberships.length ? "Or start your own. " : ""}You&apos;ll be its owner, and you can invite your team from Settings.</p>
-        </div>
-        <form className="flex flex-col gap-3" onSubmit={create} noValidate>
+      {memberOnly && (error || note) ? (
+        <section className="card">
+          {error ? <p role="alert" className="text-[13.5px] font-semibold text-[#b42318]">{error}</p> : null}
+          {note ? <p role="status" className="text-[13.5px] font-semibold text-[var(--acc-ink)]">{note}</p> : null}
+        </section>
+      ) : null}
+
+      <details className="card flex flex-col gap-4" open={!memberOnly}>
+        <summary className={memberOnly ? "cursor-pointer font-bold" : "list-none"} onClick={(e) => { if (!memberOnly) e.preventDefault(); }}>
+          {memberOnly ? "Run co-living houses yourself? Set up a company" : (
+            <div>
+              <h2>{memberships.length ? "Add a company" : "Set up your company"}</h2>
+              <p className="muted text-[14px]">{invites.length && !memberships.length ? "Or start your own. " : ""}You&apos;ll be its owner, and you can invite your team from Settings.</p>
+            </div>
+          )}
+        </summary>
+        <form className="mt-4 flex flex-col gap-3" onSubmit={create} noValidate>
           <label className="field">
             Company name
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Example: Northside Co-Living LLC" />
@@ -125,7 +167,7 @@ export default function StartPage() {
           {note ? <p role="status" className="text-[13.5px] font-semibold text-[var(--acc-ink)]">{note}</p> : null}
           <button className="btn pri" type="submit" disabled={!!busy}>{busy === "create" ? "Setting it up…" : "Create company"}</button>
         </form>
-      </section>
+      </details>
 
       <p className="muted text-center text-[13px]">
         Signed in as {me.email} · <button className="underline" onClick={() => signOut()}>Sign out</button>

@@ -142,6 +142,7 @@ export function assemble(org: Org, meta: Rec | undefined, lists: Partial<Record<
     money: { ...base.money, ...saved.money },
     outreach: { ...base.outreach, ...saved.outreach },
     grow: { ...base.grow, ...saved.grow },
+    memberApp: { ...base.memberApp, ...saved.memberApp },
   };
   const out: Rec = { version: 4, org, settings };
   for (const list of LISTS) out[list] = lists[list] ?? [];

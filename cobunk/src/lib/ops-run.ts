@@ -201,6 +201,11 @@ export function reopenRepair(s: AppState, id: string): AppState {
   return { ...s, repairs: s.repairs.map((x) => (x.id === id ? { ...x, status: "new", doneOn: undefined } : x)) };
 }
 
+/** Requests from the member app come in as yours to fix; under a company lease some are the landlord's. */
+export function setRepairWhose(s: AppState, id: string, whose: Repair["whose"]): AppState {
+  return { ...s, repairs: s.repairs.map((x) => (x.id === id && x.status === "new" ? { ...x, whose } : x)) };
+}
+
 export function addVendor(s: AppState, v: Pick<Vendor, "name" | "trade" | "phone">, now: string): { state: AppState; vendorId: string } {
   const vendor: Vendor = { ...v, id: uid("ven"), orgId: s.org.id, createdAt: now };
   return { state: { ...s, vendors: [...s.vendors, vendor] }, vendorId: vendor.id };

@@ -12,7 +12,7 @@ const STAGE3 = ["accounts", "payments", "bills", "deposits", "loans", "repairs",
 export function fromSaved(raw: unknown): AppState | null {
   const s = raw as Saved | null;
   if (!s || typeof s !== "object") return null;
-  if (s.version === 4) return s as AppState;
+  if (s.version === 4) return withMemberApp(s as AppState);
   if (s.version === 1 || s.version === 2 || s.version === 3) return upgrade(s);
   return null;
 }
@@ -26,7 +26,7 @@ function upgrade(old: Saved): AppState {
   const fresh = seed();
   const s = { ...fresh, ...old, version: 4 } as AppState;
   if (old.version === 1) Object.assign(s, { launches: fresh.launches, placements: fresh.placements, agencies: fresh.agencies, events: fresh.events, settings: fresh.settings });
-  s.settings = { ...fresh.settings, ...s.settings, money: s.settings.money ?? fresh.settings.money, supportServices: s.settings.supportServices ?? false, outreach: s.settings.outreach ?? fresh.settings.outreach, grow: s.settings.grow ?? fresh.settings.grow, finder: s.settings.finder ?? fresh.settings.finder };
+  s.settings = { ...fresh.settings, ...s.settings, memberApp: s.settings.memberApp ?? fresh.settings.memberApp, money: s.settings.money ?? fresh.settings.money, supportServices: s.settings.supportServices ?? false, outreach: s.settings.outreach ?? fresh.settings.outreach, grow: s.settings.grow ?? fresh.settings.grow, finder: s.settings.finder ?? fresh.settings.finder };
   for (const k of [...STAGE3, ...STAGE4]) (s as Record<string, unknown>)[k] = old[k] ?? fresh[k];
   // People, house details and tasks the stage 3 samples refer to.
   const ids = new Set(s.people.map((p) => p.id));
@@ -38,4 +38,10 @@ function upgrade(old: Saved): AppState {
   const tids = new Set(s.tasks.map((t) => t.id));
   s.tasks = [...s.tasks, ...fresh.tasks.filter((t) => (t.id === "t10" || t.id === "t11") && !tids.has(t.id))];
   return s;
+}
+
+/** Stage 6 added the member app's settings without a new version. */
+function withMemberApp(s: AppState): AppState {
+  if (s.settings?.memberApp) return s;
+  return { ...s, settings: { ...s.settings, memberApp: seed().settings.memberApp } };
 }

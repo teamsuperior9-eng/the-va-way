@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { addDays, dayString } from "@/lib/ops";
 import { addEvent } from "@/lib/ops-launch";
-import { addRepair, addVendor, finishRepair, reopenRepair, scheduleRepair, setTurnoverPhotos, tickTurnover } from "@/lib/ops-run";
+import { addRepair, addVendor, finishRepair, reopenRepair, scheduleRepair, setRepairWhose, setTurnoverPhotos, tickTurnover } from "@/lib/ops-run";
 import { TURNOVER_CHECKS } from "@/lib/run-data";
 import { monthOf } from "@/lib/money";
 import type { Repair, Turnover } from "@/lib/types";
@@ -75,7 +75,7 @@ export default function UpkeepPage() {
         </section>
         <Vendors />
       </div>
-      <p className="faint text-[12.5px]">Members will send repair requests with photos from the member app once cloud accounts arrive. Until then, add them here when they call or text.</p>
+      <p className="faint text-[12.5px]">Members send repair requests from the member app (<Link className="underline" href="/settings/member-app">Settings › Member app</Link>), and they follow each one here until it&apos;s fixed. Add the ones that come by call or text with New request. Photos aren&apos;t supported yet.</p>
       {toast.node}
     </div>
   );
@@ -87,6 +87,7 @@ function RepairCard({ r, open, onToggle, onDone }: { r: Repair; open: boolean; o
   const h = state.houses.find((x) => x.id === r.houseId);
   const v = state.vendors.find((x) => x.id === r.vendorId);
   const landlord = state.people.find((p) => p.id === h?.ownerId);
+  const member = state.people.find((p) => p.id === r.memberId);
   const [vendorId, setVendorId] = useState(r.vendorId ?? state.vendors[0]?.id ?? "");
   const [when, setWhen] = useState(r.when ?? addDays(today, 1));
   const [quote, setQuote] = useState(r.quote ?? 0);
@@ -96,7 +97,8 @@ function RepairCard({ r, open, onToggle, onDone }: { r: Repair; open: boolean; o
     <article className={`flex flex-col gap-2 rounded-[16px] border bg-white p-3 ${open ? "border-[var(--acc)]" : "border-[var(--line)]"}`}>
       <button className="flex flex-col gap-1 text-left" onClick={onToggle} aria-expanded={open}>
         <b className="text-[14.5px]">{r.title}</b>
-        <span className="muted text-[12.5px]">{h?.address}{r.where ? ` · ${r.where}` : ""} · {FROM_LABEL[r.from]}</span>
+        <span className="muted text-[12.5px]">{h?.address}{r.where ? ` · ${r.where}` : ""} · {member ? `from ${member.name}${r.reportedBy ? " in the member app" : ""}` : FROM_LABEL[r.from]}</span>
+        {r.note ? <span className="text-[13px]">&ldquo;{r.note}&rdquo;</span> : null}
         <span className="flex flex-wrap items-center gap-1.5">
           {job}
           {r.status === "scheduled" ? <span className={`chip ${r.when && r.when < today ? "r" : ""}`}>{v?.name ?? "Scheduled"} · {fmtDate(r.when, { weekday: "short", month: "short", day: "numeric" })}</span> : null}
@@ -109,6 +111,7 @@ function RepairCard({ r, open, onToggle, onDone }: { r: Repair; open: boolean; o
           <div className="flex flex-wrap gap-2">
             <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(`Hi ${landlord?.name.split(" ")[0] ?? "there"}, this is ${state.org.name}. At ${h?.address}: ${r.title.toLowerCase()}${r.where ? ` (${r.where.toLowerCase()})` : ""}. Could you or your repair person take a look this week? I can let them in. Thank you!`); onDone(`Request copied${landlord ? ` for ${landlord.name}` : ""}. Send it from your phone or email.`); }}>Copy request for the landlord</button>
             <button className="btn sm" onClick={() => { act((s, now) => finishRepair(s, r.id, 0, now)); onDone("Marked fixed by the landlord."); }}>Landlord fixed it</button>
+            <button className="btn sm ghost" onClick={() => act((s) => setRepairWhose(s, r.id, "ours"))}>We&apos;ll fix it</button>
           </div>
         </div>
       ) : null}
@@ -119,7 +122,10 @@ function RepairCard({ r, open, onToggle, onDone }: { r: Repair; open: boolean; o
             <TextField label="When" type="date" value={when} onChange={setWhen} />
             <NumberField label="Quote" prefix="$" value={quote} onChange={setQuote} />
           </div>
-          <button className="btn sm pri self-start" disabled={!when} onClick={() => { act((s, now) => scheduleRepair(s, r.id, { vendorId: vendorId || undefined, when, quote: quote || undefined }, now)); onDone(`Scheduled for ${fmtDate(when)}. It's on the calendar.`); }}>Schedule</button>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn sm pri" disabled={!when} onClick={() => { act((s, now) => scheduleRepair(s, r.id, { vendorId: vendorId || undefined, when, quote: quote || undefined }, now)); onDone(`Scheduled for ${fmtDate(when)}. It's on the calendar.`); }}>Schedule</button>
+            {h?.lease ? <button className="btn sm" onClick={() => act((s) => setRepairWhose(s, r.id, "landlord"))}>It&apos;s the landlord&apos;s job</button> : null}
+          </div>
         </div>
       ) : null}
       {open && r.status === "scheduled" ? (

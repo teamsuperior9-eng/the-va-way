@@ -9,14 +9,16 @@ import {
   getDocs,
   onSnapshot,
   query,
+  setDoc,
   where,
   writeBatch,
   type DocumentReference,
   type Firestore,
 } from "firebase/firestore";
-import type { AppState, Org } from "../types";
+import type { AppState, Org, Repair } from "../types";
 import { LISTS, ORDER, allWrites, assemble, fromDoc, newCompanyState, recordId, type ListKey, type Orders, type Write } from "./state";
-import { newOrgId, normEmail, type Invite, type Member, type Membership, type TeamRole } from "./team";
+import { newOrgId, normEmail, type Home, type Invite, type Member, type Membership, type Resident, type ResidentInvite, type TeamRole } from "./team";
+import type { Portal } from "../portal";
 
 type Rec = Record<string, unknown>;
 
@@ -172,4 +174,76 @@ export function watchCompany(db: Firestore, orgId: string, orders: Orders, onSta
     ),
   ];
   return () => unsubs.forEach((u) => u());
+}
+
+// ---------- the member app ----------
+
+/** Companies where you're a member, with the person record that's you. */
+export async function myHomes(db: Firestore, uid: string): Promise<Home[]> {
+  const snap = await getDocs(query(collectionGroup(db, "residents"), where("uid", "==", uid)));
+  const out: Home[] = [];
+  for (const d of snap.docs) {
+    const orgId = d.ref.parent.parent?.id;
+    if (!orgId) continue;
+    const org = await getDoc(doc(db, "orgs", orgId));
+    out.push({ orgId, orgName: String(org.data()?.name ?? "Your house"), personId: String(d.data().personId) });
+  }
+  return out.sort((a, b) => a.orgName.localeCompare(b.orgName));
+}
+
+/** Member app invites waiting for this email address. */
+export async function myResidentInvites(db: Firestore, email: string): Promise<(ResidentInvite & { orgId: string })[]> {
+  const snap = await getDocs(query(collectionGroup(db, "residentInvites"), where("email", "==", normEmail(email))));
+  return snap.docs.map((d) => ({ ...(d.data() as ResidentInvite), orgId: d.ref.parent.parent?.id ?? "" })).filter((i) => i.orgId);
+}
+
+export async function acceptResidentInvite(db: Firestore, me: Me, invite: ResidentInvite & { orgId: string }) {
+  const batch = writeBatch(db);
+  const r: Resident = { uid: me.uid, email: normEmail(me.email), name: me.name, personId: invite.personId, joinedAt: new Date().toISOString() };
+  batch.set(doc(db, "orgs", invite.orgId, "residents", me.uid), r);
+  batch.delete(doc(db, "orgs", invite.orgId, "residentInvites", normEmail(me.email)));
+  await batch.commit();
+}
+
+export async function sendResidentInvite(db: Firestore, orgId: string, invite: ResidentInvite) {
+  await setDoc(doc(db, "orgs", orgId, "residentInvites", normEmail(invite.email)), { ...invite, email: normEmail(invite.email) });
+}
+
+export async function deleteResidentInvite(db: Firestore, orgId: string, email: string) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "orgs", orgId, "residentInvites", normEmail(email)));
+  await batch.commit();
+}
+
+export async function removeResident(db: Firestore, orgId: string, uid: string) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "orgs", orgId, "residents", uid));
+  await batch.commit();
+}
+
+/** Members with access and open invites, kept up to date (for the team). */
+export function watchResidents(db: Firestore, orgId: string, onChange: (r: { residents: Resident[]; invites: ResidentInvite[] }) => void, onError: (e: Error) => void) {
+  let residents: Resident[] = [];
+  let invites: ResidentInvite[] = [];
+  const got = new Set<string>();
+  const send = () => { if (got.size === 2) onChange({ residents, invites }); };
+  const a = onSnapshot(collection(db, "orgs", orgId, "residents"), (s) => { residents = s.docs.map((d) => d.data() as Resident); got.add("r"); send(); }, onError);
+  const b = onSnapshot(collection(db, "orgs", orgId, "residentInvites"), (s) => { invites = s.docs.map((d) => d.data() as ResidentInvite); got.add("i"); send(); }, onError);
+  return () => { a(); b(); };
+}
+
+/** Every member's portal document, by person (for the team, which keeps them current). */
+export function watchPortals(db: Firestore, orgId: string, onChange: (docs: Map<string, unknown>) => void, onError: (e: Error) => void) {
+  return onSnapshot(collection(db, "orgs", orgId, "portal"), (s) => onChange(new Map(s.docs.map((d) => [d.id, d.data()]))), onError);
+}
+
+
+/** One member's own portal document (for the member). Null until the team's app has written it. */
+export function watchPortal(db: Firestore, orgId: string, personId: string, onChange: (p: Portal | null) => void, onError: (e: Error) => void) {
+  return onSnapshot(doc(db, "orgs", orgId, "portal", personId), (s) => onChange(s.exists() ? (s.data() as Portal) : null), onError);
+}
+
+/** A member sends a repair request. It lands in the team's Upkeep list, newest first. */
+export async function sendRepair(db: Firestore, orgId: string, r: Repair) {
+  await setDoc(doc(db, "orgs", orgId, "repairs", r.id), { ...r, [ORDER]: -Date.now() });
 }

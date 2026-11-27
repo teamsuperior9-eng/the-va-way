@@ -6,6 +6,12 @@ rules_version = '2';
 //   orgs/{orgId}/invites/{email} people invited to join, until they accept
 //   orgs/{orgId}/meta/settings   company settings (owner and VA can change them)
 //   orgs/{orgId}/{list}/{id}     one document per record: houses, leads, deals, people, tasks...
+//
+// The member app. Members (the people renting rooms) never read the records. Instead:
+//   orgs/{orgId}/residents/{uid}          a member's access, linked to their person record
+//   orgs/{orgId}/residentInvites/{email}  member app invites, until they accept
+//   orgs/{orgId}/portal/{personId}        what that member may see, kept current by the team's app
+//   orgs/{orgId}/repairs/{id}             members may add a repair request for their own house
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -18,11 +24,22 @@ service cloud.firestore {
     function orgPath(orgId) { return /databases/$(database)/documents/orgs/$(orgId); }
     function memberPath(orgId, uid) { return /databases/$(database)/documents/orgs/$(orgId)/members/$(uid); }
     function invitePath(orgId, email) { return /databases/$(database)/documents/orgs/$(orgId)/invites/$(email); }
+    function residentPath(orgId, uid) { return /databases/$(database)/documents/orgs/$(orgId)/residents/$(uid); }
+    function residentInvitePath(orgId, email) { return /databases/$(database)/documents/orgs/$(orgId)/residentInvites/$(email); }
+    function portalPath(orgId, personId) { return /databases/$(database)/documents/orgs/$(orgId)/portal/$(personId); }
+
+    // Lists with their own rules below, not the generic record rule.
+    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal']; }
 
     // Before this request.
     function isMember(orgId) { return signedIn() && exists(memberPath(orgId, request.auth.uid)); }
     function role(orgId) { return get(memberPath(orgId, request.auth.uid)).data.role; }
     function isOwner(orgId) { return isMember(orgId) && role(orgId) == 'owner'; }
+    // Owners, VAs and house managers give members access.
+    function managesMembers(orgId) { return isMember(orgId) && role(orgId) in ['owner', 'va', 'manager']; }
+    // A member of a house (resident) with member app access, and their person record.
+    function isResident(orgId) { return signedIn() && exists(residentPath(orgId, request.auth.uid)); }
+    function myPersonId(orgId) { return get(residentPath(orgId, request.auth.uid)).data.personId; }
     // After this request (so a new company can be set up in one batch).
     function memberAfter(orgId) { return signedIn() && existsAfter(memberPath(orgId, request.auth.uid)); }
     function roleAfter(orgId) { return getAfter(memberPath(orgId, request.auth.uid)).data.role; }
@@ -41,8 +58,16 @@ service cloud.firestore {
       allow read: if hasEmail() && resource.data.email == myEmail();
     }
 
+    match /{path=**}/residents/{uid} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /{path=**}/residentInvites/{email} {
+      allow read: if hasEmail() && resource.data.email == myEmail();
+    }
+
     match /orgs/{orgId} {
-      allow read: if isMember(orgId);
+      // Members of a house see the company's name in their app.
+      allow read: if isMember(orgId) || isResident(orgId);
       // Creating a company also makes you its first owner, in the same batch.
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['name', 'city', 'ownerName', 'createdBy', 'createdAt'])
@@ -93,13 +118,67 @@ service cloud.firestore {
         allow write: if memberAfter(orgId) && roleAfter(orgId) in ['owner', 'va'];
       }
 
+      // ---------- the member app ----------
+
+      match /residentInvites/{email} {
+        allow read: if isMember(orgId) || (hasEmail() && email == myEmail());
+        allow create, update: if managesMembers(orgId)
+          && request.resource.data.keys().hasOnly(['email', 'personId', 'name', 'orgName', 'invitedBy', 'createdAt'])
+          && request.resource.data.email == email && email == email.lower()
+          && request.resource.data.personId is string && request.resource.data.personId.size() > 0;
+        allow delete: if managesMembers(orgId) || (hasEmail() && email == myEmail());
+      }
+
+      match /residents/{uid} {
+        allow read: if isMember(orgId) || (signedIn() && uid == request.auth.uid);
+        // The invited member joins as the person they were invited as, and the invite is used up.
+        allow create: if signedIn() && uid == request.auth.uid && hasEmail() && verified()
+          && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'personId', 'joinedAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.email == myEmail()
+          && request.resource.data.name is string
+          && exists(residentInvitePath(orgId, myEmail()))
+          && get(residentInvitePath(orgId, myEmail())).data.personId == request.resource.data.personId
+          && !existsAfter(residentInvitePath(orgId, myEmail()));
+        allow update: if false;
+        // The team removes access; a member can leave.
+        allow delete: if managesMembers(orgId) || (signedIn() && uid == request.auth.uid);
+      }
+
+      match /portal/{personId} {
+        allow read: if isMember(orgId) || (isResident(orgId) && myPersonId(orgId) == personId);
+        // Any open team app keeps these current.
+        allow write: if isMember(orgId);
+      }
+
+      // A member's repair request: only for their own house, as themselves, as a new request.
+      // Members can't read repairs; their portal shows the ones they sent.
+      match /repairs/{id} {
+        allow create: if isResident(orgId)
+          && request.resource.data.keys().hasOnly(['id', 'orgId', 'houseId', 'where', 'title', 'note', 'from', 'whose', 'status', 'memberId', 'reportedBy', 'createdAt', '_o'])
+          && request.resource.data.id == id
+          && request.resource.data.orgId == orgId
+          && request.resource.data.from == 'member'
+          && request.resource.data.whose == 'ours'
+          && request.resource.data.status == 'new'
+          && request.resource.data.reportedBy == request.auth.uid
+          && request.resource.data.memberId == myPersonId(orgId)
+          && request.resource.data.houseId == get(portalPath(orgId, myPersonId(orgId))).data.house.id
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
+          && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 2000))
+          && (!('where' in request.resource.data) || (request.resource.data.where is string && request.resource.data.where.size() <= 100))
+          && request.resource.data.createdAt is string
+          && request.resource.data._o is number;
+      }
+
       // Every list of records. Each record carries the company's id.
       match /{list}/{id} {
-        allow read: if isMember(orgId) && !(list in ['members', 'invites', 'meta']);
-        allow create, update: if !(list in ['members', 'invites', 'meta'])
+        allow read: if isMember(orgId) && !ownRules(list);
+        allow create, update: if !ownRules(list)
           && memberAfter(orgId)
           && request.resource.data.orgId == orgId;
-        allow delete: if !(list in ['members', 'invites', 'meta']) && memberAfter(orgId);
+        allow delete: if !ownRules(list) && memberAfter(orgId);
       }
     }
   }

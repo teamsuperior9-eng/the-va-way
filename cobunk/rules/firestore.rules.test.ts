@@ -154,3 +154,96 @@ describe("the team", () => {
     await assertFails(getDocs(query(collectionGroup(db(EVE), "invites"), where("email", "==", JOY.email))));
   });
 });
+
+describe("the member app", () => {
+  const ROY: Who = { uid: "roy", email: "roy@example.com", verified: true }; // a member with access
+  const LEE: Who = { uid: "lee", email: "lee@example.com", verified: true }; // invited to the member app
+  const resident = (w: Who, personId: string) => ({ uid: w.uid, email: w.email, name: w.uid, personId, joinedAt: NOW });
+  const repair = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, orgId: ORG, houseId: "oak", title: "Sink drips", where: "Kitchen", from: "member", whose: "ours", status: "new",
+    memberId: "p-roy", reportedBy: ROY.uid, createdAt: NOW, _o: -1, ...extra,
+  });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore() as unknown as Firestore;
+      await setDoc(doc(d, "orgs", ORG, "residents", ROY.uid), resident(ROY, "p-roy"));
+      await setDoc(doc(d, "orgs", ORG, "residentInvites", LEE.email), { email: LEE.email, personId: "p-lee", name: "Lee", orgName: "Sunrise", invitedBy: "Max", createdAt: NOW });
+      await setDoc(doc(d, "orgs", ORG, "portal", "p-roy"), { personId: "p-roy", name: "Roy", house: { id: "oak", address: "77 Oak Ct" } });
+      await setDoc(doc(d, "orgs", ORG, "portal", "p-lee"), { personId: "p-lee", name: "Lee", house: { id: "elm", address: "12 Elm St" } });
+    });
+  });
+
+  it("shows a member their own page and the company's name, and nothing else", async () => {
+    const d = db(ROY);
+    await assertSucceeds(getDoc(doc(d, "orgs", ORG)));
+    await assertSucceeds(getDoc(doc(d, "orgs", ORG, "portal", "p-roy")));
+    await assertFails(getDoc(doc(d, "orgs", ORG, "portal", "p-lee")));
+    await assertFails(getDoc(doc(d, "orgs", ORG, "houses", "oak")));
+    await assertFails(getDoc(doc(d, "orgs", ORG, "meta", "settings")));
+    await assertFails(getDoc(doc(d, "orgs", ORG, "members", ANA.uid)));
+    await assertFails(setDoc(doc(d, "orgs", ORG, "portal", "p-roy"), { personId: "p-roy", name: "Roy", house: { id: "oak" }, payHow: "free" }));
+    await assertFails(setDoc(doc(d, "orgs", ORG, "tasks", "t9"), { id: "t9", orgId: ORG }));
+  });
+
+  it("lets a member send a repair request for their own house only", async () => {
+    const d = db(ROY);
+    await assertSucceeds(setDoc(doc(d, "orgs", ORG, "repairs", "r1"), repair("r1", { note: "Under the sink" })));
+    const bad: Record<string, unknown>[] = [
+      { houseId: "elm" },
+      { memberId: "p-lee" },
+      { reportedBy: "someone" },
+      { status: "done" },
+      { whose: "landlord" },
+      { cost: 500 },
+      { title: "" },
+    ];
+    for (const extra of bad) await assertFails(setDoc(doc(d, "orgs", ORG, "repairs", "r2"), repair("r2", extra)));
+    // Can't read or change repairs once sent; the portal shows their status.
+    await assertFails(getDoc(doc(d, "orgs", ORG, "repairs", "r1")));
+    await assertFails(setDoc(doc(d, "orgs", ORG, "repairs", "r1"), repair("r1", { title: "Changed" })));
+    await assertFails(deleteDoc(doc(d, "orgs", ORG, "repairs", "r1")));
+    await assertFails(setDoc(doc(db(EVE), "orgs", ORG, "repairs", "r3"), repair("r3", { reportedBy: EVE.uid })));
+  });
+
+  it("lets owners, VAs and house managers invite members, not bookkeepers or members", async () => {
+    const i = (email: string) => ({ email, personId: "p-x", name: "X", orgName: "Sunrise", invitedBy: "Max", createdAt: NOW });
+    await assertSucceeds(setDoc(doc(db(MAX), "orgs", ORG, "residentInvites", "x@example.com"), i("x@example.com")));
+    await env.withSecurityRulesDisabled(async (ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, "orgs", ORG, "members", JOY.uid), member(JOY, "bookkeeper")));
+    await assertFails(setDoc(doc(db(JOY), "orgs", ORG, "residentInvites", "y@example.com"), i("y@example.com")));
+    await assertFails(setDoc(doc(db(ROY), "orgs", ORG, "residentInvites", "z@example.com"), i("z@example.com")));
+    // Team invites stay owner-only, and the generic rule can't make residents.
+    await assertFails(setDoc(doc(db(MAX), "orgs", ORG, "residents", EVE.uid), resident(EVE, "p-roy")));
+  });
+
+  it("lets the invited member join as their own person, using up the invite", async () => {
+    const d = db(LEE);
+    const wrong = writeBatch(d);
+    wrong.set(doc(d, "orgs", ORG, "residents", LEE.uid), resident(LEE, "p-roy"));
+    wrong.delete(doc(d, "orgs", ORG, "residentInvites", LEE.email));
+    await assertFails(wrong.commit());
+    await assertFails(setDoc(doc(d, "orgs", ORG, "residents", LEE.uid), resident(LEE, "p-lee")));
+    const unconfirmed = db({ ...LEE, verified: false });
+    const u = writeBatch(unconfirmed);
+    u.set(doc(unconfirmed, "orgs", ORG, "residents", LEE.uid), resident(LEE, "p-lee"));
+    u.delete(doc(unconfirmed, "orgs", ORG, "residentInvites", LEE.email));
+    await assertFails(u.commit());
+    const b = writeBatch(d);
+    b.set(doc(d, "orgs", ORG, "residents", LEE.uid), resident(LEE, "p-lee"));
+    b.delete(doc(d, "orgs", ORG, "residentInvites", LEE.email));
+    await assertSucceeds(b.commit());
+    await assertSucceeds(getDoc(doc(d, "orgs", ORG, "portal", "p-lee")));
+    // A member never becomes part of the team.
+    await assertFails(getDoc(doc(d, "orgs", ORG, "houses", "oak")));
+  });
+
+  it("lets a member find their homes and invites, and the team remove access", async () => {
+    await assertSucceeds(getDocs(query(collectionGroup(db(ROY), "residents"), where("uid", "==", ROY.uid))));
+    await assertFails(getDocs(query(collectionGroup(db(EVE), "residents"), where("uid", "==", ROY.uid))));
+    await assertSucceeds(getDocs(query(collectionGroup(db(LEE), "residentInvites"), where("email", "==", LEE.email))));
+    await assertFails(getDocs(query(collectionGroup(db(EVE), "residentInvites"), where("email", "==", LEE.email))));
+    await assertFails(deleteDoc(doc(db(EVE), "orgs", ORG, "residents", ROY.uid)));
+    await assertSucceeds(deleteDoc(doc(db(MAX), "orgs", ORG, "residents", ROY.uid)));
+    await assertFails(getDoc(doc(db(ROY), "orgs", ORG, "portal", "p-roy")));
+  });
+});

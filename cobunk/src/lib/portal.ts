@@ -1,0 +1,199 @@
+// The member app: what a member (resident) sees about their own room, rent and repairs.
+// Pure functions with tests.
+//
+// A member never reads the company's records. With accounts on, the team's app writes one
+// "portal" document per member who has access (orgs/{orgId}/portal/{personId}) holding only
+// what that member may see, and keeps it current as records change. Sample mode builds the
+// same thing straight from the sample company.
+
+import type { AppState, DepositStatus, PayMethod, RentAccount, RentPlanKind, Repair, RepairStatus } from "./types";
+import { bedLabel, dueDates, statusFor, WEEKDAY, type RentStatus } from "./money";
+import { addDays, uid } from "./ops";
+
+export type PortalRepair = { id: string; title: string; where?: string; note?: string; status: RepairStatus; when?: string; doneOn?: string; createdAt: string };
+export type PortalPayment = { id: string; amount: number; on: string; forDue: string; method: PayMethod; label?: string };
+export type PortalAccount = Pick<RentAccount, "id" | "plan" | "amount" | "dueDay" | "startOn" | "first" | "endOn" | "payer" | "autopay">;
+
+export type Portal = {
+  personId: string;
+  name: string;
+  orgName: string;
+  house?: { id: string; address: string; city: string; bed: string };
+  manager?: { name: string; phone?: string };
+  rules: { t: string; d: string }[];
+  payHow: string;
+  graceDays: number;
+  lateFee: number;
+  account?: PortalAccount;
+  payments: PortalPayment[];
+  deposit?: { amount: number; status: DepositStatus; returnBy?: string };
+  repairs: PortalRepair[];
+};
+
+/** The rent account a member pays on now: the newest one, preferring one they haven't moved out of. */
+function currentAccount(s: AppState, personId: string) {
+  const mine = s.accounts.filter((a) => a.personId === personId).sort((a, b) => b.startOn.localeCompare(a.startOn));
+  return mine.find((a) => !a.endOn) ?? mine[0];
+}
+
+/** Removes undefined fields, the same way Firestore stores them, so documents compare equal. */
+function clean<T>(x: T): T {
+  return JSON.parse(JSON.stringify(x)) as T;
+}
+
+/** Everything a member may see. Undefined if they aren't in the records. */
+export function buildPortal(s: AppState, personId: string): Portal | undefined {
+  const p = s.people.find((x) => x.id === personId);
+  if (!p) return undefined;
+  const a = currentAccount(s, personId);
+  const bedHouse = s.houses.find((h) => h.rooms.some((r) => r.beds.some((b) => b.memberId === personId)));
+  const h = s.houses.find((x) => x.id === a?.houseId) ?? bedHouse;
+  const bedId = a?.bedId ?? h?.rooms.flatMap((r) => r.beds).find((b) => b.memberId === personId)?.id;
+  const mgr = s.people.find((x) => x.id === h?.managerId);
+  const payments = s.payments
+    .filter((x) => x.personId === personId || (a && x.accountId === a.id))
+    .sort((x, y) => y.on.localeCompare(x.on) || y.createdAt.localeCompare(x.createdAt))
+    .slice(0, 24)
+    .map((x) => ({ id: x.id, amount: x.amount, on: x.on, forDue: x.forDue, method: x.method, label: x.label }));
+  const dep = s.deposits.filter((d) => d.personId === personId).sort((x, y) => y.heldOn.localeCompare(x.heldOn))[0];
+  const repairs = s.repairs
+    .filter((r) => r.memberId === personId)
+    .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
+    .slice(0, 20)
+    .map((r) => ({ id: r.id, title: r.title, where: r.where, note: r.note, status: r.status, when: r.when, doneOn: r.doneOn, createdAt: r.createdAt }));
+  return clean({
+    personId,
+    name: p.name,
+    orgName: s.org.name,
+    house: h ? { id: h.id, address: h.address, city: h.city, bed: bedLabel(h, bedId) } : undefined,
+    manager: mgr ? { name: mgr.name, phone: mgr.phone } : undefined,
+    rules: s.settings.houseRules.filter((r) => r.on).map((r) => ({ t: r.t, d: r.d })),
+    payHow: s.settings.memberApp.payHow,
+    graceDays: s.settings.money.graceDays,
+    lateFee: s.settings.money.lateFee,
+    account: a ? { id: a.id, plan: a.plan, amount: a.amount, dueDay: a.dueDay, startOn: a.startOn, first: a.first, endOn: a.endOn, payer: a.payer, autopay: a.autopay } : undefined,
+    payments,
+    deposit: dep ? { amount: dep.amount, status: dep.status, returnBy: dep.returnBy } : undefined,
+    repairs,
+  });
+}
+
+/** Sorts object keys so two documents with the same content give the same text. */
+export function canon(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(canon).join(",")}]`;
+  if (x && typeof x === "object") {
+    const o = x as Record<string, unknown>;
+    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canon(o[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(x);
+}
+
+export type PortalWrite = { kind: "set"; path: string[]; data: Record<string, unknown> } | { kind: "delete"; path: string[] };
+
+/**
+ * What the team's app writes so each member's portal document matches the records:
+ * one for each member with access (or an invite), and none for anyone else.
+ */
+export function portalWrites(s: AppState, personIds: Iterable<string>, saved: Map<string, unknown>): PortalWrite[] {
+  const out: PortalWrite[] = [];
+  const want = new Set<string>();
+  for (const id of personIds) {
+    const doc = buildPortal(s, id);
+    if (!doc) continue;
+    want.add(id);
+    if (canon(doc) !== canon(saved.get(id))) out.push({ kind: "set", path: ["portal", id], data: doc as unknown as Record<string, unknown> });
+  }
+  for (const id of saved.keys()) if (!want.has(id)) out.push({ kind: "delete", path: ["portal", id] });
+  return out;
+}
+
+// ---------- rent, as the member sees it ----------
+
+export type MemberDue = { due: string; amount: number; paid: number; status: RentStatus; daysLate: number; label?: string };
+
+export function planText(a: Pick<PortalAccount, "plan" | "amount" | "dueDay">) {
+  const amt = `$${a.amount.toLocaleString()}`;
+  if (a.plan === "monthly") return `${amt} a month, due on day ${a.dueDay}`;
+  return `${amt} ${a.plan === "weekly" ? "every week" : "every two weeks"}, due ${WEEKDAY[a.dueDay]}`;
+}
+
+export const PLAN_LABEL: Record<RentPlanKind, string> = { weekly: "Weekly", biweekly: "Every two weeks", monthly: "Monthly" };
+
+/** Rent from 90 days back to 60 days ahead: what's owed now, and what's next. */
+export function memberRent(p: Portal, today: string) {
+  const a = p.account;
+  if (!a) return null;
+  const from = addDays(today, -90);
+  const to = addDays(today, 60);
+  const acct = { ...a, orgId: "", houseId: p.house?.id ?? "", createdAt: "" } as RentAccount;
+  const dues: { due: string; amount: number; label?: string }[] = dueDates(acct, from, to).map((due) => ({ due, amount: a.amount }));
+  if (a.first && a.first.due >= from && a.first.due <= to) {
+    const i = dues.findIndex((d) => d.due === a.first!.due);
+    const first = { due: a.first.due, amount: a.first.amount, label: "First payment, pro-rated" };
+    if (i >= 0) dues[i] = first;
+    else dues.unshift(first);
+  }
+  const rows: MemberDue[] = dues
+    .sort((x, y) => x.due.localeCompare(y.due))
+    .map((d) => {
+      const paid = p.payments.filter((x) => x.forDue === d.due).reduce((n, x) => n + x.amount, 0);
+      return { ...d, paid, ...statusFor(d.amount, paid, d.due, today, p.graceDays) };
+    });
+  const owed = rows.filter((r) => r.due <= today && r.paid < r.amount);
+  const owedTotal = owed.reduce((n, r) => n + (r.amount - r.paid), 0);
+  const next = rows.find((r) => r.due > today && r.paid < r.amount);
+  const late = owed.filter((r) => r.status === "late");
+  return { rows, owed, owedTotal, late, next, upcoming: rows.filter((r) => r.due > today).slice(0, 4) };
+}
+
+// ---------- repair requests from the member app ----------
+
+export const REPAIR_PLACES = ["My room", "Kitchen", "Bathroom", "Living room", "Laundry", "Outside", "Somewhere else"];
+
+export type RepairInput = { title: string; where?: string; note?: string };
+
+/** A repair request from a member. The team decides later whose job it is. */
+export function memberRepair(p: Portal, orgId: string, input: RepairInput, now: string, reportedBy?: string): Repair {
+  return clean({
+    id: uid("rep"),
+    orgId,
+    houseId: p.house?.id ?? "",
+    title: input.title.trim().slice(0, 200),
+    where: input.where?.trim() || undefined,
+    note: input.note?.trim().slice(0, 2000) || undefined,
+    from: "member" as const,
+    whose: "ours" as const,
+    status: "new" as const,
+    memberId: p.personId,
+    reportedBy,
+    createdAt: now,
+  });
+}
+
+/** Sample mode: the request goes straight into the sample company's repairs. */
+export function addMemberRepair(s: AppState, personId: string, input: RepairInput, now: string): AppState {
+  const p = buildPortal(s, personId);
+  if (!p?.house || !input.title.trim()) return s;
+  return { ...s, repairs: [memberRepair(p, s.org.id, input, now), ...s.repairs] };
+}
+
+export const REPAIR_STATUS: Record<RepairStatus, { label: string; tone: string }> = {
+  new: { label: "Sent", tone: "y" },
+  scheduled: { label: "Scheduled", tone: "b" },
+  done: { label: "Fixed", tone: "g" },
+};
+
+// ---------- who can use the member app ----------
+
+/** People who live in a house now or pay rent on an account: the ones who can get the app. */
+export function appMembers(s: AppState) {
+  const ids = new Set<string>();
+  for (const a of s.accounts) if (a.personId && !a.endOn) ids.add(a.personId);
+  for (const h of s.houses) for (const r of h.rooms) for (const b of r.beds) if (b.memberId) ids.add(b.memberId);
+  return s.people.filter((p) => ids.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function memberInviteMessage(i: { name: string; orgName: string; from: string; link: string; email: string }) {
+  const first = i.name.split(" ")[0];
+  return `Hi ${first}, ${i.orgName} uses CoBunk for your room. In the member app you can see your rent, the house rules and who to call, and send repair requests.\n\nSign up at ${i.link} with this email address: ${i.email}\n\nCoBunk will ask you to confirm your email first. - ${i.from}`;
+}

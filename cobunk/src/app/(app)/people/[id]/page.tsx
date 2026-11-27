@@ -7,11 +7,14 @@ import { useStore } from "@/lib/store";
 import { addNote, toggleTask, updatePerson } from "@/lib/ops";
 import { stepTitle } from "@/lib/deal-steps";
 import { ago, dueLabel, Empty, HouseLink, LeadChip, ROLE_LABEL, TextField, useToast } from "@/components/ui";
+import { MemberAccess, useResidents } from "@/components/MemberAccess";
+import { appMembers } from "@/lib/portal";
 
 export default function PersonRecord() {
   const { id } = useParams<{ id: string }>();
   const { state, act } = useStore();
   const toast = useToast();
+  const links = useResidents();
   const [note, setNote] = useState("");
   const p = state.people.find((x) => x.id === id);
   if (!p) return <Empty title="We couldn't find that person"><Link className="underline" href="/people">Back to people</Link></Empty>;
@@ -25,6 +28,7 @@ export default function PersonRecord() {
   const tasks = state.tasks.filter((t) => t.personId === p.id);
   const log = state.activities.filter((a) => a.personId === p.id);
   const set = (patch: Parameters<typeof updatePerson>[2]) => act((s) => updatePerson(s, p.id, patch));
+  const livesHere = appMembers(state).some((x) => x.id === p.id);
 
   return (
     <div className="flex flex-col gap-5">
@@ -67,6 +71,13 @@ export default function PersonRecord() {
         </div>
 
         <div className="flex flex-col gap-5">
+          {livesHere ? (
+            <section className="card flex flex-col gap-3">
+              <h3>Member app</h3>
+              <p className="muted text-[13.5px]">Their rent, house rules and repair requests on their own phone. They see only their own room.</p>
+              <MemberAccess person={p} links={links} onDone={toast.show} />
+            </section>
+          ) : null}
           <section className="card flex flex-col gap-3">
             <h3>Tasks</h3>
             {tasks.length ? (

@@ -100,7 +100,7 @@ export function bedLabel(h: House, bedId?: string) {
   return "";
 }
 
-function statusFor(amount: number, paid: number, due: string, today: string, grace: number): { status: RentStatus; daysLate: number } {
+export function statusFor(amount: number, paid: number, due: string, today: string, grace: number): { status: RentStatus; daysLate: number } {
   if (paid >= amount) return { status: "paid", daysLate: 0 };
   const late = daysBetween(due, today);
   if (late > grace) return { status: "late", daysLate: late };

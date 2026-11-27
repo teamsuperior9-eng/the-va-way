@@ -47,6 +47,9 @@ const ALERTS: Omit<AlertRule, "id">[] = [
   { label: "Emergency from a house", when: "Right away, even in quiet hours", who: "Owner and backup", app: true, email: true, text: true },
 ];
 
+/** Shown to members in the member app under "How to pay". Owners and VAs change it in Settings. */
+export const DEFAULT_PAY_HOW = "Pay the way you agreed at move-in. Not sure? Ask your house manager.";
+
 export function defaultSettings(): Settings {
   const rules: HouseRule[] = RULES.map(([t, d, on], i) => ({ id: `hr${i + 1}`, t, d, on }));
   return {
@@ -63,6 +66,7 @@ export function defaultSettings(): Settings {
     supportServices: false,
     outreach: { mailingAddress: "", dailyLimit: 40, sendFrom: "", windowFrom: "08:00", windowTo: "18:00", weekdaysOnly: true },
     grow: { goal: 40000, bedsPerHouse: 8, perQuarter: 2, cashPerHouse: 12000 },
+    memberApp: { payHow: DEFAULT_PAY_HOW },
     finder: [
       { id: "fs1", words: "house for rent by owner", where: "marketplace", area: "Westgate", on: true },
       { id: "fs2", words: "3 bedroom house for rent", where: "marketplace", area: "Riverside", on: true },

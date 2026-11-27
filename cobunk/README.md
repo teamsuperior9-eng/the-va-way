@@ -111,6 +111,28 @@ For the real `cobunk-app` project:
 3. Turn on the Email/Password and Google sign-in methods.
 4. Publish the rules and indexes with `firebase deploy --only firestore`.
 
+## Stage 6: Member app
+
+The app for the people renting the rooms, at `/my`. It's built for phones, with four tabs:
+- **Home**: what they owe now or their next payment, open repair requests, the house manager to call or text.
+- **Rent**: their rent plan, what's coming up, every payment you recorded, their deposit, and how to pay (you write that in Settings → Member app).
+- **Repairs**: report a problem and follow it from Sent to Scheduled to Fixed. Requests land in Upkeep → Repairs with the member's name and note. Requests come in as yours to fix; under a company lease you can mark one the landlord's job. Photos aren't supported yet.
+- **House**: their address and bed, the house manager and the house rules.
+
+911 and the Veterans Crisis Line (988, then press 1) are on Home, Repairs and House.
+
+**Giving members access** (Settings → Member app, or the Member app card on a person's record)
+- Owners, VAs and house managers invite a member by the email on their person record. CoBunk doesn't send the email yet, so you copy the invite message and send it yourself.
+- The member signs up at `/signin` with that email, confirms it, and opens their member app from `/start`. After that, signing in takes them straight to `/my`.
+- Remove access any time. It takes effect right away.
+
+**What members can see.** Members never read your records.
+- Your team's app writes one page per member, `orgs/{orgId}/portal/{personId}`, holding only that member's room, rent, payments, deposit, requests, the house rules and how to pay.
+- That page updates a moment after you change their records, while someone on your team has CoBunk open.
+- The rules let a member read only their own page and the company's name, and add a repair request only for their own house, as themselves, as a new request.
+
+**Sample mode**: open `/my` (or "See their member app" on a member's record) to see the app as any sample member.
+
 ## Public site
 
 `/` is the landing page from the approved mockup (v35): the animated house cutaway, the street, "Follow one house" (five scenes you click through), tools, sample stories, pricing and FAQ.
@@ -125,7 +147,7 @@ For the real `cobunk-app` project:
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan and saving to Firestore
+npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore and the member app
 npm run test:rules # firestore.rules against the Firestore emulator (needs Java)
 npm run emulators  # local sign-in and Firestore for accounts mode
 npm run typecheck
@@ -159,6 +181,9 @@ npm run build
 | `src/lib/cloud/state.ts` | Turns the app's state into Firestore documents and back, and works out which records a change touched. Pure functions with tests. |
 | `src/lib/cloud/sync.ts`, `src/lib/cloud/auth.tsx` | Reading and writing companies, the team and invites; who is signed in and which company is open. |
 | `src/lib/cloud/team.ts`, `src/lib/cloud/firebase.ts` | Roles and what each can do; Firebase setup from `.env.local`. |
+| `src/lib/portal.ts` | The member app's data: what a member may see (their portal page), which pages the team's app writes, rent as the member sees it, and repair requests. Pure functions with tests. |
+| `src/lib/member.tsx`, `src/app/(member)/` | The member app: its data in sample and accounts mode, and its four pages. |
+| `src/components/MemberAccess.tsx` | Inviting a member, copying the invite, cancelling it and removing access. |
 | `firestore.rules`, `rules/` | Who can read and change what, and its tests. |
 
 **Pages never talk to the database.** Every page changes data only through the functions in `ops*.ts` and the store's `act`, so sample mode and accounts mode share every page. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stages 1 to 3 (versions 1 to 3) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.

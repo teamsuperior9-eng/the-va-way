@@ -216,7 +216,11 @@ export type Settings = {
   grow: GrowInputs;
   /** What the Facebook finder looks for. */
   finder: FinderSearch[];
+  /** What members see in the member app. */
+  memberApp: MemberAppSettings;
 };
+
+export type MemberAppSettings = { payHow: string };
 
 // ---------- Stage 3: run homes ----------
 
@@ -338,6 +342,12 @@ export type Repair = {
   cost?: number;
   doneOn?: string;
   billId?: ID;
+  /** What the member wrote, from the member app. */
+  note?: string;
+  /** The member who asked for it (member app). */
+  memberId?: ID;
+  /** Their sign-in account, when they sent it from the member app with accounts on. */
+  reportedBy?: string;
   createdAt: ISO;
 };
 

@@ -62,7 +62,7 @@ export default function SafetyPage() {
 
       <section className="card flex flex-wrap items-center gap-3 border-[#f3c9c2] bg-[#fff8f6]">
         <span className="chip r">Crisis card</span>
-        <p className="text-[14px]">In every house: <b>911</b> for emergencies. <b>Veterans Crisis Line: dial 988, then press 1.</b> Shown in the member app too, once cloud accounts arrive.</p>
+        <p className="text-[14px]">In every house: <b>911</b> for emergencies. <b>Veterans Crisis Line: dial 988, then press 1.</b> Also shown on every screen of the member app.</p>
       </section>
       {toast.node}
     </div>

@@ -14,7 +14,8 @@ import { seed, ORG_ID } from "./seed";
 import { fromSaved } from "./migrate";
 import { cloudEnabled, firebase } from "./cloud/firebase";
 import { useAuth } from "./cloud/auth";
-import { commitWrites, watchCompany, watchMe } from "./cloud/sync";
+import { commitWrites, watchCompany, watchMe, watchPortals, watchResidents } from "./cloud/sync";
+import { portalWrites } from "./portal";
 import { diffState, type Orders } from "./cloud/state";
 import { canEditSettings } from "./cloud/team";
 
@@ -132,8 +133,8 @@ function CloudStore({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!auth.ready) return;
     if (!auth.user) router.replace("/signin");
-    else if (!auth.orgId) router.replace("/start");
-  }, [auth.ready, auth.user, auth.orgId, router]);
+    else if (!auth.orgId) router.replace(auth.homes.length ? "/my" : "/start");
+  }, [auth.ready, auth.user, auth.orgId, auth.homes.length, router]);
 
   if (!auth.ready || gone || !auth.orgId) return <Opening />;
   // A new key per company starts each one fresh.
@@ -210,6 +211,8 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
       .finally(() => setPending((n) => n - 1));
   }, [orgId]);
 
+  usePortalSync(orgId, state);
+
   const clearError = useCallback(() => setError(null), []);
   const value = useMemo<Store>(
     () => ({ state: state as AppState, act, savedAt, reset: () => {}, mode: "cloud", saving: pending > 0, error, clearError }),
@@ -220,6 +223,32 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
     return error ? <div className="loading" role="alert">{error}</div> : <Opening />;
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/**
+ * Keeps each member's member-app page (orgs/{orgId}/portal/{personId}) matching the records, for
+ * every member with access or an invite. Any open team app does it, a moment after each change.
+ */
+function usePortalSync(orgId: string, state: AppState | null) {
+  const [ids, setIds] = useState<string[] | null>(null);
+  const [saved, setSaved] = useState<Map<string, unknown> | null>(null);
+
+  useEffect(() => {
+    const quiet = (e: Error) => console.warn("Member app sync:", e.message);
+    const { db } = firebase();
+    const a = watchResidents(db, orgId, ({ residents, invites }) => setIds([...new Set([...residents.map((r) => r.personId), ...invites.map((i) => i.personId)])]), quiet);
+    const b = watchPortals(db, orgId, setSaved, quiet);
+    return () => { a(); b(); };
+  }, [orgId]);
+
+  useEffect(() => {
+    if (!state || !ids || !saved) return;
+    const t = setTimeout(() => {
+      const writes = portalWrites(state, ids, saved);
+      if (writes.length) commitWrites(firebase().db, orgId, writes).catch((e) => console.warn("Member app sync:", (e as Error).message));
+    }, 700);
+    return () => clearTimeout(t);
+  }, [orgId, state, ids, saved]);
 }
 
 export function useStore(): Store {
