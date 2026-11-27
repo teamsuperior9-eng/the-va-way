@@ -20,6 +20,15 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
 - **Houses** and **People**: one record each, with linked deals, tasks, beds, notes and history.
 - **Later modules** (Inbox, Room board, Money and the rest): an honest page that says what each will do and when, so no link leads nowhere.
 
+## Public site
+
+`/` is the landing page from the approved mockup (v35): the animated house cutaway, the street, "Follow one house" (five scenes you click through), tools, sample stories, pricing and FAQ.
+
+- Words and numbers live in `src/app/(marketing)/landing-data.ts`. The markup in `Landing.tsx` was converted from the mockup.
+- Its styles are in `landing.css`. Every class and animation starts with `lp-`, and the app's styles load only inside the app, so the two never clash.
+- Links into the app (Sign in, plan buttons) are plain links that load a fresh page, for the same reason.
+- Still to fill in: `[PRICE]` on each plan and `[TRIAL LENGTH]` under the hero.
+
 ## Run it
 
 ```

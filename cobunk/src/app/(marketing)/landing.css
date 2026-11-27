@@ -1,0 +1,168 @@
+/* Landing page styles, converted from the approved mockup.
+   Every class and animation carries an lp- prefix so nothing clashes with the app. */
+body{margin:0}
+.lp{--ink:#14252E;--muted:#5E6E73;--acc:#0B8A5F;--acc-d:#0B6E4F;--mint:#DDF1E8;--gold:#FFD45E;--gold-l:#FFF0A6;--gold-ink:#6C4A00;--gold-edge:#E2B93B;--cream:#F7F5EF;--paper:#F3F6F5;--line:#D9DFD9;--night:#0B2229;font-family:var(--font-body),ui-sans-serif,system-ui,sans-serif;color:var(--ink);background:var(--paper);overflow-x:hidden}
+.lp *{box-sizing:border-box}
+.lp-wrap{max-width:1240px;margin:0 auto;padding:0 40px}
+.lp-h{font-family:var(--font-head),var(--font-body),sans-serif;font-weight:800;letter-spacing:-0.045em;line-height:1.02;margin:0}
+.lp-acc{color:var(--acc)}
+.lp-gl{color:#FFD45E;text-shadow:0 0 30px rgba(255,205,80,.45)}
+.lp-eyebrow{font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--acc-d)}
+.lp-lead{font-size:17px;line-height:1.7;color:var(--muted)}
+.lp-gbtn{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 24px;border-radius:999px;border:0;background:linear-gradient(180deg,#FFE37A,#FFD24A);color:var(--ink);font:inherit;font-weight:800;font-size:15.5px;text-decoration:none;cursor:pointer;box-shadow:0 4px 0 var(--gold-edge),0 12px 30px rgba(255,205,80,.4);transition:transform .15s ease,box-shadow .15s ease}
+.lp-gbtn:hover{transform:translateY(-2px);box-shadow:0 6px 0 var(--gold-edge),0 16px 34px rgba(255,205,80,.5)}
+.lp-glbtn{display:inline-flex;align-items:center;gap:12px;min-height:52px;padding:0 22px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);backdrop-filter:blur(8px);color:#fff;font:inherit;font-weight:700;font-size:15.5px;text-decoration:none;cursor:pointer}
+.lp-obtn{display:inline-flex;align-items:center;gap:12px;min-height:52px;padding:0 22px;border-radius:999px;border:1.5px solid var(--acc);background:#fff;color:var(--ink);font:inherit;font-weight:700;font-size:15.5px;text-decoration:none;cursor:pointer}
+.lp-chip{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:var(--gold-l);color:var(--gold-ink);border:1px solid #F2D56B}
+.lp-card{background:rgba(255,255,255,.8);border:1px solid #E4E8E6;border-radius:28px;position:relative;overflow:hidden;backdrop-filter:blur(6px);box-shadow:0 1px 2px rgba(20,37,46,.04),0 18px 40px -18px rgba(20,37,46,.18);transition:transform .2s ease,box-shadow .2s ease}
+.lp-card:hover{transform:translateY(-3px);box-shadow:0 2px 4px rgba(20,37,46,.05),0 28px 56px -20px rgba(20,37,46,.26)}
+.lp-wdeco{position:absolute;right:24px;top:24px;display:grid;grid-template-columns:repeat(3,13px);gap:5px}
+.lp-wdeco i{width:13px;height:15px;border-radius:2px;background:#E1E8E5}
+.lp-wdeco i.lp-l{background:radial-gradient(circle at 50% 35%,#FFF2C4,#FFD45E 60%,#F5B533);box-shadow:0 0 8px rgba(255,205,80,.65)}
+.lp-gicon{width:48px;height:48px;border-radius:14px;background:linear-gradient(180deg,#FFE37A,#FFD24A);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 var(--gold-edge),0 8px 20px rgba(255,205,80,.35)}
+.lp-lan{position:absolute;display:flex;flex-direction:column;align-items:center;gap:8px;animation:lp-cbFloat 6s ease-in-out infinite}
+.lp-lan .lp-t{width:66px;height:66px;border-radius:20px;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(8px);box-shadow:0 14px 30px rgba(0,0,0,.25),0 0 24px rgba(255,212,94,.12);display:flex;align-items:center;justify-content:center}
+.lp-lan .lp-l{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(8,24,28,.6);border:1px solid rgba(255,255,255,.14);color:#E7EFEE;white-space:nowrap}
+.lp-flow{stroke-dasharray:3 8;animation:lp-cbDash 1.4s linear infinite}
+.lp-glass{background:rgba(255,255,255,.88);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.9);border-radius:22px;box-shadow:0 24px 50px rgba(8,24,28,.3)}
+.lp-dglass{background:rgba(8,24,28,.55);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);border-radius:16px;color:#fff}
+.lp-marq{display:flex;gap:44px;width:max-content;animation:lp-marq 40s linear infinite}
+.lp-mi{display:flex;align-items:center;gap:12px;font-weight:700;color:#D5E2E1;font-size:15px;white-space:nowrap}
+.lp-mi i{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-style:normal}
+.lp-step{display:inline-flex;align-items:center;gap:10px;min-height:46px;padding:0 18px 0 6px;border-radius:999px;border:1.5px solid #DCE4E1;background:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer;color:var(--ink)}
+.lp-step b{width:30px;height:32px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:12px}
+.lp-mini{background:#fff;border:1px solid #E4E8E6;border-radius:12px;padding:12px}
+.lp-ck{width:20px;height:20px;border-radius:50%;background:#4FD1A1;color:#06291D;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex:none}
+.lp-sc{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.lp-post{background:#fff;border-radius:18px;padding:20px 22px;box-shadow:0 30px 60px rgba(0,0,0,.35);border:1px solid #EDF0EF}
+.lp-faq{border-bottom:1px solid var(--line);padding:20px 0}
+.lp-faq summary{font-family:var(--font-head),sans-serif;font-weight:700;font-size:19px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px}
+.lp-faq summary::after{content:'+';font-size:24px;color:var(--acc)}
+.lp-faq[open] summary::after{content:'–'}
+/* lit-window system (same as the app) */
+.lp-hs{display:flex;flex-direction:column;align-items:center;flex:none}
+.lp-hs .lp-roof{height:calc(var(--w)*.42);width:calc(var(--w) + 22px);clip-path:polygon(50% 0,100% 100%,0 100%);margin-bottom:-1px}
+.lp-hs .lp-wall{width:var(--w);padding:12px 11px 0;display:flex;flex-direction:column;align-items:center;gap:9px;border-radius:0 0 3px 3px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.1)}
+.lp-hs .lp-wins{display:grid;gap:7px;width:100%}
+.lp-hs .lp-door{width:22%;max-width:26px;height:32px;border-radius:9px 9px 0 0;background:#4B3423;box-shadow:inset 0 0 0 3px rgba(255,255,255,.08)}
+.lp-win{display:block;aspect-ratio:1/1.12;border-radius:3px;background:#22363B;position:relative}
+.lp-win.lp-lit{background:radial-gradient(circle at 50% 35%,#FFF2C4 0%,#FFD45E 55%,#F5B533 100%);box-shadow:0 0 14px 2px rgba(255,205,80,.55);animation:lp-cbOn .7s ease-out both,lp-cbGlow 5s ease-in-out infinite}
+.lp-win.lp-open{background:rgba(79,209,161,.2);outline:2px dashed #4FD1A1;outline-offset:-2px;animation:lp-cbOpen 1.8s ease-in-out infinite}
+.lp-win.lp-late::after{content:'';position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#E5484D;box-shadow:0 0 0 2px #fff}
+.lp-win.lp-flick{animation:lp-cbFlick 5s ease-in-out infinite}
+.lp-tree{display:flex;flex-direction:column;align-items:center;flex:none}
+.lp-tree span:first-child{width:46px;border-radius:50% 50% 46% 46%;background:radial-gradient(circle at 40% 35%,#2F5A4C,#173A31)}
+.lp-tree span:last-child{width:6px;height:16px;background:#2A2018}
+@keyframes lp-cbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes lp-cbDash{to{stroke-dashoffset:-22}}
+@keyframes lp-cbGlow{0%,100%{filter:brightness(1)}50%{filter:brightness(1.13)}}
+@keyframes lp-cbOn{0%{background:#22363B;box-shadow:none}100%{}}
+@keyframes lp-cbTwinkle{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes lp-cbWalk{0%{transform:translateX(0)}100%{transform:translateX(var(--to,300px))}}
+@keyframes lp-cbOpen{0%,100%{background:rgba(79,209,161,.16)}50%{background:rgba(79,209,161,.42)}}
+@keyframes lp-cbRise{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-130px);opacity:0}}
+@keyframes lp-cbFlick{0%,45%{background:#22363B;box-shadow:none}50%,100%{background:radial-gradient(circle at 50% 35%,#FFF2C4 0%,#FFD45E 55%,#F5B533 100%);box-shadow:0 0 18px 4px rgba(255,205,80,.6)}}
+@keyframes lp-cbBeam{0%,100%{box-shadow:0 0 0 0 rgba(255,212,94,.5),0 0 40px rgba(255,212,94,.5)}60%{box-shadow:0 0 0 16px rgba(255,212,94,0),0 0 60px rgba(255,212,94,.6)}}
+@keyframes lp-marq{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.lp *{animation:none!important;transition:none!important}}
+
+/* hero v3: the house that fills itself (12s loop) */
+.lp-hx{position:relative}
+.lp-hx .lp-a1{animation:lp-hxR1 12s ease-in-out infinite}
+.lp-hx .lp-a2{animation:lp-hxR2 12s ease-in-out infinite}
+.lp-hx .lp-a3{animation:lp-hxR3 12s ease-in-out infinite}
+.lp-hx .lp-a4{animation:lp-hxR4 12s ease-in-out infinite}
+.lp-hx .lp-ax{animation:lp-hxOpen 12s linear infinite}
+.lp-hx .lp-pulse{animation:lp-hxPulse 1.6s ease-in-out infinite}
+.lp-hx .lp-ev{position:absolute;inset:0;opacity:0;animation:lp-hxCard 12s ease-in-out infinite}
+.lp-hx .lp-ev.lp-d1{animation-delay:3s}.lp-hx .lp-ev.lp-d2{animation-delay:6s}.lp-hx .lp-ev.lp-d3{animation-delay:9s}
+.lp-hx .lp-sg{position:relative;padding:4px 9px;border-radius:999px;font-size:10.5px;font-weight:800;color:#7D8C90;background:#EEF2F0;overflow:hidden}
+.lp-hx .lp-sg i{position:absolute;inset:0;border-radius:999px;background:#14252E;opacity:0;animation:lp-hxCard 12s ease-in-out infinite}
+.lp-hx .lp-sg span{position:relative}
+.lp-hx .lp-sg i + span{mix-blend-mode:normal}
+.lp-hx .lp-n{position:absolute;left:0;top:0;opacity:0;white-space:nowrap}
+.lp-hx .lp-n1{animation:lp-hxN1 12s linear infinite}.lp-hx .lp-n2{animation:lp-hxN2 12s linear infinite}.lp-hx .lp-n3{animation:lp-hxN3 12s linear infinite}.lp-hx .lp-n4{animation:lp-hxN4 12s linear infinite}
+.lp-hx .lp-lw{position:relative;width:14px;display:block}
+.lp-hx .lp-lw .lp-win{width:14px}
+.lp-hx .lp-lw .lp-on{position:absolute;inset:0;border-radius:3px;background:radial-gradient(circle at 50% 35%,#FFF2C4 0%,#FFD45E 55%,#F5B533 100%);box-shadow:0 0 10px 1px rgba(255,205,80,.6)}
+.lp-hx .lp-smoke{animation:lp-hxSmoke 6s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes lp-hxR1{0%{opacity:0}4%,95%{opacity:1}100%{opacity:0}}
+@keyframes lp-hxR2{0%,20%{opacity:0}24%,95%{opacity:1}100%{opacity:0}}
+@keyframes lp-hxR3{0%,45%{opacity:0}49%,95%{opacity:1}100%{opacity:0}}
+@keyframes lp-hxR4{0%,70%{opacity:0}74%,95%{opacity:1}100%{opacity:0}}
+@keyframes lp-hxOpen{0%,70%{opacity:1}72%,99%{opacity:0}100%{opacity:1}}
+@keyframes lp-hxPulse{0%,100%{stroke-opacity:.35}50%{stroke-opacity:1}}
+@keyframes lp-hxCard{0%{opacity:0;transform:translateY(10px)}3%,21%{opacity:1;transform:none}23.5%,100%{opacity:0;transform:translateY(-8px)}}
+@keyframes lp-hxN1{0%,20%{opacity:1}21%,100%{opacity:0}}
+@keyframes lp-hxN2{0%,20%{opacity:0}21%,45%{opacity:1}46%,100%{opacity:0}}
+@keyframes lp-hxN3{0%,45%{opacity:0}46%,70%{opacity:1}71%,100%{opacity:0}}
+@keyframes lp-hxN4{0%,70%{opacity:0}71%,100%{opacity:1}}
+@keyframes lp-hxTxt{0%{color:#7D8C90}3%,21%{color:#FFD45E}23.5%,100%{color:#7D8C90}}
+@keyframes lp-hxSmoke{0%{transform:translate(0,0) scale(.6);opacity:0}20%{opacity:.5}100%{transform:translate(-14px,-46px) scale(1.6);opacity:0}}
+@media (prefers-reduced-motion: reduce){.lp-hx *{animation:none!important}.lp-hx .lp-ev.lp-d3,.lp-hx .lp-n4{opacity:1}.lp-hx .lp-ax{opacity:0}}
+
+/* street v3 */
+.lp-street .lp-stw{animation:lp-stOn .9s ease-out both}
+.lp-street .lp-stOpen{animation:lp-stPulse 1.8s ease-in-out infinite}
+.lp-street .lp-stRing{animation:lp-stRing 2.2s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.lp-street .lp-stCar{animation:lp-stDrive 14s linear infinite}
+.lp-street .lp-stWalk{animation-name:lp-stWalk;animation-timing-function:linear;animation-iteration-count:infinite;animation-direction:alternate}
+.lp-street .lp-stBob{animation:lp-stBob .45s ease-in-out infinite alternate}
+.lp-street .lp-stFly{animation:lp-stFly 4s ease-in-out infinite;transform-box:fill-box}
+.lp-street .lp-stDash{animation:lp-cbDash 2.4s linear infinite}
+.lp-street .lp-stFlick{animation:lp-stFlicker 9s linear infinite}
+.lp-street .lp-sh{cursor:pointer;transition:filter .2s ease}
+.lp-street .lp-sh:hover{filter:brightness(1.15) drop-shadow(0 0 18px rgba(255,212,94,.35))}
+.lp-street .lp-tip{opacity:0;transform:translateY(6px);transition:opacity .2s ease,transform .2s ease;pointer-events:none}
+.lp-street:has(.lp-sh0:hover) .lp-tip0,.lp-street:has(.lp-sh1:hover) .lp-tip1,.lp-street:has(.lp-sh2:hover) .lp-tip2,.lp-street:has(.lp-sh3:hover) .lp-tip3,.lp-street:has(.lp-sh4:hover) .lp-tip4,.lp-street:has(.lp-sh5:hover) .lp-tip5{opacity:1;transform:none}
+.lp-street .lp-lg{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:#C9DADA}
+@keyframes lp-stOn{0%{opacity:.08}100%{opacity:1}}
+@keyframes lp-stPulse{0%,100%{fill-opacity:.1}50%{fill-opacity:.42}}
+@keyframes lp-stRing{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.6);opacity:0}}
+@keyframes lp-stDrive{0%{transform:translateX(-360px)}100%{transform:translateX(1500px)}}
+@keyframes lp-stWalk{0%{transform:translateX(var(--x0))}100%{transform:translateX(var(--x1))}}
+@keyframes lp-stBob{0%{transform:translateY(0)}100%{transform:translateY(-1.5px)}}
+@keyframes lp-stFly{0%,100%{opacity:0;transform:translate(0,0)}50%{opacity:1;transform:translate(6px,-8px)}}
+@keyframes lp-stFlicker{0%,46%,50%,54%,100%{opacity:1}48%,52%{opacity:.75}}
+@media (prefers-reduced-motion: reduce){.lp-street *{animation:none!important}.lp-street .lp-stWalk{transform:translateX(var(--x0))}}
+
+/* journey v3 */
+.lp-jscene .lp-jOpen{animation:lp-jPulse 1.8s ease-in-out infinite}
+.lp-jscene .lp-jSeq{animation:lp-jOnSeq .9s ease-out both}
+.lp-jscene .lp-jSpin{animation:lp-jSpin 26s linear infinite;transform-box:fill-box;transform-origin:center}
+.lp-jscene .lp-jScanBeam{animation:lp-jScanMove 3.2s ease-in-out infinite}
+.lp-jscene .lp-jCloud{animation:lp-jDrift 40s linear infinite alternate}
+.lp-jscene .lp-jSwing{animation:lp-jSwing 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:top center}
+.lp-jscene .lp-jFlow{animation:lp-cbDash 1.2s linear infinite}
+.lp-jscene .lp-jPing{animation:lp-jPing 1.8s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.lp-jscene .lp-jWalkIn{animation:lp-jWalkIn 6s ease-in infinite;transform-box:fill-box;transform-origin:bottom center}
+.lp-jscene .lp-jTwink{animation:lp-cbTwinkle 1.6s ease-in-out infinite}
+.lp-jscene .lp-jCoin{animation:lp-jCoin 3.2s ease-out infinite}
+.lp-jscene .lp-jSmoke{animation:lp-jSmoke 6s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.lp-jscene .lp-jFly{animation:lp-jFly 4s ease-in-out infinite}
+.lp-jscene .lp-jPop{animation:lp-jPop .6s cubic-bezier(.2,.9,.3,1.2) both}
+.lp-jscene .lp-jBar{flex:1;border-radius:3px;background:#4FD1A1;height:30%;animation:lp-jBar .9s ease-in-out infinite alternate}
+.lp-jscene .lp-jSign{stroke-dasharray:420;stroke-dashoffset:420;animation:lp-jDraw 2.2s ease-out .5s forwards}
+.lp-jscene .lp-jStamp{animation:lp-jStamp .5s cubic-bezier(.2,.9,.3,1.4) 2.4s both}
+.lp-jscene .lp-jTick{animation:lp-jPop .5s ease-out both}
+.lp-jscene .lp-jGrow{flex:1;border-radius:4px 4px 2px 2px;background:#DDF1E8;transform-origin:bottom;animation:lp-jGrow .7s ease-out both}
+@keyframes lp-jPulse{0%,100%{fill-opacity:.12}50%{fill-opacity:.45}}
+@keyframes lp-jOnSeq{0%{opacity:0}100%{opacity:1}}
+@keyframes lp-jSpin{to{transform:rotate(360deg)}}
+@keyframes lp-jScanMove{0%{transform:translateY(0)}50%{transform:translateY(290px)}100%{transform:translateY(0)}}
+@keyframes lp-jDrift{to{transform:translateX(60px)}}
+@keyframes lp-jSwing{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(12deg)}}
+@keyframes lp-jPing{0%{transform:scale(.6);opacity:1}100%{transform:scale(2.4);opacity:0}}
+@keyframes lp-jWalkIn{0%{transform:translate(-30px,0) scale(1.1);opacity:0}10%{opacity:1}85%{opacity:1}100%{transform:translate(-4px,-62px) scale(.72);opacity:0}}
+@keyframes lp-jCoin{0%{opacity:0;translate:0 0}15%{opacity:1}100%{opacity:0;translate:140px -220px}}
+@keyframes lp-jSmoke{0%{transform:translate(0,0) scale(.6);opacity:0}25%{opacity:.4}100%{transform:translate(-18px,-70px) scale(2);opacity:0}}
+@keyframes lp-jFly{0%,100%{opacity:0;translate:0 0}50%{opacity:1;translate:8px -10px}}
+@keyframes lp-jPop{0%{opacity:0;transform:translateY(14px) scale(.96)}100%{opacity:1}}
+@keyframes lp-jBar{0%{height:18%}100%{height:100%}}
+@keyframes lp-jDraw{to{stroke-dashoffset:0}}
+@keyframes lp-jStamp{0%{opacity:0;transform:rotate(8deg) scale(2)}100%{opacity:1;transform:rotate(8deg) scale(1)}}
+@keyframes lp-jGrow{0%{transform:scaleY(0)}100%{transform:scaleY(1)}}
+@media (prefers-reduced-motion: reduce){.lp-jscene *{animation:none!important}.lp-jscene .lp-jSign{stroke-dashoffset:0}}
+
+/* phones */
+@media (max-width:640px){.lp-wrap{padding:0 20px}}

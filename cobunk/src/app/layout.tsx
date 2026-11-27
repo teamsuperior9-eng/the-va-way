@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { DM_Sans, Manrope } from "next/font/google";
-import "./globals.css";
 
 const body = DM_Sans({ variable: "--font-body", subsets: ["latin"] });
 const head = Manrope({ variable: "--font-head", subsets: ["latin"], weight: ["700", "800"] });
