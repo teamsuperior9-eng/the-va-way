@@ -22,6 +22,8 @@ import { BLOCKED, buildEmail, canSend, dayKey, mailProblem, nextCount, validAddr
 import { deliver } from "./resend";
 import { currentAccount, dayString, dueRows, onlinePayments, partsText, readParts, toPay, total, type OnlineMethod, type Schedule } from "./rent";
 import { accountDoc, allowedOrigin, checkoutParams, newAccountParams, rentCheckout, stripe, verifySignature, type RentCheckout, type StripeAccountDoc } from "./stripe";
+import { billingEvent, priceParams, subscribeParams, subscriptionDoc, trialEndFor } from "./billing";
+import { GOOD_STATUSES, access, bedsIn, planOf, planProblem, priceKey, type BillingDoc, type Plan } from "./plans";
 import { MONTH_LIMIT, RENTCAST_BASE, findProblem, listingParams, monthKey, nextMonthCount, sampleFinds, sampleOwner, toFinds, toOwner, type FindQuery } from "./rentcast";
 
 initializeApp();
@@ -68,7 +70,7 @@ export const sendMail = onDocumentCreated(
         to = String(person.data()?.email ?? "").trim().toLowerCase();
         if (!validAddress(to)) return block(BLOCKED.noEmail);
       } else {
-        const list = d.kind === "invite" ? "invites" : "residentInvites";
+        const list = d.kind === "invite" ? "invites" : d.kind === "partnerInvite" ? "caseworkerInvites" : "residentInvites";
         const invite = await tx.get(db.doc(`orgs/${orgId}/${list}/${d.inviteEmail}`));
         if (!invite.exists) return block(BLOCKED.noInvite);
         to = String(invite.data()?.email ?? "");
@@ -113,6 +115,15 @@ export const sendMail = onDocumentCreated(
 // against the company's monthly limit in rentcastCounts/{orgId} (no one can read or write it from
 // the app). With no RENTCAST_API_KEY, or in the emulator, both return made-up sample results.
 
+/** Where a company stands with CoBunk's plans (see plans.ts), from its trial start and subscription. */
+async function orgAccess(orgId: string) {
+  const db = getFirestore();
+  const [org, sub] = await Promise.all([db.doc(`orgs/${orgId}`).get(), db.doc(`orgs/${orgId}/billing/subscription`).get()]);
+  const t = org.get("trialStart") as { toMillis?: () => number } | undefined;
+  return access(typeof t?.toMillis === "function" ? t.toMillis() : null, sub.data() as BillingDoc | undefined, Date.now());
+}
+const TRIAL_ENDED = "The company's free trial has ended. An owner can choose a plan in Settings → Billing; all your records are still here.";
+
 const RENTCAST_API_KEY = defineSecret("RENTCAST_API_KEY");
 
 type Use = { sample: true } | { sample: false; key: string; used: number; refund: () => Promise<void> };
@@ -124,6 +135,7 @@ async function useRentcast(uid: string | undefined, orgId: unknown): Promise<Use
   const db = getFirestore();
   const member = await db.doc(`orgs/${orgId}/members/${uid}`).get();
   if (!member.exists) throw new HttpsError("permission-denied", "Only people on the team can search.");
+  if (!(await orgAccess(orgId)).writable) throw new HttpsError("failed-precondition", TRIAL_ENDED);
   const key = emulated() ? "" : RENTCAST_API_KEY.value();
   if (!key) return { sample: true };
   const ref = db.doc(`rentcastCounts/${orgId}`);
@@ -384,6 +396,192 @@ export const stripeWebhook = onRequest({ secrets: [STRIPE_WEBHOOK_SECRET], maxIn
     res.json({ received: true });
   } catch (e) {
     logger.error("Stripe webhook failed", { type: event.type, error: String(e) });
+    res.status(500).send("Try again");
+  }
+});
+
+// ---------- CoBunk's own plans: companies pay CoBunk, on CoBunk's own Stripe account ----------
+// A new company gets a free trial (orgs/{orgId}.trialStart, set when it's created). To keep
+// changing records after that, an owner subscribes with Stripe Checkout. Stripe then tells
+// billingWebhook (an endpoint for CoBunk's own account, not connected accounts) about every
+// change, and orgs/{orgId}/billing/subscription is kept matching Stripe. firestore.rules reads it.
+// With no STRIPE_SECRET_KEY, or in the emulator, subscribing turns the plan on in test mode.
+
+const STRIPE_BILLING_WEBHOOK_SECRET = defineSecret("STRIPE_BILLING_WEBHOOK_SECRET");
+const GOOD: readonly string[] = GOOD_STATUSES;
+const isGood = (b?: BillingDoc | null) => !!b && GOOD.includes(b.status);
+const billingRef = (orgId: string) => getFirestore().doc(`orgs/${orgId}/billing/subscription`);
+
+async function bedCount(orgId: string) {
+  return bedsIn((await getFirestore().collection(`orgs/${orgId}/houses`).get()).docs.map((d) => d.data()));
+}
+
+async function ownerOnly(orgId: unknown, uid: string | undefined, what: string) {
+  const me = await teamRole(orgId, uid);
+  if (me.role !== "owner") throw new HttpsError("permission-denied", `Only an owner can ${what}.`);
+  return me;
+}
+
+/** The Stripe price for a plan, made the first time anyone picks it. */
+async function priceFor(key: string, plan: Plan): Promise<string> {
+  const found = await stripe<{ data: { id: string }[] }>(key, "GET", "/prices", { lookup_keys: [priceKey(plan.key)], active: true, limit: 1 });
+  if (found.data[0]) return found.data[0].id;
+  return (await stripe<{ id: string }>(key, "POST", "/prices", priceParams(plan), { idempotencyKey: `cobunk-price-${priceKey(plan.key)}` })).id;
+}
+
+/** Opens Stripe Checkout for a plan. Subscribing during the free trial charges nothing until it ends. */
+export const subscribe = onCall({ secrets: [STRIPE_SECRET_KEY], maxInstances: 5, timeoutSeconds: 30 }, async (req) => {
+  const { orgId, plan: planKey, origin } = (req.data ?? {}) as { orgId?: string; plan?: string; origin?: string };
+  const me = await ownerOnly(orgId, req.auth?.uid, "choose the company's plan");
+  const plan = planOf(planKey);
+  if (!plan) throw new HttpsError("invalid-argument", "Which plan?");
+  const back = allowedOrigin(origin, origins());
+  if (!back) throw new HttpsError("invalid-argument", "CoBunk can't send you back to this address after Stripe.");
+  const ref = billingRef(orgId!);
+  const cur = (await ref.get()).data() as BillingDoc | undefined;
+  const real = cur && !cur.test ? cur : undefined;
+  const key = stripeKey();
+  // A test plan (no Stripe key at the time) gives way to a real one once there's a key.
+  if (isGood(key ? real : cur)) throw new HttpsError("failed-precondition", "The company already has a plan. Switch plans instead.");
+  const problem = planProblem(plan, await bedCount(orgId!));
+  if (problem) throw new HttpsError("failed-precondition", problem);
+  const now = new Date().toISOString();
+  if (!key) {
+    const doc: BillingDoc = { status: "active", plan: plan.key, test: true, periodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(), cancelAtPeriodEnd: false, updatedAt: now };
+    await ref.set(doc);
+    return { url: `${back}/settings/billing?billing=test`, test: true };
+  }
+  try {
+    let customerId = real?.customerId;
+    if (!customerId) {
+      const org = await getFirestore().doc(`orgs/${orgId}`).get();
+      const c = await stripe(key, "POST", "/customers", { name: String(org.data()?.name ?? "") || undefined, email: me.email, metadata: { cobunkOrg: orgId! } }, { idempotencyKey: `cobunk-customer-${orgId}` });
+      customerId = String(c.id);
+      await ref.set({ status: real?.status ?? "none", customerId, updatedAt: now });
+    }
+    const where = await orgAccess(orgId!);
+    const session = await stripe<{ url: string }>(key, "POST", "/checkout/sessions", subscribeParams({
+      orgId: orgId!, plan: plan.key, priceId: await priceFor(key, plan), customerId, returnTo: back,
+      trialEnd: where.kind === "trial" ? trialEndFor(where.trialEnds, Date.now()) : undefined,
+    }));
+    return { url: session.url };
+  } catch (e) {
+    logger.error("Subscribe failed", { orgId, error: String(e) });
+    throw new HttpsError("unavailable", "Stripe didn't answer. Try again in a minute.");
+  }
+});
+
+/** Moves a subscribed company to another plan. Stripe charges or credits the difference. */
+export const changePlan = onCall({ secrets: [STRIPE_SECRET_KEY], maxInstances: 5, timeoutSeconds: 30 }, async (req) => {
+  const { orgId, plan: planKey } = (req.data ?? {}) as { orgId?: string; plan?: string };
+  await ownerOnly(orgId, req.auth?.uid, "change the company's plan");
+  const plan = planOf(planKey);
+  if (!plan) throw new HttpsError("invalid-argument", "Which plan?");
+  const ref = billingRef(orgId!);
+  const cur = (await ref.get()).data() as BillingDoc | undefined;
+  if (!cur || !isGood(cur)) throw new HttpsError("failed-precondition", "Choose a plan first.");
+  const problem = planProblem(plan, await bedCount(orgId!));
+  if (problem) throw new HttpsError("failed-precondition", problem);
+  if (cur.plan === plan.key) return { billing: cur };
+  const now = new Date().toISOString();
+  const key = stripeKey();
+  if (cur.test || !key) {
+    const doc: BillingDoc = { ...cur, plan: plan.key, updatedAt: now };
+    await ref.set(doc);
+    return { billing: doc };
+  }
+  try {
+    const sub = await stripe<{ items: { data: { id: string }[] } }>(key, "GET", `/subscriptions/${cur.subscriptionId}`);
+    const updated = await stripe(key, "POST", `/subscriptions/${cur.subscriptionId}`, {
+      items: [{ id: sub.items.data[0].id, price: await priceFor(key, plan) }],
+      proration_behavior: "create_prorations",
+      metadata: { orgId: orgId!, plan: plan.key },
+    });
+    const doc = subscriptionDoc(updated, now);
+    await ref.set(doc);
+    return { billing: doc };
+  } catch (e) {
+    logger.error("Plan change failed", { orgId, error: String(e) });
+    throw new HttpsError("unavailable", "Stripe didn't answer. Try again in a minute.");
+  }
+});
+
+/** Stripe's billing page for the company: card, invoices, cancelling. In test mode, ends the test plan. */
+export const billingPortal = onCall({ secrets: [STRIPE_SECRET_KEY], maxInstances: 5, timeoutSeconds: 30 }, async (req) => {
+  const { orgId, origin, endTest } = (req.data ?? {}) as { orgId?: string; origin?: string; endTest?: boolean };
+  await ownerOnly(orgId, req.auth?.uid, "manage the company's billing");
+  const ref = billingRef(orgId!);
+  const cur = (await ref.get()).data() as BillingDoc | undefined;
+  if (cur?.test) {
+    if (!endTest) throw new HttpsError("failed-precondition", "This is a test plan: there's no Stripe billing to manage.");
+    await ref.delete();
+    return { ended: true };
+  }
+  const back = allowedOrigin(origin, origins());
+  if (!back) throw new HttpsError("invalid-argument", "CoBunk can't send you back to this address after Stripe.");
+  const key = stripeKey();
+  if (!cur?.customerId || !key) throw new HttpsError("failed-precondition", "There's nothing to manage in Stripe yet. Choose a plan first.");
+  try {
+    const s = await stripe<{ url: string }>(key, "POST", "/billing_portal/sessions", { customer: cur.customerId, return_url: `${back}/settings/billing` });
+    return { url: s.url };
+  } catch (e) {
+    logger.error("Billing portal failed", { orgId, error: String(e) });
+    throw new HttpsError("unavailable", "Stripe didn't answer. Try again in a minute.");
+  }
+});
+
+/** Saves a subscription from Stripe, unless it's an old one ending while a newer one is in good standing. */
+async function saveSubscription(orgId: string, sub: Record<string, unknown>) {
+  const ref = billingRef(orgId);
+  const cur = (await ref.get()).data() as BillingDoc | undefined;
+  const doc = subscriptionDoc(sub, new Date().toISOString());
+  if (cur?.customerId && doc.customerId && cur.customerId !== doc.customerId) {
+    logger.error("A subscription for another Stripe customer", { orgId, subscription: doc.subscriptionId });
+    return cur;
+  }
+  if (!cur?.test && cur?.subscriptionId && cur.subscriptionId !== doc.subscriptionId && isGood(cur) && !isGood(doc)) return cur;
+  await ref.set(doc);
+  return doc;
+}
+
+/** Asks Stripe for the company's latest subscription (after coming back from Checkout). */
+export const refreshBilling = onCall({ secrets: [STRIPE_SECRET_KEY], maxInstances: 5, timeoutSeconds: 30 }, async (req) => {
+  const { orgId } = (req.data ?? {}) as { orgId?: string };
+  await teamRole(orgId, req.auth?.uid);
+  const cur = (await billingRef(orgId!).get()).data() as BillingDoc | undefined;
+  const key = stripeKey();
+  if (!cur?.customerId || cur.test || !key) return { billing: cur ?? null };
+  try {
+    const list = await stripe<{ data: Record<string, unknown>[] }>(key, "GET", "/subscriptions", { customer: cur.customerId, status: "all", limit: 1 });
+    return { billing: list.data[0] ? await saveSubscription(orgId!, list.data[0]) : cur };
+  } catch (e) {
+    logger.error("Billing refresh failed", { orgId, error: String(e) });
+    throw new HttpsError("unavailable", "Stripe didn't answer. Try again in a minute.");
+  }
+});
+
+/** Stripe's events about CoBunk's own subscriptions. */
+export const billingWebhook = onRequest({ secrets: [STRIPE_SECRET_KEY, STRIPE_BILLING_WEBHOOK_SECRET], maxInstances: 10, timeoutSeconds: 30 }, async (req, res) => {
+  if (req.method !== "POST") { res.status(405).send("POST only"); return; }
+  if (!verifySignature(req.rawBody, req.get("stripe-signature"), STRIPE_BILLING_WEBHOOK_SECRET.value(), Math.floor(Date.now() / 1000))) {
+    res.status(400).send("Bad signature");
+    return;
+  }
+  const event = JSON.parse(req.rawBody.toString("utf8")) as { type?: string; account?: string; data?: { object?: Record<string, unknown> } };
+  try {
+    // Events from companies' connected accounts go to stripeWebhook, not here.
+    const hit = event.account ? null : billingEvent(event);
+    if (hit && (await getFirestore().doc(`orgs/${hit.orgId}`).get()).exists) {
+      const key = stripeKey();
+      // Always save Stripe's latest, so events arriving out of order can't leave an old status.
+      // In the emulator there's no key: the event's own subscription is used.
+      const obj = event.data?.object;
+      const sub = key ? await stripe(key, "GET", `/subscriptions/${hit.subscriptionId}`) : obj?.object === "subscription" ? obj : null;
+      if (sub) await saveSubscription(hit.orgId, sub);
+    }
+    res.json({ received: true });
+  } catch (e) {
+    logger.error("Billing webhook failed", { type: event.type, error: String(e) });
     res.status(500).send("Try again");
   }
 });

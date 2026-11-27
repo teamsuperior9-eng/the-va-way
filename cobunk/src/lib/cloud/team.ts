@@ -55,3 +55,14 @@ export type Home = { orgId: string; orgName: string; personId: string };
 export function canManageMembers(r: TeamRole | undefined) {
   return r === "owner" || r === "va" || r === "manager";
 }
+
+// ---------- caseworkers and the partner portal ----------
+// Caseworkers (people at the agencies that send residents) sign in to their own portal: open
+// beds, a referral form and their referrals' status. They never see members or the records.
+
+/** A caseworker's access to the partner portal: orgs/{orgId}/caseworkers/{uid}. */
+export type Caseworker = { uid: string; email: string; name: string; personId: string; joinedAt: string };
+/** An invite to the partner portal: orgs/{orgId}/caseworkerInvites/{email}. */
+export type CaseworkerInvite = { email: string; personId: string; name: string; orgName: string; invitedBy: string; createdAt: string };
+/** A company whose partner portal you use. */
+export type PartnerHome = { orgId: string; orgName: string; personId: string };

@@ -401,6 +401,16 @@ export type Doc = {
   sentOn?: string;
   signedOn?: string;
   remindedOn?: string;
+  /** E-signing (signing.ts): the exact text sent, its SHA-256 fingerprint and the private link's key. */
+  body?: string;
+  hash?: string;
+  token?: string;
+  /** The name the signer typed, and when they signed (the server's clock). */
+  signedName?: string;
+  signedAt?: ISO;
+  /** For documents both sides sign: who on the team countersigned, and when. */
+  teamName?: string;
+  teamSignedAt?: ISO;
   createdAt: ISO;
 };
 

@@ -5,7 +5,7 @@ import { Empty, PersonLink } from "@/components/ui";
 import { DAY_LIMIT, useMail, type OutboxDoc } from "@/lib/mail";
 import { useStore } from "@/lib/store";
 
-const KIND: Record<OutboxDoc["kind"], string> = { message: "Email", invite: "Team invite", memberInvite: "Member app invite" };
+const KIND: Record<OutboxDoc["kind"], string> = { message: "Email", invite: "Team invite", memberInvite: "Member app invite", partnerInvite: "Partner portal invite" };
 
 function when(iso: string) {
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

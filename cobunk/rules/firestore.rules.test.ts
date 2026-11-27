@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collectionGroup, deleteDoc, doc, getDoc, getDocs, query, setDoc, where, writeBatch, type Firestore } from "firebase/firestore";
+import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type Firestore } from "firebase/firestore";
 
 let env: RulesTestEnvironment;
 const ORG = "sunrise-abc234";
@@ -45,7 +45,7 @@ describe("creating a company", () => {
   it("lets you create one with yourself as owner, then fill it", async () => {
     const d = db(EVE);
     const b = writeBatch(d);
-    b.set(doc(d, "orgs", "eve-co"), { name: "Eve Co", city: "", ownerName: "Eve", createdBy: EVE.uid, createdAt: NOW });
+    b.set(doc(d, "orgs", "eve-co"), { name: "Eve Co", city: "", ownerName: "Eve", createdBy: EVE.uid, createdAt: NOW, trialStart: serverTimestamp() });
     b.set(doc(d, "orgs", "eve-co", "members", EVE.uid), member(EVE, "owner"));
     await assertSucceeds(b.commit());
     await assertSucceeds(setDoc(doc(d, "orgs", "eve-co", "meta", "settings"), { version: 4, settings: {} }));
@@ -64,9 +64,19 @@ describe("creating a company", () => {
   it("needs the founder to be the owner", async () => {
     const d = db(EVE);
     const b = writeBatch(d);
-    b.set(doc(d, "orgs", "eve-co"), { name: "Eve Co", city: "", ownerName: "Eve", createdBy: EVE.uid, createdAt: NOW });
+    b.set(doc(d, "orgs", "eve-co"), { name: "Eve Co", city: "", ownerName: "Eve", createdBy: EVE.uid, createdAt: NOW, trialStart: serverTimestamp() });
     b.set(doc(d, "orgs", "eve-co", "members", EVE.uid), member(EVE, "va"));
     await assertFails(b.commit());
+  });
+
+  it("starts the free trial by the server's clock, not the app's", async () => {
+    const d = db(EVE);
+    for (const trialStart of [undefined, Timestamp.fromMillis(Date.now() + 365 * 86_400_000)]) {
+      const b = writeBatch(d);
+      b.set(doc(d, "orgs", "eve-co"), { name: "Eve Co", city: "", ownerName: "Eve", createdBy: EVE.uid, createdAt: NOW, ...(trialStart ? { trialStart } : {}) });
+      b.set(doc(d, "orgs", "eve-co", "members", EVE.uid), member(EVE, "owner"));
+      await assertFails(b.commit());
+    }
   });
 });
 
@@ -271,6 +281,168 @@ describe("the member app", () => {
   });
 });
 
+describe("the partner portal", () => {
+  const CAL: Who = { uid: "cal", email: "cal@agency.example", verified: true }; // a caseworker with access
+  const DEE: Who = { uid: "dee", email: "dee@agency.example", verified: true }; // invited to the partner portal
+  const cw = (w: Who, personId: string) => ({ uid: w.uid, email: w.email, name: w.uid, personId, joinedAt: NOW });
+  const referral = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, orgId: ORG, caseworkerId: "p-cal", sentBy: CAL.uid, first: "Dana", last: "K", phone: "(555) 010-2233",
+    by: "2026-12-15", income: "VA benefits", amount: "1450", note: "", createdAt: NOW, ...extra,
+  });
+  const invite = (email: string, personId = "p-x") => ({ email, personId, name: "X", orgName: "Sunrise", invitedBy: "Max", createdAt: NOW });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore() as unknown as Firestore;
+      await setDoc(doc(d, "orgs", ORG, "caseworkers", CAL.uid), cw(CAL, "p-cal"));
+      await setDoc(doc(d, "orgs", ORG, "caseworkerInvites", DEE.email), invite(DEE.email, "p-dee"));
+      await setDoc(doc(d, "orgs", ORG, "partnerPages", "p-cal"), { personId: "p-cal", name: "Cal", orgName: "Sunrise", beds: [], referrals: [] });
+      await setDoc(doc(d, "orgs", ORG, "partnerPages", "p-dee"), { personId: "p-dee", name: "Dee", orgName: "Sunrise", beds: [], referrals: [] });
+      await setDoc(doc(d, "orgs", ORG, "portal", "p-roy"), { personId: "p-roy", name: "Roy" });
+    });
+  });
+
+  it("shows a caseworker their own page and the company's name, and nothing else", async () => {
+    const d = db(CAL);
+    await assertSucceeds(getDoc(doc(d, "orgs", ORG)));
+    await assertSucceeds(getDoc(doc(d, "orgs", ORG, "partnerPages", "p-cal")));
+    await assertFails(getDoc(doc(d, "orgs", ORG, "partnerPages", "p-dee")));
+    await assertFails(getDoc(doc(d, "orgs", ORG, "portal", "p-roy")));
+    await assertFails(getDoc(doc(d, "orgs", ORG, "houses", "oak")));
+    await assertFails(getDoc(doc(d, "orgs", ORG, "meta", "settings")));
+    await assertFails(setDoc(doc(d, "orgs", ORG, "partnerPages", "p-cal"), { personId: "p-cal", name: "Cal", beds: [] }));
+    await assertFails(setDoc(doc(d, "orgs", ORG, "people", "p9"), { id: "p9", orgId: ORG }));
+    await assertFails(getDoc(doc(db(EVE), "orgs", ORG, "partnerPages", "p-cal")));
+  });
+
+  it("lets a caseworker send a short referral as themselves, which only the team reads", async () => {
+    const d = db(CAL);
+    await assertSucceeds(setDoc(doc(d, "orgs", ORG, "partnerReferrals", "r1"), referral("r1")));
+    const bad: Record<string, unknown>[] = [
+      { id: "other" },
+      { caseworkerId: "p-dee" },
+      { sentBy: "someone" },
+      { orgId: "another-org" },
+      { first: "" },
+      { last: "Kim" },
+      { phone: "123" },
+      { note: "x".repeat(1001) },
+      { diagnosis: "anything" },
+    ];
+    for (const extra of bad) await assertFails(setDoc(doc(d, "orgs", ORG, "partnerReferrals", "r2"), referral("r2", extra)));
+    await assertFails(getDoc(doc(d, "orgs", ORG, "partnerReferrals", "r1")));
+    await assertFails(setDoc(doc(d, "orgs", ORG, "partnerReferrals", "r1"), referral("r1", { first: "Changed" })));
+    await assertFails(deleteDoc(doc(d, "orgs", ORG, "partnerReferrals", "r1")));
+    // Strangers and invited-but-not-joined caseworkers can't send one.
+    await assertFails(setDoc(doc(db(EVE), "orgs", ORG, "partnerReferrals", "r3"), referral("r3", { sentBy: EVE.uid })));
+    await assertFails(setDoc(doc(db(DEE), "orgs", ORG, "partnerReferrals", "r4"), referral("r4", { sentBy: DEE.uid, caseworkerId: "p-dee" })));
+    // The team takes it onto the waitlist and removes it.
+    await assertSucceeds(getDoc(doc(db(MAX), "orgs", ORG, "partnerReferrals", "r1")));
+    await assertSucceeds(deleteDoc(doc(db(MAX), "orgs", ORG, "partnerReferrals", "r1")));
+  });
+
+  it("lets owners, VAs and house managers invite caseworkers, and keeps pages to the team", async () => {
+    await assertSucceeds(setDoc(doc(db(MAX), "orgs", ORG, "caseworkerInvites", "x@agency.example"), invite("x@agency.example")));
+    await assertFails(setDoc(doc(db(MAX), "orgs", ORG, "caseworkerInvites", "Y@agency.example"), invite("Y@agency.example")));
+    await assertFails(setDoc(doc(db(CAL), "orgs", ORG, "caseworkerInvites", "z@agency.example"), invite("z@agency.example")));
+    await env.withSecurityRulesDisabled(async (ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, "orgs", ORG, "members", JOY.uid), member(JOY, "bookkeeper")));
+    await assertFails(setDoc(doc(db(JOY), "orgs", ORG, "caseworkerInvites", "w@agency.example"), invite("w@agency.example")));
+    await assertSucceeds(setDoc(doc(db(VIC), "orgs", ORG, "partnerPages", "p-cal"), { personId: "p-cal", name: "Cal", orgName: "Sunrise", beds: [], referrals: [] }));
+    await assertFails(setDoc(doc(db(MAX), "orgs", ORG, "caseworkers", EVE.uid), cw(EVE, "p-cal")));
+  });
+
+  it("lets the invited caseworker join as the person they were invited as, using up the invite", async () => {
+    const d = db(DEE);
+    const wrong = writeBatch(d);
+    wrong.set(doc(d, "orgs", ORG, "caseworkers", DEE.uid), cw(DEE, "p-cal"));
+    wrong.delete(doc(d, "orgs", ORG, "caseworkerInvites", DEE.email));
+    await assertFails(wrong.commit());
+    await assertFails(setDoc(doc(d, "orgs", ORG, "caseworkers", DEE.uid), cw(DEE, "p-dee")));
+    const unconfirmed = db({ ...DEE, verified: false });
+    const u = writeBatch(unconfirmed);
+    u.set(doc(unconfirmed, "orgs", ORG, "caseworkers", DEE.uid), cw(DEE, "p-dee"));
+    u.delete(doc(unconfirmed, "orgs", ORG, "caseworkerInvites", DEE.email));
+    await assertFails(u.commit());
+    const b = writeBatch(d);
+    b.set(doc(d, "orgs", ORG, "caseworkers", DEE.uid), cw(DEE, "p-dee"));
+    b.delete(doc(d, "orgs", ORG, "caseworkerInvites", DEE.email));
+    await assertSucceeds(b.commit());
+    await assertSucceeds(getDoc(doc(d, "orgs", ORG, "partnerPages", "p-dee")));
+    await assertFails(getDoc(doc(d, "orgs", ORG, "houses", "oak")));
+  });
+
+  it("lets a caseworker find their portals and invites, and the team remove access", async () => {
+    await assertSucceeds(getDocs(query(collectionGroup(db(CAL), "caseworkers"), where("uid", "==", CAL.uid))));
+    await assertFails(getDocs(query(collectionGroup(db(EVE), "caseworkers"), where("uid", "==", CAL.uid))));
+    await assertSucceeds(getDocs(query(collectionGroup(db(DEE), "caseworkerInvites"), where("email", "==", DEE.email))));
+    await assertFails(getDocs(query(collectionGroup(db(EVE), "caseworkerInvites"), where("email", "==", DEE.email))));
+    await assertFails(deleteDoc(doc(db(EVE), "orgs", ORG, "caseworkers", CAL.uid)));
+    await assertSucceeds(deleteDoc(doc(db(MAX), "orgs", ORG, "caseworkers", CAL.uid)));
+    await assertFails(getDoc(doc(db(CAL), "orgs", ORG, "partnerPages", "p-cal")));
+    await assertFails(setDoc(doc(db(CAL), "orgs", ORG, "partnerReferrals", "r5"), referral("r5")));
+  });
+
+  it("lets house managers email a partner portal invite that exists", async () => {
+    const m = { id: "i1", kind: "partnerInvite", subject: "Our open beds", text: "Sign in.", createdBy: MAX.uid, createdAt: NOW, status: "queued", inviteEmail: DEE.email };
+    await assertSucceeds(setDoc(doc(db(MAX), "orgs", ORG, "outbox", "i1"), m));
+    await assertFails(setDoc(doc(db(MAX), "orgs", ORG, "outbox", "i2"), { ...m, id: "i2", inviteEmail: "nobody@example.com" }));
+    await assertFails(setDoc(doc(db(CAL), "orgs", ORG, "outbox", "i3"), { ...m, id: "i3", createdBy: CAL.uid }));
+  });
+});
+
+describe("e-signing links", () => {
+  const TOKEN = "Ab3dEfGhJkLmNpQrStUvWxYz23456789";
+  const HASH = "a".repeat(64);
+  const req = (extra: Record<string, unknown> = {}) => ({
+    token: TOKEN, orgId: ORG, docId: "doc-1", title: "Company lease", orgName: "Sunrise", signerName: "Lou Landlord",
+    body: "The whole lease text goes here, word for word.", hash: HASH, both: true, createdAt: NOW, ...extra,
+  });
+  const at = (d: Firestore) => doc(d, "signing", TOKEN);
+  const anyone = () => env.unauthenticatedContext().firestore() as unknown as Firestore;
+
+  it("lets the team make a link with a long key, and nobody else", async () => {
+    await assertSucceeds(setDoc(at(db(MAX)), req()));
+    await assertFails(setDoc(doc(db(MAX), "signing", "short"), req({ token: "short" })));
+    await assertFails(setDoc(doc(db(EVE), "signing", "Zb3dEfGhJkLmNpQrStUvWxYz23456789"), req({ token: "Zb3dEfGhJkLmNpQrStUvWxYz23456789" })));
+    await assertFails(setDoc(doc(db(MAX), "signing", "Yb3dEfGhJkLmNpQrStUvWxYz23456789"), req({ token: "Yb3dEfGhJkLmNpQrStUvWxYz23456789", signedName: "Lou", signedAt: NOW })));
+    await assertFails(setDoc(doc(db(MAX), "signing", "Xb3dEfGhJkLmNpQrStUvWxYz23456789"), req({ token: "Xb3dEfGhJkLmNpQrStUvWxYz23456789", hash: "not a hash" })));
+  });
+
+  it("lets anyone with the link read it and sign it once, by the server's clock, and change nothing else", async () => {
+    await assertSucceeds(setDoc(at(db(MAX)), req()));
+    const d = anyone();
+    await assertSucceeds(getDoc(at(d)));
+    await assertFails(getDocs(query(collection(d, "signing"), where("orgId", "==", ORG))));
+    await assertFails(updateDoc(at(d), { openedAt: Timestamp.fromDate(new Date("2020-01-01")) }));
+    await assertSucceeds(updateDoc(at(d), { openedAt: serverTimestamp() }));
+    await assertFails(updateDoc(at(d), { openedAt: serverTimestamp() }));
+    await assertFails(updateDoc(at(d), { signedName: "Lou Landlord", signedAt: serverTimestamp(), agreed: false }));
+    await assertFails(updateDoc(at(d), { signedName: "Lou Landlord", signedAt: serverTimestamp(), agreed: true, body: "Something else entirely, signed." }));
+    await assertFails(updateDoc(at(d), { signedName: "L", signedAt: serverTimestamp(), agreed: true }));
+    await assertSucceeds(updateDoc(at(d), { signedName: "Lou Landlord", signedAt: serverTimestamp(), agreed: true }));
+    await assertFails(updateDoc(at(d), { signedName: "Someone Else", signedAt: serverTimestamp(), agreed: true }));
+    await assertFails(deleteDoc(at(db(MAX))));
+  });
+
+  it("lets the team countersign once, only after the other side", async () => {
+    await assertSucceeds(setDoc(at(db(MAX)), req()));
+    await assertFails(updateDoc(at(db(ANA)), { teamName: "Ana Owner", teamSignedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(at(anyone()), { signedName: "Lou Landlord", signedAt: serverTimestamp(), agreed: true }));
+    await assertFails(updateDoc(at(db(EVE)), { teamName: "Eve Stranger", teamSignedAt: serverTimestamp() }));
+    await assertFails(updateDoc(at(anyone()), { teamName: "Lou Again", teamSignedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(at(db(ANA)), { teamName: "Ana Owner", teamSignedAt: serverTimestamp() }));
+    await assertFails(updateDoc(at(db(VIC)), { teamName: "Vic", teamSignedAt: serverTimestamp() }));
+  });
+
+  it("lets only the team list their links, and withdraw unsigned ones", async () => {
+    await assertSucceeds(setDoc(at(db(MAX)), req()));
+    await assertSucceeds(getDocs(query(collection(db(VIC), "signing"), where("orgId", "==", ORG))));
+    await assertFails(getDocs(query(collection(db(EVE), "signing"), where("orgId", "==", ORG))));
+    await assertFails(deleteDoc(at(db(EVE))));
+    await assertSucceeds(deleteDoc(at(db(VIC))));
+  });
+});
+
 describe("email", () => {
   const mail = (id: string, by: Who, extra: Record<string, unknown> = {}) => ({
     id, kind: "message", personId: "p-kim", subject: "Your room", text: "It's ready.", createdBy: by.uid, createdAt: NOW, status: "queued", ...extra,
@@ -319,5 +491,77 @@ describe("email", () => {
   it("keeps the daily count out of the app's reach", async () => {
     await assertFails(getDoc(doc(db(ANA), "mailCounts", ORG)));
     await assertFails(setDoc(doc(db(ANA), "mailCounts", ORG), { day: "2026-11-27", count: 0 }));
+  });
+});
+
+describe("CoBunk's plans", () => {
+  const DAY = 86_400_000;
+  const ROY: Who = { uid: "roy", email: "roy@example.com", verified: true }; // a member with access
+  const setup = async (trialDaysAgo: number, status?: string) => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore() as unknown as Firestore;
+      await setDoc(doc(d, "orgs", ORG), { name: "Sunrise", city: "Riverside", ownerName: "Ana", createdBy: ANA.uid, createdAt: NOW, trialStart: Timestamp.fromMillis(Date.now() - trialDaysAgo * DAY) });
+      if (status) await setDoc(doc(d, "orgs", ORG, "billing", "subscription"), { status, plan: "growth", updatedAt: NOW });
+      await setDoc(doc(d, "orgs", ORG, "residents", ROY.uid), { uid: ROY.uid, email: ROY.email, name: "roy", personId: "p-roy", joinedAt: NOW });
+      await setDoc(doc(d, "orgs", ORG, "portal", "p-roy"), { personId: "p-roy", name: "Roy", house: { id: "oak", address: "77 Oak Ct" } });
+      await setDoc(doc(d, "orgs", ORG, "people", "p-kim"), { id: "p-kim", orgId: ORG, name: "Kim" });
+    });
+  };
+  const task = (w: Who, id = "t1") => setDoc(doc(db(w), "orgs", ORG, "tasks", id), { id, orgId: ORG, title: "Smoke alarm" });
+
+  it("lets the team work during the 14-day free trial", async () => {
+    await setup(13);
+    await assertSucceeds(task(VIC));
+    await assertSucceeds(setDoc(doc(db(VIC), "orgs", ORG, "meta", "settings"), { version: 4, settings: { deposit: 1 } }));
+  });
+
+  it("keeps everything readable but unchanged once the trial ends without a plan", async () => {
+    await setup(15);
+    await assertFails(task(ANA));
+    await assertFails(deleteDoc(doc(db(ANA), "orgs", ORG, "houses", "oak")));
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "meta", "settings"), { version: 4, settings: {} }));
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "invites", "new@example.com"), { email: "new@example.com", role: "va", orgName: "Sunrise", invitedBy: "Ana", createdAt: NOW }));
+    await assertFails(setDoc(doc(db(MAX), "orgs", ORG, "residentInvites", "lee@example.com"), { email: "lee@example.com", personId: "p-lee", name: "Lee", orgName: "Sunrise", invitedBy: "Max", createdAt: NOW }));
+    await assertFails(setDoc(doc(db(VIC), "orgs", ORG, "outbox", "m1"), { id: "m1", kind: "message", personId: "p-kim", subject: "Hi", text: "Hello", createdBy: VIC.uid, createdAt: NOW, status: "queued" }));
+    await assertSucceeds(getDoc(doc(db(MAX), "orgs", ORG, "houses", "oak")));
+    // Members aren't held back by the company's plan.
+    await assertSucceeds(setDoc(doc(db(ROY), "orgs", ORG, "repairs", "r1"), {
+      id: "r1", orgId: ORG, houseId: "oak", title: "Sink drips", from: "member", whose: "ours", status: "new", memberId: "p-roy", reportedBy: ROY.uid, createdAt: NOW, _o: -1,
+    }));
+  });
+
+  it("won't let an owner restart or remove the trial", async () => {
+    await setup(15);
+    await assertFails(updateDoc(doc(db(ANA), "orgs", ORG), { trialStart: serverTimestamp() }));
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG), { name: "Sunrise", city: "Riverside", ownerName: "Ana", createdBy: ANA.uid, createdAt: NOW }));
+    await assertSucceeds(updateDoc(doc(db(ANA), "orgs", ORG), { name: "Sunrise Homes" }));
+  });
+
+  it("lets the team work again with a plan in good standing, while Stripe retries a card too", async () => {
+    for (const status of ["active", "trialing", "past_due"]) {
+      await setup(40, status);
+      await assertSucceeds(task(MAX, `t-${status}`));
+    }
+    for (const status of ["canceled", "unpaid", "incomplete", "none"]) {
+      await setup(40, status);
+      await assertFails(task(MAX, `t-${status}`));
+    }
+  });
+
+  it("still takes the app's biggest batch of changes in one go", async () => {
+    await setup(40, "active");
+    const d = db(VIC);
+    const b = writeBatch(d);
+    for (let i = 0; i < 450; i++) b.set(doc(d, "orgs", ORG, "tasks", `t${i}`), { id: `t${i}`, orgId: ORG, title: "x", _o: i });
+    await assertSucceeds(b.commit());
+  });
+
+  it("shows the team the plan, and lets only the server change it", async () => {
+    await setup(40, "active");
+    await assertSucceeds(getDoc(doc(db(MAX), "orgs", ORG, "billing", "subscription")));
+    await assertFails(getDoc(doc(db(ROY), "orgs", ORG, "billing", "subscription")));
+    await assertFails(getDoc(doc(db(EVE), "orgs", ORG, "billing", "subscription")));
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "billing", "subscription"), { status: "active", plan: "portfolio", updatedAt: NOW }));
+    await assertFails(deleteDoc(doc(db(ANA), "orgs", ORG, "billing", "subscription")));
   });
 });

@@ -116,7 +116,7 @@ For the real `cobunk-app` project:
 ## Stage 6: Member app
 
 The app for the people renting the rooms, at `/my`. It's built for phones, with four tabs:
-- **Home**: what they owe now or their next payment, open repair requests, the house manager to call or text.
+- **Home**: documents waiting for their signature (see E-signing), what they owe now or their next payment, open repair requests, the house manager to call or text.
 - **Rent**: their rent plan, what's coming up, every payment you recorded, their deposit, and how to pay (you write that in Settings → Member app).
 - **Repairs**: report a problem and follow it from Sent to Scheduled to Fixed. Requests land in Upkeep → Repairs with the member's name and note. Requests come in as yours to fix; under a company lease you can mark one the landlord's job. Members can add up to 3 photos.
 - **House**: their address and bed, the house manager and the house rules.
@@ -225,6 +225,98 @@ Members pay rent by card or bank from the member app, straight into the company'
 4. Store its signing secret: `firebase functions:secrets:set STRIPE_WEBHOOK_SECRET`, and deploy the functions again.
 5. If the app runs somewhere other than cobunk.com or cobunk-app.web.app, set `APP_ORIGINS` when you deploy.
 
+## Stage 10: CoBunk plans (subscriptions)
+
+Companies pay CoBunk each month, on CoBunk's own Stripe account (not the companies' connected accounts from Stage 9).
+- **Free trial**: 14 days of everything, with no card, starting when the company is created. Five days before it ends, a banner says so.
+- **Plans**: Starter $49 a month (up to 12 beds), Growth $149 (up to 50), Portfolio $349 (unlimited). Every plan has every part of CoBunk; they differ only by beds. Beds count in houses being launched, open or full, not leads or deals. The prices and trial length live in `functions/src/plans.ts` (the landing page reads them too).
+- **Settings → Billing**: the trial's days left, the three plans (the smallest that fits is marked), and the owner's buttons: Choose a plan (Stripe Checkout), Switch plans, and "Card, invoices and cancelling, in Stripe" (Stripe's billing page). Choosing a plan during the trial charges nothing until the trial ends.
+- **When the trial ends without a plan, or a plan ends**: everything stays readable, but changes aren't saved until an owner chooses a plan. Members can still pay rent and send repair requests. RentCast searches stop too. A banner on every page says so, and nothing is deleted.
+- **Bed limit**: on a plan, the app won't add beds past its limit, and a plan too small for the company's beds can't be chosen.
+- **Past due**: while Stripe retries a card, everything keeps working, with a banner to update the card.
+- Companies created before plans have no trial date and aren't limited.
+
+**How it works**
+- `orgs/{orgId}.trialStart` is set by the server's clock when the company is created; the rules refuse any other value and never let it change.
+- `subscribe` (owners only) counts the beds on the server, makes the company a Stripe customer, and opens Stripe Checkout for the plan's price (made once per plan and found again by its lookup key). During the trial, the subscription's own trial runs to the same end date, so the first charge waits. `changePlan` swaps the price (Stripe charges or credits the difference). `billingPortal` opens Stripe's billing page. `refreshBilling` asks Stripe for the latest after Checkout.
+- `billingWebhook` checks Stripe's signature (its own secret), then for `checkout.session.completed` and `customer.subscription.*` fetches the subscription from Stripe and saves it to `orgs/{orgId}/billing/subscription`. An old subscription ending never undoes a newer one, and another customer's can't change it. Only these functions write that document; the team reads it.
+- `firestore.rules` (`paidUp`) lets the team change records, settings, invites and email only during the trial or with a subscription that's active, trialing or past due. `functions/src/plans.ts` works out the same thing for the app and the functions (`access`), and the store says why a change wasn't saved (`src/lib/billing-watch.ts`).
+- With no Stripe key (always so on the emulators) choosing a plan turns it on at once in test mode. In sample mode it's all in this browser, and Billing can pretend the trial has ended.
+
+**Turning it on for the real `cobunk-app` project** (needs the Blaze plan and the Stage 9 Stripe key):
+1. In Stripe, set up the customer portal (Settings → Billing → Customer portal): allow updating the card, seeing invoices and cancelling. Save it, in test mode first.
+2. Deploy: `firebase deploy --only firestore,functions`. Then add a second webhook endpoint, for **your account** (not connected accounts), at the `billingWebhook` function's address, with the events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`.
+3. Store its signing secret: `firebase functions:secrets:set STRIPE_BILLING_WEBHOOK_SECRET`, and deploy the functions again.
+4. The three prices are made in Stripe the first time each plan is chosen. To change a price later, change it in `plans.ts` and bump the lookup key's version (`priceKey`); existing subscribers stay on their old price until moved.
+
+## Partner portal (caseworkers)
+
+Caseworkers at agencies that refer residents get their own sign-in, at `/partner`.
+- **What they see**: your open and soon-open beds, by city and street, never a house number, with the price and when. Also a short referral form, and where each of their referrals stands (Sent, Approved, Housed and so on).
+- **What they never see**: members, payments or any of your records.
+- **Referrals** land on your waitlist as an applicant referred by that caseworker, with first name and last initial only. The form asks them not to include diagnoses or medical details.
+
+**Giving a caseworker access** (Referral partners → Caseworker portal, or the Partner portal card on their person record)
+- Owners, VAs and house managers invite them by the email on their record, then email the invite from CoBunk or copy it.
+- They sign up at `/signin` with that email, confirm it, and accept the invite on `/start`. After that, signing in takes them straight to `/partner`.
+- Removing access takes effect right away.
+
+**How it works** (like the member app)
+- Any open team app keeps one page per caseworker at `orgs/{orgId}/partnerPages/{personId}`.
+- A referral is saved to `orgs/{orgId}/partnerReferrals/{id}`. The rules check it's from a caseworker with access, as themselves, with only the form's short fields.
+- The first open team app adds it to the waitlist, using ids made from the referral so two apps can't add it twice, then removes it. While the plan doesn't allow changes, referrals wait.
+
+**Sample mode**: Caseworker portal shows the portal as any sample caseworker, and you can send a referral as them.
+
+## E-signing
+
+Send a document from **Documents → Send for signature**:
+1. Pick the document and who it's for.
+2. CoBunk fills a starting draft from your records: names, address, fee, due dates, late fees and deposit. The drafts are for the membership agreement, house rules, inspection, background check consent, rental application, company lease and permission to rent by the room.
+3. Edit the draft or paste your own lawyer-reviewed text. A note counts any blanks left. They sign exactly this text.
+4. **Make signing link** gives you a private link to email from CoBunk or copy.
+
+**What the signer does**
+- They open the link with no account needed, read the document, tick that they agree to sign electronically, and type their name.
+- Members also find the document on the home page of their member app.
+- Afterwards they see the signed copy and can print it or save it as a PDF.
+
+**What you see**
+- Documents shows each one as Sent, then Opened, then Signed.
+- For documents both sides sign (the company lease), it shows "needs yours" until someone on the team countersigns.
+- Open shows the signed copy at any time.
+- Documents sent on paper still use "Send on paper instead" and "Mark as…".
+
+**How it works**
+- The request lives at `signing/{token}`. Its key is 32 random letters and digits, and the link is the only way in: anyone with the link can read that one request, and only your team can list them.
+- The request holds the text and its SHA-256 fingerprint. The signing page checks the text against the fingerprint and refuses to sign a mismatch.
+- The rules let the signer add their open time, then their typed name and agreement, once each, stamped with the server's clock. The text and who it's for can't change.
+- The team can countersign once, only after the signer. Unsigned links can be withdrawn.
+- Any open team app copies opens and signatures onto the document and logs them (`src/lib/signing.ts`, `applySignatures`).
+- No Cloud Functions are needed, so it works on the free Firebase plan.
+- In sample mode the requests are kept in this browser, so `/sign/…` and the sample team app see the same ones.
+
+The drafts are plain starting points, not legal advice. Have a lawyer in your state review the agreement, lease and consent before first use.
+
+## PadSplit import
+
+For houses PadSplit fills: **Money → Import PadSplit**. There's no live link with PadSplit; you download a CSV from your PadSplit host account and pick it here. The file is read in the browser.
+
+**Payouts**
+- One row per payout: the date and amount, and if the report has them, the property, room and reference.
+- Each becomes a PadSplit payment on that house's PadSplit rent account. The account is made if needed, and the house is marked as filled through PadSplit.
+- Each payout counts toward the latest due date on or before the day it arrived, so it shows in Rent & bills and in profit by house.
+- Importing the same file again adds nothing: each payout's id comes from its row.
+
+**Rooms**
+- One row per room: its name, and if the report has them, the property, the weekly price and whether it's taken.
+- New rooms are added with one bed each. Rooms you already have keep their beds and members; their price and open or filled state follow the file.
+
+**Columns**
+- They're guessed from the header row, because report layouts vary, and you can change them before importing.
+- Rows are matched to houses by house number and street. If there's no property column, you pick the house.
+- Rows that can't be read or matched are listed with the reason and left out.
+
 ## Public site
 
 `/` is the landing page from the approved mockup (v35): the animated house cutaway, the street, "Follow one house" (five scenes you click through), tools, sample stories, pricing and FAQ.
@@ -232,16 +324,16 @@ Members pay rent by card or bank from the member app, straight into the company'
 - Words and numbers live in `src/app/(marketing)/landing-data.ts`. The markup in `Landing.tsx` was converted from the mockup.
 - Its styles are in `landing.css`. Every class and animation starts with `lp-`, and the app's styles load only inside the app, so the two never clash.
 - Links into the app (Sign in, plan buttons) are plain links that load a fresh page, for the same reason.
-- Still to fill in: `[PRICE]` on each plan and `[TRIAL LENGTH]` under the hero.
+- Plan prices and the free trial's length come from `functions/src/plans.ts`, the same numbers Billing charges.
 
 ## Run it
 
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads, email, leads, RentCast and rent paid online
+npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads, email, leads, RentCast, rent paid online, CoBunk's plans, the partner portal, e-signing and PadSplit import
 npm run test:rules # firestore.rules and storage.rules against the emulators (needs Java)
-npm run test:functions  # the email and Stripe functions on the emulators
+npm run test:functions  # the email, Stripe and billing functions on the emulators
 npm run emulators  # local sign-in, Firestore, file storage, email, RentCast (samples) and Stripe (test mode) for accounts mode
 npm run typecheck
 npm run lint
@@ -280,7 +372,7 @@ npm run build
 | `src/lib/attach.ts` | Uploads: storage paths, safe file names, what can be uploaded, who can open what, and attaching a file to the record it proves. Pure functions with tests. |
 | `src/lib/files.ts`, `src/components/Files.tsx` | Saving, opening and deleting the bytes (Firebase Storage or this browser), shrinking photos; upload buttons, photo thumbnails and file lists. |
 | `functions/src/compose.ts` | What an email from CoBunk looks like (sender, reply-to, footer), who may send which kind, size checks and the daily limit. Pure functions with tests, shared by the app and the server. |
-| `functions/src/index.ts`, `functions/src/resend.ts`, `functions/test/` | The `sendMail` function: checks an email, finds its recipient, counts it and sends it through Resend; with tests on the emulators. Also `findRentals` and `lookupOwner` (RentCast), and `connectStripe`, `refreshStripe`, `payRent` and `stripeWebhook`. |
+| `functions/src/index.ts`, `functions/src/resend.ts`, `functions/test/` | The `sendMail` function: checks an email, finds its recipient, counts it and sends it through Resend; with tests on the emulators. Also `findRentals` and `lookupOwner` (RentCast), `connectStripe`, `refreshStripe`, `payRent` and `stripeWebhook`, and CoBunk's own plans: `subscribe`, `changePlan`, `billingPortal`, `refreshBilling` and `billingWebhook`. |
 | `src/lib/mail.tsx`, `src/lib/cloud/mail.ts`, `src/components/Email.tsx` | Sending from the app (Firestore outbox or this browser), each email's status, the email draft and invite buttons. |
 | `src/lib/mail-text.ts` | Ready-made emails: the caseworker update and the proof-of-income reminder. |
 | `src/lib/leads.ts` | The one list of leads (leads and Facebook posts, by stage), adding a RentCast find without duplicates and saving the owner on record. Pure functions with tests. |
@@ -288,7 +380,13 @@ npm run build
 | `src/components/leads/` | The lead panel and owner lookup, the Facebook post panel, pasting a post, the RentCast search and the Facebook searches. |
 | `functions/src/rent.ts` | Rent schedules, what's owed and what paying online covers, and the payment records it makes. Pure functions with tests, shared by the app and `payRent`. |
 | `functions/src/stripe.ts` | Stripe requests, the company's account settings and status, the rent checkout, and checking webhook signatures. Pure helpers with tests. |
+| `functions/src/plans.ts`, `functions/src/billing.ts` | CoBunk's plans, prices and free trial, and where a company stands (`access`), shared by the app and the functions; Stripe Checkout and subscription helpers for billing. Pure, with tests. |
+| `src/lib/billing-watch.ts`, `src/lib/billing.ts`, `src/app/(app)/settings/billing/` | Watching the trial and plan for the store (which won't save what the plan doesn't allow); choosing and changing the plan; the Billing page. |
 | `src/lib/online.ts`, `src/lib/stripe.ts`, `src/components/StripeConnect.tsx` | Settling online payments and sample-mode paying; the Stripe status and calls from the app; the Stripe card in Integrations. |
+| `src/lib/partner.ts`, `src/components/PartnerPortal.tsx`, `src/components/CaseworkerAccess.tsx`, `src/app/(partner)/` | The partner portal: what a caseworker may see, referrals and taking them onto the waitlist (pure, with tests); the portal view shared by `/partner` and the team's preview; inviting caseworkers. |
+| `src/lib/signing.ts`, `src/lib/doc-drafts.ts`, `src/lib/signing-store.ts`, `src/components/SignDocument.tsx`, `src/app/(sign)/` | E-signing: sending, fingerprints and copying signatures onto documents (pure, with tests); the starting drafts; where signing requests live; the signing page at `/sign/…`, also used in the member app. |
+| `src/lib/padsplit.ts`, `src/app/(app)/money/import/` | PadSplit import: reading the CSV, guessing columns, matching houses, and turning rows into payouts or rooms without duplicates (pure, with tests); the import page. |
+| `src/lib/landlord-answers.ts`, `src/components/leads/LandlordAnswers.tsx` | Answers to the questions landlords ask on owner calls, with a search, in each lead's panel. |
 | `firestore.rules`, `storage.rules`, `rules/` | Who can read and change what, and who can open, add and delete files, with tests. |
 
 **Pages never talk to the database.** Every page changes data only through the functions in `ops*.ts` and the store's `act`, so sample mode and accounts mode share every page. "Reset sample data" at the bottom of every page restores the sample company. Data saved by stages 1 to 3 (versions 1 to 3) is upgraded on load by `migrate.ts`: anything new in later stages comes from the sample company, and your own records are kept.

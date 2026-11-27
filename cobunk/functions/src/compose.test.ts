@@ -46,6 +46,8 @@ describe("emails from CoBunk", () => {
     expect(canSend("invite", "owner")).toBe(true);
     expect(canSend("memberInvite", "manager")).toBe(true);
     expect(canSend("memberInvite", "bookkeeper")).toBe(false);
+    expect(canSend("partnerInvite", "manager")).toBe(true);
+    expect(canSend("partnerInvite", "bookkeeper")).toBe(false);
     expect(canSend("message", undefined)).toBe(false);
   });
 

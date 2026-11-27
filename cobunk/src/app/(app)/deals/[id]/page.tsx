@@ -374,7 +374,7 @@ function StepForm({ d, h, p, setField, patch }: { d: Deal; h: House; p: Person; 
         </>
       )}
       <div className="rounded-[14px] bg-[#f4f8f6] p-4 text-[14px]">
-        Finishing creates <b>{plan.rooms * plan.perRoom} beds</b> ({plan.rooms} rooms × {plan.perRoom}) at {money(plan.price)} on the house record and hands the house to the house manager to launch. E-signing arrives with cloud accounts. For now, the signed lease is filed in Documents and the rent goes into Money as a bill.
+        Finishing creates <b>{plan.rooms * plan.perRoom} beds</b> ({plan.rooms} rooms × {plan.perRoom}) at {money(plan.price)} on the house record and hands the house to the house manager to launch. Send the lease and the permission letter for e-signing from Documents. The rent goes into Money as a bill.
       </div>
     </div>
   );

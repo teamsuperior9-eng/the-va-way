@@ -102,7 +102,7 @@ function SampleMember({ children }: { children: React.ReactNode }) {
   }, []);
 
   const send = useCallback(async (input: RepairInput) => {
-    if (id) act((s, now) => addMemberRepair(s, id, input, now));
+    if (id) act((s, now) => addMemberRepair(s, id, input, now), { member: true });
   }, [act, id]);
 
   const savePhoto = useCallback((file: File) => storePhoto("local", state.org.id, `sample-${id}`, file), [state.org.id, id]);
@@ -114,7 +114,7 @@ function SampleMember({ children }: { children: React.ReactNode }) {
   }, []);
   const payRent = useCallback(async () => {
     let amount = 0;
-    if (id) act((s, now) => { const r = payOnlineSample(s, id, now); amount = r.amount; return r.state; });
+    if (id) act((s, now) => { const r = payOnlineSample(s, id, now); amount = r.amount; return r.state; }, { member: true });
     return { amount, test: true };
   }, [act, id]);
 
@@ -157,8 +157,8 @@ function CloudMember({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!auth.ready) return;
     if (!auth.user) router.replace("/signin");
-    else if (!auth.homes.length) router.replace(auth.memberships.length ? "/today" : "/start");
-  }, [auth.ready, auth.user, auth.homes.length, auth.memberships.length, router]);
+    else if (!auth.homes.length) router.replace(auth.memberships.length ? "/today" : auth.partnerHomes.length ? "/partner" : "/start");
+  }, [auth.ready, auth.user, auth.homes.length, auth.memberships.length, auth.partnerHomes.length, router]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

@@ -9,6 +9,7 @@
 import type { AppState, DepositStatus, PayMethod, RentAccount, RentPlanKind, Repair, RepairStatus } from "./types";
 import { bedLabel, WEEKDAY } from "./money";
 import { uid } from "./ops";
+import { toSignFor } from "./signing";
 import { currentAccount as current, dueRows, toPay, total, type DueRow } from "../../functions/src/rent";
 
 export type PortalRepair = { id: string; title: string; where?: string; note?: string; photos?: string[]; status: RepairStatus; when?: string; doneOn?: string; createdAt: string };
@@ -29,6 +30,8 @@ export type Portal = {
   payments: PortalPayment[];
   deposit?: { amount: number; status: DepositStatus; returnBy?: string };
   repairs: PortalRepair[];
+  /** Documents waiting for their signature (signing.ts). */
+  toSign?: { token: string; title: string; sentOn: string }[];
 };
 
 /** The rent account a member pays on now: the newest one, preferring one they haven't moved out of. */
@@ -61,6 +64,7 @@ export function buildPortal(s: AppState, personId: string): Portal | undefined {
     .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
     .slice(0, 20)
     .map((r) => ({ id: r.id, title: r.title, where: r.where, note: r.note, photos: r.photos?.length ? r.photos : undefined, status: r.status, when: r.when, doneOn: r.doneOn, createdAt: r.createdAt }));
+  const toSign = toSignFor(s, personId);
   return clean({
     personId,
     name: p.name,
@@ -75,6 +79,7 @@ export function buildPortal(s: AppState, personId: string): Portal | undefined {
     payments,
     deposit: dep ? { amount: dep.amount, status: dep.status, returnBy: dep.returnBy } : undefined,
     repairs,
+    toSign: toSign.length ? toSign : undefined,
   });
 }
 

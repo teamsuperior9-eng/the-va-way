@@ -7,6 +7,7 @@
 
 import { Fragment, useState, type CSSProperties } from "react";
 import { landingValues, lpc } from "./landing-data";
+import { TRIAL_DAYS } from "../../../functions/src/plans";
 
 export default function Landing() {
   const [step, setStep] = useState(0);
@@ -90,7 +91,7 @@ export default function Landing() {
                 </span>{"Watch a house light up"}
               </a>
             </div>
-            <p style={{ fontSize: "13px", color: "#9FB8B9", margin: "16px 0 0" }}>{"[TRIAL LENGTH]-day free trial · No card needed · Your money goes straight to you"}
+            <p style={{ fontSize: "13px", color: "#9FB8B9", margin: "16px 0 0" }}>{TRIAL_DAYS + "-day free trial · No card needed · Your money goes straight to you"}
             </p>
           </div>
           <div className="lp-hx" role="img" aria-label="A sample house at night. Rooms light up one by one as CoBunk takes it from a signed lease to open beds, a matched referral and paid rent." style={{ flex: "1 1 520px", minWidth: "0", position: "relative", height: "590px" }}>
@@ -2735,7 +2736,7 @@ export default function Landing() {
                     ) : null}
                   </div>
                   <div>
-                    <span className="lp-h" style={{ fontSize: "46px" }}>{"[PRICE]"}
+                    <span className="lp-h" style={{ fontSize: "46px" }}>{p.price}
                     </span>
                     <span style={{ color: "var(--muted)" }}>{" / month"}
                     </span>

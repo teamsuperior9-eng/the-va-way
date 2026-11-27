@@ -49,8 +49,8 @@ export default function SignInPage() {
   useEffect(() => {
     if (!acc?.ready || !acc.user || busy) return;
     // Your team's app first; members of a house go to their member app; anyone else picks at /start.
-    router.replace(acc.memberships.length ? "/today" : acc.homes.length ? "/my" : "/start");
-  }, [acc?.ready, acc?.user, acc?.memberships.length, acc?.homes.length, busy, router]);
+    router.replace(acc.memberships.length ? "/today" : acc.homes.length ? "/my" : acc.partnerHomes.length ? "/partner" : "/start");
+  }, [acc?.ready, acc?.user, acc?.memberships.length, acc?.homes.length, acc?.partnerHomes.length, busy, router]);
 
   if (!cloudEnabled) {
     return (

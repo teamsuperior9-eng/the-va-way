@@ -8,6 +8,7 @@ import { addNote, toggleTask, updatePerson } from "@/lib/ops";
 import { stepTitle } from "@/lib/deal-steps";
 import { ago, dueLabel, Empty, HouseLink, LeadChip, ROLE_LABEL, TextField, useToast } from "@/components/ui";
 import { MemberAccess, useResidents } from "@/components/MemberAccess";
+import { CaseworkerAccess, useCaseworkers } from "@/components/CaseworkerAccess";
 import { appMembers } from "@/lib/portal";
 
 export default function PersonRecord() {
@@ -15,6 +16,7 @@ export default function PersonRecord() {
   const { state, act } = useStore();
   const toast = useToast();
   const links = useResidents();
+  const partnerLinks = useCaseworkers();
   const [note, setNote] = useState("");
   const p = state.people.find((x) => x.id === id);
   if (!p) return <Empty title="We couldn't find that person"><Link className="underline" href="/people">Back to people</Link></Empty>;
@@ -76,6 +78,13 @@ export default function PersonRecord() {
               <h3>Member app</h3>
               <p className="muted text-[13.5px]">Their rent, house rules and repair requests on their own phone. They see only their own room.</p>
               <MemberAccess person={p} links={links} onDone={toast.show} />
+            </section>
+          ) : null}
+          {p.roles.includes("caseworker") ? (
+            <section className="card flex flex-col gap-3">
+              <h3>Partner portal</h3>
+              <p className="muted text-[13.5px]">Your open beds, a referral form and their referrals&apos; status, on their own sign-in. They never see members or your records.</p>
+              <CaseworkerAccess person={p} links={partnerLinks} onDone={toast.show} />
             </section>
           ) : null}
           <section className="card flex flex-col gap-3">

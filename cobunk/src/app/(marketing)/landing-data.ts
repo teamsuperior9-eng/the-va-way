@@ -1,6 +1,8 @@
 // Content and live values for the landing page (ported from the approved mockup's script).
 // The markup in Landing.tsx is generated from the mockup; this file is the part people edit.
 
+import { PLANS as PRICES } from "../../../functions/src/plans";
+
 type Tone = [string, string];
 const G: Tone = ["#DDF1E8", "#0B5D43"], Y: Tone = ["#FFF0A6", "#6C4A00"], B: Tone = ["#E4E9FB", "#2B45A8"], N: Tone = ["#EEF0F3", "#3B4350"], R: Tone = ["#FBE4E1", "#9B2C1F"];
 const row = (a: string, b: string, c: Tone) => ({ a, b, bg: c[0], fg: c[1] });
@@ -34,7 +36,7 @@ const STREET = [
   house("305 Elm St", 8, 6, 4, "#2F4F46", "#1A302A", "6 of 8 beds", { delay: 1.8, open: 2, sign: "Referral matched", signBg: "#4FD1A1", signFg: "#06291D" }),
   tree(58),
   house("418 Pine St", 6, 0, 3, "#2B3A40", "#1A2529", "6 matched, opens Dec 20", { open: 6, sign: "Opens Dec 20" }),
-  house("Your next house", 6, 0, 3, "#3A3F44", "#24292D", "Found in House hunt", { sign: "For rent", signBg: "#FFFFFF", signFg: "#B4471F" }),
+  house("Your next house", 6, 0, 3, "#3A3F44", "#24292D", "Found in Leads", { sign: "For rent", signBg: "#FFFFFF", signFg: "#B4471F" }),
   tree(46),
 ];
 
@@ -45,12 +47,12 @@ const WALKERS = [
 ];
 
 const MARQUEE = (
-  [["🏠", "For-rent listings"], ["📬", "Owner mailers"], ["🛡", "VA Medical Center"], ["🤝", "Caseworkers"], ["🛒", "Facebook Marketplace"], ["📞", "House hunt calls"], ["🏛", "Housing agencies"], ["🌐", "Your website"]] as const
+  [["🏠", "For-rent listings"], ["📬", "Owner mailers"], ["🛡", "VA Medical Center"], ["🤝", "Caseworkers"], ["🛒", "Facebook Marketplace"], ["📞", "Owner calls"], ["🏛", "Housing agencies"], ["🌐", "Your website"]] as const
 ).map(([i, t]) => ({ i, t }));
 
 /** The five chapters of "Follow one house". */
 const S = [
-  { t: "Found", screen: "House hunt", tag: "Call session · 38 of 60", eyebrow: "Found · house hunt", title: "You find the house.", body: "Call owners from a ready queue. Paste a listing and CoBunk shows the facts and whether the deal works before you dial. The script and the 18 landlord answers sit beside every call.", link: "Explore House hunt",
+  { t: "Found", screen: "Leads", tag: "Call session · 38 of 60", eyebrow: "Found · leads", title: "You find the house.", body: "Call owners from a ready queue. Paste a listing and CoBunk shows the facts and whether the deal works before you dial. The script and the 18 landlord answers sit beside every call.", link: "Explore Leads",
     kpis: [["Owners called", "38"], ["Tours booked", "9"], ["Deal check", "$4,000/mo"]], rows: [row("2210 Cedar Rd · owner", "Calling now", B), row("58 Willow Way · free & clear", "Seller-finance lead", Y), row("418 Pine St", "Deal works", G)] },
   { t: "Signed", screen: "Deals & offers", tag: "Offer accepted", eyebrow: "Signed · offers & documents", title: "The landlord says yes.", body: "Send a company lease or a purchase offer with two or three options. CoBunk holds the lease until the landlord signs the room-rental permission.", link: "Explore the offer builder",
     kpis: [["Lease", "$1,500/mo"], ["Term", "24 months"], ["Profit", "$3,950/mo"]], rows: [row("Room-rental permission", "Signed", G), row("City rules", "Checked", G), row("Insurance", "Bound", G)] },
@@ -75,13 +77,13 @@ const SC = [
 
 const WHO = [
   { k: "01 / OWNER", t: "Operators & owners", d: "Start the day with what needs you: calls to make, offers out, open beds, late rent. See profit by house without piecing together five apps.", l: "See the Today screen", icon: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" },
-  { k: "02 / TEAM", t: "VAs & house managers", d: "Your VA runs house hunt calls and the inbox. House managers get move-in checklists, repairs and safety checks on their phone.", l: "See the manager app", icon: "M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z" },
+  { k: "02 / TEAM", t: "VAs & house managers", d: "Your VA calls owners from Leads and runs the inbox. House managers get move-in checklists, repairs and safety checks on their phone.", l: "See the manager app", icon: "M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z" },
   { k: "03 / PARTNERS", t: "Caseworkers & members", d: "Caseworkers see open beds and their referrals. Members pay, read house rules and request repairs from the member app.", l: "See the caseworker portal", icon: "M16 20v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM20 8v6M23 11h-6" },
 ];
 
 const L = (n: number) => Array.from({ length: 6 }, (_, i) => (i < n ? "l" : ""));
 const TOOLS = [
-  { k: "Find houses", t: "House hunt", lit: L(1), d: "A call queue of owners from listings, records and mailers, with the deal check, script and 18 landlord answers beside each call.", rows: [row("2210 Cedar Rd", "Deal works", G), row("58 Willow Way", "Seller finance", Y), row("Today", "38 of 60 calls", B)] },
+  { k: "Find houses", t: "Leads", lit: L(1), d: "A call queue of owners from listings, public records and Facebook, with the deal check, script and 18 landlord answers beside each call.", rows: [row("2210 Cedar Rd", "Deal works", G), row("58 Willow Way", "Seller finance", Y), row("Today", "38 of 60 calls", B)] },
   { k: "Deals", t: "Offer builder", lit: L(2), d: "Turn the numbers into a company lease or two or three purchase options, including seller finance, then send it for signature.", rows: [row("A · Seller finance, 7 yrs", "$228,400", G), row("B · 0% interest, 10 yrs", "$234,900", B), row("C · Cash in 30 days", "$152,850", N)] },
   { k: "Fill rooms", t: "Waitlist & referrals", lit: L(3), d: "Applicants from your listing and from caseworkers, screened by the same rules and matched to the right open bed.", rows: [row("Derrick H.", "Matched", G), row("Marcus L.", "Documents due", Y), row("Open beds", "3", B)] },
   { k: "Partners", t: "Caseworker portal", lit: L(4), d: "Agencies see your open beds, send referrals in a form and follow their status without calling you.", rows: [row("VA Medical Center", "4 referrals", G), row("Mission shelter", "2 referrals", B), row("Housing office", "Invited", N)] },
@@ -97,9 +99,9 @@ const POSTS = [
 
 const PW = (n: number, lit: number, open: number) => Array.from({ length: n }, (_, i) => ({ c: i < lit ? "lit" : i < lit + open ? "open" : "", d: (i * 0.06).toFixed(2) + "s" }));
 const PLANS = [
-  { n: "Starter", beds: "Up to 12 beds", wins: PW(12, 10, 2), f: ["House hunt & offer builder", "Room board & waitlist", "Rent with Stripe", "Member app & house rules poster"], cta: "Start free trial", btn: "obtn", bd: "1px solid #E4E8E6", bg: "rgba(255,255,255,.85)", pop: false },
-  { n: "Growth", beds: "Up to 50 beds", wins: PW(50, 44, 6), f: ["Everything in Starter", "Caseworker portal", "Team seats for VAs & managers", "Email campaigns & texts"], cta: "Start free trial", btn: "gbtn", bd: "2px solid #EBCB64", bg: "#FFFDF5", pop: true },
-  { n: "Portfolio", beds: "Unlimited beds", wins: PW(66, 60, 6), f: ["Everything in Growth", "Seller-finance loans & credit", "Direct mail & AI follow-ups", "QuickBooks & priority help"], cta: "Talk to us", btn: "obtn", bd: "1px solid #E4E8E6", bg: "rgba(255,255,255,.85)", pop: false },
+  { n: "Starter", price: "$" + PRICES[0].price, beds: "Up to 12 beds", wins: PW(12, 10, 2), f: ["Every part of CoBunk", "Unlimited team seats", "Member app & caseworker portal", "Rent through your own Stripe"], cta: "Start free trial", btn: "obtn", bd: "1px solid #E4E8E6", bg: "rgba(255,255,255,.85)", pop: false },
+  { n: "Growth", price: "$" + PRICES[1].price, beds: "Up to 50 beds", wins: PW(50, 44, 6), f: ["Every part of CoBunk", "Unlimited team seats", "Room for about 8 houses", "Member app & caseworker portal"], cta: "Start free trial", btn: "gbtn", bd: "2px solid #EBCB64", bg: "#FFFDF5", pop: true },
+  { n: "Portfolio", price: "$" + PRICES[2].price, beds: "Unlimited beds", wins: PW(66, 60, 6), f: ["Every part of CoBunk", "Unlimited team seats", "Unlimited houses", "Seller-finance loans beside your rentals"], cta: "Start free trial", btn: "obtn", bd: "1px solid #E4E8E6", bg: "rgba(255,255,255,.85)", pop: false },
 ];
 
 const STATIC = {

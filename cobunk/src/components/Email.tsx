@@ -116,7 +116,7 @@ export function EmailButton({ person, subject, text, about, label, onSent, small
 
 /** Emails an invite in one press: the text is CoBunk's, the address is the invite's. */
 export function InviteEmailButton({ kind, inviteEmail, subject, text, onDone }: {
-  kind: Extract<MailKind, "invite" | "memberInvite">; inviteEmail: string; subject: string; text: string; onDone: (msg: string) => void;
+  kind: Extract<MailKind, "invite" | "memberInvite" | "partnerInvite">; inviteEmail: string; subject: string; text: string; onDone: (msg: string) => void;
 }) {
   const mail = useMail();
   const [sent, setSent] = useState<string | null>(null);

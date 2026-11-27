@@ -14,17 +14,22 @@ import { seed, ORG_ID } from "./seed";
 import { fromSaved } from "./migrate";
 import { cloudEnabled, firebase } from "./cloud/firebase";
 import { useAuth } from "./cloud/auth";
-import { commitWrites, watchCompany, watchMe, watchPortals, watchResidents } from "./cloud/sync";
+import { clearReferrals, commitWrites, watchCaseworkers, watchCompany, watchMe, watchPartnerPages, watchPortals, watchReferrals, watchResidents } from "./cloud/sync";
+import { partnerWrites, referralTaken, takeReferrals, type ReferralDoc } from "./partner";
 import { portalWrites } from "./portal";
 import { settleOnline, unsettled } from "./online";
 import { diffState, type Orders } from "./cloud/state";
 import { canEditSettings } from "./cloud/team";
+import { blockedChange, ENDED_NOTE, useBillingAccess } from "./billing-watch";
+import type { Access } from "../../functions/src/plans";
+import { useSignatureIntake } from "./signing-store";
 
 const KEY = `cobunk:v1:${ORG_ID}`;
 
 type Store = {
   state: AppState;
-  act: (fn: (s: AppState, now: string) => AppState) => void;
+  /** `member`: a member's own action from the member app (sample mode), which the company's plan doesn't limit. */
+  act: (fn: (s: AppState, now: string) => AppState, opts?: { member?: boolean }) => void;
   savedAt: string | null;
   /** Sample mode only: put the sample company back. */
   reset: () => void;
@@ -33,6 +38,8 @@ type Store = {
   saving: boolean;
   error: string | null;
   clearError: () => void;
+  /** Free trial, subscribed or ended (CoBunk's plans). Null until it's known. */
+  billing: Access | null;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -68,7 +75,16 @@ function load(): AppState {
 function LocalStore({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const skipSave = useRef(true);
+  const billing = useBillingAccess(null);
+  const billingRef = useRef(billing);
+  useEffect(() => {
+    billingRef.current = billing;
+    // A plan chosen (or the trial started again): the "trial has ended" note no longer applies.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (billing?.writable) setError((e) => (e === ENDED_NOTE ? null : e));
+  }, [billing]);
 
   useEffect(() => {
     // Reading browser storage has to wait until the page is in the browser.
@@ -100,13 +116,22 @@ function LocalStore({ children }: { children: React.ReactNode }) {
     latest.current = state;
   }, [state]);
 
-  const act = useCallback((fn: (s: AppState, now: string) => AppState) => {
+  const act = useCallback((fn: (s: AppState, now: string) => AppState, opts?: { member?: boolean }) => {
     const prev = latest.current;
     if (!prev) return;
     const next = fn(prev, new Date().toISOString());
+    if (next === prev) return;
+    const blocked = opts?.member ? null : blockedChange(billingRef.current, prev, next);
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
     latest.current = next;
     setState(next);
   }, []);
+
+  // Signatures from the sample signing page (/sign/…), saved in this browser.
+  useSignatureIntake(state?.org.id ?? null, state, act, !!billing?.writable);
 
   const reset = useCallback(() => {
     localStorage.removeItem(KEY);
@@ -116,8 +141,8 @@ function LocalStore({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<Store>(
-    () => ({ state: state as AppState, act, savedAt, reset, mode: "local", saving: false, error: null, clearError: () => {} }),
-    [state, act, savedAt, reset],
+    () => ({ state: state as AppState, act, savedAt, reset, mode: "local", saving: false, error, clearError: () => setError(null), billing }),
+    [state, act, savedAt, reset, error, billing],
   );
 
   if (!state) return <Opening />;
@@ -134,8 +159,8 @@ function CloudStore({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!auth.ready) return;
     if (!auth.user) router.replace("/signin");
-    else if (!auth.orgId) router.replace(auth.homes.length ? "/my" : "/start");
-  }, [auth.ready, auth.user, auth.orgId, auth.homes.length, router]);
+    else if (!auth.orgId) router.replace(auth.homes.length ? "/my" : auth.partnerHomes.length ? "/partner" : "/start");
+  }, [auth.ready, auth.user, auth.orgId, auth.homes.length, auth.partnerHomes.length, router]);
 
   if (!auth.ready || gone || !auth.orgId) return <Opening />;
   // A new key per company starts each one fresh.
@@ -158,6 +183,14 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
   const latest = useRef<AppState | null>(null);
   const orders = useRef<Orders>(new Map());
   const roleRef = useRef(role);
+  const billing = useBillingAccess(orgId);
+  const billingRef = useRef(billing);
+  useEffect(() => {
+    billingRef.current = billing;
+    // A plan chosen (or the trial started again): the "trial has ended" note no longer applies.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (billing?.writable) setError((e) => (e === ENDED_NOTE ? null : e));
+  }, [billing]);
 
   useEffect(() => {
     roleRef.current = role;
@@ -200,6 +233,11 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
       setError("Only an owner or a VA can change settings.");
       return;
     }
+    const blocked = blockedChange(billingRef.current, prev, next);
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
     const writes = diffState(prev, next, orders.current);
     latest.current = next;
     setState(next);
@@ -213,9 +251,28 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
   }, [orgId]);
 
   usePortalSync(orgId, state);
+  usePartnerSync(orgId, state);
+  useSignatureIntake(orgId, state, act, !!billing?.writable);
+
+  // Referrals from the partner portal: the first team app to see one adds it to the waitlist,
+  // then removes it. Not while the trial has ended without a plan: they wait until there's one.
+  const [refs, setRefs] = useState<ReferralDoc[]>([]);
+  useEffect(() => watchReferrals(firebase().db, orgId, setRefs, (e) => console.warn("Referrals:", e.message)), [orgId]);
+  const canTake = !!billing?.writable;
+  useEffect(() => {
+    if (!state || !refs.length || !canTake) return;
+    const waiting = refs.filter((r) => !referralTaken(state, r.id));
+    const done = refs.filter((r) => referralTaken(state, r.id)).map((r) => r.id);
+    const t = setTimeout(() => {
+      if (waiting.length) act((s, now) => takeReferrals(s, waiting, now));
+      if (done.length) clearReferrals(firebase().db, orgId, done).catch((e) => console.warn("Referrals:", (e as Error).message));
+    }, 800);
+    return () => clearTimeout(t);
+  }, [refs, state, canTake, act, orgId]);
 
   // Rent paid online is saved by the server; the first team app to see it marks the bed paid and logs it.
-  const toSettle = state ? unsettled(state).length : 0;
+  // Not while the trial has ended without a plan: it's settled once there's a plan again.
+  const toSettle = state && billing?.writable ? unsettled(state).length : 0;
   useEffect(() => {
     if (!toSettle) return;
     const t = setTimeout(() => act(settleOnline), 500);
@@ -224,8 +281,8 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
 
   const clearError = useCallback(() => setError(null), []);
   const value = useMemo<Store>(
-    () => ({ state: state as AppState, act, savedAt, reset: () => {}, mode: "cloud", saving: pending > 0, error, clearError }),
-    [state, act, savedAt, pending, error, clearError],
+    () => ({ state: state as AppState, act, savedAt, reset: () => {}, mode: "cloud", saving: pending > 0, error, clearError, billing }),
+    [state, act, savedAt, pending, error, clearError, billing],
   );
 
   if (!state) {
@@ -255,6 +312,29 @@ function usePortalSync(orgId: string, state: AppState | null) {
     const t = setTimeout(() => {
       const writes = portalWrites(state, ids, saved);
       if (writes.length) commitWrites(firebase().db, orgId, writes).catch((e) => console.warn("Member app sync:", (e as Error).message));
+    }, 700);
+    return () => clearTimeout(t);
+  }, [orgId, state, ids, saved]);
+}
+
+/** Keeps each caseworker's partner portal page matching the records, like usePortalSync. */
+function usePartnerSync(orgId: string, state: AppState | null) {
+  const [ids, setIds] = useState<string[] | null>(null);
+  const [saved, setSaved] = useState<Map<string, unknown> | null>(null);
+
+  useEffect(() => {
+    const quiet = (e: Error) => console.warn("Partner portal sync:", e.message);
+    const { db } = firebase();
+    const a = watchCaseworkers(db, orgId, ({ caseworkers, invites }) => setIds([...new Set([...caseworkers.map((c) => c.personId), ...invites.map((i) => i.personId)])]), quiet);
+    const b = watchPartnerPages(db, orgId, setSaved, quiet);
+    return () => { a(); b(); };
+  }, [orgId]);
+
+  useEffect(() => {
+    if (!state || !ids || !saved) return;
+    const t = setTimeout(() => {
+      const writes = partnerWrites(state, ids, saved);
+      if (writes.length) commitWrites(firebase().db, orgId, writes).catch((e) => console.warn("Partner portal sync:", (e as Error).message));
     }, 700);
     return () => clearTimeout(t);
   }, [orgId, state, ids, saved]);

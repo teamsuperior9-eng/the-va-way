@@ -10,6 +10,7 @@ import { markPostMessaged } from "@/lib/ops-grow";
 import type { LeadStatus } from "@/lib/types";
 import { Icon } from "@/components/Icon";
 import { EmailButton } from "@/components/Email";
+import { LandlordAnswers } from "./LandlordAnswers";
 import { SOURCE_LABEL, fmtDate, money } from "@/components/ui";
 
 const OUTCOMES: Exclude<LeadStatus, "new" | "deal">[] = ["interested", "call_back", "voicemail", "no_answer", "not_interested"];
@@ -78,6 +79,7 @@ export function LeadPanel({ row, onDone, onDeal }: { row: LeadRow; onDone: (m: s
           <div className="rounded-[14px] bg-[#f4f8f6] p-3 text-[13.5px] leading-relaxed">
             <b>What to say:</b> &ldquo;Hi, I run a small company that leases whole houses for the long term and rents the rooms to working adults and veterans. We pay on time every month and handle the upkeep. Would you be open to that?&rdquo;
           </div>
+          <LandlordAnswers />
           <fieldset className="flex flex-col gap-2 border-0 p-0">
             <legend className="field mb-2">How did the call go?</legend>
             <div className="flex flex-wrap gap-2">

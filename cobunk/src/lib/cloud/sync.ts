@@ -9,6 +9,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  serverTimestamp,
   setDoc,
   where,
   writeBatch,
@@ -17,7 +18,8 @@ import {
 } from "firebase/firestore";
 import type { AppState, Org, Repair } from "../types";
 import { LISTS, ORDER, allWrites, assemble, fromDoc, newCompanyState, recordId, type ListKey, type Orders, type Write } from "./state";
-import { newOrgId, normEmail, type Home, type Invite, type Member, type Membership, type Resident, type ResidentInvite, type TeamRole } from "./team";
+import { newOrgId, normEmail, type Caseworker, type CaseworkerInvite, type Home, type Invite, type Member, type Membership, type PartnerHome, type Resident, type ResidentInvite, type TeamRole } from "./team";
+import type { PartnerPage, ReferralDoc } from "../partner";
 import type { Portal } from "../portal";
 
 type Rec = Record<string, unknown>;
@@ -60,13 +62,13 @@ export async function myInvites(db: Firestore, email: string): Promise<(Invite &
   return snap.docs.map((d) => ({ ...(d.data() as Invite), orgId: d.ref.parent.parent?.id ?? "" })).filter((i) => i.orgId);
 }
 
-/** Creates a company with you as its owner, empty or with the sample records. Returns its id. */
+/** Creates a company with you as its owner, empty or with the sample records. Its free trial starts now. Returns its id. */
 export async function createCompany(db: Firestore, me: Me, input: { name: string; city: string; sample: boolean }) {
   const orgId = newOrgId(input.name);
   const now = new Date().toISOString();
   const org: Org = { id: orgId, name: input.name.trim(), city: input.city.trim(), ownerName: me.name };
   const first = writeBatch(db);
-  first.set(doc(db, "orgs", orgId), { name: org.name, city: org.city, ownerName: org.ownerName, createdBy: me.uid, createdAt: now });
+  first.set(doc(db, "orgs", orgId), { name: org.name, city: org.city, ownerName: org.ownerName, createdBy: me.uid, createdAt: now, trialStart: serverTimestamp() });
   const member: Member = { uid: me.uid, email: normEmail(me.email), name: me.name, role: "owner", joinedAt: now };
   first.set(doc(db, "orgs", orgId, "members", me.uid), member);
   await first.commit();
@@ -246,4 +248,86 @@ export function watchPortal(db: Firestore, orgId: string, personId: string, onCh
 /** A member sends a repair request. It lands in the team's Upkeep list, newest first. */
 export async function sendRepair(db: Firestore, orgId: string, r: Repair) {
   await setDoc(doc(db, "orgs", orgId, "repairs", r.id), { ...r, [ORDER]: -Date.now() });
+}
+
+// ---------- caseworkers and the partner portal ----------
+
+/** Companies whose partner portal you use, with the person record that's you. */
+export async function myPartnerHomes(db: Firestore, uid: string): Promise<PartnerHome[]> {
+  const snap = await getDocs(query(collectionGroup(db, "caseworkers"), where("uid", "==", uid)));
+  const out: PartnerHome[] = [];
+  for (const d of snap.docs) {
+    const orgId = d.ref.parent.parent?.id;
+    if (!orgId) continue;
+    const org = await getDoc(doc(db, "orgs", orgId));
+    out.push({ orgId, orgName: String(org.data()?.name ?? "Housing partner"), personId: String(d.data().personId) });
+  }
+  return out.sort((a, b) => a.orgName.localeCompare(b.orgName));
+}
+
+/** Partner portal invites waiting for this email address. */
+export async function myCaseworkerInvites(db: Firestore, email: string): Promise<(CaseworkerInvite & { orgId: string })[]> {
+  const snap = await getDocs(query(collectionGroup(db, "caseworkerInvites"), where("email", "==", normEmail(email))));
+  return snap.docs.map((d) => ({ ...(d.data() as CaseworkerInvite), orgId: d.ref.parent.parent?.id ?? "" })).filter((i) => i.orgId);
+}
+
+export async function acceptCaseworkerInvite(db: Firestore, me: Me, invite: CaseworkerInvite & { orgId: string }) {
+  const batch = writeBatch(db);
+  const c: Caseworker = { uid: me.uid, email: normEmail(me.email), name: me.name, personId: invite.personId, joinedAt: new Date().toISOString() };
+  batch.set(doc(db, "orgs", invite.orgId, "caseworkers", me.uid), c);
+  batch.delete(doc(db, "orgs", invite.orgId, "caseworkerInvites", normEmail(me.email)));
+  await batch.commit();
+}
+
+export async function sendCaseworkerInvite(db: Firestore, orgId: string, invite: CaseworkerInvite) {
+  await setDoc(doc(db, "orgs", orgId, "caseworkerInvites", normEmail(invite.email)), { ...invite, email: normEmail(invite.email) });
+}
+
+export async function deleteCaseworkerInvite(db: Firestore, orgId: string, email: string) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "orgs", orgId, "caseworkerInvites", normEmail(email)));
+  await batch.commit();
+}
+
+export async function removeCaseworker(db: Firestore, orgId: string, uid: string) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "orgs", orgId, "caseworkers", uid));
+  await batch.commit();
+}
+
+/** Caseworkers with access and open invites, kept up to date (for the team). */
+export function watchCaseworkers(db: Firestore, orgId: string, onChange: (r: { caseworkers: Caseworker[]; invites: CaseworkerInvite[] }) => void, onError: (e: Error) => void) {
+  let caseworkers: Caseworker[] = [];
+  let invites: CaseworkerInvite[] = [];
+  const got = new Set<string>();
+  const send = () => { if (got.size === 2) onChange({ caseworkers, invites }); };
+  const a = onSnapshot(collection(db, "orgs", orgId, "caseworkers"), (s) => { caseworkers = s.docs.map((d) => d.data() as Caseworker); got.add("c"); send(); }, onError);
+  const b = onSnapshot(collection(db, "orgs", orgId, "caseworkerInvites"), (s) => { invites = s.docs.map((d) => d.data() as CaseworkerInvite); got.add("i"); send(); }, onError);
+  return () => { a(); b(); };
+}
+
+/** Every caseworker's page, by person (for the team, which keeps them current). */
+export function watchPartnerPages(db: Firestore, orgId: string, onChange: (docs: Map<string, unknown>) => void, onError: (e: Error) => void) {
+  return onSnapshot(collection(db, "orgs", orgId, "partnerPages"), (s) => onChange(new Map(s.docs.map((d) => [d.id, d.data()]))), onError);
+}
+
+/** One caseworker's own page (for the caseworker). Null until a team app has written it. */
+export function watchPartnerPage(db: Firestore, orgId: string, personId: string, onChange: (p: PartnerPage | null) => void, onError: (e: Error) => void) {
+  return onSnapshot(doc(db, "orgs", orgId, "partnerPages", personId), (s) => onChange(s.exists() ? (s.data() as PartnerPage) : null), onError);
+}
+
+/** A caseworker sends a referral. */
+export async function sendReferral(db: Firestore, r: ReferralDoc) {
+  await setDoc(doc(db, "orgs", r.orgId, "partnerReferrals", r.id), r);
+}
+
+/** Referrals waiting to be added to the waitlist (for the team). */
+export function watchReferrals(db: Firestore, orgId: string, onChange: (refs: ReferralDoc[]) => void, onError: (e: Error) => void) {
+  return onSnapshot(collection(db, "orgs", orgId, "partnerReferrals"), (s) => onChange(s.docs.map((d) => d.data() as ReferralDoc)), onError);
+}
+
+export async function clearReferrals(db: Firestore, orgId: string, ids: string[]) {
+  const batch = writeBatch(db);
+  for (const id of ids) batch.delete(doc(db, "orgs", orgId, "partnerReferrals", id));
+  await batch.commit();
 }

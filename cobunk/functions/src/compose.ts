@@ -5,7 +5,7 @@
 // recipient (looked up from the person or invite record, never taken from the app), the
 // "Company via CoBunk" sender, a reply-to of the team member who sent it, and the footer.
 
-export type MailKind = "message" | "invite" | "memberInvite";
+export type MailKind = "message" | "invite" | "memberInvite" | "partnerInvite";
 /** queued: saved by the app. sending: the server took it. sent / failed / blocked: done. */
 export type MailStatus = "queued" | "sending" | "sent" | "failed" | "blocked";
 export type TeamRole = "owner" | "va" | "manager" | "bookkeeper";
@@ -40,7 +40,7 @@ export const TEXT_MAX = 10000;
 export function canSend(kind: MailKind, role: TeamRole | undefined): boolean {
   if (!role) return false;
   if (kind === "invite") return role === "owner";
-  if (kind === "memberInvite") return role === "owner" || role === "va" || role === "manager";
+  if (kind === "memberInvite" || kind === "partnerInvite") return role === "owner" || role === "va" || role === "manager";
   return true;
 }
 

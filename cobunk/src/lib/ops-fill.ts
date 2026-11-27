@@ -26,6 +26,8 @@ export type NewApplicant = {
   caseworkerId?: string;
   wantsBy?: string;
   note?: string; // accommodations only: never diagnoses or medical details
+  /** Fixed ids for a new person and placement (a referral from the partner portal), so it's added once. */
+  ids?: { person: string; placement: string };
 };
 
 /** Adds someone to the waitlist. Reuses the person if the phone or email is already saved. */
@@ -34,7 +36,7 @@ export function addApplicant(s: AppState, input: NewApplicant, now: string): { s
   let person = findPerson(s, input.phone, input.email);
   const reused = !!person;
   if (!person) {
-    person = { id: uid("p"), orgId: s.org.id, name: input.name.trim(), phone: input.phone?.trim() || undefined, email: input.email?.trim() || undefined, textOk: input.textOk, roles: ["applicant"], createdAt: now };
+    person = { id: input.ids?.person ?? uid("p"), orgId: s.org.id, name: input.name.trim(), phone: input.phone?.trim() || undefined, email: input.email?.trim() || undefined, textOk: input.textOk, roles: ["applicant"], createdAt: now };
     state = { ...state, people: [...state.people, person] };
   } else if (!person.roles.includes("applicant")) {
     state = updatePerson(state, person.id, { roles: [...person.roles, "applicant"] });
@@ -43,7 +45,7 @@ export function addApplicant(s: AppState, input: NewApplicant, now: string): { s
   if (live) return { state, placementId: live.id, reused };
   const cw = state.people.find((p) => p.id === input.caseworkerId);
   const pl: Placement = {
-    id: uid("pl"),
+    id: input.ids?.placement ?? uid("pl"),
     orgId: s.org.id,
     personId: person.id,
     source: input.source,

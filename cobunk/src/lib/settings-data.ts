@@ -119,7 +119,7 @@ export const INTEGRATIONS: Integration[] = [
   { key: "gcal", name: "Google Calendar", does: "Two-way sync for tours, move-ins and inspections" },
   { key: "quickbooks", name: "QuickBooks", does: "Send rent, bills and profit by house" },
   { key: "background", name: "Background checks", does: "Applicant consent and the report, on the placement" },
-  { key: "padsplit", name: "PadSplit", does: "Import payout reports (CSV, no live link)" },
+  { key: "padsplit", name: "PadSplit", does: "Import payouts and rooms from a CSV in Money › Import PadSplit (no live link)" },
   { key: "rentcast", name: "RentCast", does: "Houses listed for rent in your area, and who owns a house, for Leads → Find leads", note: "Each search or owner lookup is one of your company's 40 a month. It gives owners' names and mailing addresses, not phone numbers.", built: { href: "/leads/find", cta: "Find leads" } },
   { key: "lob", name: "Lob", does: "Postcards and letters to owners" },
   { key: "facebook", name: "Facebook finder extension", does: "Searches Facebook in its own window. You send every message yourself." },

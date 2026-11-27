@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { sendEmailVerification } from "firebase/auth";
 import { cloudEnabled, firebase } from "@/lib/cloud/firebase";
 import { useAccount } from "@/lib/cloud/auth";
-import { acceptInvite, acceptResidentInvite, createCompany, deleteInvite, deleteResidentInvite } from "@/lib/cloud/sync";
+import { acceptCaseworkerInvite, acceptInvite, acceptResidentInvite, createCompany, deleteCaseworkerInvite, deleteInvite, deleteResidentInvite } from "@/lib/cloud/sync";
 import { ROLE_LABEL } from "@/lib/cloud/team";
 
 export default function StartPage() {
@@ -26,10 +26,14 @@ export default function StartPage() {
   if (!acc?.ready || !acc.user || !acc.me) {
     return <section className="card muted text-center text-[14.5px]" role="status">Checking your account…</section>;
   }
-  const { user, me, invites, memberships, homes, memberInvites, refresh, switchOrg, signOut } = acc;
-  const anyInvites = invites.length + memberInvites.length > 0;
-  // People who rent a room and don't run a company see the company form folded away.
-  const memberOnly = !memberships.length && (homes.length > 0 || memberInvites.length > 0);
+  const { user, me, invites, memberships, homes, memberInvites, partnerHomes, partnerInvites, refresh, switchOrg, signOut } = acc;
+  const anyInvites = invites.length + memberInvites.length + partnerInvites.length > 0;
+  // Members and caseworkers who don't run a company see the company form folded away.
+  const memberOnly = !memberships.length && (homes.length + memberInvites.length + partnerHomes.length + partnerInvites.length > 0);
+  const openPartner = (orgId: string) => {
+    localStorage.setItem(`cobunk:partner:${user.uid}`, orgId);
+    router.push("/partner");
+  };
   const openHome = (orgId: string) => {
     localStorage.setItem(`cobunk:home:${user.uid}`, orgId);
     router.push("/my");
@@ -98,6 +102,30 @@ export default function StartPage() {
               <button className="btn sm pri" disabled={!!busy || needsVerify} onClick={() => run(`mjoin-${i.orgId}`, async () => { await acceptResidentInvite(firebase().db, me, i); await refresh(); openHome(i.orgId); })}>
                 {busy === `mjoin-${i.orgId}` ? "Opening…" : "Open my member app"}
               </button>
+            </div>
+          ))}
+          {partnerInvites.map((i) => (
+            <div key={`p-${i.orgId}`} className="flex flex-wrap items-center gap-3 rounded-[12px] border border-[var(--line)] p-3">
+              <div className="min-w-0 flex-1">
+                <b className="block">{i.orgName}</b>
+                <span className="muted text-[13px]">Partner portal · their open beds and your referrals{i.invitedBy ? ` · from ${i.invitedBy}` : ""}</span>
+              </div>
+              <button className="btn sm" disabled={!!busy} onClick={() => run(`pno-${i.orgId}`, async () => { await deleteCaseworkerInvite(firebase().db, i.orgId, i.email); await refresh(); })}>Decline</button>
+              <button className="btn sm pri" disabled={!!busy || needsVerify} onClick={() => run(`pjoin-${i.orgId}`, async () => { await acceptCaseworkerInvite(firebase().db, me, i); await refresh(); openPartner(i.orgId); })}>
+                {busy === `pjoin-${i.orgId}` ? "Opening…" : "Open the partner portal"}
+              </button>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
+      {partnerHomes.length ? (
+        <section className="card flex flex-col gap-2">
+          <h2>Partner portals</h2>
+          {partnerHomes.map((h) => (
+            <div key={h.orgId} className="flex items-center gap-3 border-b border-[#f0f2f1] py-2 last:border-0">
+              <div className="min-w-0 flex-1"><b>{h.orgName}</b> <span className="muted text-[13px]">· open beds and your referrals</span></div>
+              <button className="btn sm" onClick={() => openPartner(h.orgId)}>Open</button>
             </div>
           ))}
         </section>
