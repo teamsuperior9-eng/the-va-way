@@ -328,8 +328,8 @@ export function removeFile(s: AppState, id: string): AppState {
 
 // ---------- inbox ----------
 
-export function logMessage(s: AppState, m: Omit<Message, "id" | "orgId" | "read"> & { read?: boolean }): AppState {
-  const msg: Message = { read: m.dir === "out", ...m, id: uid("msg"), orgId: s.org.id };
+export function logMessage(s: AppState, m: Omit<Message, "id" | "orgId" | "read"> & { read?: boolean; id?: string }): AppState {
+  const msg: Message = { read: m.dir === "out", ...m, id: m.id ?? uid("msg"), orgId: s.org.id };
   let state: AppState = { ...s, messages: [...s.messages, msg] };
   if (m.dir === "out") {
     // Texts and emails get their own kinds, so the day's outreach counts them.

@@ -3,6 +3,7 @@ import { INTEGRATIONS } from "@/lib/settings-data";
 import { StripeConnect } from "@/components/StripeConnect";
 import { TwilioConnect } from "@/components/contact/TwilioConnect";
 import { WebFormSettings } from "@/components/WebFormSettings";
+import { ResendSettings } from "@/components/ResendSettings";
 
 export default function IntegrationsPage() {
   const MAIN = ["email", "rentcast", "stripe", "twilio"];
@@ -28,6 +29,7 @@ export default function IntegrationsPage() {
         ))}
       </div>
       <WebFormSettings />
+      <ResendSettings />
       <section className="card !p-0">
         <div className="overflow-x-auto"><table className="tbl">
           <thead><tr><th>Connection</th><th>What it does</th><th>Arrives</th></tr></thead>

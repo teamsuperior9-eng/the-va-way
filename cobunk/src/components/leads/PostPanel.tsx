@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { postCheck } from "@/lib/grow";
-import { markPostMessaged, savePost, updatePost } from "@/lib/ops-grow";
+import { postSite, savePost, updatePost } from "@/lib/ops-grow";
+import { listingUrlOf, postMessaged } from "@/lib/follow-ups";
+import { CopyOpen } from "./CopyOpen";
 import type { FbPost } from "@/lib/types";
 import { TextField, fmtDate, money } from "@/components/ui";
+import { ListingOwner } from "./ListingOwner";
 
 /** A Facebook post: what it says, the deal check, your first message, and making it a lead. */
 export function PostPanel({ p, onDone }: { p: FbPost; onDone: (m: string) => void }) {
@@ -13,7 +16,7 @@ export function PostPanel({ p, onDone }: { p: FbPost; onDone: (m: string) => voi
   const ck = postCheck(state, p);
   const [draft, setDraft] = useState(p.draft ?? "");
   const [saving, setSaving] = useState(false);
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(p.address ?? "");
   const [owner, setOwner] = useState(p.author);
   const [phone, setPhone] = useState(p.phone ?? "");
   const [email, setEmail] = useState(p.email ?? "");
@@ -31,7 +34,9 @@ export function PostPanel({ p, onDone }: { p: FbPost; onDone: (m: string) => voi
       <blockquote className="rounded-[14px] bg-[#f6f8f7] p-3 text-[14px] italic">&ldquo;{p.text}&rdquo;</blockquote>
       <div className="grid gap-3">
         <div className="rounded-[14px] border border-[var(--line)] p-3"><span className={`chip ${ck.tone}`}>{ck.label}{ck.profit && ck.profit > 0 ? ` · about ${money(ck.profit)}/mo` : ""}</span><p className="muted mt-1.5 text-[13px]">{ck.why}</p></div>
-        <div className="rounded-[14px] border border-[var(--line)] p-3"><b className="text-[13.5px]">Contact</b><p className="muted mt-1 text-[13px]">{p.phone || p.email ? `${[p.phone, p.email].filter(Boolean).join(" · ")} from the post.` : "Facebook message only. Ask for a phone number in your first message."}</p></div>
+        <div className="rounded-[14px] border border-[var(--line)] p-3"><b className="text-[13.5px]">Contact</b><p className="muted mt-1 text-[13px]">{p.phone || p.email ? `${[p.phone, p.email].filter(Boolean).join(" · ")} from the post.` : (p.site && p.site !== "facebook" ? `No phone or email in the listing. Reply on ${postSite(p)} and ask for a number.` : "Facebook message only. Ask for a phone number in your first message.")}</p></div>
+        {p.site ? <div className={`rounded-[14px] border p-3 ${p.who === "agent" ? "border-[#f1b5b5] bg-[var(--red-l)]" : "border-[var(--line)]"}`}><b className="text-[13.5px]">Listed by: {p.who === "agent" ? "an agent or management" : p.who === "not_house" ? "someone renting a single room" : p.whoFrom ? "a private owner" : "not stated"}</b><p className="muted mt-1 text-[13px]">{p.whoFrom ? <>The listing says &ldquo;{p.whoFrom}&rdquo;.</> : "The listing didn't say. Ask in your first message."}{p.who === "agent" ? " The course contacts private owners only: skip it unless the owner answers you directly." : ""}</p></div> : null}
+        {p.address && p.who !== "not_house" ? <ListingOwner address={[p.address, p.city, p.state, p.zip].filter(Boolean).join(", ")} /> : null}
       </div>
 
       {p.who !== "not_house" ? (
@@ -39,10 +44,10 @@ export function PostPanel({ p, onDone }: { p: FbPost; onDone: (m: string) => voi
           <label className="field">First message (a template: read it and make it yours)
             <textarea className="input min-h-[110px] py-2" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== p.draft) act((s) => updatePost(s, p.id, { draft })); }} />
           </label>
-          <div className="flex flex-wrap gap-2">
-            <button className="btn" disabled={!draft.trim()} onClick={() => { navigator.clipboard?.writeText(draft); onDone("Copied. Paste it into Facebook Messenger and send it yourself."); }}>Copy for Facebook</button>
-            {p.url ? <a className="btn" href={p.url} target="_blank" rel="noreferrer">Open the post</a> : <span className="faint self-center text-[12.5px]">{p.sample ? "Sample post: no link." : "No link saved."}</span>}
-            {p.status !== "messaged" ? <button className="btn pri" onClick={() => { act((s, now) => markPostMessaged(s, p.id, now)); onDone("Marked as messaged."); }}>I sent it</button> : <span className="chip y self-center">Messaged</span>}
+          <div className="flex flex-wrap items-start gap-2">
+            <CopyOpen text={draft} url={listingUrlOf(undefined, p)} where={p.site && p.site !== "facebook" ? "the listing" : "the post"} disabled={!draft.trim()} onCopied={onDone}
+              onSent={() => { if (draft !== p.draft) act((s) => updatePost(s, p.id, { draft })); act((s, now) => postMessaged(s, p.id, now)); onDone("Logged. Nudges are set for day 2 and day 5 if they don't answer."); }} />
+            {p.status !== "messaged" ? <button className="btn" onClick={() => { act((s, now) => postMessaged(s, p.id, now)); onDone("Marked as messaged. Nudges are set for day 2 and day 5."); }}>I sent it</button> : <span className="chip y self-center">Messaged</span>}
           </div>
         </>
       ) : <p className="muted text-[14px]">This post rents a single room, not a whole house, so it was skipped.</p>}
@@ -54,7 +59,7 @@ export function PostPanel({ p, onDone }: { p: FbPost; onDone: (m: string) => voi
           <button className="btn sm pri" onClick={() => setSaving(!saving)}>Make it a lead</button>
         ) : null}
         <span className="mr-auto" />
-        {p.status === "skipped" ? <button className="btn sm ghost" onClick={() => act((s) => updatePost(s, p.id, { status: p.leadId ? "saved" : "new" }))}>Restore</button> : !lead ? <button className="btn sm ghost" onClick={() => { act((s) => updatePost(s, p.id, { status: "skipped" })); onDone("Skipped."); }}>Not a fit</button> : null}
+        {p.status === "skipped" ? <button className="btn sm ghost" onClick={() => act((s) => updatePost(s, p.id, { status: p.leadId ? "saved" : "new" }))}>Restore</button> : !lead ? <button className="btn sm ghost" onClick={() => { act((s) => updatePost(s, p.id, { status: "skipped" })); onDone("Skipped."); }}>{p.who === "agent" ? "Skip: not a private owner" : "Not a fit"}</button> : null}
       </div>
       {saving && !lead ? (
         <div className="grid gap-3 rounded-[14px] border border-[var(--acc)] p-3">

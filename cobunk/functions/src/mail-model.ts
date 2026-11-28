@@ -1,0 +1,378 @@
+// Email through each company's own Resend account: the shapes and the pure rules, shared with the
+// app (sample mode, the Settings checklist, the Inbox) and tested on their own. No server imports.
+//
+// The pieces, each in its own file:
+//   mail-model.ts     this file: records, threading, Reply-To, spam, the checklist, plain errors
+//   resend-api.ts     the calls to Resend's REST API with the company's own key (fetch only)
+//   svix.ts           the webhook signature check
+//   inbound.ts        reading one received email (plain text, forwards, relays)
+//   zillow-alert.ts   Zillow saved-search alerts, filed as New finds
+//   mail-account.ts   connectResend, disconnectResend, resendSetup, saveMailbox (owner only)
+//   mail-inbound.ts   the inboundEmail webhook, its event log and the retry schedule
+//   mail-reply.ts     sendEmailReply: one reply, sent when a person presses Send
+//
+// Firestore:
+//   resendAccounts/{orgId}            the key and the webhook's signing secret, sealed. No rule allows it.
+//   resendEvents/{orgId}_{svixId}     one webhook event, written before the 200. No rule allows it.
+//   orgs/{orgId}/mail/status          what Settings shows: domains, their DNS records, the webhook. Team reads.
+//   orgs/{orgId}/mailboxes/{id}       sending addresses and receiving routes. Team reads; owners change them through saveMailbox.
+//   orgs/{orgId}/emailThreads/{id}    one conversation. Team reads; may change only its folder, unread count and lead.
+//   orgs/{orgId}/emailMessages/{id}   one email in or out, plain text. Team reads.
+//   orgs/{orgId}/inboundEmails/{id}   a received email for the team's app to add to the lead's thread (inbound.ts).
+//
+// Resend docs followed (read 2026-11-28):
+//   https://resend.com/docs/api-reference/domains/list-domains      GET /domains: id, name, status, capabilities
+//   https://resend.com/docs/api-reference/domains/get-domain        GET /domains/{id}: records[] {record, name, type, value, priority, status, ttl}
+//   https://resend.com/docs/api-reference/domains/update-domain     PATCH /domains/{id} {capabilities: {receiving: "enabled"}}
+//   https://resend.com/docs/api-reference/domains/create-domain     POST /domains {name, capabilities: {sending: "disabled", receiving: "enabled"}}
+//   https://resend.com/docs/api-reference/webhooks/list-webhooks    GET /webhooks: id, endpoint, events, status
+//   https://resend.com/docs/api-reference/webhooks/create-webhook   POST /webhooks {endpoint, events} → {id, signing_secret}
+//   https://resend.com/docs/api-reference/webhooks/update-webhook   PATCH /webhooks/{id} {endpoint, events, status}
+//   https://resend.com/docs/api-reference/webhooks/get-webhook      GET /webhooks/{id} → signing_secret
+//   https://resend.com/docs/api-reference/emails/send-email         POST /emails {from, to, subject, text, reply_to, headers}, Idempotency-Key
+//   https://resend.com/docs/api-reference/emails/retrieve-received-email  headers, message_id, authentication {spf, dkim, dmarc}, attachments[].size
+//   https://resend.com/docs/dashboard/receiving/custom-domains      MX on a subdomain; it must be the lowest priority
+//   https://resend.com/docs/dashboard/receiving/introduction        every account's <id>.resend.app address
+//   https://resend.com/docs/webhooks/event-types                    the event names below
+//   https://resend.com/docs/api-reference/errors                    error names and statuses
+
+import { okDomain, parseAddress } from "./inbound";
+
+export const MAIL_LIMITS = { subject: 300, text: 20_000, snippet: 160, references: 20, mailboxes: 20, name: 80, to: 10 } as const;
+
+/** The events CoBunk's webhook asks Resend for: mail in, and what happened to mail out. */
+export const WEBHOOK_EVENTS = ["email.received", "email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed", "email.delivery_delayed"] as const;
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+
+export type MailFolder = "inbox" | "other" | "spam" | "done";
+export const FOLDERS: { id: MailFolder; label: string }[] = [
+  { id: "inbox", label: "Inbox" },
+  { id: "other", label: "Other" },
+  { id: "spam", label: "Spam" },
+  { id: "done", label: "Done" },
+];
+
+export type DnsRecord = { record: string; name: string; type: string; value: string; priority?: number; ttl?: string; status?: string };
+export type MailDomain = {
+  id: string;
+  name: string;
+  /** Resend's status: not_started, pending, verified, failed, temporary_failure. */
+  status: string;
+  region?: string;
+  sending: "enabled" | "disabled";
+  receiving: "enabled" | "disabled";
+  records: DnsRecord[];
+};
+export type WebhookState = { state: "on" | "off" | "missing"; id?: string; endpoint?: string; events?: string[]; at?: string };
+
+/** orgs/{orgId}/mail/status. Only the functions write it. */
+export type MailStatusDoc = {
+  connected: boolean;
+  keyEnd?: string;
+  connectedAt?: string;
+  connectedBy?: string;
+  domains: MailDomain[];
+  webhook?: WebhookState;
+  checkedAt?: string;
+  /** The last thing that went wrong, in plain words. */
+  problem?: string;
+  sample?: boolean;
+};
+
+/**
+ * orgs/{orgId}/mailboxes/{id}. An identity is an address the company sends from (on a verified
+ * sending domain), with the name people see. A receiving route is an address that receives
+ * through Resend (a receiving domain, or the account's <id>.resend.app address); a test email
+ * with its verify token proves it does.
+ */
+export type MailboxDoc = {
+  id: string;
+  kind: "identity" | "receiving";
+  address: string;
+  /** Identity: the name in From. */
+  name?: string;
+  domain: string;
+  isDefault?: boolean;
+  /** Receiving: the code a test email carries, "CB-VERIFY-" and 12 hex characters. */
+  verifyToken?: string;
+  verifiedAt?: string;
+  /** Identity: an email to this very address reached CoBunk, so replies can come straight back to it. */
+  receivesAt?: string;
+  createdAt: string;
+  createdBy?: string;
+  sample?: boolean;
+};
+
+export type EmailThreadDoc = {
+  id: string;
+  orgId: string;
+  subject: string;
+  folder: MailFolder;
+  unread: number;
+  count: number;
+  lastAt: string;
+  lastFrom: string;
+  lastFromName?: string;
+  snippet: string;
+  /** The other side's addresses, for the list. */
+  people: string[];
+  /** The mailbox it came in on or went out from. */
+  mailboxId?: string;
+  /** Set by the team (Link to a lead) or by the app when it matched the sender. */
+  personId?: string;
+  leadId?: string;
+  sample?: boolean;
+};
+
+export type DeliveryStatus = "sending" | "sent" | "delivery_delayed" | "delivered" | "bounced" | "complained" | "failed";
+
+export type EmailMessageDoc = {
+  id: string;
+  orgId: string;
+  threadId: string;
+  dir: "in" | "out";
+  from: string;
+  fromName?: string;
+  to: string[];
+  cc?: string[];
+  subject: string;
+  /** Plain text, quoted history kept for the reader. HTML is never stored or shown. */
+  text: string;
+  /** Names and sizes only: attachments aren't downloaded. */
+  attachments: { name: string; size?: number }[];
+  /** The RFC Message-ID, without its angle brackets. Sent mail learns it from Resend's events. */
+  messageId?: string;
+  references?: string[];
+  at: string;
+  /** Resend's email id. */
+  emailId?: string;
+  /** Received: the sender's Reply-To, where a reply goes. */
+  replyTo?: string;
+  status?: DeliveryStatus;
+  sentBy?: string;
+  spam?: boolean;
+  auth?: { spf?: string; dkim?: string; dmarc?: string };
+  /** The CoBunk intake id (inboundEmails/{id}), so the app can find the lead's message. */
+  intakeId?: string;
+  sample?: boolean;
+};
+
+// ---------- keys, domains, the webhook ----------
+
+/** A Resend API key: "re_" and letters, numbers and underscores. Checked before Resend is asked. */
+export const okResendKey = (x: unknown): x is string => typeof x === "string" && /^re_[A-Za-z0-9_]{16,200}$/.test(x.trim());
+export const keyEnd = (key: string) => key.trim().slice(-4);
+
+export const RESEND_APP = /\.resend\.app$/i;
+/** The account's own Resend-managed address domain, "<id>.resend.app". */
+export const okResendApp = (domain: string) => /^[a-z0-9-]{3,63}\.resend\.app$/i.test(domain);
+
+type RawRecord = { record?: unknown; name?: unknown; type?: unknown; value?: unknown; priority?: unknown; ttl?: unknown; status?: unknown };
+type RawDomain = { id?: unknown; name?: unknown; status?: unknown; region?: unknown; capabilities?: { sending?: unknown; receiving?: unknown }; records?: unknown };
+
+const str = (x: unknown, max = 500) => (typeof x === "string" ? x.slice(0, max) : "");
+
+/** A domain from Resend, with only the fields CoBunk shows. */
+export function toDomain(raw: RawDomain): MailDomain | null {
+  const id = str(raw.id, 100);
+  const name = str(raw.name, 120).toLowerCase();
+  if (!id || !name) return null;
+  const records = (Array.isArray(raw.records) ? (raw.records as RawRecord[]) : []).slice(0, 20).map((r): DnsRecord => ({
+    record: str(r.record, 40), name: str(r.name, 255), type: str(r.type, 10), value: str(r.value, 2000),
+    ...(typeof r.priority === "number" ? { priority: r.priority } : {}),
+    ...(typeof r.ttl === "string" ? { ttl: str(r.ttl, 20) } : {}),
+    ...(typeof r.status === "string" ? { status: str(r.status, 40) } : {}),
+  }));
+  return {
+    id, name, status: str(raw.status, 40) || "not_started", ...(typeof raw.region === "string" ? { region: str(raw.region, 30) } : {}),
+    sending: raw.capabilities?.sending === "disabled" ? "disabled" : "enabled",
+    receiving: raw.capabilities?.receiving === "enabled" ? "enabled" : "disabled",
+    records,
+  };
+}
+
+/** Receiving's MX record: Resend labels it "Receiving". (Sending has an MX too, on "send", labelled SPF.) */
+const isReceiving = (r: DnsRecord) => /receiv/i.test(r.record) || (r.type === "MX" && /inbound|receive/i.test(r.value));
+export const receivingRecords = (d: MailDomain) => d.records.filter(isReceiving);
+export const sendingRecords = (d: MailDomain) => d.records.filter((r) => !isReceiving(r));
+export const verified = (status?: string) => status === "verified";
+
+const TWO_PART_TLDS = /\.(co|com|org|net|gov|ac|edu)\.[a-z]{2}$/i;
+/** example.com or example.co.uk: an MX record here moves all of that domain's email to Resend. */
+export function isRootDomain(name: string): boolean {
+  const labels = name.toLowerCase().split(".").filter(Boolean);
+  return labels.length <= (TWO_PART_TLDS.test(name) ? 3 : 2);
+}
+
+/** A receiving subdomain the person types: "mail" under "example.com" is "mail.example.com". */
+export function receivingName(sub: string, parent: string): string | null {
+  const s = sub.trim().toLowerCase().replace(/\.$/, "");
+  const name = s.endsWith(`.${parent}`) ? s : `${s}.${parent}`;
+  return okDomain(name) && !isRootDomain(name) && name.endsWith(`.${parent}`) ? name : null;
+}
+
+/** Where Resend sends this company's events. The company is in the address, so one secret is checked. */
+export const webhookEndpoint = (base: string, orgId: string) => `${base.replace(/\/+$/, "")}/inboundEmail?org=${encodeURIComponent(orgId)}`;
+
+type RawWebhook = { id?: unknown; endpoint?: unknown; events?: unknown; status?: unknown };
+/**
+ * What ensureInboxWebhook does with the account's webhooks: keep the one already pointing here,
+ * fix it (events or turned off), or make one.
+ */
+export function webhookPlan(list: RawWebhook[], endpoint: string): { action: "create" } | { action: "keep" | "update"; id: string } {
+  const mine = list.find((w) => w.endpoint === endpoint && typeof w.id === "string");
+  if (!mine) return { action: "create" };
+  const events = Array.isArray(mine.events) ? mine.events : [];
+  const complete = WEBHOOK_EVENTS.every((e) => events.includes(e));
+  return { action: complete && mine.status !== "disabled" ? "keep" : "update", id: mine.id as string };
+}
+
+export const okSigningSecret = (x: unknown): x is string => typeof x === "string" && /^whsec_[A-Za-z0-9+/=]{16,200}$/.test(x);
+
+/** Resend's error, in words a person can act on. Never includes the key. */
+export function friendlyResend(status: number, name: string, message: string): string {
+  const m = `${name} ${message}`.toLowerCase();
+  if (status === 401 && /restricted/.test(m)) return "That key can only send email. In Resend → API Keys, make a key with Full access and paste it here.";
+  if (status === 401 || /invalid_api_key|missing_api_key|api key is invalid/.test(m)) return "Resend didn't accept that key. Copy it again from Resend → API Keys (it starts with re_).";
+  if (/suspended/.test(m)) return "Resend has suspended this API key. Check your Resend account.";
+  if (status === 403 && /domain/.test(m) && /limit|plan|upgrade|reached|maximum/.test(m)) return "Your Resend plan is at its domain limit: upgrade in Resend or use your resend.app address.";
+  if (/registered already|already been registered|already exists/.test(m)) return "That domain is already in a Resend account. Check you're using the right Resend account.";
+  if (/not verified/.test(m)) return "That domain isn't verified in Resend yet. Add its DNS records, then check again.";
+  if (status === 403 && /invalid_permission|permission/.test(m)) return "That key can't do this. In Resend → API Keys, make a key with Full access.";
+  if (status === 429 && /quota/.test(m)) return "Your Resend plan's email quota is used up for now. Upgrade in Resend or wait for it to reset.";
+  if (status === 429) return "Resend is busy. Try again in a minute.";
+  if (status === 404) return "Resend couldn't find that. Refresh and try again.";
+  if (status === 422 || status === 400) return `Resend said: ${message.slice(0, 200) || "that isn't valid"}`;
+  return "Resend didn't answer. Try again in a minute.";
+}
+
+// ---------- the Settings checklist ----------
+
+export type ChecklistStep = { id: "key" | "domain" | "dns" | "sending" | "receiving" | "webhook" | "mailboxes"; label: string; done: boolean; detail: string };
+
+const receivingRoute = (m: MailboxDoc[]) => m.find((x) => x.kind === "receiving" && x.verifiedAt);
+export const sendingDomains = (s: MailStatusDoc) => s.domains.filter((d) => d.sending === "enabled");
+export const receivingDomains = (s: MailStatusDoc) => s.domains.filter((d) => d.receiving === "enabled");
+
+export function checklist(s: MailStatusDoc | null, boxes: MailboxDoc[]): ChecklistStep[] {
+  const st: MailStatusDoc = s ?? { connected: false, domains: [] };
+  const domains = st.domains;
+  const sendOk = sendingDomains(st).some((d) => verified(d.status));
+  const recvDomain = receivingDomains(st).some((d) => verified(d.status));
+  const route = receivingRoute(boxes);
+  const identity = boxes.some((b) => b.kind === "identity");
+  return [
+    { id: "key", label: "API key", done: st.connected, detail: st.connected ? `Connected${st.keyEnd ? `, key ending …${st.keyEnd}` : ""}.` : "Paste a Full access key from your Resend account." },
+    { id: "domain", label: "Domain", done: domains.length > 0, detail: domains.length ? domains.map((d) => d.name).join(", ") : "Add your domain in Resend → Domains, then refresh here." },
+    { id: "dns", label: "DNS records", done: domains.some((d) => verified(d.status)), detail: domains.some((d) => verified(d.status)) ? "Verified." : "Add the records Resend lists at your DNS provider. CoBunk never changes your DNS." },
+    { id: "sending", label: "Sending", done: sendOk, detail: sendOk ? "A verified domain can send." : "Needs a verified domain with sending on." },
+    { id: "receiving", label: "Receiving", done: recvDomain || !!route, detail: recvDomain ? "A verified domain receives email." : route ? `Receiving at ${route.address}.` : "Turn on receiving for a subdomain, or use your resend.app address." },
+    { id: "webhook", label: "Webhook", done: st.webhook?.state === "on", detail: st.webhook?.state === "on" ? "Resend tells CoBunk about email in and out." : "Set it up for me: CoBunk adds its webhook to your Resend account." },
+    { id: "mailboxes", label: "Mailboxes", done: identity && (recvDomain || !!route), detail: identity ? `${boxes.filter((b) => b.kind === "identity").length} sending address(es).` : "Add the address your team replies from." },
+  ];
+}
+
+// ---------- threading and replies ----------
+
+/** "<abc@x>" or "abc@x" as "abc@x". Message-IDs keep their case. */
+export function normalizeMessageId(raw: unknown): string {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  const m = /<([^<>\s]{1,300})>/.exec(s);
+  const id = m ? m[1] : s.replace(/^<|>$/g, "");
+  return /^[^\s<>]{3,300}$/.test(id) && id.includes("@") ? id : "";
+}
+
+/** The Message-IDs in an In-Reply-To or References header, oldest first. */
+export function messageIdsIn(raw: unknown): string[] {
+  const s = typeof raw === "string" ? raw.slice(0, 20_000) : "";
+  const out: string[] = [];
+  for (const m of s.matchAll(/<([^<>\s]{3,300})>/g)) if (m[1].includes("@") && !out.includes(m[1])) out.push(m[1]);
+  return out;
+}
+
+/** A header from Resend's headers object, which uses lowercase names. */
+export function header(headers: unknown, name: string): string {
+  if (!headers || typeof headers !== "object") return "";
+  const h = headers as Record<string, unknown>;
+  const v = h[name] ?? h[name.toLowerCase()] ?? Object.entries(h).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
+  return Array.isArray(v) ? v.map(String).join(" ") : typeof v === "string" ? v : "";
+}
+
+export const okThreadId = (x: unknown): x is string => typeof x === "string" && /^t-[a-z0-9]{8,40}$/.test(x);
+
+/** The thread a reply is for, from the "+t_<threadId>" tag CoBunk put in Reply-To. */
+export function threadTokenOf(addresses: unknown[]): string | null {
+  for (const a of addresses) {
+    const { email } = parseAddress(a);
+    const m = /\+t_(t-[a-z0-9]{8,40})@/.exec(email);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+/** "ana@x.com" and "ana+anything@x.com" are the same mailbox. */
+export function baseAddress(raw: unknown): string {
+  const { email } = parseAddress(raw);
+  const at = email.lastIndexOf("@");
+  return at < 1 ? "" : `${email.slice(0, at).split("+")[0]}@${email.slice(at + 1)}`;
+}
+
+/** A tag in the local part: "replies@x.com" with "t-abc" is "replies+t_t-abc@x.com". */
+export function tagged(address: string, threadId: string): string {
+  const at = address.lastIndexOf("@");
+  return `${address.slice(0, at).split("+")[0]}+t_${threadId}${address.slice(at)}`;
+}
+
+/** The mailbox an email was sent to: the exact address first, then a receiving route's domain (resend.app takes any name). */
+export function findMailbox(boxes: MailboxDoc[], recipients: unknown[]): MailboxDoc | null {
+  const bases = recipients.map(baseAddress).filter(Boolean);
+  const exact = boxes.find((b) => bases.includes(b.address));
+  if (exact) return exact;
+  return boxes.find((b) => b.kind === "receiving" && bases.some((x) => x.endsWith(`@${b.domain}`))) ?? null;
+}
+
+/**
+ * Reply-To for a reply sent from `from`: none when that address itself is known to reach CoBunk;
+ * otherwise the receiving route, tagged with the thread, so the answer comes back to this thread.
+ */
+export function replyToFor(from: MailboxDoc, boxes: MailboxDoc[], receivingDomainNames: string[], threadId: string): string | undefined {
+  if (from.receivesAt || receivingDomainNames.includes(from.domain)) return undefined;
+  const route = boxes.find((b) => b.kind === "receiving" && b.verifiedAt) ?? boxes.find((b) => b.kind === "receiving");
+  return route ? tagged(route.address, threadId) : undefined;
+}
+
+/** In-Reply-To and References for a reply to `parent`, built on the server from the stored parent. */
+export function replyHeaders(parent: Pick<EmailMessageDoc, "messageId" | "references">): Record<string, string> {
+  if (!parent.messageId) return {};
+  const refs = [...new Set([...(parent.references ?? []), parent.messageId])].slice(-MAIL_LIMITS.references);
+  return { "In-Reply-To": `<${parent.messageId}>`, References: refs.map((r) => `<${r}>`).join(" ") };
+}
+
+export const stripReplyPrefixes = (subject: string) => subject.replace(/^\s*((re|fwd?|fw|aw|sv|antw)\s*(\[\d+\])?\s*:\s*)+/i, "").trim();
+export const replySubject = (subject: string) => `Re: ${stripReplyPrefixes(subject) || "(no subject)"}`.slice(0, MAIL_LIMITS.subject);
+
+/** Likely forged: DMARC failed, or both SPF and DKIM failed. Results come from Resend's receiving server. */
+export function suspicious(auth: { spf?: unknown; dkim?: unknown; dmarc?: unknown } | null | undefined): boolean {
+  if (!auth) return false;
+  return auth.dmarc === "fail" || (auth.spf === "fail" && auth.dkim === "fail");
+}
+
+export const VERIFY_RE = /CB-VERIFY-[0-9A-F]{12}/;
+export const verifyTokenIn = (subject: string, text: string) => VERIFY_RE.exec(`${subject}\n${text.slice(0, 2000)}`)?.[0] ?? null;
+
+/** Statuses only move forward; a bounce, complaint or failure is final. */
+const RANK: Record<DeliveryStatus, number> = { sending: 0, sent: 1, delivery_delayed: 2, delivered: 3, bounced: 9, complained: 9, failed: 9 };
+export function nextStatus(cur: DeliveryStatus | undefined, event: string): DeliveryStatus | null {
+  const next = event.replace(/^email\./, "") as DeliveryStatus;
+  if (!(next in RANK) || next === "sending") return null;
+  if (cur && RANK[cur] >= 9) return null;
+  return !cur || RANK[next] >= RANK[cur] ? next : null;
+}
+
+export const snippetOf = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, MAIL_LIMITS.snippet);
+
+/** Retry waits after a failed event: 1, 5, 30 minutes, then 2 and 6 hours. Null: give up. */
+export function retryDelay(attempts: number): number | null {
+  const mins = [1, 5, 30, 120, 360][attempts - 1];
+  return mins === undefined ? null : mins * 60_000;
+}

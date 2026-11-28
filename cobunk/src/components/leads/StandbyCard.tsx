@@ -6,7 +6,7 @@ import { addStandby, canAskStandby, standbyFrom, type LeadRow } from "@/lib/lead
 import { fmtDate } from "@/components/ui";
 
 /**
- * The standby trick: when an owner says yes, ask whether they have another house coming free in
+ * The standby trick: when an owner answers (most say no), ask whether they have another house coming free in
  * the next 3 months. Each one becomes its own lead on Standby, with a call on the calendar.
  */
 export function StandbyCard({ row, onDone, onOpen }: { row: LeadRow; onDone: (m: string) => void; onOpen: (leadId: string) => void }) {
@@ -58,7 +58,7 @@ export function StandbyCard({ row, onDone, onOpen }: { row: LeadRow; onDone: (m:
     <aside className="card flex flex-col gap-3 text-[13.5px]" aria-label="Standby">
       <div>
         <h3 className="text-[15px]">Another house coming?</h3>
-        <p className="muted">{owner === "the owner" ? "Ask the owner" : `Ask ${owner}`} if they have another house coming free in the next 3 months. Save it here so it&apos;s waiting for you.</p>
+        <p className="muted">{row.stage === "closed" ? "They said no to this house. " : ""}{owner === "the owner" ? "Ask the owner" : `Ask ${owner}`} if they have another house coming free in the next 3 months{row.stage === "closed" ? " (the message is drafted above)" : ""}. Save it here so it&apos;s waiting for you.</p>
       </div>
       {linked.length ? (
         <ul className="flex flex-col gap-1">

@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { doc, onSnapshot, updateDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { sampleSummary, type CallSummary, type DraftChannel, type DraftResult } from "../../functions/src/ai";
+import { sampleSummary, type CallSummary, type DraftChannel, type DraftResult, type DraftVia } from "../../functions/src/ai";
 import { useAccount } from "./cloud/auth";
 import { firebase } from "./cloud/firebase";
 import { friendly } from "./stripe";
@@ -137,7 +137,7 @@ export function useOutreach() {
   const acc = useAccount();
   const orgId = acc?.orgId ?? undefined;
   return {
-    draft: (a: About & { channel: DraftChannel; instruction?: string; previous?: string }) =>
+    draft: (a: About & { channel: DraftChannel; instruction?: string; previous?: string; via?: DraftVia; nudge?: 1 | 2; amount?: number; firstVia?: string }) =>
       call<object, { draft: DraftResult; sample: boolean }>("draftOutreach", { orgId, ...a }).then((r) => ({ ...r.draft, ...(r.sample ? { sample: true as const } : {}) })),
     summarize: (a: About & { notes: string }) =>
       call<object, { summary: CallSummary; sample: boolean }>("summarizeCall", { orgId, ...a }).then((r) => ({ ...r.summary, ...(r.sample ? { sample: true as const } : {}) })),

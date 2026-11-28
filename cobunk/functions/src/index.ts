@@ -705,3 +705,17 @@ export const webForm = onRequest({ maxInstances: 10, timeoutSeconds: 20, memory:
 //   twilioVoice, twilioInbound     Twilio webhooks: the "press 1" step of a call, and replies / STOP
 //   emailOwner                     an email to an owner, with the postal address and an unsubscribe line
 export { connectTwilio, disconnectTwilio, draftOutreach, emailOwner, sendText, startCall, summarizeCall, twilioInbound, twilioVoice } from "./outreach";
+
+// ---------- email through the company's own Resend account (mail-model.ts) ----------
+//   connectResend, disconnectResend  an owner pastes the company's Full access key (sealed, server-only)
+//   resendSetup, saveMailbox         domains, receiving, the webhook ("Set it up for me") and mailboxes
+//   inboundEmail                     Resend's webhook, ?org=<orgId>: email in, delivery of email out. Never replies.
+//   retryMailEvents                  every 10 minutes: webhook events that failed, with backoff
+//   sendEmailReply                   one reply, sent when a person presses Send
+export { connectResend, disconnectResend, resendSetup, saveMailbox } from "./mail-account";
+export { inboundEmail, retryMailEvents } from "./mail-inbound";
+export { sendEmailReply } from "./mail-reply";
+
+// ---------- reading a pasted rental listing (listing.ts) ----------
+//   readListing      Gemini reads a listing a team member copied from Zillow, Craigslist, Facebook or anywhere
+export { readListing } from "./listing";

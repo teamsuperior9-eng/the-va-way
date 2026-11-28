@@ -3,45 +3,83 @@
 // Reaching the owner from a lead: Text, Email, Call and Message to paste. The AI writes a draft
 // when asked; the person edits it and presses Send. One message to one person per press. Nothing
 // is sent automatically, in bulk or on a schedule, and no AI voice ever calls anyone.
+//
+// What to write follows the lead: the first message; a nudge when one is due (follow-ups.ts);
+// the standby question when they said no; the ask for money off the first month when they said
+// yes. Sending a first message (or logging one pasted on the listing site) starts the nudges.
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useAccount } from "@/lib/cloud/auth";
 import { sampleCallSummary, useMyPhone, useOutreach, useTwilio } from "@/lib/contact";
 import {
   ANSWER_LABEL, STAGE_FOR, callBlock, emailBlock, logListingMessage, recipients, sampleCall, sampleDraftFor, sampleEmail, sampleText, saveCallSummary, sentToday,
   suggestedFollowUp, textAsSent, textBlock, type CallSummary, type DraftChannel, type DraftResult, type Reach,
 } from "@/lib/ops-contact";
-import { logCall, OUTCOME_LABEL } from "@/lib/ops";
+import { dayString, logCall, OUTCOME_LABEL } from "@/lib/ops";
+import { listingUrlOf, markReplied, nudgeSent, nudgeVia, pendingFollowUps, saveNudgeDraft, startFollowUps } from "@/lib/follow-ups";
 import { useStore } from "@/lib/store";
-import type { House, Lead, LeadStatus, Person } from "@/lib/types";
+import type { AppState, FollowVia, House, Lead, LeadStatus, Person, Task } from "@/lib/types";
 import { TEXT_MAX, prettyPhone, toE164 } from "../../../functions/src/sms";
-import { TEXT_DRAFT_MAX } from "../../../functions/src/ai";
+import { NEGOTIATE_DEFAULT, NEGOTIATE_MAX, TEXT_DRAFT_MAX, type DraftFacts, type DraftVia } from "../../../functions/src/ai";
 import { Icon } from "@/components/Icon";
+import { CopyOpen } from "@/components/leads/CopyOpen";
+import { fmtDate } from "@/components/ui";
 
 type Mode = "text" | "email" | "call" | "paste";
 type Outcome = Exclude<LeadStatus, "new" | "deal">;
+/** What the message is for: the first message, a nudge, the standby question, or asking for money off. */
+type Purpose = "first" | "nudge" | "standby" | "negotiate";
+const PURPOSE_LABEL: Record<Purpose, string> = { first: "First message", nudge: "Nudge", standby: "Another house?", negotiate: "Money off" };
 const STAGE_CHOICES: Outcome[] = ["interested", "call_back", "voicemail", "no_answer", "not_interested"];
 const yourZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
+const modeOf = (v: DraftVia): Mode => (v === "listing-message" ? "paste" : v);
+const viaOfMode = (m: Exclude<Mode, "call">): DraftVia => (m === "paste" ? "listing-message" : m);
+const VIA_WORD: Record<FollowVia, string> = { text: "text", email: "email", call: "call", "listing-message": "listing message", facebook: "Facebook message" };
 
 /** Who to reach on this lead, how, and the composer for each way. */
 export function ContactOwner({ lead, house, onDone }: { lead: Lead; house?: House; onDone: (m: string) => void }) {
-  const { state, mode } = useStore();
+  const { state, mode, act } = useStore();
   const tw = useTwilio();
   const me = useMyPhone();
   const people = recipients(state, lead.id);
   const [pid, setPid] = useState(lead.personId);
   const person = people.find((p) => p.id === pid) ?? people[0];
-  const [open, setOpen] = useState<Mode | null>(null);
   const now = new Date().toISOString();
-  if (!person) return null;
-
   const local = mode === "local";
   const counts = local ? sentToday(state, now) : { texts: tw.counts.texts ?? 0, calls: tw.counts.calls ?? 0 };
   const reach: Reach = { connected: !!tw.status?.connected, textsToday: counts.texts, callsToday: counts.calls, myPhone: me.phone, mailingAddress: state.settings.outreach.mailingAddress, yourZone: yourZone() };
-  const noText = textBlock(person, house, reach, now);
-  const noEmail = emailBlock(person, reach);
+  const noText = person ? textBlock(person, house, reach, now) : null;
+  const noEmail = person ? emailBlock(person, reach) : null;
+
+  // What to write next. A due nudge comes first; then the answer they gave.
+  const pending = pendingFollowUps(state, { leadId: lead.id });
+  const today = dayString(new Date(now));
+  const nudge: Task | undefined = pending.find((t) => (t.due ?? "") <= today) ?? pending[0];
+  const nudgeDue = !!nudge && (nudge.due ?? "") <= today;
+  const said: Purpose | null = lead.status === "not_interested" ? "standby" : lead.status === "interested" || lead.status === "deal" ? "negotiate" : null;
+  const purposes: Purpose[] = ["first", ...(nudge ? (["nudge"] as const) : []), ...(said ? [said] : [])];
+  const suggested: Purpose = said ?? (nudgeDue ? "nudge" : "first");
+  // The way to send it: how the first message went, if CoBunk can send that way now; otherwise a message to paste.
+  const preferred = (): Mode => {
+    const want = nudge ? nudgeVia(nudge.followUp!.via, person) : "text";
+    const ok = (v: DraftVia) => (v === "text" ? !noText : v === "email" ? !noEmail : true);
+    return modeOf([want, "text", "email", "listing-message"].find((v) => ok(v as DraftVia)) as DraftVia);
+  };
+  const [purpose, setPurpose] = useState<Purpose>(suggested);
+  const [open, setOpen] = useState<Mode | null>(() => (suggested === "first" ? null : preferred()));
+  if (!person) return null;
+
   const noPhone = toE164(person.phone) ? null : "There's no phone number on their record.";
   const unknown = /^Owner of |^Unknown number/.test(person.name);
+  const post = state.posts.find((p) => p.leadId === lead.id);
+  const url = listingUrlOf(house, post);
+  const first = person.name.split(" ")[0];
+  const pick = (p: Purpose) => {
+    setPurpose(p);
+    if (p === "first") setOpen(null);
+    else setOpen((o) => (o && o !== "call" ? o : preferred()));
+  };
+  const callable = purpose === "first" || purpose === "nudge";
 
   const btn = (m: Mode, label: string, icon: "phone" | "inbox" | "arrow" | "documents", off: string | null) => (
     <button type="button" className={`btn sm ${open === m ? "pri" : ""} ${off && open !== m ? "opacity-60" : ""}`} aria-pressed={open === m} title={off ?? undefined}
@@ -70,34 +108,64 @@ export function ContactOwner({ lead, house, onDone }: { lead: Lead; house?: Hous
       </div>
       {local ? <p className="chip y self-start">Sample mode: nothing is sent</p> : null}
 
+      {purposes.length > 1 ? (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="What to write">
+            <span className="text-[12.5px] font-bold">Write</span>
+            {purposes.map((p) => (
+              <button key={p} type="button" className={`btn sm ${purpose === p ? "pri" : ""}`} aria-pressed={purpose === p} onClick={() => pick(p)}>
+                {p === "nudge" && nudge ? `Nudge ${nudge.followUp!.n} of 2` : PURPOSE_LABEL[p]}
+              </button>
+            ))}
+          </div>
+          {purpose === "nudge" && nudge ? (
+            <div className="flex flex-wrap items-center gap-2 text-[13px]">
+              <span className={nudgeDue ? "font-semibold text-[#8a5a00]" : "muted"}>
+                {nudgeDue ? "Due now" : `Due ${fmtDate(nudge.due!)}`}: no answer to your {VIA_WORD[nudge.followUp!.via]} from {fmtDate(nudge.followUp!.sentAt.slice(0, 10))}.
+              </span>
+              <button type="button" className="btn sm ghost" onClick={() => { act((s, at) => markReplied(s, { leadId: lead.id }, "", at)); onDone(`Nudges to ${first} closed: they replied.`); }}>They replied</button>
+            </div>
+          ) : purpose === "standby" ? (
+            <p className="muted text-[13px]">They said no to this house. Ask if they have another house coming free in the next 3 months, then save it under Another house coming.</p>
+          ) : purpose === "negotiate" ? (
+            <p className="muted text-[13px]">They&apos;re open to it. Ask, politely, for about ${NEGOTIATE_DEFAULT} off the first month for cleaning and painting. They can say no.</p>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap gap-2">
         {btn("text", "Text", "inbox", noText)}
         {btn("email", "Email", "inbox", noEmail)}
-        {btn("call", "Call", "phone", noPhone)}
+        {callable ? btn("call", "Call", "phone", noPhone) : null}
         {btn("paste", "Message to paste", "documents", null)}
       </div>
 
-      {open === "text" ? <Composer key={`t-${person.id}`} channel="text" lead={lead} house={house} person={person} off={noText} onDone={(m) => { setOpen(null); onDone(m); }} /> : null}
-      {open === "email" ? <Composer key={`e-${person.id}`} channel="email" lead={lead} house={house} person={person} off={noEmail} onDone={(m) => { setOpen(null); onDone(m); }} /> : null}
-      {open === "paste" ? <Composer key={`p-${person.id}`} channel="listing-message" lead={lead} house={house} person={person} off={null} onDone={(m) => { setOpen(null); onDone(m); }} /> : null}
-      {open === "call" ? <CallPanel key={`c-${person.id}`} lead={lead} house={house} person={person} reach={reach} me={me} onDone={onDone} /> : null}
+      {open && open !== "call" ? (
+        <Composer key={`${open}-${person.id}-${purpose}`} channel={viaOfMode(open)} purpose={purpose} nudge={purpose === "nudge" ? nudge : undefined} url={url}
+          lead={lead} house={house} person={person} off={open === "text" ? noText : open === "email" ? noEmail : null}
+          onDone={(m) => { setOpen(null); if (purpose !== "first") setPurpose("first"); onDone(m); }} />
+      ) : null}
+      {open === "call" && callable ? <CallPanel key={`c-${person.id}`} lead={lead} house={house} person={person} reach={reach} me={me} onDone={onDone} /> : null}
     </section>
   );
 }
 
+type FollowOpts = DraftFacts["followUp"];
+
 /** Drafts with the AI (or in sample mode, a canned draft), and the refinements. */
-function useDraft(lead: Lead, person: Person, channel: DraftChannel) {
+function useDraft(lead: Lead, person: Person, channel: DraftChannel, follow?: FollowOpts) {
   const { state, mode } = useStore();
   const acc = useAccount();
   const api = useOutreach();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const write = async (instruction?: string, previous?: string): Promise<DraftResult | null> => {
+  const write = async (instruction?: string, previous?: string, over?: Partial<NonNullable<FollowOpts>>): Promise<DraftResult | null> => {
     setBusy(true);
     setError(null);
+    const f = follow ? { ...follow, ...over } : undefined;
     try {
-      if (mode === "local") return sampleDraftFor(state, { leadId: lead.id, personId: person.id, senderName: acc?.me?.name ?? state.org.ownerName ?? "", now: new Date().toISOString(), channel, instruction });
-      return await api.draft({ leadId: lead.id, personId: person.id, channel, instruction, previous });
+      if (mode === "local") return sampleDraftFor(state, { leadId: lead.id, personId: person.id, senderName: acc?.me?.name ?? state.org.ownerName ?? "", now: new Date().toISOString(), channel, instruction, followUp: f });
+      return await api.draft({ leadId: lead.id, personId: person.id, channel, instruction, previous, ...(f ?? {}) });
     } catch (e) {
       setError((e as Error).message);
       return null;
@@ -127,12 +195,25 @@ function Refine({ busy, onAsk }: { busy: boolean; onAsk: (instruction: string) =
 }
 
 /** Text, email or a message to paste: write it (with the AI if you like), edit it, then send it yourself. */
-function Composer({ channel, lead, house, person, off, onDone }: { channel: "text" | "email" | "listing-message"; lead: Lead; house?: House; person: Person; off: string | null; onDone: (m: string) => void }) {
+function Composer({ channel, purpose = "first", nudge, url, lead, house, person, off, onDone }: {
+  channel: DraftVia;
+  purpose?: Purpose;
+  /** The nudge task this message is for (purpose "nudge"). */
+  nudge?: Task;
+  /** The listing (or post) to open beside a message to paste. */
+  url?: string;
+  lead: Lead; house?: House; person: Person; off: string | null; onDone: (m: string) => void;
+}) {
   const { state, act, mode } = useStore();
   const api = useOutreach();
-  const ai = useDraft(lead, person, channel);
-  const [subject, setSubject] = useState(channel === "email" ? `Your house at ${house?.address ?? "your address"}` : "");
-  const [body, setBody] = useState("");
+  const followUp = purpose !== "first";
+  const [amount, setAmount] = useState(NEGOTIATE_DEFAULT);
+  const follow: FollowOpts = followUp ? { via: channel, ...(purpose === "nudge" ? { nudge: nudge?.followUp?.n === 2 ? 2 : 1, firstVia: nudge?.followUp?.via } : {}), ...(purpose === "negotiate" ? { amount } : {}) } : undefined;
+  const ai = useDraft(lead, person, followUp ? purpose : channel, follow);
+  const saved = purpose === "nudge" ? nudge?.followUp : undefined;
+  const subjectFor = purpose === "nudge" ? `Following up: your house at ${house?.address ?? "your address"}` : purpose === "first" ? `Your house at ${house?.address ?? "your address"}` : "";
+  const [subject, setSubject] = useState(channel === "email" ? saved?.subject ?? subjectFor : "");
+  const [body, setBody] = useState(saved?.draft ?? "");
   const [sample, setSample] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -140,37 +221,60 @@ function Composer({ channel, lead, house, person, off, onDone }: { channel: "tex
   const local = mode === "local";
   const first = person.name.split(" ")[0];
 
-  const ask = async (instruction?: string) => {
-    const d = await ai.write(instruction, body || undefined);
+  const ask = async (instruction?: string, over?: { amount?: number }) => {
+    const d = await ai.write(instruction, body || undefined, over);
     if (!d) return;
     setBody(d.body);
     if (d.subject) setSubject(d.subject);
     setSample(!!d.sample);
+    // The nudge is saved on its task, ready to copy or send next time.
+    if (nudge) act((s) => saveNudgeDraft(s, nudge.id, { body: d.body, subject: d.subject }));
+  };
+
+  // A follow-up opens drafted and ready: the nudge saved on its task, or a new draft.
+  const drafted = useRef(false);
+  useEffect(() => {
+    if (!followUp || drafted.current || body) return;
+    drafted.current = true;
+    void ask();
+    // Once, when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** After it's sent or logged: a first message starts the nudges; a nudge is checked off. */
+  const after = (s: AppState, now: string): AppState => {
+    if (purpose === "first") return startFollowUps(s, { leadId: lead.id, via: channel }, now);
+    if (purpose === "nudge" && nudge) return nudgeSent(s, nudge.id, now);
+    return s;
+  };
+  const started = () => (purpose === "first" && pendingFollowUps(state, { leadId: lead.id }).length === 0 && !["interested", "not_interested", "deal"].includes(lead.status) ? " Nudges are set for day 2 and day 5 if they don't answer." : "");
+
+  const logPasted = () => {
+    act((s, now) => after(logListingMessage(s, { personId: person.id, houseId: house?.id, body }, now), now));
+    onDone(`Logged on the lead.${started()}`);
   };
 
   const send = async () => {
     setSending(true);
     setError(null);
     try {
-      if (channel === "listing-message") {
-        await navigator.clipboard?.writeText(body).catch(() => undefined);
-        act((s, now) => logListingMessage(s, { personId: person.id, houseId: house?.id, body }, now));
-        onDone("Copied. Paste it into the listing site's message box and send it there. It's logged on the lead.");
-      } else if (channel === "text") {
+      if (channel === "text") {
         if (local) {
-          act((s, now) => sampleText(s, { personId: person.id, houseId: house?.id, body }, now));
-          onDone(`Sample mode: the text to ${first} is recorded, but nothing was sent.`);
+          act((s, now) => after(sampleText(s, { personId: person.id, houseId: house?.id, body }, now), now));
+          onDone(`Sample mode: the text to ${first} is recorded, but nothing was sent.${started()}`);
         } else {
           const r = await api.sendText({ leadId: lead.id, personId: person.id, body });
-          onDone(r.test ? `Twilio test mode: the text to ${first} is recorded, but not delivered.` : `Text sent to ${first}. ${r.sentToday} of ${r.limit} today.`);
+          act(after);
+          onDone(`${r.test ? `Twilio test mode: the text to ${first} is recorded, but not delivered.` : `Text sent to ${first}. ${r.sentToday} of ${r.limit} today.`}${started()}`);
         }
       } else {
         if (local) {
-          act((s, now) => sampleEmail(s, { personId: person.id, houseId: house?.id, subject, text: body, mailingAddress: state.settings.outreach.mailingAddress }, now));
-          onDone(`Sample mode: the email to ${first} is recorded, but nothing was sent.`);
+          act((s, now) => after(sampleEmail(s, { personId: person.id, houseId: house?.id, subject, text: body, mailingAddress: state.settings.outreach.mailingAddress }, now), now));
+          onDone(`Sample mode: the email to ${first} is recorded, but nothing was sent.${started()}`);
         } else {
           await api.emailOwner({ leadId: lead.id, personId: person.id, subject, text: body });
-          onDone(`Sending the email to ${first}…`);
+          act(after);
+          onDone(`Sending the email to ${first}…${started()}`);
         }
       }
     } catch (e) {
@@ -182,7 +286,8 @@ function Composer({ channel, lead, house, person, off, onDone }: { channel: "tex
 
   const limit = channel === "text" ? TEXT_MAX : channel === "listing-message" ? 1000 : 5000;
   const preview = channel === "text" && body.trim() ? textAsSent(state, person, body) : null;
-  const title = channel === "text" ? `Text ${first}` : channel === "email" ? `Email ${first}` : "Message to paste into the listing";
+  const what = purpose === "nudge" ? `nudge ${nudge?.followUp?.n ?? 1} of 2` : purpose === "standby" ? "the standby question" : purpose === "negotiate" ? "the ask for money off" : "";
+  const title = channel === "text" ? `Text ${first}${what ? `: ${what}` : ""}` : channel === "email" ? `Email ${first}${what ? `: ${what}` : ""}` : `Message to paste${what ? `: ${what}` : " into the listing"}`;
   return (
     <div className="flex flex-col gap-2.5 rounded-[12px] bg-[#f6f8f7] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -190,16 +295,27 @@ function Composer({ channel, lead, house, person, off, onDone }: { channel: "tex
         <button type="button" className="btn sm" disabled={ai.busy} onClick={() => ask()}>{ai.busy ? "Writing…" : body ? "Write it again with AI" : "Write it with AI"}</button>
       </div>
       {channel === "listing-message" ? <p className="muted text-[12.5px]">For the message box on Zillow, Facebook Marketplace, Craigslist or wherever the house is listed. CoBunk copies it; you paste and send it there.</p> : null}
+      {purpose === "negotiate" ? (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void ask(undefined, { amount }); }}>
+          <label className="field w-[150px] text-[12.5px]">Off the first month
+            <span className="relative"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">$</span>
+              <input className="input !pl-6" type="number" inputMode="numeric" min={25} max={NEGOTIATE_MAX} step={25} value={amount} onChange={(e) => setAmount(Math.max(0, Math.min(NEGOTIATE_MAX, Math.round(Number(e.target.value) || 0))))} />
+            </span>
+          </label>
+          <button className="btn sm" disabled={ai.busy || amount < 25}>Write it for ${amount}</button>
+          <span className="faint basis-full text-[12px]">For cleaning and painting before anyone moves in. A polite question they can say no to.</span>
+        </form>
+      ) : null}
       {body ? <Refine busy={ai.busy} onAsk={ask} /> : null}
       {sample ? <p className="faint text-[12px]">Sample draft. In your own account the AI writes it from the lead&apos;s details.</p> : null}
       {channel === "email" ? (
         <label className="field">Subject<input className="input" value={subject} maxLength={150} onChange={(e) => setSubject(e.target.value)} /></label>
       ) : null}
       <label className="field">{channel === "email" ? "Email" : "Message"}
-        <textarea className="textarea" rows={channel === "text" ? 4 : 7} value={body} maxLength={limit} onChange={(e) => setBody(e.target.value)} placeholder={channel === "text" ? "Write a short text, or let the AI start one." : "Write it, or let the AI start one."} />
+        <textarea className="textarea" rows={channel === "text" ? 4 : 7} value={body} maxLength={limit} onChange={(e) => setBody(e.target.value)} placeholder={ai.busy ? "Writing…" : channel === "text" ? "Write a short text, or let the AI start one." : "Write it, or let the AI start one."} />
       </label>
       {channel === "text" ? (
-        <p className={`text-[12px] ${body.length > TEXT_DRAFT_MAX ? "font-semibold text-[#8a5a00]" : "faint"}`}>{body.length} characters{body.length > TEXT_DRAFT_MAX ? `. Under ${TEXT_DRAFT_MAX} reads better as a first text.` : "."}</p>
+        <p className={`text-[12px] ${body.length > TEXT_DRAFT_MAX ? "font-semibold text-[#8a5a00]" : "faint"}`}>{body.length} characters{body.length > TEXT_DRAFT_MAX ? `. Under ${TEXT_DRAFT_MAX} reads better as a text.` : "."}</p>
       ) : null}
       {preview && preview !== body.trim() ? (
         <div className="rounded-[10px] border border-[var(--line)] bg-white p-2.5 text-[13px]">
@@ -208,12 +324,16 @@ function Composer({ channel, lead, house, person, off, onDone }: { channel: "tex
         </div>
       ) : null}
       {channel === "email" ? <p className="faint text-[12px]">CoBunk adds your company&apos;s mailing address and an unsubscribe line at the bottom.</p> : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn pri" disabled={!!off || sending || !body.trim() || (channel === "email" && !subject.trim())} aria-describedby={off ? offId : undefined} onClick={send}>
-          {sending ? "Sending…" : channel === "listing-message" ? "Copy and log it" : channel === "text" ? `Send to ${first}` : `Send to ${first}`}
-        </button>
-        {channel === "text" ? <span className="faint text-[12px]">One text, to {first} only, when you press Send.</span> : null}
-      </div>
+      {channel === "listing-message" ? (
+        <CopyOpen text={body} url={url} disabled={!body.trim()} onSent={logPasted} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn pri" disabled={!!off || sending || !body.trim() || (channel === "email" && !subject.trim())} aria-describedby={off ? offId : undefined} onClick={send}>
+            {sending ? "Sending…" : `Send to ${first}`}
+          </button>
+          {channel === "text" ? <span className="faint text-[12px]">One text, to {first} only, when you press Send.</span> : null}
+        </div>
+      )}
       {off ? <p id={offId} className="text-[13px] font-semibold text-[#8a5a00]">{off}</p> : null}
       {ai.error ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{ai.error}</p> : null}
       {error ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{error}</p> : null}
@@ -355,7 +475,8 @@ function CallNotes({ lead, person, placed, onDone }: { lead: Lead; person: Perso
   };
 
   const quick = (o: Outcome) => {
-    act((s, now) => logCall(s, lead.id, o, notes, now));
+    // No answer or a voicemail: the call was the first message, so the nudges start.
+    act((s, now) => startFollowUps(logCall(s, lead.id, o, notes, now), { leadId: lead.id, via: "call" }, now));
     onDone(`Call logged: ${OUTCOME_LABEL[o]}.`);
     setNotes("");
   };

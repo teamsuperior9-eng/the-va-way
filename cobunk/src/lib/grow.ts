@@ -5,6 +5,7 @@ import type { AppState, Audience, Campaign, CampaignStep, Enrollment, FbPost, Gr
 import { bedsOf } from "./ops";
 import { monthOf, monthSummary } from "./money";
 import { leaseDeal, monthlyPayment } from "./deal-math";
+import { readListingText } from "../../functions/src/listing-read";
 
 // ---------- campaigns ----------
 
@@ -162,24 +163,10 @@ export function growPlan(g: GrowInputs, start: ReturnType<typeof growStart>, tod
 
 // ---------- Facebook finder ----------
 
-/** Reads beds, baths, rent and a phone number out of pasted post text. */
+/** Reads beds, baths, rent and a phone number out of pasted post text (the listing reader, listing-read.ts). */
 export function readPost(text: string) {
-  const t = text.replace(/\s+/g, " ");
-  const bed = t.match(/(\d+)\s*(?:-|\s)?(?:bed(?:room)?s?|bd|br)\b/i);
-  const bath = t.match(/(\d+(?:\.5)?)\s*(?:-|\s)?(?:bath(?:room)?s?|ba)\b/i);
-  const rent = t.match(/\$\s?(\d{1,2},?\d{3})/);
-  const phone = t.match(/(?:\(?\d{3}\)?[\s.-]?)?\d{3}[\s.-]\d{4}/);
-  const email = t.match(/[\w.+-]+@[\w-]+\.[\w.]+/);
-  const agent = /\b(leasing office|property management|realtor|agent listing|our office|management company)\b/i.test(t) && !/\bno agents\b/i.test(t);
-  const room = /\b(room for rent|renting (?:one|a) room|room in my house|roommate wanted)\b/i.test(t);
-  return {
-    bedrooms: bed ? Number(bed[1]) : undefined,
-    bathrooms: bath ? Number(bath[1]) : undefined,
-    rent: rent ? Number(rent[1].replace(",", "")) : undefined,
-    phone: phone?.[0],
-    email: email?.[0],
-    who: (room ? "not_house" : agent ? "agent" : "owner") as FbPost["who"],
-  };
+  const r = readListingText(text);
+  return { bedrooms: r.bedrooms, bathrooms: r.bathrooms, rent: r.rent, phone: r.phone, email: r.email, who: r.who as FbPost["who"] };
 }
 
 export type PostCheck = { tone: "g" | "y" | "r" | ""; label: string; why: string; profit?: number };
@@ -204,11 +191,12 @@ export function postCheck(s: AppState, p: Pick<FbPost, "who" | "bedrooms" | "ren
 
 /** First message to the owner. You read it, edit it and send it yourself on Facebook. */
 export function postDraft(s: AppState, p: Pick<FbPost, "who" | "bedrooms" | "area" | "author">) {
-  const first = p.author.split(" ")[0];
+  // No name on the listing ("Owner"): just "Hi".
+  const first = /^(owner|agent or office)?$/i.test(p.author.trim()) ? "" : ` ${p.author.split(" ")[0]}`;
   const what = p.bedrooms ? `${p.bedrooms}-bedroom` : "house";
   const where = p.area ? ` in ${p.area}` : "";
   if (p.who === "agent") return `Hi, I saw the ${what}${where}. I run ${s.org.name}, a local housing company. Would the owner consider a 12-month company lease, with rent paid on time every month and upkeep handled?`;
-  return `Hi ${first}, I saw your ${what}${where}. I'm not an agent. I run ${s.org.name}, a local housing company, and we'd lease the whole home on a 12-month company lease, with rent on time every month and upkeep handled. Is it still available? Could I see it this week?`;
+  return `Hi${first}, I saw your ${what}${where}. I'm not an agent. I run ${s.org.name}, a local housing company, and we'd lease the whole home on a 12-month company lease, with rent on time every month and upkeep handled. Is it still available? Could I see it this week?`;
 }
 
 export const POST_STATUS: Record<FbPost["status"], { text: string; tone: string }> = {
