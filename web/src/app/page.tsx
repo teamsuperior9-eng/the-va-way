@@ -1,69 +1,578 @@
-import Image from "next/image";
+import { WordmarkInline } from "@/components/brand";
+import CostCompare from "@/components/CostCompare";
+import Faq from "@/components/Faq";
+import DoorHero from "@/components/DoorHero";
+import HeroVideo from "@/components/HeroVideo";
+import LandlordEstimator from "@/components/LandlordEstimator";
+import { Reveal } from "@/components/motion";
+import ReferralTracker from "@/components/ReferralTracker";
+import PhotoTour from "@/components/PhotoTour";
+import RoomTags from "@/components/RoomTags";
+import SiteHeader from "@/components/SiteHeader";
+import StepsRail from "@/components/StepsRail";
+import {
+  BRAND,
+  FAQ,
+  HERO_CLIP,
+  INCLUDED,
+  LANDLORD_POINTS,
+  NAV,
+  PHOTO_TOUR,
+  PROGRAMS,
+  SAMPLE_ROOMS,
+  WE_ARE,
+  WE_ARE_NOT,
+} from "@/content/site";
+
+// Fortwell Living's home page: full-width bands, edge to edge. Each animated piece uses exactly one animation tool:
+// DoorHero, StepsRail: GSAP + ScrollTrigger · RoomTags, PhotoTour, CostCompare, ReferralTracker, Faq, Reveal: Motion
+// 3D door: React Three Fiber's frame loop · header, landlord doors, logo hover: CSS · hero: a plain looping <video>.
+
+const lowest = Math.min(...SAMPLE_ROOMS.map((r) => r.weekly));
+const TILE = "rounded-[28px] p-7 sm:p-8";
+
+// Full-screen hero. The video is the whole background; the words sit bottom-left on a soft fall-off of
+// forest ink, so the right side of the picture stays bright. Lines rise in on load (CSS only, .rise).
+const delay = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
+
+function Hero() {
+  return (
+    <section className="relative isolate flex min-h-[100svh] items-end overflow-hidden bg-ink text-paper">
+      <HeroVideo clip={HERO_CLIP} />
+      {/* behind the header */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[linear-gradient(180deg,rgba(17,28,22,.6),transparent)]"
+        aria-hidden="true"
+      />
+      {/* behind the words: from the bottom on phones, from the left on big screens */}
+      <div
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(0deg,rgba(17,28,22,.92)_0%,rgba(17,28,22,.55)_42%,rgba(17,28,22,.15)_72%)] lg:bg-[linear-gradient(90deg,rgba(17,28,22,.8)_0%,rgba(17,28,22,.5)_34%,transparent_62%),linear-gradient(0deg,rgba(17,28,22,.7)_0%,transparent_38%)]"
+        aria-hidden="true"
+      />
+      <div className="wrap relative pb-24 pt-40 sm:pb-28 lg:pb-12">
+        <div className="max-w-[40rem]">
+          <p
+            className="rise eyebrow w-fit !bg-paper/10 text-paper ring-1 ring-paper/15 backdrop-blur-md"
+            style={delay(0)}
+          >
+            <span className="h-2 w-2 rounded-full bg-sun" aria-hidden="true" />
+            Furnished rooms · {BRAND.area}
+          </p>
+          <h1 className="mt-6 text-[clamp(3rem,6.2vw,6.25rem)] font-bold leading-[0.92] tracking-[-0.05em]">
+            <span className="rise block" style={delay(90)}>
+              A place to
+            </span>
+            <span
+              className="rise block font-serif text-[1.18em] font-normal italic leading-[0.85] tracking-[-0.02em] text-sun"
+              style={delay(180)}
+            >
+              land.
+            </span>
+          </h1>
+          <p
+            className="rise mt-6 max-w-md text-lg leading-relaxed text-paper/85 sm:text-xl"
+            style={delay(280)}
+          >
+            Private, furnished rooms in shared, managed houses. Weekly or
+            monthly, with power, water and Wi-Fi in one price.
+          </p>
+          <div className="rise mt-9 flex flex-wrap gap-3" style={delay(380)}>
+            <a
+              href="#rooms"
+              className="group inline-flex items-center gap-2 rounded-full bg-sun px-7 py-4 font-semibold text-ink shadow-[0_12px_30px_-12px_rgba(242,179,61,.8)] transition hover:bg-paper"
+            >
+              See open rooms
+              <span
+                className="transition group-hover:translate-x-1"
+                aria-hidden="true"
+              >
+                →
+              </span>
+            </a>
+            <a
+              href="#partners"
+              className="inline-flex items-center rounded-full bg-paper/10 px-7 py-4 font-semibold ring-1 ring-paper/35 backdrop-blur-md transition hover:bg-paper/20"
+            >
+              Refer someone
+            </a>
+          </div>
+        </div>
+        {/* the quick facts, on one hairline row at the foot of the picture */}
+        <dl
+          className="rise mt-16 hidden grid-cols-4 gap-8 border-t border-paper/20 pt-6 lg:grid"
+          style={delay(500)}
+        >
+          {[
+            ["From", `$${lowest} a week`],
+            ["Included", "Power, water, Wi-Fi"],
+            ["Terms", "Week to week"],
+            ["Where", "Rock Hill & Charlotte"],
+          ].map(([k, v]) => (
+            <div key={k}>
+              <dt className="font-mono text-[11px] uppercase tracking-[0.2em] text-paper/55">
+                {k}
+              </dt>
+              <dd className="mt-1.5 text-lg font-semibold tracking-[-0.01em]">
+                {v}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+function Icon({ d, light = false }: { d: string; light?: boolean }) {
+  return (
+    <span
+      className={`grid h-11 w-11 place-items-center rounded-2xl ${light ? "bg-paper/15" : "bg-paper-2"}`}
+      aria-hidden="true"
+    >
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d={d} />
+      </svg>
+    </span>
+  );
+}
+
+function SectionHead({
+  kicker,
+  title,
+  accent,
+  intro,
+  dark = false,
+}: {
+  kicker: string;
+  title: string;
+  accent: string;
+  intro?: string;
+  dark?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-6">
+      <div className="max-w-3xl">
+        <p
+          className={`eyebrow ${dark ? "!bg-paper/10 text-paper" : "text-forest"}`}
+        >
+          {kicker}
+        </p>
+        <h2 className="mt-4 text-[clamp(2.6rem,5.5vw,4.6rem)] font-bold leading-[0.95] tracking-[-0.05em]">
+          {title}{" "}
+          <span className={dark ? "text-sun" : "text-terra"}>{accent}</span>
+        </h2>
+      </div>
+      {intro && (
+        <p
+          className={`max-w-sm text-lg ${dark ? "text-paper/75" : "text-muted"}`}
+        >
+          {intro}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Rooms() {
+  return (
+    <section id="rooms" className="wrap scroll-mt-28 pt-24 lg:pt-32">
+      <SectionHead
+        kicker="Open rooms"
+        title="Keys ready"
+        accent="now."
+        intro="Pick a room to see its full move-in total: first week, one-time move-in fee and deposit. (Sample rooms while we connect live availability.)"
+      />
+      <div className="mt-12">
+        <RoomTags rooms={SAMPLE_ROOMS} />
+      </div>
+    </section>
+  );
+}
+
+// What's included, as full-width color blocks of mixed sizes.
+const INCLUDED_LOOK = [
+  {
+    span: "lg:col-span-2 lg:row-span-2",
+    tone: "bg-forest text-paper",
+    icon: "M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M3 18v2M21 18v2M6 10V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3",
+    big: true,
+  },
+  {
+    span: "lg:col-span-2",
+    tone: "bg-sun",
+    icon: "M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14 14 0 0 1 20 0M12 19.5h.01",
+  },
+  { span: "", tone: "bg-card", icon: "M3 11 12 4l9 7M5 9.5V20h14V9.5" },
+  {
+    span: "",
+    tone: "bg-blush",
+    icon: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z",
+  },
+  {
+    span: "lg:col-span-2",
+    tone: "bg-paper-2",
+    icon: "M4 4h16v16H4zM4 9h16M9 4v5",
+  },
+  {
+    span: "lg:col-span-2",
+    tone: "bg-terra text-paper",
+    icon: "M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
+  },
+];
+
+function Included() {
+  return (
+    <section className="pt-24 lg:pt-32">
+      <div className="wrap">
+        <SectionHead
+          kicker="One price"
+          title="Everything a room needs,"
+          accent="in the rent."
+          intro="No bills in your name, no furniture to buy, no laundromat runs."
+        />
+      </div>
+      <ul className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4">
+        {INCLUDED.map((it, i) => {
+          const look = INCLUDED_LOOK[i % INCLUDED_LOOK.length];
+          const light = look.tone.includes("text-paper");
+          return (
+            <li
+              key={it.t}
+              className={`${look.tone} ${look.span} flex flex-col justify-between px-[var(--pad)] py-10 lg:px-10 lg:py-12`}
+            >
+              <Reveal delay={i * 0.05}>
+                <Icon d={look.icon} light={light} />
+                <h3
+                  className={`mt-6 font-bold tracking-[-0.04em] ${look.big ? "text-4xl sm:text-5xl" : "text-2xl"}`}
+                >
+                  {it.t}
+                </h3>
+                <p
+                  className={`mt-2 ${look.big ? "max-w-sm text-lg" : "text-sm"} ${light ? "text-paper/80" : "text-ink/70"}`}
+                >
+                  {it.d}
+                </p>
+              </Reveal>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Photos() {
+  return (
+    <section
+      id="photos"
+      className="scroll-mt-28 overflow-hidden pt-24 lg:pt-32"
+    >
+      <div className="wrap">
+        <SectionHead
+          kicker="Inside"
+          title="Walk through a"
+          accent="real house."
+          intro="Every photo is one of our houses, taken by us. What you see is what you move into."
+        />
+      </div>
+      <div className="mt-10">
+        <PhotoTour photos={PHOTO_TOUR} />
+      </div>
+    </section>
+  );
+}
+
+function Compare() {
+  const sample =
+    SAMPLE_ROOMS.find((r) => r.weekly === lowest) ?? SAMPLE_ROOMS[0];
+  return (
+    <section
+      id="compare"
+      className="mt-24 scroll-mt-28 bg-paper-2 py-20 lg:mt-32 lg:py-28"
+    >
+      <div className="wrap">
+        <SectionHead
+          kicker="The math"
+          title="One price vs."
+          accent="the apartment hunt."
+          intro="A lease, a couch, a mattress, three utility accounts and a Wi-Fi install add up fast. Slide to your own numbers."
+        />
+        <div className="mt-12">
+          <CostCompare weekly={sample.weekly} moveInFee={sample.moveInFee} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Partners() {
+  return (
+    <section id="partners" className="scroll-mt-28 bg-sky py-20 lg:py-28">
+      <div className="wrap grid gap-4 lg:grid-cols-12 lg:gap-6">
+        <div className="pb-6 lg:col-span-7 lg:pb-0 lg:pr-10">
+          <p className="eyebrow text-forest">For caseworkers &amp; programs</p>
+          <h2 className="mt-4 text-[clamp(2.6rem,5vw,4.4rem)] font-bold leading-[0.95] tracking-[-0.05em]">
+            Refer once. <span className="text-forest">Watch it move.</span>
+          </h2>
+          <p className="mt-5 max-w-lg text-lg text-ink/75">
+            Send us a client in two minutes. We call them within a business day,
+            you see every step, and we send the paperwork their program needs,
+            on time.
+          </p>
+          <ul className="mt-6 flex flex-wrap gap-2">
+            {PROGRAMS.map((p) => (
+              <li
+                key={p}
+                className="rounded-full bg-card px-3.5 py-1.5 text-sm font-medium"
+              >
+                {p}
+              </li>
+            ))}
+          </ul>
+          <a
+            href="#ask"
+            className="mt-8 inline-flex rounded-full bg-forest px-6 py-3.5 font-semibold text-paper transition hover:bg-ink"
+          >
+            Refer a client
+          </a>
+        </div>
+        <div className="lg:col-span-5">
+          <ReferralTracker />
+        </div>
+        <div className={`${TILE} bg-card ring-1 ring-line lg:col-span-6`}>
+          <p className="text-xl font-bold tracking-[-0.03em]">What we are</p>
+          <ul className="mt-3 space-y-2.5 text-ink/80">
+            {WE_ARE.map((w) => (
+              <li key={w} className="flex gap-3">
+                <span
+                  className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-forest text-[11px] text-paper"
+                  aria-hidden="true"
+                >
+                  ✓
+                </span>
+                {w}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className={`${TILE} bg-card ring-1 ring-line lg:col-span-6`}>
+          <p className="text-xl font-bold tracking-[-0.03em]">
+            What we&rsquo;re not
+          </p>
+          <ul className="mt-3 space-y-2.5 text-ink/80">
+            {WE_ARE_NOT.map((w) => (
+              <li key={w} className="flex gap-3">
+                <span
+                  className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-terra text-[11px] text-paper"
+                  aria-hidden="true"
+                >
+                  ✕
+                </span>
+                {w}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Landlords() {
+  return (
+    <section id="landlords" className="wrap scroll-mt-28 pt-24 lg:pt-32">
+      <div className="grid gap-10 lg:grid-cols-12 lg:gap-6">
+        <div className="lg:col-span-7 lg:pr-10">
+          <p className="eyebrow text-forest">For homeowners</p>
+          <h2 className="mt-4 text-[clamp(2.6rem,5vw,4.4rem)] font-bold leading-[0.95] tracking-[-0.05em]">
+            Lease us your house.{" "}
+            <span className="text-terra">Keep it simple.</span>
+          </h2>
+          <ol className="mt-10 grid gap-6 sm:grid-cols-3">
+            {LANDLORD_POINTS.map((p, i) => (
+              <li key={p.t}>
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-terra text-sm font-bold text-paper">
+                  {i + 1}
+                </span>
+                <span className="mt-3 block text-lg font-bold tracking-[-0.02em]">
+                  {p.t}
+                </span>
+                <span className="mt-1 block text-sm text-muted">{p.d}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="lg:col-span-5">
+          <LandlordEstimator />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Questions() {
+  return (
+    <section id="faq" className="wrap scroll-mt-28 py-24 lg:py-32">
+      <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
+        <div className="lg:sticky lg:top-28 lg:self-start">
+          <SectionHead
+            kicker="Questions"
+            title="What people ask"
+            accent="first."
+          />
+        </div>
+        <Faq items={FAQ} />
+      </div>
+    </section>
+  );
+}
+
+// The closing band: the 3D door opens as it scrolls into view, onto the room you're asking about.
+function Ask() {
+  const photo = PHOTO_TOUR.find((p) => p.id === "maple-room2");
+  return (
+    <section
+      id="ask"
+      className="scroll-mt-28 overflow-hidden bg-terra py-20 text-paper lg:py-28"
+    >
+      <div className="wrap grid items-center gap-14 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <h2 className="text-[clamp(3rem,8vw,7.5rem)] font-bold leading-[0.9] tracking-[-0.06em]">
+            The door&rsquo;s <span className="text-sun">open.</span>
+          </h2>
+          <p className="mt-6 max-w-lg text-xl text-paper/85">
+            Tell us your move-in window and budget, and we&rsquo;ll show you
+            what&rsquo;s open. {BRAND.replyPromise}
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <a
+              href={BRAND.smsHref}
+              className="rounded-full bg-paper px-6 py-3.5 font-semibold text-ink transition hover:bg-sun"
+            >
+              Text us
+            </a>
+            <a
+              href={BRAND.phoneHref}
+              className="rounded-full px-6 py-3.5 font-semibold ring-1 ring-paper/60 transition hover:bg-paper/10"
+            >
+              Call {BRAND.phone}
+            </a>
+            <a
+              href={`mailto:${BRAND.email}`}
+              className="rounded-full px-6 py-3.5 font-semibold ring-1 ring-paper/60 transition hover:bg-paper/10"
+            >
+              {BRAND.email}
+            </a>
+          </div>
+          <p className="mt-5 text-sm text-paper/70">
+            A short form (contact, move-in window, budget, who&rsquo;s paying)
+            comes next and goes straight to our waitlist.
+          </p>
+        </div>
+        <div className="relative mx-auto flex w-full max-w-[420px] flex-col items-center lg:col-span-5">
+          <DoorHero photo={photo} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="overflow-hidden bg-forest text-paper/75">
+      <div className="wrap pt-16">
+        <div className="grid gap-10 md:grid-cols-[1.2fr_1fr_1.3fr]">
+          <div>
+            <WordmarkInline tone="paper" size={46} />
+            <p className="mt-6 text-2xl font-bold tracking-[-0.03em] text-paper">
+              {BRAND.tagline}
+            </p>
+            <p className="mt-2">Furnished rooms in {BRAND.area}.</p>
+            <p className="mt-2 font-mono text-sm">
+              {BRAND.phone} · {BRAND.email}
+            </p>
+          </div>
+          <ul className="space-y-1.5">
+            {NAV.map((n) => (
+              <li key={n.href}>
+                <a href={n.href} className="hover:text-paper">
+                  {n.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <div>
+            <p className="flex items-center gap-2 font-semibold text-paper">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 11 12 4l9 7v9H3z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M8 13h8M8 16.5h8"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                />
+              </svg>
+              Equal Housing Opportunity
+            </p>
+            <p className="mt-2 text-sm">
+              We rent without regard to race, color, religion, sex, disability,
+              familial status, national origin, or any other status protected by
+              law, and we accept lawful sources of income. Ask us about
+              reasonable accommodations.
+            </p>
+          </div>
+        </div>
+        <p className="mt-10 font-mono text-xs text-paper/45">
+          © 2026 {BRAND.legalName}
+        </p>
+        <p
+          className="mt-4 select-none whitespace-nowrap text-center font-bold leading-[0.78] tracking-[-0.07em] text-paper/10"
+          style={{ fontSize: "clamp(5rem, 22vw, 20rem)" }}
+          aria-hidden="true"
+        >
+          Fortwell
+        </p>
+      </div>
+    </footer>
+  );
+}
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <div>
+      <SiteHeader />
+      <main>
+        <Hero />
+        <Rooms />
+        <Photos />
+        <Compare />
+        <Included />
+        <StepsRail />
+        <Partners />
+        <Landlords />
+        <Questions />
+        <Ask />
       </main>
+      <Footer />
     </div>
   );
 }
