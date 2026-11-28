@@ -25,7 +25,7 @@ export type DraftFacts = {
   orgName: string;
   /** The team member asking: drafts are signed with their name. */
   senderName: string;
-  house: { address: string; city?: string; state?: string; bedrooms?: number; bathrooms?: number; askingRent?: number; source?: string; listedBy?: "owner" | "agent" | "office" | "unknown" };
+  house: { address: string; city?: string; state?: string; bedrooms?: number; bathrooms?: number; askingRent?: number; source?: string; listedBy?: "none" | "agent" | "office" | "unknown" };
   /** Who the message is to. `role` says whether they own it or listed it. */
   to: { name?: string; role: "owner" | "listing contact" };
   /** Today, yyyy-mm-dd, and the weekday, so "Thursday" in call notes can become a date. */
@@ -108,7 +108,7 @@ export function factsText(f: DraftFacts): string {
     h.bedrooms ? `Bedrooms: ${h.bedrooms}` : "",
     h.bathrooms ? `Bathrooms: ${h.bathrooms}` : "",
     h.askingRent ? `Listed rent: $${Math.round(h.askingRent)} a month` : "",
-    h.listedBy && h.listedBy !== "unknown" ? `Listed by: ${h.listedBy === "owner" ? "the owner (no agent named)" : h.listedBy === "agent" ? "an agent" : "a property office"}` : "",
+    h.listedBy && h.listedBy !== "unknown" ? `Listed by: ${h.listedBy === "none" ? "no agent, office or broker named on the listing" : h.listedBy === "agent" ? "an agent" : "a property office"}` : "",
     h.source ? `How we found it: ${clean(h.source, 40)}` : "",
     `Today: ${f.today}`,
   ];

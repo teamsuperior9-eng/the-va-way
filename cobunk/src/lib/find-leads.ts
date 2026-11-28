@@ -20,12 +20,12 @@ export const CLOSE_SHARE = 0.85;
 export const blankForm = (city = ""): FindForm => ({
   area: "city", city, state: "", zip: "", address: "", radius: "5",
   minBeds: "3", maxBeds: "", minBaths: "", minSqft: "", maxRent: "", maxDays: "30",
-  types: ["Single Family"], ownerListed: false, roomPrice: "",
+  types: ["Single Family"], roomPrice: "",
 });
 
-/** The course's search: houses only, 3+ bedrooms, 1,100+ sq ft, rent up to $2,000, owner-listed only. Keeps the area. */
-export const COURSE_PRESET: Pick<FindForm, "types" | "minBeds" | "maxBeds" | "minBaths" | "minSqft" | "maxRent" | "ownerListed"> = {
-  types: ["Single Family"], minBeds: "3", maxBeds: "", minBaths: "", minSqft: "1100", maxRent: "2000", ownerListed: true,
+/** The course's search: houses only, 3+ bedrooms, 1,100+ sq ft, rent up to $2,000. Keeps the area. */
+export const COURSE_PRESET: Pick<FindForm, "types" | "minBeds" | "maxBeds" | "minBaths" | "minSqft" | "maxRent"> = {
+  types: ["Single Family"], minBeds: "3", maxBeds: "", minBaths: "", minSqft: "1100", maxRent: "2000",
 };
 export const applyPreset = (f: FindForm): FindForm => ({ ...f, ...COURSE_PRESET, types: [...COURSE_PRESET.types] });
 export const isPreset = (f: FindForm) => (Object.keys(COURSE_PRESET) as (keyof typeof COURSE_PRESET)[]).every((k) => JSON.stringify(f[k]) === JSON.stringify(COURSE_PRESET[k]));
@@ -38,7 +38,6 @@ export function formQuery(f: FindForm): FindQuery {
     area: f.area,
     minBeds: num(f.minBeds), maxBeds: num(f.maxBeds), minBaths: num(f.minBaths), minSqft: num(f.minSqft), maxRent: num(f.maxRent), maxDays: num(f.maxDays),
     types: f.types.filter((t): t is PropertyType => (PROPERTY_TYPES as readonly string[]).includes(t)),
-    ownerListed: f.ownerListed || undefined,
   };
   if (f.area === "city") Object.assign(q, { city: f.city.trim(), state: f.state.trim(), zip: f.zip.trim() || undefined });
   if (f.area === "zip") q.zip = f.zip.trim();
@@ -52,7 +51,7 @@ export function searchName(f: FindForm) {
   const where = f.area === "zip" ? `ZIP ${f.zip}` : f.area === "near" ? `${f.radius || "?"} mi of ${f.address.split(",")[0]}` : [f.city, f.state.toUpperCase()].filter(Boolean).join(", ");
   const beds = f.minBeds ? `${f.minBeds}${f.maxBeds ? `-${f.maxBeds}` : "+"} bd` : "";
   const rent = num(f.maxRent) ? `up to $${num(f.maxRent)!.toLocaleString("en-US")}` : "";
-  return [where || "Search", beds, f.minSqft ? `${Number(f.minSqft).toLocaleString("en-US")}+ sq ft` : "", rent, f.ownerListed ? "owners" : ""].filter(Boolean).join(" · ");
+  return [where || "Search", beds, f.minSqft ? `${Number(f.minSqft).toLocaleString("en-US")}+ sq ft` : "", rent].filter(Boolean).join(" · ");
 }
 
 // ---------- One room pays the rent? ----------
@@ -97,14 +96,13 @@ export function roomPays(rent: number | undefined, room: number): RoomCheck {
 const RANK: Record<RoomCheck["verdict"], number> = { pass: 0, close: 1, unknown: 2, fail: 3 };
 
 /**
- * Best fit first: one room pays the rent (pass, then close), then likely listed by the owner,
- * then more room to spare, then longer on the market (owners get more open the longer it sits).
+ * Best fit first: one room pays the rent (pass, then close), then more room to spare, then longer on the market (owners get more open the longer it sits).
  */
 export function byFit(finds: RentalFind[], room: number): RentalFind[] {
   const ck = new Map(finds.map((f) => [f.id, roomPays(f.rent, room)]));
   return [...finds].sort((a, b) => {
     const x = ck.get(a.id)!, y = ck.get(b.id)!;
-    return RANK[x.verdict] - RANK[y.verdict] || Number(!!b.byOwner) - Number(!!a.byOwner) || y.gap - x.gap || (b.daysOnMarket ?? 0) - (a.daysOnMarket ?? 0);
+    return RANK[x.verdict] - RANK[y.verdict] || y.gap - x.gap || (b.daysOnMarket ?? 0) - (a.daysOnMarket ?? 0);
   });
 }
 
