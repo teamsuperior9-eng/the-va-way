@@ -28,3 +28,15 @@ cd app; npm install; npx expo start
 - Security rules live in `firestore.rules` (everything is locked until you open it up).
 - Deploy rules: `firebase deploy --only firestore`
 - Console: https://console.firebase.google.com/project/the-va-way/firestore
+
+## Deploy the website
+
+The website (`web/`) is served by Firebase Hosting on the `the-va-way` project at
+https://fortwellliving.com (www redirects there; also https://the-va-way.web.app).
+
+```powershell
+firebase deploy --only hosting
+```
+
+Run it from the repo root. The build reads `web/.env.local`, so the Firebase settings must be there;
+leave `NEXT_PUBLIC_CONTACT_FORM_URL` empty unless it points at the live CoBunk form.
