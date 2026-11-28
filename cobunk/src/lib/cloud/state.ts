@@ -12,7 +12,8 @@ import { defaultSettings } from "../settings-data";
 export const LISTS = [
   "people", "houses", "leads", "deals", "activities", "tasks", "launches", "placements", "agencies", "events",
   "accounts", "payments", "bills", "deposits", "loans", "repairs", "vendors", "turnovers", "safety", "policies",
-  "incidents", "docs", "files", "messages", "campaigns", "enrollments", "posts",
+  "incidents", "docs", "docSources", "files", "messages", "campaigns", "enrollments", "posts",
+  "workflows", "workflowRuns", "toSend",
 ] as const satisfies readonly (keyof AppState)[];
 export type ListKey = (typeof LISTS)[number];
 // Fails to compile if AppState gains a list that isn't saved above.

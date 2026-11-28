@@ -1,8 +1,6 @@
 // CoBunk's server code.
 //   sendMail      when the app saves an email to orgs/{orgId}/outbox/{id}: check it, look up who
 //                 it goes to, and send it through Resend
-//   findRentals   houses listed for rent in an area (RentCast), for Leads → Find leads
-//   lookupOwner   who owns a house, from public records (RentCast)
 //   connectStripe, refreshStripe   a company connects its own Stripe account to take rent online
 //   payRent       a member pays what they owe through Stripe Checkout, into the company's account
 //   stripeWebhook Stripe says a payment went through: record it on the member's rent
@@ -28,7 +26,6 @@ import { accountDoc, allowedOrigin, checkoutParams, newAccountParams, rentChecko
 import { billingEvent, priceParams, subscribeParams, subscriptionDoc, trialEndFor } from "./billing";
 import { GOOD_STATUSES, access, bedsIn, planOf, planProblem, priceKey, type BillingDoc, type Plan } from "./plans";
 import { FORM_MESSAGES, IP_HOUR_LIMIT, ORG_DAY_LIMIT, dayOf, formProblem, hourOf, ipHashInput, isBot, newInquiry, nextWindowCount, readForm, readInput, tooQuick } from "./webform";
-import { MONTH_LIMIT, RENTCAST_BASE, addressKey, findProblem, keepFits, listingParams, monthKey, nextMonthCount, sampleFinds, sampleOwner, toFinds, toOwner, usedThisMonth, type FindQuery, type OwnerRecord } from "./rentcast";
 
 initializeApp();
 
@@ -114,10 +111,7 @@ export const sendMail = onDocumentCreated(
   },
 );
 
-// ---------- RentCast: houses listed for rent, and who owns a house ----------
-// The key stays here on the server. Each search or owner lookup is one RentCast request, counted
-// against the company's monthly limit in rentcastCounts/{orgId} (no one can read or write it from
-// the app). With no RENTCAST_API_KEY, or in the emulator, both return made-up sample results.
+// ---------- the company's plan ----------
 
 /** Where a company stands with CoBunk's plans (see plans.ts), from its trial start and subscription. */
 async function orgAccess(orgId: string) {
@@ -126,102 +120,6 @@ async function orgAccess(orgId: string) {
   const t = org.get("trialStart") as { toMillis?: () => number } | undefined;
   return access(typeof t?.toMillis === "function" ? t.toMillis() : null, sub.data() as BillingDoc | undefined, Date.now());
 }
-const TRIAL_ENDED = "The company's free trial has ended. An owner can choose a plan in Settings → Billing; all your records are still here.";
-
-const RENTCAST_API_KEY = defineSecret("RENTCAST_API_KEY");
-
-type Use = { sample: true } | { sample: false; key: string; used: number; refund: () => Promise<void> };
-
-/** Checks the caller is on the company's team and the company can still write. The RentCast key, or "" for samples. */
-async function rentcastTeam(uid: string | undefined, orgId: unknown): Promise<{ orgId: string; key: string }> {
-  if (!uid) throw new HttpsError("unauthenticated", "Sign in again.");
-  if (typeof orgId !== "string" || !orgId || orgId.includes("/")) throw new HttpsError("invalid-argument", "Which company?");
-  const member = await getFirestore().doc(`orgs/${orgId}/members/${uid}`).get();
-  if (!member.exists) throw new HttpsError("permission-denied", "Only people on the team can search.");
-  if (!(await orgAccess(orgId)).writable) throw new HttpsError("failed-precondition", TRIAL_ENDED);
-  return { orgId, key: emulated() ? "" : RENTCAST_API_KEY.value() };
-}
-
-/** Takes one request from this month's allowance. */
-async function takeRentcast(orgId: string, key: string): Promise<Use> {
-  if (!key) return { sample: true };
-  const db = getFirestore();
-  const ref = db.doc(`rentcastCounts/${orgId}`);
-  const month = monthKey(new Date().toISOString());
-  const used = await db.runTransaction(async (tx) => {
-    const n = nextMonthCount((await tx.get(ref)).data(), month);
-    if (n !== null) tx.set(ref, { month, count: n });
-    return n;
-  });
-  if (used === null) throw new HttpsError("resource-exhausted", `Your company has used its ${MONTH_LIMIT} RentCast searches this month. They start again on the 1st.`);
-  const refund = async () => {
-    await db.runTransaction(async (tx) => {
-      const d = (await tx.get(ref)).data();
-      if (d?.month === month && d.count > 0) tx.set(ref, { month, count: d.count - 1 });
-    });
-  };
-  return { sample: false, key, used, refund };
-}
-
-async function rentcast(key: string, path: string, params: URLSearchParams): Promise<unknown> {
-  const res = await fetch(`${RENTCAST_BASE}${path}?${params}`, { headers: { "X-Api-Key": key, Accept: "application/json" } });
-  if (res.status === 404) return [];
-  if (!res.ok) throw new Error(`RentCast ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  return res.json();
-}
-
-/**
- * Houses listed for rent in an area. The filters RentCast can't apply (owner-listed only) and a
- * second check of the rest run here, after the fetch (keepFits in rentcast.ts).
- */
-export const findRentals = onCall({ secrets: [RENTCAST_API_KEY], maxInstances: 5, timeoutSeconds: 30 }, async (req) => {
-  const { orgId, query } = (req.data ?? {}) as { orgId?: string; query?: FindQuery };
-  if (!query || typeof query !== "object") throw new HttpsError("invalid-argument", "What should CoBunk search for?");
-  const problem = findProblem(query);
-  if (problem) throw new HttpsError("invalid-argument", problem);
-  const team = await rentcastTeam(req.auth?.uid, orgId);
-  const use = await takeRentcast(team.orgId, team.key);
-  if (use.sample) return { finds: sampleFinds(query, new Date().toISOString()), sample: true, used: 0, limit: MONTH_LIMIT };
-  try {
-    return { finds: keepFits(toFinds(await rentcast(use.key, "/listings/rental/long-term", listingParams(query))), query), sample: false, used: use.used, limit: MONTH_LIMIT };
-  } catch (e) {
-    logger.error("RentCast search failed", { orgId, error: String(e) });
-    await use.refund();
-    throw new HttpsError("unavailable", "RentCast didn't answer. Try again in a minute.");
-  }
-});
-
-/**
- * Who owns a house, from public records: names, owner or company, mailing address. Each answer
- * is kept per company and address in rentcastOwners/{orgId}_{hash} (server only, like
- * rentcastCounts), so looking up the same house again doesn't use another request.
- */
-export const lookupOwner = onCall({ secrets: [RENTCAST_API_KEY], maxInstances: 5, timeoutSeconds: 30 }, async (req) => {
-  const { orgId, address } = (req.data ?? {}) as { orgId?: string; address?: string };
-  if (typeof address !== "string" || address.trim().length < 6 || address.length > 200) throw new HttpsError("invalid-argument", "Add the house's full address.");
-  const team = await rentcastTeam(req.auth?.uid, orgId);
-  if (!team.key) return { owner: sampleOwner(address), sample: true, used: 0, limit: MONTH_LIMIT };
-  const db = getFirestore();
-  const cacheRef = db.doc(`rentcastOwners/${team.orgId}_${createHash("sha256").update(addressKey(address)).digest("hex").slice(0, 40)}`);
-  const cached = await cacheRef.get();
-  if (cached.exists) {
-    const count = await db.doc(`rentcastCounts/${team.orgId}`).get();
-    return { owner: (cached.get("owner") as OwnerRecord | null) ?? null, sample: false, cached: true, used: usedThisMonth(count.data(), monthKey(new Date().toISOString())), limit: MONTH_LIMIT };
-  }
-  const use = await takeRentcast(team.orgId, team.key);
-  if (use.sample) return { owner: sampleOwner(address), sample: true, used: 0, limit: MONTH_LIMIT };
-  try {
-    // A single-property lookup sends only the address (RentCast: "omit all other query parameters").
-    const owner = toOwner(await rentcast(use.key, "/properties", new URLSearchParams({ address: address.trim().replace(/\s+/g, " ") })));
-    await cacheRef.set({ owner, address: address.trim(), at: new Date().toISOString() });
-    return { owner, sample: false, used: use.used, limit: MONTH_LIMIT };
-  } catch (e) {
-    logger.error("RentCast owner lookup failed", { orgId, error: String(e) });
-    await use.refund();
-    throw new HttpsError("unavailable", "RentCast didn't answer. Try again in a minute.");
-  }
-});
-
 // ---------- Stripe: rent paid online, straight into the company's own Stripe account ----------
 // A company owner connects (or creates) the company's Stripe account through Stripe's own
 // sign-up. Members then pay rent with Stripe Checkout as a direct charge on that account: the

@@ -6,6 +6,7 @@ import { useStore } from "@/lib/store";
 import { updateSettings } from "@/lib/ops-fill";
 import { BUSINESS_STEPS } from "@/lib/settings-data";
 import { Icon } from "@/components/Icon";
+import { CompanyProfileCard } from "@/components/CompanyProfileCard";
 
 export default function BusinessSetup() {
   const { state, act } = useStore();
@@ -17,6 +18,7 @@ export default function BusinessSetup() {
 
   return (
     <div className="flex flex-col gap-5">
+      <CompanyProfileCard />
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h3 className="mr-auto">{done} of {BUSINESS_STEPS.length} steps done</h3>

@@ -6,13 +6,15 @@ import { seed } from "./seed";
 type Saved = { version: number } & Omit<Partial<AppState>, "version">;
 
 const STAGE4 = ["campaigns", "enrollments", "posts"] as const;
+/** Automations & AI, added later without a new version. */
+const AUTOMATIONS = ["workflows", "workflowRuns", "toSend"] as const;
 const STAGE3 = ["accounts", "payments", "bills", "deposits", "loans", "repairs", "vendors", "turnovers", "safety", "policies", "incidents", "docs", "files", "messages"] as const;
 
 /** Saved data as the app uses it now, or null if it isn't CoBunk data we know. */
 export function fromSaved(raw: unknown): AppState | null {
   const s = raw as Saved | null;
   if (!s || typeof s !== "object") return null;
-  if (s.version === 4) return withMemberApp(s as AppState);
+  if (s.version === 4) return withDocSources(withAutomations(withMemberApp(s as AppState)));
   if (s.version === 1 || s.version === 2 || s.version === 3) return upgrade(s);
   return null;
 }
@@ -27,7 +29,7 @@ function upgrade(old: Saved): AppState {
   const s = { ...fresh, ...old, version: 4 } as AppState;
   if (old.version === 1) Object.assign(s, { launches: fresh.launches, placements: fresh.placements, agencies: fresh.agencies, events: fresh.events, settings: fresh.settings });
   s.settings = { ...fresh.settings, ...s.settings, memberApp: s.settings.memberApp ?? fresh.settings.memberApp, money: s.settings.money ?? fresh.settings.money, supportServices: s.settings.supportServices ?? false, outreach: s.settings.outreach ?? fresh.settings.outreach, grow: s.settings.grow ?? fresh.settings.grow, finder: s.settings.finder ?? fresh.settings.finder };
-  for (const k of [...STAGE3, ...STAGE4]) (s as Record<string, unknown>)[k] = old[k] ?? fresh[k];
+  for (const k of [...STAGE3, ...STAGE4, ...AUTOMATIONS]) (s as Record<string, unknown>)[k] = old[k] ?? fresh[k];
   // People, house details and tasks the stage 3 samples refer to.
   const ids = new Set(s.people.map((p) => p.id));
   s.people = [...s.people, ...fresh.people.filter((p) => !ids.has(p.id))];
@@ -44,4 +46,19 @@ function upgrade(old: Saved): AppState {
 function withMemberApp(s: AppState): AppState {
   if (s.settings?.memberApp) return s;
   return { ...s, settings: { ...s.settings, memberApp: seed().settings.memberApp } };
+}
+
+/** Automations & AI added workflows, their runs and the To send list without a new version. */
+function withAutomations(s: AppState): AppState {
+  if (AUTOMATIONS.every((k) => Array.isArray(s[k]))) return s;
+  const fresh = seed();
+  const out = { ...s } as AppState;
+  for (const k of AUTOMATIONS) if (!Array.isArray(out[k])) (out as Record<string, unknown>)[k] = fresh[k];
+  return out;
+}
+
+/** Documents added source documents (built once, sent many times) without a new version. */
+function withDocSources(s: AppState): AppState {
+  if (Array.isArray(s.docSources)) return s;
+  return { ...s, docSources: seed().docSources };
 }

@@ -220,3 +220,43 @@ a.thumb:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
   .poster, .poster * { visibility: visible; }
   .poster { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------- Automations & AI (components/automations) ---------- */
+.au-rail { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 18px; border: 1px solid var(--line); background: #fff; position: sticky; top: 12px; }
+.au-rl { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 11px; font-weight: 700; font-size: 13.5px; color: var(--muted); text-align: left; }
+.au-rl:hover { background: var(--paper); }
+.au-rl.on { background: var(--mint); color: #0b5c41; }
+.au-rl .ct { margin-left: auto; font-size: 11px; border-radius: 999px; padding: 1px 7px; background: var(--red); color: #fff; }
+.au-rl .ct.a { background: #b7791f; }
+.au-hc { display: inline-flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, 0.08); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; color: #d8e6e4; }
+.au-hc b { color: #fff; font-weight: 700; }
+.au-dot { width: 8px; height: 8px; border-radius: 50%; background: #4fd1a1; flex: none; }
+.au-dot.a { background: var(--gold); }
+.au-dot.r { background: #ff7b7f; }
+.au-li { border: 1px solid var(--line); border-radius: 13px; padding: 9px 11px; background: #fff; text-align: left; width: 100%; }
+.au-li.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+.au-canvas { background-color: #eef2ef; background-image: radial-gradient(#d3dcd7 1px, transparent 1px); background-size: 18px 18px; border-radius: 18px; padding: 20px 12px; overflow-x: auto; }
+.au-tree { min-width: 340px; display: flex; flex-direction: column; align-items: center; }
+.au-st { width: 296px; max-width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; text-align: left; }
+.au-st:hover { border-color: #c4d0cb; }
+.au-st.sel { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc); }
+.au-st.trig { width: 336px; }
+.au-ib { width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex: none; }
+.au-k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); font-weight: 800; }
+.au-vl { width: 2px; height: 16px; background: #c4d0cb; }
+.au-plus { width: 24px; height: 24px; border-radius: 50%; border: 1px solid #c4d0cb; background: #fff; color: var(--muted); font-size: 15px; line-height: 21px; text-align: center; }
+.au-plus:hover { border-color: var(--acc); color: var(--acc); }
+.au-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; max-width: 660px; margin-top: 2px; }
+.au-col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.au-col .au-st { width: 100%; }
+.au-port { font-size: 11px; font-weight: 800; border-radius: 999px; padding: 3px 10px; margin-bottom: 6px; }
+.au-end { margin-top: 12px; font-size: 12px; font-weight: 700; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; }
+.au-tok { font-family: ui-monospace, monospace; font-size: 11px; background: #ecebfb; color: #5b4fc4; border-radius: 5px; padding: 0 4px; }
+.au-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.au-row:first-child { border-top: 0; }
+@media (max-width: 1023px) { .au-rail { position: static; flex-direction: row; overflow-x: auto; } .au-rl { white-space: nowrap; } }
+@media (max-width: 640px) { .au-split { grid-template-columns: 1fr; } }
+
+/* Automations: a canvas you can look at but not change (a built-in before it is turned on) */
+.au-ro .au-plus { visibility: hidden; }
+.au-ro .au-st { cursor: default; }

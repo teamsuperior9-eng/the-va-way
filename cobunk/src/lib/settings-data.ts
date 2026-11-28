@@ -111,7 +111,7 @@ export function setupDone(s: AppState, key: string) {
 
 export type Integration = { key: string; name: string; does: string; note?: string; built?: { href: string; cta: string } };
 
-/** Connections CoBunk offers. Email and RentCast are built in; the rest will connect to your own accounts. */
+/** Connections CoBunk offers. Email is built in; the rest connect to your own accounts. */
 export const INTEGRATIONS: Integration[] = [
   { key: "stripe", name: "Stripe", does: "Members pay rent online by card or bank, straight into your own Stripe account", note: "Money goes from members to your Stripe account. CoBunk never holds it.", built: { href: "/settings/integrations", cta: "Connect Stripe" } },
   { key: "twilio", name: "Twilio", does: "Texts and calls to house owners from your company's own Twilio number", note: "A person sends every text, one at a time. No bulk or automatic texts, STOP is honored, and texts and calls go out 8am to 9pm their time." },
@@ -120,7 +120,6 @@ export const INTEGRATIONS: Integration[] = [
   { key: "quickbooks", name: "QuickBooks", does: "Send rent, bills and profit by house" },
   { key: "background", name: "Background checks", does: "Applicant consent and the report, on the placement" },
   { key: "padsplit", name: "PadSplit", does: "Import payouts and rooms from a CSV in Money › Import PadSplit (no live link)" },
-  { key: "rentcast", name: "RentCast", does: "Houses listed for rent in your area, and who owns a house, for Leads → Find leads", note: "Each search or owner lookup is one of your company's 40 a month. It gives owners' names and mailing addresses, not phone numbers.", built: { href: "/leads/find", cta: "Find leads" } },
   { key: "lob", name: "Lob", does: "Postcards and letters to owners" },
   { key: "facebook", name: "Facebook finder extension", does: "Searches Facebook in its own window. You send every message yourself." },
 ];

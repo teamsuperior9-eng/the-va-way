@@ -477,6 +477,78 @@ describe("e-signing links", () => {
     await assertFails(updateDoc(at(db(VIC)), { teamName: "Vic", teamSignedAt: serverTimestamp() }));
   });
 
+  describe("documents with fields", () => {
+    const B = "Bb3dEfGhJkLmNpQrStUvWxYz23456789";
+    const field = { id: "f1", type: "signature", page: 1, x: 8, y: 80, w: 30, h: 6, label: "Signature", required: true, role: "member", binding: "none", prefill: "editable" };
+    const withFields = (extra: Record<string, unknown> = {}) => req({ both: false, fields: [field], pages: 2, role: "member", step: 1, of: 1, consent: true, sigTypes: ["typed", "drawn"], ...extra });
+    const signs = (extra: Record<string, unknown> = {}) => ({ signedName: "Lou Landlord", signedAt: serverTimestamp(), agreed: true, ...extra });
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+    it("takes the fields, page count and signing order, and checks their shape", async () => {
+      await assertSucceeds(setDoc(at(db(MAX)), withFields()));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, pages: 0 })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, role: "boss" })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, expiresAt: "2030-01-01" })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, after: B })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, values: { f1: "already filled" } })));
+    });
+
+    it("names an uploaded PDF only at the company's own signing path, with its SHA-256", async () => {
+      const pdfPath = `signingFiles/${ORG}/Kb3dEfGhJkLmNpQrStUvWxYz23456789/document.pdf`;
+      await assertSucceeds(setDoc(at(db(MAX)), withFields({ pdfPath, pdfHash: HASH })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, pdfPath: "signingFiles/other-co/Kb3dEfGhJkLmNpQrStUvWxYz23456789/document.pdf", pdfHash: HASH })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, pdfPath: `orgs/${ORG}/team/f1/secret.pdf` })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, pdfPath, pdfHash: "nope" })));
+    });
+
+    it("carries the company's letterhead and the signers, which nobody can change afterwards", async () => {
+      const brand = { displayName: "Acme Homes", legalName: "Acme Homes LLC", addressLines: ["9 Birch Ln", "Columbia, SC 29201"], phone: "(803) 555-0100", email: "hi@acme.test", website: "acme.test", accent: "#1f4d3a", logo: { dataUrl: PNG, width: 120, height: 40 } };
+      await assertSucceeds(setDoc(at(db(MAX)), withFields({ brand, roles: ["member", "company"], pdfLetterhead: false })));
+      await assertFails(updateDoc(at(anyone()), { brand: { ...brand, displayName: "Someone Else" } }));
+      await assertFails(updateDoc(at(anyone()), signs({ roles: ["member"] })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, brand: { ...brand, logo: { ...brand.logo, dataUrl: "https://evil.test/x.png" } } })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, brand: { ...brand, accent: "red" } })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, brand: { ...brand, script: "x" } })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, brand: { ...brand, logo: { ...brand.logo, dataUrl: "data:image/png;base64," + "A".repeat(220001) } } })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, roles: ["member", "company", "witness", "landlord", "member"] })));
+      await assertFails(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, pdfLetterhead: "yes" })));
+    });
+
+    it("saves what the signer filled in and a drawn signature, once", async () => {
+      await assertSucceeds(setDoc(at(db(MAX)), withFields()));
+      const d = anyone();
+      await assertFails(updateDoc(at(d), signs({ method: "drawn", signature: "javascript:alert(1)" })));
+      await assertFails(updateDoc(at(d), signs({ method: "pencil" })));
+      await assertSucceeds(updateDoc(at(d), signs({ method: "drawn", signature: PNG, values: { f2: "Yes" } })));
+      await assertFails(updateDoc(at(d), { values: { f2: "No" } }));
+    });
+
+    it("lets the signer decline once, and then nobody can sign", async () => {
+      await assertSucceeds(setDoc(at(db(MAX)), withFields()));
+      const d = anyone();
+      await assertFails(updateDoc(at(d), { declinedAt: Timestamp.fromDate(new Date("2020-01-01")) }));
+      await assertSucceeds(updateDoc(at(d), { declinedAt: serverTimestamp(), declineReason: "The dates are wrong." }));
+      await assertFails(updateDoc(at(d), { declinedAt: serverTimestamp() }));
+      await assertFails(updateDoc(at(d), signs()));
+    });
+
+    it("waits for the signer before, when signing in order", async () => {
+      await assertSucceeds(setDoc(at(db(MAX)), withFields({ of: 2 })));
+      await assertSucceeds(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, role: "company", step: 2, of: 2, after: TOKEN })));
+      const d = anyone();
+      await assertFails(updateDoc(doc(d, "signing", B), signs({ signedName: "Ana Owner" })));
+      await assertSucceeds(updateDoc(at(d), signs()));
+      await assertSucceeds(updateDoc(doc(d, "signing", B), signs({ signedName: "Ana Owner" })));
+    });
+
+    it("won't take a signature after the link's last day", async () => {
+      await assertSucceeds(setDoc(at(db(MAX)), withFields({ expiresAt: Timestamp.fromDate(new Date("2020-01-01")) })));
+      await assertFails(updateDoc(at(anyone()), signs()));
+      await assertSucceeds(setDoc(doc(db(MAX), "signing", B), withFields({ token: B, expiresAt: Timestamp.fromDate(new Date("2099-01-01")) })));
+      await assertSucceeds(updateDoc(doc(anyone(), "signing", B), signs()));
+    });
+  });
+
   it("lets only the team list their links, and withdraw unsigned ones", async () => {
     await assertSucceeds(setDoc(at(db(MAX)), req()));
     await assertSucceeds(getDocs(query(collection(db(VIC), "signing"), where("orgId", "==", ORG))));

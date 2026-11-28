@@ -4,6 +4,7 @@
 import type { AppState, Bill, Deposit, Doc, FileRecord, House, Loan, Message, Payment, PayMethod, Person, Policy, RentAccount, Repair, SafetyLog, Task, Turnover, Vendor } from "./types";
 import { dueDates } from "./money";
 import { planAmount } from "./placement-steps";
+import { signedRulesDoc } from "./seed-docs";
 
 type Base = Pick<AppState, "people" | "houses" | "org">;
 type Run = Pick<AppState, "accounts" | "payments" | "bills" | "deposits" | "loans" | "repairs" | "vendors" | "turnovers" | "safety" | "policies" | "incidents" | "docs" | "files" | "messages"> & { tasks: Task[] };
@@ -157,6 +158,7 @@ export function runSeed(base: Base): Run {
     { id: "doc-pine-perm", orgId: org, template: "permission", title: "Permission to rent by the room", personId: "p-gloria", houseId: "pine", dealId: "d-pine", status: "signed", sentOn: "2026-11-12", signedOn: "2026-11-14", createdAt: at("2026-11-12") },
     { id: "doc-elm-lease", orgId: org, template: "lease", title: "Company lease", personId: "p-harold", houseId: "elm", status: "signed_both", sentOn: "2025-09-08", signedOn: "2025-09-10", createdAt: at("2025-09-08") },
   ];
+  if (andre) docs.splice(2, 0, signedRulesDoc(org, andre, "elm"));
   const fileSet: [string, string[]][] = [
     ["pine", ["Company lease (signed)", "Permission to rent by the room (signed)", "Insurance certificate · RR-20817", "City occupancy rules"]],
     ["elm", ["Company lease (signed)", "Move-in photos · 8 beds", "Move-out inspection · bed 4B", "Smoke alarm test log", "Utility account setup"]],

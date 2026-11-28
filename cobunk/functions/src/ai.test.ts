@@ -147,7 +147,7 @@ describe("follow-up drafts (nudge, standby, negotiate)", () => {
     expect(DRAFT_SYSTEM).toMatch(/next 3 months/);
     expect(DRAFT_SYSTEM).toMatch(/cleaning|clean and paint/);
     expect(DRAFT_SYSTEM).toMatch(/Never send anything|never send anything/);
-    expect(DRAFT_SYSTEM).toMatch(/RentCast/);
+    expect(DRAFT_SYSTEM).toMatch(/Never name a data service/);
     expect(DRAFT_SYSTEM).not.toMatch(/\$\d/);
   });
   it("say how it goes out, which nudge and the amount in the facts", () => {

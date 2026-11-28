@@ -99,6 +99,8 @@ export const DOC_STATUS: Record<string, { text: string; tone: string }> = {
   opened: { text: "Opened, not signed", tone: "y" },
   signed: { text: "Signed", tone: "g" },
   signed_both: { text: "Signed by both", tone: "g" },
+  declined: { text: "Declined", tone: "r" },
+  voided: { text: "Voided", tone: "" },
 };
 
 export function docSignMessage(s: AppState, title: string, person?: Person, house?: House) {

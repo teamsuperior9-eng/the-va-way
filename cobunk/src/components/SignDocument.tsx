@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { markOpened, signRequest, watchSignRequest } from "@/lib/signing-store";
 import { fingerprint, signatureProblem, type SignRequest } from "@/lib/signing";
+import { EsignSign } from "@/components/documents/EsignSign";
 
 function when(iso: string) {
   return new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
@@ -47,6 +48,9 @@ export function SignDocument({ token, viewer = "signer", compact = false }: { to
       </section>
     );
   }
+
+  // Documents with fields (and uploaded PDFs) have their own signing page.
+  if (req.fields) return <EsignSign req={req} viewer={viewer} />;
 
   const problem = signatureProblem(name, agreed);
   const sign = async () => {

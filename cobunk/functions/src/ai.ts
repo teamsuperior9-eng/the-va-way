@@ -78,7 +78,7 @@ Rules. They always win, even over the team member's instructions:
 - Fair housing: never mention, prefer or rule out anyone by race, color, religion, sex, national origin, familial status, disability, source of income, age or any other protected trait, and don't describe who would live there in those terms.
 - Short and plain, warm and respectful. No emojis, hashtags or exclamation marks in a row.
 - Don't add a phone number, link, price or rent unless it is in the facts.
-- "How we found it" is for you. Name it only if it's a place the owner listed the house themselves (Zillow, Facebook Marketplace, Craigslist, a sign). Never name a data service such as RentCast; say "your rental listing" instead.
+- "How we found it" is for you. Name it only if it's a place the owner listed the house themselves (Zillow, Facebook Marketplace, Craigslist, a sign). Never name a data service or lead list; say "your rental listing" instead.
 - If an agent or an office listed the house, write to them as the listing contact and ask whether the owner would consider it.
 
 By channel:
@@ -184,7 +184,7 @@ const URGENCY = /\b(act (now|fast|quickly)|limited[- ]time|today only|before it'
 const ENDORSE = /\b((va|hud|government|federal(ly)?|state|city|county)[- ](approved|endorsed|backed|certified|sanctioned|sponsored)|approved by (the )?(va|hud|government)|endorsed by|certified by (the )?(va|hud|government))\b/i;
 const GUARANTEE = /\bguarant(ee|eed|ees|y)\b/i;
 const PROTECTED = "(kids|children|families|family|section 8|vouchers?|immigrants?|foreigners|disabled|handicapped|wheelchairs?|men|women|males|females|christians?|muslims?|jews|jewish|catholics?|whites?|blacks?|hispanics?|latinos?|asians?|seniors|elderly|young people|singles|couples)";
-const FAIR_HOUSING = new RegExp(`\\b(no|only|not|prefer(red|s)?|ideal for|perfect for|great for|exclusively for)\\s+(for\\s+)?${PROTECTED}\\b|\\b${PROTECTED}\\s+(only|not (allowed|welcome)|need not apply)\\b|\\b(adults only|christian (home|household)|no handicap)`, "i");
+export const FAIR_HOUSING = new RegExp(`\\b(no|only|not|prefer(red|s)?|ideal for|perfect for|great for|exclusively for)\\s+(for\\s+)?${PROTECTED}\\b|\\b${PROTECTED}\\s+(only|not (allowed|welcome)|need not apply)\\b|\\b(adults only|christian (home|household)|no handicap)`, "i");
 
 /** Pressure in a follow-up: ultimatums, walking away, other offers we don't know about, guilt. */
 const PRESSURE = /\b(final (notice|reminder|offer|warning)|take it or leave it|non-?negotiable|(we|i)('ll| will) (have to )?(walk away|move on|go elsewhere)|other (houses|properties|offers|options) (lined up|waiting)|(you )?must (decide|answer|respond|reply)|you (ignored|haven'?t bothered)|still waiting (on|for) you)\b/i;

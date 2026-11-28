@@ -1,93 +1,412 @@
 "use client";
 
+// Documents: the company's documents to send (with fields placed on their pages), what's waiting
+// on a signature, what's completed with its audit trail, the files kept with each house, and how
+// signing links behave (Settings).
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { dayString, uid as newId } from "@/lib/ops";
+import { dayString } from "@/lib/ops";
 import { updateSettings } from "@/lib/ops-fill";
-import { addDoc, addFile, remindDoc, removeFile, setDocStatus } from "@/lib/ops-run";
-import { DOC_STATUS, DOC_TEMPLATES, docSignMessage, type DocTemplate } from "@/lib/run-data";
-import type { AppState, Doc, FileAccess, Person } from "@/lib/types";
-import { blanksIn, docDraft, DRAFT_HINT } from "@/lib/doc-drafts";
-import { MAX_BODY, bodyProblem, fingerprint, needsCountersign, newToken, sendForSigning, signRequestFor, signatureProblem, signingLink, signingMessage } from "@/lib/signing";
-import { countersignRequest, saveSignRequest } from "@/lib/signing-store";
+import { addFile, remindDoc, removeFile, setDocStatus } from "@/lib/ops-run";
+import { DOC_STATUS, DOC_TEMPLATES, docSignMessage } from "@/lib/run-data";
+import type { Doc, FileAccess, Person } from "@/lib/types";
+import { needsCountersign, signatureProblem, signingLink, signingMessage } from "@/lib/signing";
+import { countersignRequest, withdrawSignRequest } from "@/lib/signing-store";
 import { ACCESS, ACCEPT_FILES, canOpen } from "@/lib/attach";
 import { useAccount } from "@/lib/cloud/auth";
+import { CATEGORY_LABEL, ROLE_COLOR, ROLE_LABEL, type DocSettings, type DocSource } from "@/lib/esign-types";
+import { STAGE_LABEL, docSettings, readiness, reminderDue, rolesOf, sourcePages, stageOf, waitingOn, type Stage } from "@/lib/esign";
+import { duplicateSource, markReviewed, remindEsign, removeDoc, removeSource, saveDocSettings, sourceFromDoc, voidDoc } from "@/lib/ops-docs";
 import { AttachedFiles, useUpload } from "@/components/Files";
 import { EmailDraft } from "@/components/Email";
-import { HouseLink, PersonLink, ROLE_LABEL, TextField, fmtDate, money, useToast } from "@/components/ui";
+import { HouseLink, PersonLink, ROLE_LABEL as PERSON_ROLE, TextField, fmtDate, useToast } from "@/components/ui";
+import { Confirm, Modal } from "@/components/documents/Modal";
+import { CreateDocument } from "@/components/documents/CreateDocument";
+import { BulkImport } from "@/components/documents/BulkImport";
+import { checkAd } from "@/lib/listing";
+import { templateOrder, wordingToCheck } from "@/lib/esign-import";
+import { SendDialog, Links } from "@/components/documents/SendDialog";
+import { DocViewer, useSignedPdfs } from "@/components/documents/DocViewer";
+import { SAMPLE_SOURCE_IDS } from "@/lib/seed-docs";
 
-const TEMPLATE_CHIP: Record<DocTemplate["status"], { text: string; tone: string }> = {
-  ready: { text: "Ready", tone: "g" },
-  lawyer: { text: "Have a lawyer review", tone: "y" },
-  tool: { text: "", tone: "" },
-};
+type Tab = "sources" | "waiting" | "completed" | "files" | "settings";
 
-function whoLabel(p?: Person) {
-  if (!p) return "";
-  const role = p.roles.includes("landlord") || p.roles.includes("owner_lead") ? "landlord" : p.roles[0];
-  return role === "landlord" ? `${p.name} · landlord` : role ? `${p.name} · ${ROLE_LABEL[role].toLowerCase()}` : p.name;
-}
+const origin = () => (typeof window === "undefined" ? "" : window.location.origin);
+const today = () => dayString(new Date());
+
+/** A document is completed once everyone has signed (and the team, where both sides sign). */
+const isDone = (d: Doc, on: string) => stageOf(d, on) === "completed" && !needsCountersign(d);
 
 export default function DocumentsPage() {
   const { state } = useStore();
   const toast = useToast();
-  const [sending, setSending] = useState<string | null>(null);
-  const [addingFile, setAddingFile] = useState(false);
-  const order: Record<Doc["status"], number> = { opened: 1, sent: 2, draft: 3, signed: 4, signed_both: 4 };
-  const rank = (d: Doc) => (needsCountersign(d) ? 0 : order[d.status]);
-  const docs = [...state.docs].sort((a, b) => rank(a) - rank(b) || (b.sentOn ?? "").localeCompare(a.sentOn ?? ""));
-  const waiting = docs.filter((d) => d.status === "sent" || d.status === "opened" || needsCountersign(d)).length;
+  const [tab, setTab] = useState<Tab>("sources");
+  const [creating, setCreating] = useState<null | "pick" | "import">(null);
+  const [bulk, setBulk] = useState(false);
+  const signed = useSignedPdfs();
+  const on = today();
+  const waiting = state.docs.filter((d) => !isDone(d, on)).length;
+  const done = state.docs.length - waiting;
+  const tabs: { key: Tab; label: string; n?: number }[] = [
+    { key: "sources", label: "Documents", n: state.docSources.length },
+    { key: "waiting", label: "Waiting to sign", n: waiting },
+    { key: "completed", label: "Completed", n: done },
+    { key: "files", label: "Files", n: state.files.length },
+    { key: "settings", label: "Settings" },
+  ];
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="muted mr-auto text-[14px]">Agreements, leases and forms: who has signed and who you&apos;re still waiting on.</p>
-        <button className="btn sm" onClick={() => setAddingFile(!addingFile)}>Add a file</button>
-        <button className="btn sm pri" onClick={() => setSending(sending ? null : "membership")}>Send for signature</button>
+        <p className="muted mr-auto text-[14px]">Agreements, leases and forms: place the fields, send a private link to each signer, and keep the signed copy with its audit trail.</p>
+        <button className="btn sm" onClick={() => setBulk(true)}>Import many</button>
+        <button className="btn sm" onClick={() => setCreating("import")}>New template</button>
+        <button className="btn sm pri" onClick={() => setCreating("pick")}>Create new document</button>
       </div>
-      {sending ? <SendForm initial={sending} onDone={(m) => { setSending(null); if (m) toast.show(m); }} /> : null}
-      {addingFile ? <FileForm onDone={(m) => { setAddingFile(false); if (m) toast.show(m); }} /> : null}
-
-      <section className="card flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline gap-2"><h3 className="mr-auto">Waiting on signatures</h3><span className="muted text-[13px]">{waiting} waiting · use Remind every couple of days</span></div>
-        <div className="overflow-x-auto">
-          <table className="tbl">
-            <thead><tr><th>Document</th><th>Sent to</th><th>For</th><th>Sent</th><th>Status</th><th /></tr></thead>
-            <tbody>{docs.map((d) => <DocRow key={d.id} d={d} onDone={toast.show} />)}</tbody>
-          </table>
-        </div>
-        <p className="faint text-[12.5px]">Documents sent with a signing link update here by themselves when they&apos;re opened and signed. For ones sent on paper, mark them yourself.</p>
-      </section>
-
-      <Templates onSend={(k) => { setSending(k); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <FilesByHouse onAdd={() => setAddingFile(true)} />
-        <SupportServices onDone={toast.show} />
-      </div>
+      <nav className="flex flex-wrap gap-1 border-b border-[var(--line)]" role="tablist" aria-label="Documents">
+        {tabs.map((t) => (
+          <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+            className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-[14px] font-semibold ${tab === t.key ? "border-[var(--acc)] text-[var(--ink)]" : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]"}`}>
+            {t.label}{t.n !== undefined ? <span className={`rounded-full px-1.5 text-[12px] ${tab === t.key ? "bg-[var(--acc)] text-white" : "bg-[#eef2f0]"}`}>{t.n}</span> : null}
+          </button>
+        ))}
+      </nav>
+      {tab === "sources" ? <SourcesTab onCreate={() => setCreating("pick")} onDone={toast.show} /> : null}
+      {tab === "waiting" ? <SentTab done={false} signed={signed} onDone={toast.show} /> : null}
+      {tab === "completed" ? <SentTab done signed={signed} onDone={toast.show} /> : null}
+      {tab === "files" ? <FilesTab onDone={toast.show} /> : null}
+      {tab === "settings" ? <SettingsTab onDone={toast.show} /> : null}
+      {creating ? <CreateDocument start={creating} onClose={() => setCreating(null)} onBulk={() => { setCreating(null); setBulk(true); }} /> : null}
+      {bulk ? <BulkImport onClose={(m) => { setBulk(false); if (m) { toast.show(m); setTab("sources"); } }} /> : null}
       {toast.node}
     </div>
   );
 }
 
-function origin() {
-  return typeof window === "undefined" ? "" : window.location.origin;
+function Tiles<K extends string>({ items, value, onPick }: { items: { key: K; label: string; n: number; tone?: string }[]; value: K; onPick: (k: K) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {items.map((t) => (
+        <button key={t.key} aria-pressed={value === t.key} onClick={() => onPick(t.key)}
+          className={`card flat flex flex-col items-start gap-0.5 text-left transition ${value === t.key ? "!border-[var(--acc)] ring-1 ring-[var(--acc)]" : "hover:!border-[#cbd6d2]"}`}>
+          <span className={`text-[24px] font-bold leading-none ${t.tone === "y" && t.n ? "text-[var(--gold-ink)]" : t.tone === "r" && t.n ? "text-[#b42318]" : ""}`}>{t.n}</span>
+          <span className="muted text-[13px]">{t.label}</span>
+        </button>
+      ))}
+    </div>
+  );
 }
 
-function DocRow({ d, onDone }: { d: Doc; onDone: (m: string) => void }) {
+function Search({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  return <input className="input md:!w-[280px]" type="search" placeholder={label} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />;
+}
+
+// ---------- Documents (sources) ----------
+
+type SourceFilter = "all" | "ready" | "work" | "mine";
+
+function SourcesTab({ onCreate, onDone }: { onCreate: () => void; onDone: (m: string) => void }) {
+  const { state, act, mode } = useStore();
+  const router = useRouter();
+  const [filter, setFilter] = useState<SourceFilter>("all");
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("");
+  const [sending, setSending] = useState<DocSource | null>(null);
+  const [deleting, setDeleting] = useState<DocSource | null>(null);
+  const ready = (x: DocSource) => readiness(x).length === 0;
+  const all = [...state.docSources].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const check = (x: DocSource) => (x.imported ? wordingToCheck(x, checkAd) : 0);
+  const tiles = [
+    { key: "all" as const, label: "All documents", n: all.length },
+    { key: "ready" as const, label: "Ready to send", n: all.filter(ready).length },
+    { key: "work" as const, label: "Needs work", n: all.filter((x) => !ready(x)).length, tone: "y" },
+    { key: "mine" as const, label: "Your templates", n: all.filter((x) => x.imported).length },
+  ];
+  const needle = q.trim().toLowerCase();
+  const rows = all.filter((x) => (filter === "all" || (filter === "ready" ? ready(x) : filter === "work" ? !ready(x) : x.imported))
+    && (!cat || x.category === cat) && (!needle || x.title.toLowerCase().includes(needle)));
+  if (filter === "mine") rows.sort(templateOrder);
+  const sentFrom = (id: string) => state.docs.filter((d) => d.esign?.sourceId === id).length;
+
+  return (
+    <>
+      <Tiles items={tiles} value={filter} onPick={setFilter} />
+      <section className="card flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="mr-auto">Documents to send</h3>
+          <Search value={q} onChange={setQ} label="Search documents" />
+          <select className="input !w-auto" aria-label="For" value={cat} onChange={(e) => setCat(e.target.value)}>
+            <option value="">Everyone</option>
+            {Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="tbl">
+            <thead><tr><th className="w-[44px]">#</th><th>Document</th><th>Signed by</th><th>Pages</th><th>Fields</th><th>Updated</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {rows.map((x) => {
+                const roles = rolesOf(x);
+                const problems = readiness(x);
+                const n = sentFrom(x.id);
+                const flags = check(x);
+                return (
+                  <tr key={x.id}>
+                    <td className="muted">{x.file?.order ?? ""}</td>
+                    <td>
+                      <Link className="font-semibold hover:underline" href={`/documents/${x.id}`}>{x.title}</Link>
+                      <span className="mt-0.5 flex flex-wrap gap-1">
+                        <span className="chip !text-[11.5px]">{CATEGORY_LABEL[x.category]}</span>
+                        {x.imported ? <span className="chip b !text-[11.5px]">Your template</span> : null}
+                        {x.pdf ? <span className="chip !text-[11.5px]">PDF</span> : null}
+                        {flags ? <span className="chip y !text-[11.5px]" title="The fair housing word check found wording to look at. Open it to see what.">Check wording</span> : null}
+                        {mode === "local" && SAMPLE_SOURCE_IDS.includes(x.id) ? <span className="chip !text-[11.5px]">Sample</span> : null}
+                      </span>
+                    </td>
+                    <td>{roles.length ? <span className="flex flex-wrap items-center gap-1.5 text-[13px]">{roles.map((r) => <span key={r} className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ background: ROLE_COLOR[r] }} />{ROLE_LABEL[r]}</span>)}</span> : <span className="muted">Nobody</span>}</td>
+                    <td className="muted">{sourcePages(x)}</td>
+                    <td className="muted">{x.fields.length}</td>
+                    <td className="muted">{fmtDate(x.updatedAt.slice(0, 10))}{n ? <span className="faint block text-[12px]">Sent {n}×</span> : null}</td>
+                    <td>{problems.length ? <span className="chip y" title={problems.join(" ")}>Needs work</span> : <span className="chip g">Ready</span>}</td>
+                    <td>
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {flags ? <button className="btn sm ghost" onClick={() => { act((s, now) => markReviewed(s, x.id, now)); onDone(`“${x.title}” marked reviewed.`); }}>Mark reviewed</button> : null}
+                        <Link className="btn sm" href={`/documents/${x.id}`}>Edit</Link>
+                        <button className="btn sm pri" disabled={!!problems.length} title={problems[0]} onClick={() => setSending(x)}>Send</button>
+                        <button className="btn sm ghost" onClick={() => { let id = ""; act((s, now) => { const r = duplicateSource(s, x.id, now); id = r.id; return r.state; }); onDone(`Copied “${x.title}”.`); if (id) router.push(`/documents/${id}`); }}>Duplicate</button>
+                        <button className="btn sm ghost" aria-label={`Delete ${x.title}`} onClick={() => setDeleting(x)}>Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!rows.length ? <tr><td colSpan={8} className="muted py-6 text-center">{all.length ? "Nothing matches." : <>No documents yet. <button className="underline" onClick={onCreate}>Create one</button> from a template, or bring in your own.</>}</td></tr> : null}
+            </tbody>
+          </table>
+        </div>
+        <p className="faint text-[12.5px]">Changing a document here doesn&apos;t change what people already signed: each one sent keeps its own copy and fingerprint.</p>
+      </section>
+      {sending ? <SendDialog source={sending} onClose={(m) => { setSending(null); if (m) onDone(m); }} /> : null}
+      {deleting ? (
+        <Confirm title={`Delete “${deleting.title}”?`} yes="Delete" danger onNo={() => setDeleting(null)} onYes={() => { act((s) => removeSource(s, deleting.id)); setDeleting(null); onDone("Document deleted."); }}>
+          It&apos;s removed from Documents. Copies already sent, and anything signed, stay as they are.
+        </Confirm>
+      ) : null}
+    </>
+  );
+}
+
+// ---------- Waiting to sign / Completed ----------
+
+type SentFilter = "all" | "you" | "due" | "trouble" | "month" | "pdf" | "paper";
+
+function SentTab({ done, signed, onDone }: { done: boolean; signed: ReturnType<typeof useSignedPdfs>; onDone: (m: string) => void }) {
+  const { state } = useStore();
+  const on = today();
+  const cfg = docSettings(state);
+  const [filter, setFilter] = useState<SentFilter>("all");
+  const [q, setQ] = useState("");
+  const [stage, setStage] = useState<Stage | "">("");
+  const [viewing, setViewing] = useState<Doc | null>(null);
+  const list = state.docs.filter((d) => isDone(d, on) === done).sort((a, b) => (b.signedOn ?? b.sentOn ?? "").localeCompare(a.signedOn ?? a.sentOn ?? ""));
+  const yours = (d: Doc) => needsCountersign(d) || waitingOn(d).some((x) => x.role === "company");
+  const trouble = (d: Doc) => ["declined", "expired", "voided"].includes(stageOf(d, on));
+  const tiles: { key: SentFilter; label: string; n: number; tone?: string }[] = done ? [
+    { key: "all", label: "Completed", n: list.length },
+    { key: "month", label: "Signed this month", n: list.filter((d) => (d.signedOn ?? "").slice(0, 7) === on.slice(0, 7)).length },
+    { key: "pdf", label: "Signed PDFs", n: list.filter((d) => d.esign?.signedFile).length },
+    { key: "paper", label: "Signed on paper", n: list.filter((d) => !d.token && !d.esign).length },
+  ] : [
+    { key: "all", label: "Waiting to sign", n: list.filter((d) => !trouble(d)).length },
+    { key: "you", label: "Needs your signature", n: list.filter(yours).length, tone: "y" },
+    { key: "due", label: "Reminder due", n: list.filter((d) => reminderDue(d, cfg, on)).length, tone: "y" },
+    { key: "trouble", label: "Declined, expired or voided", n: list.filter(trouble).length, tone: "r" },
+  ];
+  const pass = (d: Doc) => {
+    switch (filter) {
+      case "all": return done || !trouble(d);
+      case "you": return yours(d);
+      case "due": return reminderDue(d, cfg, on);
+      case "trouble": return trouble(d);
+      case "month": return (d.signedOn ?? "").slice(0, 7) === on.slice(0, 7);
+      case "pdf": return !!d.esign?.signedFile;
+      case "paper": return !d.token && !d.esign;
+    }
+  };
+  const needle = q.trim().toLowerCase();
+  const names = (d: Doc) => [state.people.find((p) => p.id === d.personId)?.name ?? "", ...(d.esign?.signers.map((x) => x.name) ?? [])].join(" ").toLowerCase();
+  const rows = list.filter((d) => pass(d) && (!stage || stageOf(d, on) === stage) && (!needle || d.title.toLowerCase().includes(needle) || names(d).includes(needle)));
+  const stages = [...new Set(list.map((d) => stageOf(d, on)))];
+
+  return (
+    <>
+      <Tiles items={tiles} value={filter} onPick={setFilter} />
+      <section className="card flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="mr-auto">{done ? "Completed" : "Waiting to sign"}</h3>
+          <Search value={q} onChange={setQ} label="Search by document or name" />
+          {stages.length > 1 ? (
+            <select className="input !w-auto" aria-label="Status" value={stage} onChange={(e) => setStage(e.target.value as Stage | "")}>
+              <option value="">Any status</option>
+              {stages.map((s) => <option key={s} value={s}>{STAGE_LABEL[s].text}</option>)}
+            </select>
+          ) : null}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="tbl">
+            <thead><tr><th>Document</th><th>Signers</th><th>For</th><th>{done ? "Signed" : "Sent"}</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {rows.map((d) => (d.esign ? <EsignRow key={d.id} d={d} cfg={cfg} onView={() => setViewing(d)} onDone={onDone} /> : <DocRow key={d.id} d={d} onView={() => setViewing(d)} onDone={onDone} />))}
+              {!rows.length ? <tr><td colSpan={6} className="muted py-6 text-center">{list.length ? "Nothing matches." : done ? "Nothing completed yet. Signed documents land here with their audit trail." : "Nothing waiting. Send a document from the Documents tab."}</td></tr> : null}
+            </tbody>
+          </table>
+        </div>
+        <p className="faint text-[12.5px]">Documents sent with signing links update here by themselves as each person opens and signs. For ones sent on paper, mark them yourself.</p>
+      </section>
+      {viewing ? <DocViewer doc={viewing} onClose={() => setViewing(null)} failed={signed.failed[viewing.id]} onRetry={() => signed.retry(viewing.id)} /> : null}
+    </>
+  );
+}
+
+function ForCell({ d }: { d: Doc }) {
+  const { state } = useStore();
+  const h = state.houses.find((x) => x.id === d.houseId);
+  const placement = state.placements.find((x) => x.id === d.placementId);
+  const bed = h?.rooms.flatMap((r) => r.beds).find((b) => b.memberId === d.personId);
+  if (h) return <><HouseLink h={h} />{bed ? <span className="muted"> · {bed.label}</span> : null}</>;
+  if (placement) return <Link className="underline" href={`/placements/${placement.id}`}>Application</Link>;
+  return <>{d.template === "consent" ? <span className="muted">Application</span> : "—"}</>;
+}
+
+function EsignRow({ d, cfg, onView, onDone }: { d: Doc; cfg: DocSettings; onView: () => void; onDone: (m: string) => void }) {
+  const { act } = useStore();
+  const router = useRouter();
+  const e = d.esign!;
+  const on = today();
+  const st = stageOf(d, on);
+  const label = STAGE_LABEL[st];
+  const live = st === "sent" || st === "opened" || st === "waiting_for_others";
+  const due = reminderDue(d, cfg, on);
+  const signedN = e.signers.filter((x) => x.status === "signed").length;
+  const [links, setLinks] = useState(false);
+  const [reminding, setReminding] = useState(false);
+  const [confirm, setConfirm] = useState<null | "void" | "delete">(null);
+  const next = waitingOn(d);
+  const finished = st === "completed";
+
+  const withdraw = async () => {
+    for (const sg of e.signers) if (sg.status !== "signed") await withdrawSignRequest(sg.token).catch(() => undefined);
+  };
+  const copy = () => {
+    const sg = next[0] ?? e.signers[0];
+    navigator.clipboard?.writeText(signingLink(origin(), sg.token));
+    onDone(`${sg.name}'s link copied.`);
+  };
+
+  return (
+    <tr>
+      <td>
+        <button className="text-left font-semibold hover:underline" onClick={onView}>{d.title}</button>
+        <span className="faint block text-[12px]">{e.pdf ? "PDF · " : ""}{signedN} of {e.signers.length} signed{e.inOrder && e.signers.length > 1 ? " · in order" : ""}</span>
+      </td>
+      <td>
+        <ul className="flex flex-col gap-0.5 text-[13px]">
+          {e.signers.map((sg) => (
+            <li key={sg.id} className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: ROLE_COLOR[sg.role] }} title={ROLE_LABEL[sg.role]} />
+              <span className={sg.status === "signed" ? "" : "muted"}>{sg.name}</span>
+              <span className="faint text-[11.5px]">{sg.status === "signed" ? "✓ signed" : sg.status === "declined" ? "declined" : sg.status === "opened" ? "opened" : next.some((x) => x.id === sg.id) ? "up next" : "waiting"}</span>
+            </li>
+          ))}
+        </ul>
+      </td>
+      <td><ForCell d={d} /></td>
+      <td className="muted">{fmtDate(finished ? d.signedOn : d.sentOn) || "—"}{!finished && d.remindedOn ? <span className="faint block text-[12px]">Reminded {fmtDate(d.remindedOn)}{e.reminders ? ` (${e.reminders}×)` : ""}</span> : null}</td>
+      <td className="whitespace-nowrap">
+        <span className={`chip ${label.tone}`}>{label.text}</span>
+        {due ? <span className="chip y ml-1">Reminder due</span> : null}
+        {finished && e.pdf && !e.signedFile ? <span className="faint block text-[12px]">Making the signed PDF…</span> : null}
+      </td>
+      <td>
+        <div className="flex flex-wrap justify-end gap-1.5">
+          <button className="btn sm" onClick={onView}>View</button>
+          {live ? <button className="btn sm" onClick={copy}>Copy link</button> : null}
+          {live ? <button className="btn sm" onClick={() => setLinks(true)}>Links</button> : null}
+          {live ? <button className={`btn sm ${due ? "pri" : ""}`} onClick={() => setReminding(true)}>Remind</button> : null}
+          <button className="btn sm ghost" onClick={() => { let id = ""; act((s, now) => { const r = sourceFromDoc(s, d.id, now); id = r.id; return r.state; }); onDone("Made an editable copy to send again."); if (id) router.push(`/documents/${id}`); }}>Duplicate</button>
+          {live ? <button className="btn sm ghost" onClick={() => setConfirm("void")}>Void</button> : null}
+          {!finished ? <button className="btn sm ghost" onClick={() => setConfirm("delete")}>Delete</button> : null}
+        </div>
+        {links ? <Links doc={d} onClose={() => setLinks(false)} /> : null}
+        {reminding ? <RemindDialog d={d} onClose={(m) => { setReminding(false); if (m) onDone(m); }} /> : null}
+        {confirm === "void" ? (
+          <Confirm title={`Void “${d.title}”?`} yes="Void it" danger onNo={() => setConfirm(null)} onYes={async () => { setConfirm(null); await withdraw(); act((s, now) => voidDoc(s, d.id, now)); onDone("Voided. Its signing links no longer work."); }}>
+            The links that haven&apos;t been signed stop working. It stays in the list as voided, with its audit trail{signedN ? `, and the ${signedN === 1 ? "signature" : "signatures"} already given stay on record` : ""}.
+          </Confirm>
+        ) : null}
+        {confirm === "delete" ? (
+          <Confirm title={`Delete “${d.title}”?`} yes="Delete" danger onNo={() => setConfirm(null)} onYes={async () => { setConfirm(null); await withdraw(); act((s) => removeDoc(s, d.id)); onDone("Deleted. Its signing links no longer work."); }}>
+            It&apos;s removed from Documents and the unsigned links stop working. This can&apos;t be undone.
+          </Confirm>
+        ) : null}
+      </td>
+    </tr>
+  );
+}
+
+/** A reminder to whoever hasn't signed yet: by email from here, or copied into a text. */
+function RemindDialog({ d, onClose }: { d: Doc; onClose: (m?: string) => void }) {
+  const { state, act } = useStore();
+  const [emailing, setEmailing] = useState<string | null>(null);
+  const people = waitingOn(d);
+  const done = (name: string, m: string) => { act((s, now) => remindEsign(s, d.id, now, name)); onClose(m); };
+  return (
+    <Modal title="Send a reminder" onClose={() => onClose()} footer={<button className="btn" onClick={() => onClose()}>Close</button>}>
+      <p className="muted text-[13.5px]">{d.esign?.inOrder ? "They sign in order, so the reminder goes to whoever is up next." : "Remind anyone who hasn't signed."} Reminders count toward the limit in Settings.</p>
+      <ul className="flex flex-col gap-3">
+        {people.map((sg) => {
+          const p = state.people.find((x) => x.id === sg.personId);
+          const msg = signingMessage(state, d, sg.name, signingLink(origin(), sg.token), { reminder: true, memberApp: !!p?.roles.includes("member") });
+          return (
+            <li key={sg.id} className="flex flex-col gap-2 rounded-[14px] border border-[var(--line)] p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="h-3 w-3 rounded-full" style={{ background: ROLE_COLOR[sg.role] }} /><b className="text-[14px]">{sg.name}</b><span className="muted text-[12.5px]">{ROLE_LABEL[sg.role]}</span>
+                <span className="ml-auto flex gap-1.5">
+                  {p?.email ? <button className="btn sm pri" aria-expanded={emailing === sg.id} onClick={() => setEmailing(emailing === sg.id ? null : sg.id)}>Email it</button> : null}
+                  <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(msg); done(sg.name, `Reminder copied for ${sg.name}. Send it yourself.`); }}>Copy reminder</button>
+                </span>
+              </div>
+              {emailing === sg.id && p ? <EmailDraft person={p} subject={`Reminder: please sign the ${d.title.toLowerCase()}`} text={msg} about={{ houseId: d.houseId }} onCancel={() => setEmailing(null)} onSent={(m) => done(sg.name, m)} /> : null}
+            </li>
+          );
+        })}
+        {!people.length ? <li className="muted text-[13.5px]">Everyone has signed or declined.</li> : null}
+      </ul>
+    </Modal>
+  );
+}
+
+function whoLabel(p?: Person) {
+  if (!p) return "";
+  const role = p.roles.includes("landlord") || p.roles.includes("owner_lead") ? "landlord" : p.roles[0];
+  return role === "landlord" ? "landlord" : role ? PERSON_ROLE[role].toLowerCase() : "";
+}
+
+/** Documents sent before fields existed (one signer, typed name), or sent on paper. */
+function DocRow({ d, onView, onDone }: { d: Doc; onView: () => void; onDone: (m: string) => void }) {
   const { state, act } = useStore();
   const acc = useAccount();
   const p = state.people.find((x) => x.id === d.personId);
   const h = state.houses.find((x) => x.id === d.houseId);
-  const placement = state.placements.find((x) => x.id === d.placementId);
-  const bed = h?.rooms.flatMap((r) => r.beds).find((b) => b.memberId === d.personId);
   const both = DOC_TEMPLATES.find((t) => t.key === d.template)?.signs === "both";
   const counter = needsCountersign(d);
-  const st = counter ? { text: "Signed by them · needs yours", tone: "y" } : DOC_STATUS[d.status];
+  const st = counter ? { text: "Signed by them · needs yours", tone: "y" } : DOC_STATUS[d.status] ?? STAGE_LABEL[stageOf(d, today())];
   const open = d.status === "sent" || d.status === "opened" || d.status === "draft";
   const [reminding, setReminding] = useState(false);
   const [signing, setSigning] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const link = d.token ? signingLink(origin(), d.token) : "";
   const reminder = d.token
     ? signingMessage(state, d, p?.name, link, { reminder: true, memberApp: p?.roles.includes("member") })
@@ -95,18 +414,17 @@ function DocRow({ d, onDone }: { d: Doc; onDone: (m: string) => void }) {
   return (
     <>
     <tr>
-      <td><b className="font-semibold">{d.title}</b>{d.token ? <span className="faint block text-[12px]">Signing link</span> : null}</td>
-      <td>{p ? <PersonLink p={p} /> : "—"}<span className="muted text-[12.5px]">{p ? ` ${whoLabel(p).replace(p.name, "")}` : ""}</span></td>
-      <td>{h ? <><HouseLink h={h} />{bed ? <span className="muted"> · {bed.label}</span> : null}</> : placement ? <Link className="underline" href={`/placements/${placement.id}`}>Application</Link> : d.template === "consent" ? <span className="muted">Application</span> : "—"}</td>
-      <td className="muted">{fmtDate(d.sentOn) || "—"}{d.remindedOn ? <span className="faint block text-[12px]">Reminded {fmtDate(d.remindedOn)}</span> : null}</td>
-      <td><span className={`chip ${st.tone}`}>{st.text}{!counter && (d.status === "signed" || d.status === "signed_both") && d.signedOn ? ` ${fmtDate(d.signedOn)}` : ""}</span></td>
+      <td><button className="text-left font-semibold hover:underline" onClick={onView}>{d.title}</button><span className="faint block text-[12px]">{d.token ? "Signing link" : "On paper"}</span></td>
+      <td>{p ? <PersonLink p={p} /> : "—"}<span className="muted text-[12.5px]">{p && whoLabel(p) ? ` · ${whoLabel(p)}` : ""}</span></td>
+      <td><ForCell d={d} /></td>
+      <td className="muted">{fmtDate(d.signedOn ?? d.sentOn) || "—"}{open && d.remindedOn ? <span className="faint block text-[12px]">Reminded {fmtDate(d.remindedOn)}</span> : null}</td>
+      <td><span className={`chip ${st.tone}`}>{st.text}</span></td>
       <td>
         <div className="flex flex-wrap justify-end gap-1.5">
+          <button className="btn sm" onClick={onView}>View</button>
           {d.token ? <a className="btn sm ghost" href={`/sign/${d.token}?view=team`} target="_blank" rel="noreferrer">Open</a> : null}
           {counter ? <button className="btn sm pri" aria-expanded={signing} onClick={() => setSigning(!signing)}>Countersign</button> : null}
-          {open && d.token ? (
-            <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(link); onDone(`Link copied. Send it to ${p?.name ?? "them"} yourself.`); }}>Copy link</button>
-          ) : null}
+          {open && d.token ? <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(link); onDone(`Link copied. Send it to ${p?.name ?? "them"} yourself.`); }}>Copy link</button> : null}
           {open ? (
             d.status === "draft" ? (
               <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(docSignMessage(state, d.title, p, h)); act((s, now) => setDocStatus(s, d.id, "sent", now)); onDone("Message copied and marked sent. Attach the document and send it yourself."); }}>Copy &amp; mark sent</button>
@@ -123,20 +441,20 @@ function DocRow({ d, onDone }: { d: Doc; onDone: (m: string) => void }) {
               <option value={both ? "signed_both" : "signed"}>{both ? "Signed by both" : "Signed"}</option>
             </select>
           ) : null}
+          {open ? <button className="btn sm ghost" onClick={() => setDeleting(true)}>Delete</button> : null}
         </div>
+        {deleting ? (
+          <Confirm title={`Delete “${d.title}”?`} yes="Delete" danger onNo={() => setDeleting(false)} onYes={async () => { setDeleting(false); if (d.token && !d.signedAt) await withdrawSignRequest(d.token).catch(() => undefined); act((s) => removeDoc(s, d.id)); onDone("Deleted."); }}>
+            It&apos;s removed from Documents{d.token ? " and its signing link stops working" : ""}. This can&apos;t be undone.
+          </Confirm>
+        ) : null}
       </td>
     </tr>
     {reminding && p ? (
       <tr>
         <td colSpan={6}>
-          <EmailDraft
-            person={p}
-            subject={`Reminder: please sign the ${d.title.toLowerCase()}`}
-            text={reminder}
-            about={{ houseId: d.houseId, dealId: d.dealId, placementId: d.placementId }}
-            onCancel={() => setReminding(false)}
-            onSent={(m) => { act((s, now) => remindDoc(s, d.id, now)); setReminding(false); onDone(m); }}
-          />
+          <EmailDraft person={p} subject={`Reminder: please sign the ${d.title.toLowerCase()}`} text={reminder} about={{ houseId: d.houseId, dealId: d.dealId, placementId: d.placementId }}
+            onCancel={() => setReminding(false)} onSent={(m) => { act((s, now) => remindDoc(s, d.id, now)); setReminding(false); onDone(m); }} />
         </td>
       </tr>
     ) : null}
@@ -186,145 +504,35 @@ function Countersign({ d, defaultName, onDone }: { d: Doc; defaultName: string; 
   );
 }
 
-function defaultHouse(s: AppState, personId: string) {
-  return s.accounts.find((a) => a.personId === personId && !a.endOn)?.houseId
-    ?? s.houses.find((h) => h.rooms.some((r) => r.beds.some((b) => b.memberId === personId)))?.id
-    ?? s.houses.find((h) => h.ownerId === personId)?.id
-    ?? "";
-}
+// ---------- Files ----------
 
-function SendForm({ initial, onDone }: { initial: string; onDone: (m?: string) => void }) {
-  const { state, act } = useStore();
-  const templates = DOC_TEMPLATES.filter((t) => t.signs !== "none" && (t.status !== "tool" || t.key === "rules"));
-  const [key, setKey] = useState(templates.some((t) => t.key === initial) ? initial : templates[0].key);
-  const t = templates.find((x) => x.key === key)!;
-  // Members before applicants: most member documents are for people already living there.
-  const people = state.people
-    .filter((p) => (t.group === "landlords" ? p.roles.some((r) => r === "landlord" || r === "owner_lead") : p.roles.some((r) => r === "member" || r === "applicant")))
-    .sort((a, b) => Number(b.roles.includes("member")) - Number(a.roles.includes("member")) || a.name.localeCompare(b.name));
-  const [personId, setPersonId] = useState("");
-  const pid = people.some((p) => p.id === personId) ? personId : people[0]?.id ?? "";
-  const [houseId, setHouseId] = useState<string | null>(null);
-  const hid = houseId ?? defaultHouse(state, pid);
-  const p = state.people.find((x) => x.id === pid);
-  const h = state.houses.find((x) => x.id === hid);
-  const [edited, setEdited] = useState<string | null>(null);
-  const body = edited ?? docDraft(state, key, p, h);
-  const problem = bodyProblem(body);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<{ doc: Doc; link: string } | null>(null);
-  const [emailing, setEmailing] = useState(false);
-  const fresh = (fn: () => void) => { fn(); setEdited(null); };
-  const member = !!p?.roles.includes("member");
-
-  const send = async () => {
-    if (problem || !pid) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const now = new Date().toISOString();
-      const input = { docId: newId("doc"), template: key, personId: pid, houseId: hid || undefined, body, hash: await fingerprint(body), token: newToken() };
-      const next = sendForSigning(state, input, now);
-      const doc = next.docs[0];
-      await saveSignRequest(signRequestFor(next, doc, now));
-      act((s, at) => sendForSigning(s, input, at));
-      setSent({ doc, link: signingLink(origin(), doc.token!) });
-    } catch (e) {
-      setError((e as { code?: string })?.code === "permission-denied" ? "That wasn't saved. Your plan may not allow changes right now: see Settings › Billing." : "That didn't save. Check your connection and try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (sent && p) {
-    const msg = signingMessage(state, sent.doc, p.name, sent.link, { memberApp: member });
-    return (
-      <section className="card flex flex-col gap-3 border-[var(--acc)]" aria-label="Signing link ready">
-        <h3>Signing link ready</h3>
-        <p className="text-[14px]">Send it to {p.name.replace(/\.$/, "")}. They read it, tick a box and type their name, with no account needed.{member ? " Members also see it in their member app." : ""} It updates here when they open and sign it.</p>
-        <div className="flex flex-wrap items-center gap-2 rounded-[12px] bg-[#f6f8f7] p-2.5 text-[13px]"><code className="min-w-0 flex-1 break-all">{sent.link}</code></div>
-        <div className="flex flex-wrap gap-2">
-          {p.email ? <button className="btn pri" aria-expanded={emailing} onClick={() => setEmailing(!emailing)}>Email it</button> : null}
-          <button className="btn" onClick={() => { navigator.clipboard?.writeText(msg); onDone(`Message and link copied. Send it to ${p.name} yourself.`); }}>Copy message &amp; link</button>
-          <a className="btn ghost" href={sent.link} target="_blank" rel="noreferrer">Preview</a>
-          <button className="btn ghost" onClick={() => onDone(`${t.title} sent for signature.`)}>Done</button>
-        </div>
-        {emailing ? (
-          <EmailDraft person={p} subject={`Please sign: ${t.title}`} text={msg} about={{ houseId: hid || undefined }} onCancel={() => setEmailing(false)} onSent={(m) => onDone(m)} />
-        ) : null}
-      </section>
-    );
-  }
-
-  return (
-    <section className="card flex flex-col gap-3 border-[var(--acc)]" aria-label="Send for signature">
-      <h3>Send for signature</h3>
-      <div className="grid gap-3 md:grid-cols-3">
-        <label className="field">Document<select className="input" value={key} onChange={(e) => fresh(() => setKey(e.target.value))}>{templates.map((x) => <option key={x.key} value={x.key}>{x.title}</option>)}</select></label>
-        <label className="field">To<select className="input" value={pid} onChange={(e) => fresh(() => { setPersonId(e.target.value); setHouseId(null); })}>{people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        <label className="field">House<select className="input" value={hid} onChange={(e) => fresh(() => setHouseId(e.target.value))}><option value="">None</option>{state.houses.map((x) => <option key={x.id} value={x.id}>{x.address}</option>)}</select></label>
-      </div>
-      <label className="field">
-        What they sign
-        <textarea className="textarea min-h-[300px] font-mono text-[13px] leading-[1.55]" value={body} onChange={(e) => setEdited(e.target.value)} maxLength={MAX_BODY} />
-        <span className="faint text-[12.5px] font-normal">
-          {DRAFT_HINT[key] ? <b className="font-semibold text-[var(--ink)]">{DRAFT_HINT[key]} </b> : null}
-          A starting draft filled in from your records. Fill the blanks, or paste your own lawyer-reviewed text. They sign exactly this.
-          {edited !== null ? <> <button className="underline" onClick={() => setEdited(null)}>Start over from the draft</button></> : null}
-        </span>
-      </label>
-      {blanksIn(body) ? <p className="chip y self-start">{blanksIn(body) === 1 ? "1 blank" : `${blanksIn(body)} blanks`} still to fill in</p> : null}
-      {t.status === "lawyer" ? <p className="faint text-[12.5px]">Have a lawyer in your state review this before the first time you use it.</p> : null}
-      {error || (problem && edited !== null) ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{error ?? problem}</p> : null}
-      <div className="flex flex-wrap gap-2">
-        <button className="btn pri" disabled={!pid || !!problem || busy} onClick={send}>{busy ? "Making the link…" : "Make signing link"}</button>
-        <button className="btn" disabled={!pid} onClick={() => {
-          navigator.clipboard?.writeText(docSignMessage(state, t.title, p, h));
-          act((s, now) => addDoc(s, { template: key, personId: pid, houseId: hid || undefined, status: "sent", sentOn: dayString(new Date()) }, now).state);
-          onDone(`Copied. Attach the ${t.title.toLowerCase()} and send it to ${p?.name} yourself.`);
-        }}>Send on paper instead</button>
-        <button className="btn ghost" onClick={() => onDone()}>Cancel</button>
-      </div>
-    </section>
-  );
-}
-
-function Templates({ onSend }: { onSend: (key: string) => void }) {
+function FilesTab({ onDone }: { onDone: (m: string) => void }) {
   const { state } = useStore();
-  const m = state.settings.money;
-  const groups: { key: DocTemplate["group"]; label: string }[] = [{ key: "members", label: "Members" }, { key: "landlords", label: "Landlords & sellers" }];
+  const [adding, setAdding] = useState(false);
+  const loose = state.files.filter((f) => !f.houseId && f.path);
   return (
-    <section className="card flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline gap-2"><h3 className="mr-auto">Templates</h3><span className="muted text-[13px]">Written with &ldquo;member&rdquo; and &ldquo;membership fee&rdquo;, not tenant and rent.</span></div>
+    <>
+      <div className="flex"><button className="btn sm pri ml-auto" onClick={() => setAdding(!adding)}>Add a file</button></div>
+      {adding ? <FileForm onDone={(m) => { setAdding(false); if (m) onDone(m); }} /> : null}
       <div className="grid gap-5 lg:grid-cols-2">
-        {groups.map((g) => (
-          <div key={g.key} className="flex flex-col">
-            <h4 className="faint mb-1 text-[12px] font-bold uppercase tracking-[0.08em]">{g.label}</h4>
-            {DOC_TEMPLATES.filter((t) => t.group === g.key).map((t) => {
-              const chip = TEMPLATE_CHIP[t.status];
-              return (
-                <div key={t.key} className="flex flex-wrap items-center gap-2 border-b border-[#f0f2f1] py-2.5 text-[14px] last:border-0">
-                  <span className="mr-auto min-w-0 flex-1">
-                    <b>{t.title}</b>
-                    <span className="muted block text-[12.5px]">{t.what}{t.key === "membership" ? ` Right now: ${money(m.lateFee)} late fee after ${m.graceDays} days, ${money(m.returnedFee)} returned payment.` : ""}</span>
-                  </span>
-                  {t.href ? <Link className="btn sm" href={t.href}>{t.linkLabel}</Link> : <span className={`chip ${chip.tone}`}>{chip.text}</span>}
-                  {t.signs !== "none" && t.status !== "tool" ? <button className="btn sm ghost" onClick={() => onSend(t.key)}>Send</button> : null}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+        <FilesByHouse onAdd={() => setAdding(true)} />
+        <div className="flex flex-col gap-5">
+          <section className="card flex flex-col gap-2">
+            <h3>Templates and other files</h3>
+            <p className="muted text-[13px]">PDFs brought in as templates, and files not kept with a house. A template&apos;s PDF goes when you delete the template from Documents.</p>
+            <AttachedFiles files={loose} removable={false} empty={<p className="faint text-[13px]">None yet.</p>} />
+          </section>
+          <SupportServices onDone={onDone} />
+        </div>
       </div>
-      <p className="faint text-[12.5px]">These are starting points, not legal advice. Laws on room rentals, deposits and late fees differ by state and city.</p>
-    </section>
+    </>
   );
 }
 
 function FilesByHouse({ onAdd }: { onAdd: () => void }) {
   const { state, act } = useStore();
   const [open, setOpen] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const houses = state.houses.filter((h) => h.status !== "lead").map((h) => ({ h, files: state.files.filter((f) => f.houseId === h.id) })).sort((a, b) => b.files.length - a.files.length);
   return (
     <section className="card flex flex-col gap-1">
@@ -341,7 +549,7 @@ function FilesByHouse({ onAdd }: { onAdd: () => void }) {
                   <span className="chip">{f.kind}</span>
                   {f.link ? <a className="underline" href={f.link} target="_blank" rel="noreferrer">{f.name}</a> : <span>{f.name}</span>}
                   <span className="faint ml-auto text-[12px]">{fmtDate(f.addedOn)}</span>
-                  {f.kind !== "Signed" ? <button className="btn sm ghost !min-h-[26px] !px-2" aria-label={`Remove ${f.name}`} onClick={() => { if (confirm(`Remove "${f.name}" from the list?`)) act((s) => removeFile(s, f.id)); }}>×</button> : null}
+                  {f.kind !== "Signed" ? <button className="btn sm ghost !min-h-[26px] !px-2" aria-label={`Remove ${f.name}`} onClick={() => setRemoving({ id: f.id, name: f.name })}>×</button> : null}
                 </li>
               ))}
               {!files.length ? <li className="faint">No files yet.</li> : null}
@@ -351,6 +559,9 @@ function FilesByHouse({ onAdd }: { onAdd: () => void }) {
         </div>
       ))}
       <p className="faint mt-2 text-[12.5px]">Photos and PDFs you upload are kept with the house. Signed copies stay locked in the list. Photos from repairs, turnovers and listings show here too.</p>
+      {removing ? (
+        <Confirm title={`Remove “${removing.name}”?`} yes="Remove" danger onNo={() => setRemoving(null)} onYes={() => { act((s) => removeFile(s, removing.id)); setRemoving(null); }}>It&apos;s taken off the list.</Confirm>
+      ) : null}
     </section>
   );
 }
@@ -426,6 +637,11 @@ function FileForm({ onDone }: { onDone: (m?: string) => void }) {
 function SupportServices({ onDone }: { onDone: (m: string) => void }) {
   const { state, act } = useStore();
   const on = state.settings.supportServices;
+  const [asking, setAsking] = useState(false);
+  const toggle = () => {
+    act((s) => updateSettings(s, (x) => ({ ...x, supportServices: !on })));
+    onDone(on ? "Support services turned off." : "Support services turned on. The intake form arrives with cloud accounts, so only chosen staff can open it.");
+  };
   return (
     <section className="card flex flex-col gap-3">
       <div className="flex items-center gap-2">
@@ -434,11 +650,56 @@ function SupportServices({ onDone }: { onDone: (m: string) => void }) {
       </div>
       <p className="text-[14px]">A non-medical assessment (a client intake form) for licensed care or support programs. It lives here, never in applications.</p>
       <p className="muted text-[13.5px]">It asks about health, help with daily living, religion and ethnicity. Housing decisions can&apos;t use those, and giving daily care usually needs a state license. Turn this on only if you run a licensed care or support program. Its files stay apart from room decisions.</p>
-      <button className="btn sm self-start" onClick={() => {
-        if (!on && !confirm("Turn on support services? Only do this if you run a licensed care or support program. Answers from this form must never be used to pick who gets a room.")) return;
-        act((s) => updateSettings(s, (x) => ({ ...x, supportServices: !on })));
-        onDone(on ? "Support services turned off." : "Support services turned on. The intake form arrives with cloud accounts, so only chosen staff can open it.");
-      }}>{on ? "Turn off" : "Turn on…"}</button>
+      <button className="btn sm self-start" onClick={() => (on ? toggle() : setAsking(true))}>{on ? "Turn off" : "Turn on…"}</button>
+      {asking ? (
+        <Confirm title="Turn on support services?" yes="Turn on" onNo={() => setAsking(false)} onYes={() => { setAsking(false); toggle(); }}>
+          Only do this if you run a licensed care or support program. Answers from this form must never be used to pick who gets a room.
+        </Confirm>
+      ) : null}
+    </section>
+  );
+}
+
+// ---------- Settings ----------
+
+function SettingsTab({ onDone }: { onDone: (m: string) => void }) {
+  const { state, act } = useStore();
+  const base = docSettings(state);
+  const [d, setD] = useState<DocSettings>(base);
+  const set = <K extends keyof DocSettings>(k: K, v: DocSettings[K]) => setD((x) => ({ ...x, [k]: v }));
+  const num = (k: "expireDays" | "firstReminderDays" | "reminderEveryDays" | "maxReminders", label: string, max: number, hint: string) => (
+    <label className="field">{label}
+      <input className="input" type="number" min={0} max={max} value={d[k]} onChange={(e) => set(k, Math.max(0, Math.min(max, Math.round(Number(e.target.value) || 0))))} />
+      <span className="faint text-[12.5px] font-normal">{hint}</span>
+    </label>
+  );
+  const changed = JSON.stringify(d) !== JSON.stringify(base);
+  const problem = !d.typed && !d.drawn ? "Allow at least one way to sign." : !d.senderName.trim() ? "Add the sender's name." : null;
+  return (
+    <section className="card flex max-w-[760px] flex-col gap-4">
+      <h3>Signing settings</h3>
+      <p className="muted text-[13.5px]">These apply to documents you send from now on. Ones already sent keep the settings they went out with.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {num("expireDays", "Links stop working after (days)", 365, d.expireDays ? `About ${Math.round(d.expireDays / 7)} weeks. You can change it each time you send.` : "0: links don't expire.")}
+        <TextField label="Sender's name" value={d.senderName} onChange={(v) => set("senderName", v)} hint="Shown to signers as who sent it." />
+      </div>
+      <fieldset className="grid gap-3 sm:grid-cols-3">
+        <legend className="field mb-1.5">Reminders</legend>
+        {num("firstReminderDays", "First reminder after (days)", 60, "Shows “Reminder due” on the document.")}
+        {num("reminderEveryDays", "Then every (days)", 60, "Until they sign.")}
+        {num("maxReminders", "At most", 20, d.maxReminders ? `${d.maxReminders} ${d.maxReminders === 1 ? "reminder" : "reminders"}.` : "0: no reminders.")}
+      </fieldset>
+      <fieldset className="flex flex-col gap-2 text-[14px]">
+        <legend className="field mb-1.5">How people sign</legend>
+        <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-[var(--acc)]" checked={d.typed} onChange={(e) => set("typed", e.target.checked)} />Type their name as a signature</label>
+        <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-[var(--acc)]" checked={d.drawn} onChange={(e) => set("drawn", e.target.checked)} />Draw a signature with a finger or mouse</label>
+        <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--acc)]" checked={d.consent} onChange={(e) => set("consent", e.target.checked)} /><span>Ask each signer to agree to sign electronically first<span className="faint block text-[12.5px]">Recommended: e-signature laws expect people to agree to it.</span></span></label>
+      </fieldset>
+      {problem ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{problem}</p> : null}
+      <div className="flex gap-2">
+        <button className="btn pri" disabled={!changed || !!problem} onClick={() => { act((s) => saveDocSettings(s, d, docSettings(s))); onDone("Signing settings saved."); }}>Save</button>
+        {changed ? <button className="btn ghost" onClick={() => setD(base)}>Undo changes</button> : null}
+      </div>
     </section>
   );
 }

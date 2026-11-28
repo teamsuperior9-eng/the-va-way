@@ -1,58 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
-import { addRentalFind, addStandby, canAskStandby, leadRows, outreachToday, standbyFrom } from "./leads";
+import { addStandby, canAskStandby, leadRows, outreachToday, standbyFrom } from "./leads";
 import { logCall } from "./ops";
 import { logMessage } from "./ops-run";
-import type { RentalFind } from "../../functions/src/rentcast";
 import type { Activity, AppState } from "./types";
 
 const NOW = "2026-11-27T18:00:00.000Z";
 
-const find = (over: Partial<RentalFind> = {}): RentalFind => ({
-  id: "2005-Arborside-Dr", address: "2005 Arborside Dr", city: "Riverside", state: "CA", zip: "92501", bedrooms: 4, bathrooms: 2, rent: 2200,
-  listedOn: "2026-11-02", daysOnMarket: 25, contact: { kind: "agent", name: "Ana Diaz", phone: "(555) 010-0100", email: "ana@realty.example" }, office: "Realty Co",
-  ...over,
-});
 const leadOf = (s: AppState, id: string) => s.leads.find((l) => l.id === id)!;
-const personOf = (s: AppState, id: string) => s.people.find((p) => p.id === leadOf(s, id).personId)!;
 const houseOf = (s: AppState, id: string) => s.houses.find((h) => h.id === leadOf(s, id).houseId)!;
-
-describe("the owner on a find you add", () => {
-  it("adds the owner you looked up as their own person, with the mailing address, and keeps the agent as the contact", () => {
-    const r = addRentalFind(seed(), find(), NOW, false, { names: ["Gail Whitfield", "Ann Whitfield"], type: "Individual", mailing: "9 Elm St, Reno, NV 89501", occupied: false });
-    expect(personOf(r.state, r.leadId).name).toBe("Ana Diaz");
-    const house = houseOf(r.state, r.leadId);
-    const owner = r.state.people.find((p) => p.id === house.ownerRecord!.personId)!;
-    expect(owner).toMatchObject({ name: "Gail Whitfield", mailingAddress: "9 Elm St, Reno, NV 89501", roles: ["owner_lead"], title: "Owner on record", notes: "Also on record: Ann Whitfield." });
-    expect(house.ownerRecord).toMatchObject({ names: ["Gail Whitfield", "Ann Whitfield"], type: "Individual", checkedOn: "2026-11-27" });
-    expect(r.state.activities.some((a) => a.text.startsWith("Owner on record: Gail Whitfield & Ann Whitfield"))).toBe(true);
-  });
-
-  it("makes the owner the contact when no one is named on the listing", () => {
-    const r = addRentalFind(seed(), find({ contact: undefined, office: undefined }), NOW, true, { names: ["Okafor Holdings LLC"], type: "Organization", mailing: "1 Bay Rd" });
-    expect(personOf(r.state, r.leadId)).toMatchObject({ name: "Okafor Holdings LLC", title: "Owner (organization)", mailingAddress: "1 Bay Rd" });
-    expect(houseOf(r.state, r.leadId).listing).toMatchObject({ noAgent: true, sample: true });
-    expect(r.state.activities.some((a) => /(an organization)/.test(a.text))).toBe(true);
-  });
-
-  it("carries the office's phone and email when the agent has none", () => {
-    const r = addRentalFind(seed(), find({ contact: { kind: "agent", name: "Sam Ortega" }, officePhone: "(555) 010-7777", officeEmail: "leasing@harborpm.test" }), NOW);
-    expect(personOf(r.state, r.leadId)).toMatchObject({ name: "Sam Ortega", phone: "(555) 010-7777", email: "leasing@harborpm.test" });
-  });
-
-  it("gives the contact the mailing address when the contact is the owner on record", () => {
-    const r = addRentalFind(seed(), find({ contact: { kind: "agent", name: "Gail Whitfield", phone: "(555) 010-1234" }, office: undefined }), NOW, false, { names: ["Gail M Whitfield"], type: "Individual", mailing: "9 Elm St" });
-    expect(personOf(r.state, r.leadId)).toMatchObject({ name: "Gail Whitfield", mailingAddress: "9 Elm St", title: "Listing agent" });
-    expect(houseOf(r.state, r.leadId).ownerRecord!.personId).toBeUndefined();
-  });
-
-  it("reuses one person for an owner with more than one house", () => {
-    const owner = { names: ["Gail Whitfield"], type: "Individual" as const, mailing: "9 Elm St" };
-    const a = addRentalFind(seed(), find(), NOW, false, owner);
-    const b = addRentalFind(a.state, find({ id: "2", address: "7 Pine Ct", contact: { kind: "agent", name: "Leo Brandt", phone: "(555) 010-5555" } }), NOW, false, owner);
-    expect(b.state.people.filter((p) => p.name === "Gail Whitfield")).toHaveLength(1);
-  });
-});
 
 describe("20 on 20", () => {
   const at = new Date("2026-11-27T12:00:00").toISOString();
@@ -72,7 +28,7 @@ describe("20 on 20", () => {
     expect(t).toMatchObject({ goal: 20, count: 4 });
     expect(t.leadIds.sort()).toEqual([a.id, b.id, c.id].sort());
     // Not outreach: other notes, calls on another day, and replies.
-    s = act(s, { kind: "note", text: "Found on RentCast", personId: d.personId });
+    s = act(s, { kind: "note", text: "Found on Zillow", personId: d.personId });
     s = act(s, { kind: "call", text: "Called", personId: e.personId, at: yesterday });
     s = logMessage(s, { personId: e.personId, channel: "text", dir: "in", at, body: "No thanks", via: "logged" });
     expect(outreachToday(s, at).count).toBe(4);

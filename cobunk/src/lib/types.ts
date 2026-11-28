@@ -2,6 +2,9 @@
 // (Firestore: orgs/{orgId}/{collection}/{id}).
 
 import type { BuyInputs, LeaseInputs } from "./deal-math";
+import type { CompanyProfile } from "./company-profile";
+import type { AutomationSettings, ToSend, Workflow, WorkflowRun } from "./workflow-types";
+import type { DocEsign, DocSettings, DocSource } from "./esign-types";
 
 export type ID = string;
 export type ISO = string; // ISO date-time
@@ -62,11 +65,11 @@ export type House = {
   lease?: { start: string; end: string; rent: number; increase?: string };
   /** Rent plan new members at this house start on, from Money › Rent plans. */
   defaultPlan?: { plan: RentPlanKind; dueDay: number };
-  state?: string; // two letters, for owner lookups
+  state?: string; // two letters
   zip?: string;
-  /** Found with Leads › Find leads: the RentCast listing it came from. */
-  listing?: { rentcastId: string; listedOn?: string; daysOnMarket?: number; contactKind?: "agent" | "office"; office?: string; sample?: boolean; /** RentCast named no agent, office or broker on the listing and it isn't on the MLS. */ noAgent?: boolean };
-  /** Who owns it, from public records (Leads › Look up the owner). */
+  /** The rental listing it came from (leads added by an earlier listing search). */
+  listing?: { rentcastId: string; listedOn?: string; daysOnMarket?: number; contactKind?: "agent" | "office"; office?: string; sample?: boolean; /** No agent, office or broker was named on the listing and it isn't on the MLS. */ noAgent?: boolean };
+  /** Who owns it, from public records (saved by an earlier owner lookup). */
   ownerRecord?: { names: string[]; type?: "Individual" | "Organization"; mailing?: string; occupied?: boolean; checkedOn: string; sample?: boolean; /** The person record for the owner, when it isn't the lead's contact (an agent listed it). */ personId?: ID };
   createdAt: ISO;
 };
@@ -251,14 +254,16 @@ export type Settings = {
   grow: GrowInputs;
   /** What the Facebook finder looks for. */
   finder: FinderSearch[];
-  /** Saved Find leads searches (RentCast). */
-  rentSearches?: RentSearch[];
   /** Find leads › Course search links: the areas and filters for one-click Zillow, Facebook and Craigslist searches. */
   siteSearch?: SiteSearch;
-  /** Owner lookups this company already paid for, by address (addressKey), so a second look is free. */
-  ownerLookups?: Record<string, OwnerLookup>;
   /** What members see in the member app. */
   memberApp: MemberAppSettings;
+  /** Automations & AI: pause everything, and how the AI writes drafts. */
+  automations?: AutomationSettings;
+  /** Documents › Settings: link expiry, reminders and how people sign (defaults in esign-types.ts). */
+  docs?: DocSettings;
+  /** Settings › Business setup: logo, names, address and contact details every document and message pulls from (company-profile.ts). */
+  profile?: CompanyProfile;
 };
 
 export type MemberAppSettings = { payHow: string };
@@ -422,7 +427,7 @@ export type Policy = { id: ID; orgId: ID; kind: "liability" | "property"; name: 
 
 export type Incident = { id: ID; orgId: ID; houseId: ID; on: string; kind: string; summary: string; status: "open" | "closed"; createdAt: ISO };
 
-export type DocStatus = "draft" | "sent" | "opened" | "signed" | "signed_both";
+export type DocStatus = "draft" | "sent" | "opened" | "signed" | "signed_both" | "declined" | "voided";
 export type Doc = {
   id: ID;
   orgId: ID;
@@ -446,6 +451,8 @@ export type Doc = {
   /** For documents both sides sign: who on the team countersigned, and when. */
   teamName?: string;
   teamSignedAt?: ISO;
+  /** Sent with fields from a source document: its signers, fields and audit trail (esign.ts). */
+  esign?: DocEsign;
   createdAt: ISO;
 };
 
@@ -537,12 +544,18 @@ export type AppState = {
   policies: Policy[];
   incidents: Incident[];
   docs: Doc[];
+  /** Documents you build once and send many times (esign-types.ts). */
+  docSources: DocSource[];
   files: FileRecord[];
   messages: Message[];
   // Stage 4
   campaigns: Campaign[];
   enrollments: Enrollment[];
   posts: FbPost[];
+  // Automations & AI (workflow-types.ts)
+  workflows: Workflow[];
+  workflowRuns: WorkflowRun[];
+  toSend: ToSend[];
 };
 
 // ---------- Stage 4: grow ----------
@@ -576,12 +589,6 @@ export type Enrollment = {
 export type OutreachSettings = { mailingAddress: string; dailyLimit: number; sendFrom: string; windowFrom: string; windowTo: string; weekdaysOnly: boolean };
 export type GrowInputs = { goal: number; perBed?: number; bedsPerHouse: number; perQuarter: number; cashPerHouse: number; savedOn?: string };
 
-/** The Find leads search form, as typed (numbers stay text until the search runs). roomPrice: what one room rents for, for "One room pays the rent?". */
-export type FindForm = { area: "city" | "zip" | "near"; city: string; state: string; zip: string; address: string; radius: string; minBeds: string; maxBeds: string; minBaths: string; minSqft: string; maxRent: string; maxDays: string; types: string[]; roomPrice: string };
-/** A saved Find leads search. */
-export type RentSearch = { id: ID; name: string; form: FindForm };
-/** One owner lookup kept for the company. names empty = no owner on record. */
-export type OwnerLookup = { names: string[]; type?: "Individual" | "Organization"; mailing?: string; occupied?: boolean; checkedOn: string; sample?: boolean };
 
 export type FinderSearch = { id: ID; words: string; where: "marketplace" | "groups"; area: string; on: boolean };
 /** Course search links: filters as typed (numbers stay text), and where to search. */

@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { isPlaceholder, setOwnerRecord, STAGES, type LeadRow } from "@/lib/leads";
-import { lookupAddress, useRentcast } from "@/lib/rentcast";
+import { isPlaceholder, STAGES, type LeadRow } from "@/lib/leads";
 import { listingUrlOf, postMessaged, setLeadAnswer, type Answer } from "@/lib/follow-ups";
 import { OUTCOME_LABEL } from "@/lib/ops";
 import { Icon } from "@/components/Icon";
@@ -26,7 +24,7 @@ export function LeadPanel({ row, onDone, onDeal }: { row: LeadRow; onDone: (m: s
       <div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={`chip ${stage.tone}`}>{stage.label}</span>
-          <span className="chip">{SOURCE_LABEL[row.source]}{house?.listing ? " · RentCast" : ""}</span>
+          <span className="chip">{SOURCE_LABEL[row.source]}</span>
         </div>
         <h2 className="mt-2">{unknownOwner ? "Owner not known yet" : person?.name}</h2>
         <div className="muted text-sm">{person?.title ? `${person.title} · ` : ""}{house?.address}{house?.city ? `, ${house.city}` : ""}</div>
@@ -42,19 +40,19 @@ export function LeadPanel({ row, onDone, onDeal }: { row: LeadRow; onDone: (m: s
           <b>Listed for rent{house.listing.sample ? " (sample)" : ""}</b>
           <p className="muted mt-0.5">
             {house.listing.listedOn ? `Since ${fmtDate(house.listing.listedOn)}` : "On the market"}{house.listing.daysOnMarket !== undefined ? ` · ${house.listing.daysOnMarket} ${house.listing.daysOnMarket === 1 ? "day" : "days"} listed` : ""}.{" "}
-            {house.listing.contactKind === "agent" ? "Listed by an agent: ask if the owner would consider a 12-month company lease, or look up the owner below." : house.listing.contactKind === "office" ? "Listed by an office. Ask for the owner, or look them up below." : "No agent on the listing, so it may be the owner's own. Look up the owner below."}
+            {house.listing.contactKind === "agent" ? "Listed by an agent: ask if the owner would consider a 12-month company lease." : house.listing.contactKind === "office" ? "Listed by an office. Ask for the owner." : "No agent on the listing, so it may be the owner's own."}
           </p>
         </div>
       ) : null}
 
-      {house ? <OwnerLookup houseId={house.id} onDone={onDone} /> : null}
+      {house?.ownerRecord ? <OwnerOnRecord rec={house.ownerRecord} /> : null}
 
       {deal ? (
         <Link className="btn pri" href={`/deals/${deal.id}`}>Open the deal <Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
       ) : (
         <>
           {unknownOwner && !person?.phone ? (
-            <p className="chip y self-start whitespace-normal">{house?.ownerRecord?.mailing ? "No phone yet. You could write to the owner's mailing address above." : "No phone yet. Look up the owner, or find them in county records."}</p>
+            <p className="chip y self-start whitespace-normal">{house?.ownerRecord?.mailing ? "No phone yet. You could write to the owner's mailing address above." : "No phone yet. Find the owner in county records."}</p>
           ) : null}
           <OwnerAnswer lead={lead} onDone={onDone} />
           {/* A new answer remounts it, so it opens on what to write next (standby, money off). */}
@@ -99,58 +97,16 @@ function OwnerAnswer({ lead, onDone }: { lead: NonNullable<LeadRow["lead"]>; onD
   );
 }
 
-/** Who owns the house, from public records through RentCast. */
-export function OwnerLookup({ houseId, onDone }: { houseId: string; onDone: (m: string) => void }) {
-  const { state, act } = useStore();
-  const rc = useRentcast();
-  const h = state.houses.find((x) => x.id === houseId);
-  const [open, setOpen] = useState(false);
-  const [address, setAddress] = useState(() => (h ? lookupAddress(h) : ""));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!h) return null;
-  const rec = h.ownerRecord;
-
-  const run = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await rc.owner(address);
-      act((s, now) => setOwnerRecord(s, h.id, r.owner, now, r.sample));
-      setOpen(false);
-      onDone(r.owner ? `Owner on record: ${r.owner.names.join(" & ")}.${r.sample ? " (Sample result.)" : ""}` : "No owner on record for that address.");
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
+/** The owner on record saved on a lead earlier (from a public-records lookup). */
+function OwnerOnRecord({ rec }: { rec: NonNullable<NonNullable<LeadRow["house"]>["ownerRecord"]> }) {
   return (
-    <div className="flex flex-col gap-2 rounded-[14px] border border-[var(--line)] p-3 text-[13.5px]">
-      {rec ? (
-        rec.names.length ? (
-          <div>
-            <b>Owner on record{rec.sample ? " (sample)" : ""}:</b> {rec.names.join(" & ")}{rec.type === "Organization" ? " (a company or trust)" : ""}
-            <p className="muted mt-0.5">{rec.mailing ? `Mailing address: ${rec.mailing}. ` : ""}{rec.occupied === false ? "Doesn't live there. " : rec.occupied ? "Lives there. " : ""}Checked {fmtDate(rec.checkedOn)}.</p>
-          </div>
-        ) : <p className="muted">No owner on record for this address (checked {fmtDate(rec.checkedOn)}).</p>
-      ) : (
-        <p className="muted">Look up who owns it in public records: their name, whether it&apos;s a company or trust, and where they get mail. It doesn&apos;t give phone numbers.</p>
-      )}
-      {open ? (
-        <div className="flex flex-col gap-2">
-          <label className="field">Full address<input className="input" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, City, State, ZIP" /></label>
-          <div className="flex gap-2">
-            <button className="btn sm pri" disabled={busy} onClick={run}>{busy ? "Looking…" : "Look it up"}</button>
-            <button className="btn sm ghost" onClick={() => setOpen(false)}>Cancel</button>
-          </div>
-          <p className="faint text-[12px]">Uses one of your company&apos;s RentCast searches this month.{rc.mode === "local" ? " Sample mode shows a made-up owner." : ""}</p>
+    <div className="rounded-[14px] border border-[var(--line)] p-3 text-[13.5px]">
+      {rec.names.length ? (
+        <div>
+          <b>Owner on record{rec.sample ? " (sample)" : ""}:</b> {rec.names.join(" & ")}{rec.type === "Organization" ? " (a company or trust)" : ""}
+          <p className="muted mt-0.5">{rec.mailing ? `Mailing address: ${rec.mailing}. ` : ""}{rec.occupied === false ? "Doesn't live there. " : rec.occupied ? "Lives there. " : ""}Checked {fmtDate(rec.checkedOn)}.</p>
         </div>
-      ) : (
-        <button className="btn sm self-start" onClick={() => setOpen(true)}>{rec ? "Look up again" : "Look up the owner"}</button>
-      )}
-      {error ? <p role="alert" className="font-semibold text-[#b42318]">{error}</p> : null}
+      ) : <p className="muted">No owner on record for this address (checked {fmtDate(rec.checkedOn)}).</p>}
     </div>
   );
 }

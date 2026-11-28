@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useStore } from "@/lib/store";
 import { useToast } from "@/components/ui";
-import { RentalSearch } from "@/components/leads/RentalSearch";
 import { FinderSearches } from "@/components/leads/FinderSearches";
 import { CourseLinks } from "@/components/leads/CourseLinks";
 import { AddListing } from "@/components/leads/AddPost";
@@ -37,8 +36,6 @@ export default function FindLeadsPage() {
         <p className="muted text-[14px]">Found an owner&apos;s listing, or a Facebook post? Paste its link and text. CoBunk reads it, runs the deal check and drafts your first message. It shows in Leads as <b>New finds</b>{newPosts ? <> (you have <Link className="underline" href="/leads">{newPosts}</Link>)</> : null}.</p>
         <AddListing onAdded={(_, m) => toast.show(/already/.test(m) ? m : `${m} It's in Leads under New finds.`)} />
       </section>
-
-      <RentalSearch onAdded={(_, m) => toast.show(m)} />
 
       <FinderSearches />
       {toast.node}

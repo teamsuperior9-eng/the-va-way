@@ -106,12 +106,13 @@ describe("choosing a plan", () => {
 });
 
 describe("after the free trial", () => {
-  it("stops paid lookups until there's a plan, and starts them again with one", async () => {
+  it("stops sending email until there's a plan, and starts again with one", async () => {
     await company(15);
-    const query = { city: "Riverside", state: "CA" };
-    expect((await call("findRentals", va.token, { orgId: ORG, query })).error?.status).toBe("FAILED_PRECONDITION");
+    const email = { orgId: ORG, mode: "new", to: [], subject: "Hi", text: "Hello", requestId: "req-trial-0001" };
+    expect((await call("sendEmail", va.token, email)).error?.status).toBe("FAILED_PRECONDITION");
     await call("subscribe", owner.token, { orgId: ORG, plan: "starter", origin: ORIGIN });
-    expect((await call("findRentals", va.token, { orgId: ORG, query })).result?.sample).toBe(true);
+    // Past the plan check now: it stops at the next question, who to send it to.
+    expect((await call("sendEmail", va.token, email)).error?.message).toBe("Add who to send it to.");
   });
 });
 

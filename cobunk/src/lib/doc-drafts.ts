@@ -5,6 +5,7 @@
 import type { AppState, House, Person } from "./types";
 import { fmtMoney } from "./signing";
 import { WEEKDAY } from "./money";
+import { profileOf } from "./company-profile";
 
 const BLANK = "__________";
 
@@ -38,7 +39,8 @@ export const DRAFT_HINT: Record<string, string> = {
 export const blanksIn = (text: string) => (text.match(/_{4,}/g) ?? []).length;
 
 export function docDraft(s: AppState, template: string, person?: Person, house?: House): string {
-  const org = s.org.name;
+  const co = profileOf(s);
+  const org = co.legalName;
   const who = person?.name ?? BLANK;
   const where = house ? `${house.address}, ${house.city}` : BLANK;
   const m = s.settings.money;
@@ -104,7 +106,7 @@ export function docDraft(s: AppState, template: string, person?: Person, house?:
       return [
         `BUSINESS RENTAL APPLICATION`,
         `Applicant: ${org}`,
-        `Contact: ${s.org.ownerName}`,
+        `Contact: ${co.signerName}${co.phone ? `, ${co.phone}` : ""}`,
         `Property: ${where}`,
         `Use: furnished shared housing, rented by the room to adults, with a house manager and written house rules. We handle all repairs under ${fmtMoney(250)} and keep the home cleaned and inspected monthly.`,
         `Lease term wanted: ${BLANK} months, starting ${BLANK}`,
