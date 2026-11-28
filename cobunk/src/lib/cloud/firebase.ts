@@ -45,7 +45,7 @@ export function firebase() {
   });
   // Files and photos (needs the Blaze plan on a real project).
   const storage = getStorage(app);
-  // Server code in functions/ that the app calls (RentCast searches).
+  // Server code in functions/ that the app calls (email, texts, Stripe).
   const functions = getFunctions(app);
   if (emulator) {
     connectAuthEmulator(auth, "http://127.0.0.1:9199", { disableWarnings: true });

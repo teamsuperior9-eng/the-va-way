@@ -1,0 +1,345 @@
+"use client";
+
+// Workflows: your own and the built-in ones on the left; the selected one's canvas, toolbar and
+// step drawer on the right. Edits stay in this draft until Save draft; Publish makes them live.
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { useStore } from "@/lib/store";
+import { useAccount } from "@/lib/cloud/auth";
+import { uid } from "@/lib/ops";
+import type { Workflow, WorkflowStep } from "@/lib/workflow-types";
+import {
+  BUILT_INS, CORE_AUTOMATIONS, RUN_LABEL, TEMPLATES, builtInId, automationSettings, checkWorkflow, describeTrigger, findStep, flowStats, insertStep, newStep, removeStep, testRun, updateStep,
+  type Place, type TestLine, type TestOptions,
+} from "@/lib/workflows";
+import { addWorkflow, duplicateWorkflow, exitRun, publishWorkflow, removeWorkflow, saveWorkflowDraft, setBuiltIn, setWorkflowStatus, type WorkflowDraft } from "@/lib/ops-automations";
+import { ago, fmtDate, useToast } from "@/components/ui";
+import { Canvas } from "./Canvas";
+import { AddStep, StepDrawer, TriggerDrawer } from "./StepDrawer";
+import { Toggle } from "./Sections";
+
+const PILL: Record<Workflow["status"], { text: string; tone: string }> = { live: { text: "Live", tone: "g" }, draft: { text: "Draft", tone: "b" }, paused: { text: "Paused", tone: "y" }, archived: { text: "Archived", tone: "" } };
+
+export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen: (id: string | null) => void }) {
+  const { state, act } = useStore();
+  const acc = useAccount();
+  const toast = useToast();
+  const [gallery, setGallery] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const mine = state.workflows.filter((w) => w.status !== "archived" && !w.builtIn);
+  const live = mine.filter((w) => w.status === "live" || w.status === "paused");
+  const drafts = mine.filter((w) => w.status === "draft");
+  const archived = state.workflows.filter((w) => w.status === "archived");
+  const current = state.workflows.find((w) => w.id === open) ?? (gallery || preview ? undefined : mine[0]);
+  const builtOn = BUILT_INS.filter((b) => state.workflows.find((w) => w.id === builtInId(b.key))?.status === "live").length;
+
+  const toggle = (key: string, on: boolean) => {
+    let problems: string[] = [];
+    act((s, now) => {
+      const r = setBuiltIn(s, key, on, acc?.me?.name ?? state.org.ownerName, now);
+      problems = r.problems;
+      return r.state;
+    });
+    const name = BUILT_INS.find((b) => b.key === key)?.name ?? "It";
+    toast.show(problems.length ? `Couldn't turn it on: ${problems[0]}` : on ? `${name} is on. Only what happens from now on starts it, and every message waits in To send.` : `${name} is off. People part-way through stay where they are.`);
+  };
+
+  const create = (key: string | null) => {
+    let id = "";
+    act((s, now) => {
+      const r = addWorkflow(s, key, now);
+      id = r.id;
+      return r.state;
+    });
+    if (id) setOpen(id);
+    setGallery(false);
+    setPreview(null);
+  };
+
+  const item = (w: Workflow) => {
+    const st = flowStats(state, w.id);
+    return (
+      <button key={w.id} className={`au-li ${current?.id === w.id && !gallery ? "on" : ""}`} onClick={() => { setGallery(false); setPreview(null); setOpen(w.id); }}>
+        <div className="text-[13px] font-bold leading-snug">{w.name}</div>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--muted)]">
+          <span className={`chip ${PILL[w.status].tone}`}>{PILL[w.status].text}</span>
+          {w.edited && w.published ? <span className="chip y">Unpublished changes</span> : null}
+          <span>{describeTrigger(w.published?.trigger ?? w.trigger)}</span>
+        </div>
+        {w.published ? <div className="mt-1 text-[12px] text-[var(--muted)]">{st.active} in progress · {st.done} finished{st.failed ? ` · ${st.failed} failed` : ""}{st.waitingDrafts ? ` · ${st.waitingDrafts} to send` : ""}</div> : null}
+      </button>
+    );
+  };
+
+  return (
+    <>
+      <div>
+        <h2>Workflows</h2>
+        <p className="muted mt-0.5 max-w-[70ch] text-[13.5px]">Everything that happens on its own, step by step: your own workflows and the built-in ones. Drafts wait for a person; nothing is sent by itself.</p>
+      </div>
+      <div className="grid gap-3 xl:grid-cols-[250px_minmax(0,1fr)]">
+        <div className="flex flex-col gap-1.5">
+          <button className="btn gold sm w-full" onClick={() => { setPreview(null); setGallery(true); }}>+ New workflow</button>
+          <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">My workflows · {live.length}</div>
+          {live.map(item)}
+          {drafts.length ? <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Drafts · {drafts.length}</div> : null}
+          {drafts.map(item)}
+          <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Built in · {builtOn} of {BUILT_INS.length} on</div>
+          {BUILT_INS.map((b) => {
+            const w = state.workflows.find((x) => x.id === builtInId(b.key));
+            const on = w?.status === "live";
+            const sel = w ? current?.id === w.id && !gallery : preview === b.key;
+            return (
+              <div key={b.key} className={`au-li flex items-start gap-2 ${sel ? "on" : ""}`}>
+                <button className="min-w-0 flex-1 text-left" onClick={() => { setGallery(false); if (w) { setPreview(null); setOpen(w.id); } else { setOpen(null); setPreview(b.key); } }}>
+                  <div className="text-[13px] font-bold leading-snug">{b.name}</div>
+                  <div className="mt-0.5 text-[12px] text-[var(--muted)]">{describeTrigger(b.trigger)}{w?.published && on ? ` · ${flowStats(state, w.id).active} in progress` : ""}</div>
+                </button>
+                <Toggle label={`${b.name}: ${on ? "on" : "off"}`} on={on} onChange={(v) => toggle(b.key, v)} />
+              </div>
+            );
+          })}
+          <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Also part of CoBunk</div>
+          {CORE_AUTOMATIONS.map((b) => (
+            <Link key={b.name} href={b.href} className="au-li block no-underline">
+              <div className="text-[13px] font-bold text-[var(--ink)]">{b.name}</div>
+              <div className="mt-0.5 text-[12px] text-[var(--muted)]">{b.what}</div>
+            </Link>
+          ))}
+          {archived.length ? <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Archived · {archived.length}</div> : null}
+          {archived.map(item)}
+        </div>
+        {preview && !current ? <BuiltInPreview k={preview} onOn={() => toggle(preview, true)} />
+          : gallery || !current ? <Gallery onPick={create} onCancel={mine.length ? () => setGallery(false) : undefined} />
+          : <Editor key={current.id} w={current} onGone={() => setOpen(null)} onOpen={setOpen} />}
+      </div>
+      {toast.node}
+    </>
+  );
+}
+
+/** A built-in that hasn't been turned on yet: what it does, step by step. */
+function BuiltInPreview({ k, onOn }: { k: string; onOn: () => void }) {
+  const b = BUILT_INS.find((x) => x.key === k);
+  const steps = useMemo(() => b?.steps((n) => `${builtInId(k)}-${n}`) ?? [], [b, k]);
+  if (!b) return null;
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="card flex flex-wrap items-center gap-2">
+        <div className="mr-auto min-w-0">
+          <div className="flex flex-wrap items-center gap-2"><h3>{b.name}</h3><span className="chip">Off</span><span className="chip b">Built in</span></div>
+          <p className="muted mt-1 max-w-[70ch] text-[13px]">{b.description} Every message is a draft in To send that a person reads and sends. Texts only go to people who agreed to texts.</p>
+        </div>
+        <button className="btn sm pri" onClick={onOn}>Turn on</button>
+      </div>
+      <div className="au-ro"><Canvas trigger={b.trigger} goals={b.goals} steps={steps} sel={null} onSelect={() => undefined} onAdd={() => undefined} /></div>
+      <p className="faint text-[12.5px]">Turn it on to change its steps, words or timing. Only what happens after you turn it on starts it.</p>
+    </div>
+  );
+}
+
+function Gallery({ onPick, onCancel }: { onPick: (key: string | null) => void; onCancel?: () => void }) {
+  return (
+    <div className="card flex flex-col gap-3">
+      <div className="flex items-center gap-2"><h3 className="mr-auto">Start from a template</h3>{onCancel ? <button className="btn sm ghost" onClick={onCancel}>Cancel</button> : null}</div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {TEMPLATES.map((t) => (
+          <button key={t.key} className="rounded-[14px] border border-[var(--line)] bg-white p-3 text-left hover:border-[var(--acc)]" onClick={() => onPick(t.key)}>
+            <div className="text-[13.5px] font-bold">{t.name}</div>
+            <div className="mt-0.5 text-[12px] font-semibold text-[var(--acc-ink)]">{describeTrigger(t.trigger)}</div>
+            <div className="mt-1 text-[12.5px] text-[var(--muted)]">{t.description}</div>
+          </button>
+        ))}
+        <button className="rounded-[14px] border border-dashed border-[#c4d0cb] bg-white p-3 text-left hover:border-[var(--acc)]" onClick={() => onPick(null)}>
+          <div className="text-[13.5px] font-bold">Blank workflow</div>
+          <div className="mt-1 text-[12.5px] text-[var(--muted)]">Pick what starts it, then add steps.</div>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type Panel = "none" | "test" | "people" | "versions";
+
+function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen: (id: string) => void }) {
+  const { state, act } = useStore();
+  const acc = useAccount();
+  const toast = useToast();
+  const set = automationSettings(state);
+  const [d, setD] = useState<WorkflowDraft>({ name: w.name, description: w.description, trigger: w.trigger, goals: w.goals, steps: w.steps });
+  const [dirty, setDirty] = useState(false);
+  const [sel, setSel] = useState<string | null>(() => w.steps[0]?.id ?? "trigger");
+  const [adding, setAdding] = useState<Place | null>(null);
+  const [panel, setPanel] = useState<Panel>("none");
+  const [issues, setIssues] = useState<string[] | null>(null);
+  const [confirm, setConfirm] = useState<"remove" | "step" | null>(null);
+  const stats = useMemo(() => (w.published ? flowStats(state, w.id) : undefined), [state, w]);
+  const check = checkWorkflow(d, set);
+  const step = sel && sel !== "trigger" ? findStep(d.steps, sel) : undefined;
+  const differs = JSON.stringify(d.steps) !== JSON.stringify(w.published?.steps) || JSON.stringify(d.trigger) !== JSON.stringify(w.published?.trigger) || JSON.stringify(d.goals) !== JSON.stringify(w.published?.goals);
+
+  const change = (p: Partial<WorkflowDraft>) => { setD((x) => ({ ...x, ...p })); setDirty(true); setIssues(null); };
+  const save = () => { act((s, now) => saveWorkflowDraft(s, w.id, d, now)); setDirty(false); toast.show("Draft saved. What's live hasn't changed."); };
+  const publish = () => {
+    let problems: string[] = [];
+    act((s, now) => {
+      const saved = saveWorkflowDraft(s, w.id, d, now);
+      const r = publishWorkflow(saved, w.id, acc?.me?.name ?? state.org.ownerName, now);
+      problems = r.problems;
+      return r.problems.length ? (dirty ? saved : s) : r.state;
+    });
+    setDirty(false);
+    if (problems.length) setIssues(problems);
+    else toast.show(`Published. ${w.published ? "People already in it carry on with the new version." : "It starts with what happens from now on."}`);
+  };
+  const add = (at: Place) => { setAdding(at); setSel(null); };
+  const pick = (type: WorkflowStep["type"]) => {
+    if (!adding) return;
+    const id = `${w.id}-${uid("s").split("-")[1]}`;
+    change({ steps: insertStep(d.steps, adding, newStep(type, id)) });
+    setAdding(null);
+    setSel(id);
+  };
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input className="input min-w-[200px] flex-1 text-[16px] font-extrabold" aria-label="Workflow name" value={d.name} maxLength={100} onChange={(e) => change({ name: e.target.value })} />
+        <span className={`chip ${PILL[w.status].tone}`}>{PILL[w.status].text}{w.published ? ` · v${w.published.n}` : ""}</span>
+        {dirty ? <span className="chip y">Not saved</span> : w.published && differs ? <span className="chip y">Draft differs from live</span> : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button className={`btn sm ${panel === "test" ? "pri" : ""}`} onClick={() => setPanel(panel === "test" ? "none" : "test")}>Test run</button>
+        <button className={`btn sm ${panel === "people" ? "pri" : ""}`} onClick={() => setPanel(panel === "people" ? "none" : "people")}>People{stats ? ` · ${stats.active}` : ""}</button>
+        <button className={`btn sm ${panel === "versions" ? "pri" : ""}`} onClick={() => setPanel(panel === "versions" ? "none" : "versions")}>Versions</button>
+        <span className="flex-1" />
+        {w.status === "live" ? <button className="btn sm" onClick={() => { act((s, now) => setWorkflowStatus(s, w.id, "paused", now)); toast.show("Paused. Everyone in it stays where they are."); }}>Pause</button> : null}
+        {w.status === "paused" ? <button className="btn sm" onClick={() => { act((s, now) => setWorkflowStatus(s, w.id, "live", now)); toast.show("Running again."); }}>Resume</button> : null}
+        <button className="btn sm" disabled={!dirty} onClick={save}>Save draft</button>
+        <button className="btn sm pri" onClick={publish}>Publish</button>
+      </div>
+
+      {issues ? (
+        <div role="alert" className="rounded-[14px] border border-[#f3c1bd] bg-[var(--red-l)] px-4 py-3 text-[13.5px] text-[#9b1c1c]">
+          <b>Fix these before it can go live:</b>
+          <ul className="mt-1 list-disc pl-5">{issues.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>
+      ) : check.warnings.length ? (
+        <div className="rounded-[14px] bg-[var(--blue-l)] px-4 py-2.5 text-[13px] text-[var(--blue-ink)]">{check.warnings.map((x) => <div key={x}>{x}</div>)}</div>
+      ) : null}
+
+      {panel === "test" ? <TestPanel w={{ ...w, ...d }} /> : null}
+      {panel === "people" ? <PeoplePanel w={w} /> : null}
+      {panel === "versions" ? (
+        <div className="card flex flex-col gap-1">
+          <h3>Versions</h3>
+          {w.history?.length ? w.history.map((h) => <div key={h.n} className="au-row"><span><b>Version {h.n}</b>{h.by ? ` · by ${h.by}` : ""}</span><span className="muted">{fmtDate(h.at.slice(0, 10), { month: "short", day: "numeric", year: "numeric" })}</span></div>) : <p className="muted text-[13.5px]">Not published yet.</p>}
+          <p className="faint mt-1 text-[12.5px]">Publishing again moves everyone already in it onto the new version, at the step they&apos;re on. If that step was removed, their run stops and shows in Activity.</p>
+        </div>
+      ) : null}
+
+      <Canvas trigger={d.trigger} goals={d.goals} steps={d.steps} sel={adding ? null : sel} onSelect={(id) => { setAdding(null); setSel(id); }} onAdd={add} stats={stats} />
+
+      {adding ? <AddStep onPick={pick} onCancel={() => setAdding(null)} /> : null}
+      {!adding && sel === "trigger" ? <TriggerDrawer trigger={d.trigger} goals={d.goals} onTrigger={(t) => change({ trigger: t })} onGoals={(g) => change({ goals: g })} /> : null}
+      {!adding && step ? (
+        confirm === "step" ? (
+          <div className="card flex flex-wrap items-center gap-2">
+            <p className="mr-auto text-[13.5px]">Remove “{step.title || step.type}”{step.yes || step.no ? " and both of its paths" : ""}?</p>
+            <button className="btn sm" onClick={() => setConfirm(null)}>Keep it</button>
+            <button className="btn sm danger" onClick={() => { change({ steps: removeStep(d.steps, step.id) }); setSel("trigger"); setConfirm(null); }}>Remove</button>
+          </div>
+        ) : (
+          <StepDrawer step={step} neverUse={set.neverUse} onChange={(p) => change({ steps: updateStep(d.steps, step.id, p) })} onRemove={() => setConfirm("step")} />
+        )
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
+        <span className="faint mr-auto text-[12.5px]">{w.published ? `Live since ${fmtDate((w.liveSince ?? w.published.at).slice(0, 10), { month: "short", day: "numeric", year: "numeric" })}. Saved ${ago(w.updatedAt)}.` : "Not live yet. Publish when it's ready."}</span>
+        <button className="btn sm ghost" onClick={() => { let id = ""; act((s, now) => { const r = duplicateWorkflow(s, w.id, now); id = r.id; return r.state; }); if (id) onOpen(id); }}>Duplicate</button>
+        {w.published && w.status !== "archived" ? <button className="btn sm ghost" onClick={() => { act((s, now) => setWorkflowStatus(s, w.id, "archived", now)); toast.show("Archived. Its runs stop where they are."); }}>Archive</button> : null}
+        {!w.published || w.status === "archived" ? (
+          confirm === "remove"
+            ? <><span className="text-[13px]">Delete it for good?</span><button className="btn sm" onClick={() => setConfirm(null)}>No</button><button className="btn sm danger" onClick={() => { act((s) => removeWorkflow(s, w.id)); onGone(); }}>Delete</button></>
+            : <button className="btn sm ghost danger" onClick={() => setConfirm("remove")}>Delete</button>
+        ) : null}
+      </div>
+      {toast.node}
+    </div>
+  );
+}
+
+const OPT_LABEL: Record<keyof TestOptions, string> = { replies: "They reply", interested: "They say they're interested", textOk: "They agreed to texts", email: "They have an email" };
+
+function TestPanel({ w }: { w: Workflow }) {
+  const { state } = useStore();
+  const [opts, setOpts] = useState<TestOptions>({ replies: false, textOk: true, email: true, interested: false });
+  const [lines, setLines] = useState<TestLine[] | null>(null);
+  const when = (iso: string, start: string) => {
+    const days = Math.floor((new Date(iso).getTime() - new Date(start).getTime()) / 86_400_000);
+    return `Day ${days} · ${new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+  };
+  return (
+    <div className="card flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="mr-auto">Test run</h3>
+        <span className="chip">Sample owner Pat Sample · 12 Sample St</span>
+      </div>
+      <p className="muted text-[13.5px]">Walks a pretend contact through this draft on a simulated clock. Practice only: nothing is saved, drafted or sent.</p>
+      <div className="flex flex-wrap gap-4">
+        {(Object.keys(OPT_LABEL) as (keyof TestOptions)[]).map((k) => (
+          <label key={k} className="check text-[13.5px]"><input type="checkbox" className="h-[18px] w-[18px] accent-[var(--acc)]" checked={opts[k]} onChange={(e) => { setOpts({ ...opts, [k]: e.target.checked }); setLines(null); }} />{OPT_LABEL[k]}</label>
+        ))}
+      </div>
+      <div><button className="btn sm pri" onClick={() => setLines(testRun(state, w, opts))}>Run the test</button></div>
+      {lines ? (
+        <ol className="flex flex-col gap-1.5">
+          {lines.map((l, i) => (
+            <li key={i} className={`flex gap-3 rounded-[10px] px-3 py-1.5 text-[13px] ${l.tone === "send" ? "bg-[var(--mint)]" : l.tone === "warn" ? "bg-[var(--gold-l)]" : l.tone === "end" ? "bg-[#eef2f0]" : ""}`}>
+              <span className="w-[120px] flex-none tabular-nums text-[var(--muted)]">{when(l.at, lines[0].at)}</span><span>{l.text}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </div>
+  );
+}
+
+function PeoplePanel({ w }: { w: Workflow }) {
+  const { state, act } = useStore();
+  const runs = state.workflowRuns.filter((r) => r.workflowId === w.id).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const steps = w.published?.steps ?? w.steps;
+  const [openRun, setOpenRun] = useState<string | null>(null);
+  return (
+    <div className="card flex flex-col gap-2">
+      <h3>People in this workflow</h3>
+      {!runs.length ? <p className="muted text-[13.5px]">No one yet. {w.published ? "Runs start when what starts it happens." : "Publish it to start."}</p> : (
+        <div className="overflow-x-auto">
+          <table className="tbl text-[13px]">
+            <thead><tr><th>Who</th><th>Status</th><th>Step</th><th>Next</th><th>Started</th><th /></tr></thead>
+            <tbody>
+              {runs.map((r) => {
+                const at = findStep(steps, r.stepId);
+                const done = r.status === "done" || r.status === "exited" || r.status === "failed";
+                return (
+                  <tr key={r.id} className={openRun === r.id ? "sel" : ""}>
+                    <td>
+                      <button className="text-left font-semibold" onClick={() => setOpenRun(openRun === r.id ? null : r.id)}>{r.label}</button>
+                      {openRun === r.id ? <ul className="mt-1 text-[12px] text-[var(--muted)]">{r.log.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: {e.text}</li>)}</ul> : null}
+                    </td>
+                    <td><span className={`chip ${RUN_LABEL[r.status].tone}`}>{RUN_LABEL[r.status].text}</span>{r.why && r.status !== "done" ? <div className="faint mt-1 max-w-[260px] text-[12px]">{r.why}</div> : null}</td>
+                    <td>{at ? at.title || at.type.replace(/_/g, " ") : done ? "—" : ""}</td>
+                    <td className="tabular-nums">{r.nextAt && !done ? new Date(r.nextAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—"}</td>
+                    <td>{fmtDate(r.startedAt.slice(0, 10))}</td>
+                    <td className="text-right">{!done ? <button className="btn sm ghost" onClick={() => act((s, now) => exitRun(s, r.id, now))}>Take out</button> : r.subject.leadId ? <Link className="btn sm ghost" href={`/leads?sel=${r.subject.leadId}`}>Open lead</Link> : null}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

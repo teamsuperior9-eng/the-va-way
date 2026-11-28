@@ -17,9 +17,6 @@ rules_version = '2';
 // looks up the recipient, sends it and writes back what happened. mailCounts/{orgId} (the daily
 // limit) is only for the function: no rule here allows it.
 //
-// RentCast. Find leads calls the findRentals and lookupOwner functions, which keep the API key.
-// rentcastCounts/{orgId} (the monthly limit) is only for them: no rule here allows it either.
-//
 // Stripe. orgs/{orgId}/stripe/account says whether the company takes rent online. Only the
 // Stripe functions write it; the team and the house's members read it. Payments paid online are
 // saved by those functions too (the app never says a payment was made online on its own).
@@ -149,8 +146,51 @@ service cloud.firestore {
     // link can read that one request; only the team can list their company's. The signer can add,
     // once each, when they opened it and their signature; the team can countersign once after them.
     // Every time is the server's. The text, its fingerprint and who it's for never change.
+    // Documents with fields (src/lib/esign.ts) send one request per signer, carrying the fields
+    // (fingerprinted with the text). The signer also saves what they filled in and a drawn
+    // signature, or declines. Signing in order, a request names the one before it (`after`), and
+    // nobody can sign until that one is signed. No one can sign once the link has expired.
+    // An uploaded PDF's signers' copy is in Storage at signingFiles/{orgId}/{key}/document.pdf
+    // (storage.rules); the request names it and carries the SHA-256 of its bytes.
     match /signing/{token} {
       function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function notExpired() { return !('expiresAt' in resource.data) || request.time < resource.data.expiresAt; }
+      function turnCame() {
+        return !('after' in resource.data)
+          || ('signedAt' in get(/databases/$(database)/documents/signing/$(resource.data.after)).data);
+      }
+      function fieldsShape() {
+        let d = request.resource.data;
+        return (!('fields' in d) || (d.fields is list && d.fields.size() <= 150))
+          && (!('pages' in d) || (d.pages is int && d.pages >= 1 && d.pages <= 60))
+          && (!('role' in d) || d.role in ['member', 'landlord', 'company', 'witness'])
+          && (!('step' in d) || (d.step is int && d.step >= 1 && d.step <= 10))
+          && (!('of' in d) || (d.of is int && d.of >= 1 && d.of <= 10))
+          && (!('after' in d) || (d.after is string && d.after.size() >= 32 && d.after.size() <= 64 && d.after != token))
+          && (!('consent' in d) || d.consent is bool)
+          && (!('sigTypes' in d) || (d.sigTypes is list && d.sigTypes.size() >= 1 && d.sigTypes.size() <= 2))
+          && (!('expiresAt' in d) || d.expiresAt is timestamp)
+          && (!('pdfPath' in d) || (d.pdfPath is string && d.pdfPath.size() <= 200
+            && d.pdfPath.matches('signingFiles/' + d.orgId + '/[A-Za-z0-9]{32,64}/document[.]pdf')))
+          && (!('pdfHash' in d) || (d.pdfHash is string && d.pdfHash.matches('[0-9a-f]{64}')))
+          && (!('roles' in d) || (d.roles is list && d.roles.size() >= 1 && d.roles.size() <= 4))
+          && (!('pdfLetterhead' in d) || d.pdfLetterhead is bool)
+          && (!('brand' in d) || brandShape(d.brand));
+      }
+      // The company's letterhead, copied onto the link when it's sent: names, address lines,
+      // contact details, the brand colour and a small PNG or JPEG logo.
+      function brandShape(b) {
+        return b is map
+          && b.keys().hasOnly(['displayName', 'legalName', 'addressLines', 'phone', 'email', 'website', 'accent', 'logo'])
+          && shortText(b.displayName, 200) && shortText(b.legalName, 200)
+          && b.addressLines is list && b.addressLines.size() <= 3
+          && shortText(b.phone, 40) && shortText(b.email, 200) && shortText(b.website, 300)
+          && b.accent is string && b.accent.matches('#[0-9a-fA-F]{6}')
+          && (!('logo' in b) || (b.logo is map && b.logo.keys().hasOnly(['dataUrl', 'width', 'height'])
+            && b.logo.dataUrl is string && b.logo.dataUrl.size() <= 220000
+            && b.logo.dataUrl.matches('data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+')
+            && b.logo.width is number && b.logo.height is number));
+      }
       function signerOpens() {
         return changed().hasOnly(['openedAt']) && !('openedAt' in resource.data)
           && !('signedAt' in resource.data)
@@ -158,11 +198,24 @@ service cloud.firestore {
       }
       function signerSigns() {
         let d = request.resource.data;
-        return changed().hasOnly(['signedName', 'signedAt', 'agreed', 'openedAt'])
+        return changed().hasOnly(['signedName', 'signedAt', 'agreed', 'openedAt', 'values', 'method', 'signature'])
           && changed().hasAll(['signedName', 'signedAt', 'agreed'])
-          && !('signedAt' in resource.data)
+          && !('signedAt' in resource.data) && !('declinedAt' in resource.data)
           && d.signedAt == request.time && d.agreed == true
           && d.signedName is string && d.signedName.size() >= 2 && d.signedName.size() <= 100
+          && (!('openedAt' in changed()) || (!('openedAt' in resource.data) && d.openedAt == request.time))
+          && (!('values' in d) || (d.values is map && d.values.size() <= 150))
+          && (!('method' in d) || d.method in ['typed', 'drawn'])
+          && (!('signature' in d) || (d.signature is string && d.signature.size() <= 150000
+            && d.signature.matches('data:image/png;base64,[A-Za-z0-9+/=]+')))
+          && notExpired() && turnCame();
+      }
+      function signerDeclines() {
+        let d = request.resource.data;
+        return changed().hasOnly(['declinedAt', 'declineReason', 'openedAt']) && changed().hasAll(['declinedAt'])
+          && !('signedAt' in resource.data) && !('declinedAt' in resource.data)
+          && d.declinedAt == request.time
+          && (!('declineReason' in d) || (d.declineReason is string && d.declineReason.size() <= 500))
           && (!('openedAt' in changed()) || (!('openedAt' in resource.data) && d.openedAt == request.time));
       }
       function teamCountersigns() {
@@ -178,7 +231,10 @@ service cloud.firestore {
       allow list: if isMember(resource.data.orgId);
       allow create: if token.size() >= 32 && token.size() <= 64
         && isMember(request.resource.data.orgId) && paidUp(request.resource.data.orgId)
-        && request.resource.data.keys().hasOnly(['token', 'orgId', 'docId', 'title', 'orgName', 'signerName', 'body', 'hash', 'both', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['token', 'orgId', 'docId', 'title', 'orgName', 'signerName', 'body', 'hash', 'both', 'createdAt',
+          'fields', 'pages', 'role', 'step', 'of', 'after', 'consent', 'sigTypes', 'expiresAt', 'pdfPath', 'pdfHash',
+          'brand', 'roles', 'pdfLetterhead'])
+        && fieldsShape()
         && request.resource.data.token == token
         && shortText(request.resource.data.docId, 100) && request.resource.data.docId.size() > 0
         && shortText(request.resource.data.title, 200)
@@ -188,7 +244,7 @@ service cloud.firestore {
         && request.resource.data.hash is string && request.resource.data.hash.matches('[0-9a-f]{64}')
         && request.resource.data.both is bool
         && request.resource.data.createdAt is string;
-      allow update: if signerOpens() || signerSigns() || teamCountersigns();
+      allow update: if signerOpens() || signerSigns() || signerDeclines() || teamCountersigns();
       // The team can withdraw a link that hasn't been signed.
       allow delete: if isMember(resource.data.orgId) && !('signedAt' in resource.data);
     }

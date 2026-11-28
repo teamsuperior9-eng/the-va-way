@@ -7,6 +7,8 @@ rules_version = '2';
 //   orgs/{orgId}/office/{fileId}/{name}               owners and VAs (an applicant's ID, proof of income)
 //   orgs/{orgId}/owners/{fileId}/{name}               owners only (business papers)
 //   orgs/{orgId}/fromMembers/{uid}/{fileId}/{name}    a member's repair photos: they add them, the team sees them
+//   signingFiles/{orgId}/{key}/document.pdf           an uploaded PDF sent for signing: the long random key
+//                                                     is in each signer's link, like the link's own token
 //
 // Files are never changed after upload, only added and deleted.
 
@@ -36,6 +38,15 @@ service firebase.storage {
       allow read, delete: if access in ['team', 'office', 'owners'] && canOpen(orgId, access);
       allow create: if resource == null && access in ['team', 'office', 'owners'] && canOpen(orgId, access)
         && (photo() || pdf()) && under(15);
+    }
+
+    // Anyone with a signing link can read the PDF it's for; the key is as long and random as the
+    // link's. Only the team adds one (a PDF, up to 15 MB, never replaced) or takes it back.
+    match /signingFiles/{orgId}/{key}/{name} {
+      allow read: if key.size() >= 32 && name == 'document.pdf';
+      allow create: if resource == null && key.size() >= 32 && key.size() <= 64 && name == 'document.pdf'
+        && isMember(orgId) && pdf() && under(15);
+      allow delete: if isMember(orgId);
     }
 
     match /orgs/{orgId}/fromMembers/{uid}/{fileId}/{name} {

@@ -178,7 +178,7 @@ function Leads() {
                         <button className="text-left font-bold hover:underline" onClick={(e) => { e.stopPropagation(); pick(r.key); }} aria-current={isSel}>{r.title}</button>
                         <div className="muted text-[13px]">{r.sub || "details not known"}</div>
                         <div className="mt-1 flex flex-wrap gap-1">
-                          <span className="chip">{SOURCE_LABEL[r.source]}{r.house?.listing ? " · RentCast" : ""}</span>
+                          <span className="chip">{SOURCE_LABEL[r.source]}</span>
                           {r.house?.listing?.sample || r.post?.sample ? <span className="chip y">Sample</span> : null}
                         </div>
                         {/* Phones: one stacked row instead of four columns. */}

@@ -5,9 +5,9 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
 ## Stage 1: Find houses
 
 - **Today**: tasks for everyone (filter by Owner, VA, House manager or Bookkeeper), "Pick up where you left off" for unfinished deals, key numbers, calls to make, and recent activity.
-- **Leads** (one system since the Leads update; see "Leads and RentCast" below)
+- **Leads** (one system since the Leads update; see "Leads" below)
   - Leads: every house from every source in one list, with stages New finds → To contact → Waiting on a reply → Interested → In a deal (or Not a fit). Add a lead without making duplicates (people are matched by phone or email, houses by address). Log calls with a call script. Start a deal.
-  - Find leads: search houses listed for rent (RentCast), and the Facebook searches.
+  - Find leads: add listings from Zillow, Craigslist, Facebook, HotPads or any site, course search links, and the Facebook searches.
   - Market check: compare nearby room prices and send the suggested price into a deal.
 - **Deals**
   - Pipeline: the six steps as columns, plus signed deals.
@@ -184,24 +184,14 @@ Every email is from "Your company via CoBunk". Replies go to the email of the te
 3. If the sending address isn't `mail@cobunk.com`, set `MAIL_FROM` when you deploy (the CLI asks for it, or put it in `functions/.env.cobunk-app`).
 4. Publish the rules and the function: `firebase deploy --only firestore,functions`.
 
-## Leads and RentCast
+## Leads
 
 House hunt and the Facebook finder are now one system, **Leads**.
 - **Leads**: one list of every house you might lease, whatever it came from (a rental listing, Facebook, a mailer reply, county records, a referral). Each row shows where it came from, who to reach, the deal check and its stage. Filter by stage or source, or search.
-- **The side panel fits the lead**: who to call and what to say, the outcome buttons and Start the deal; the Facebook post and your first message for a post; the listing (days on market, agent or office) for a RentCast find. Every lead gets the same deal check.
-- **Find leads**: search houses listed for rent by city, state, ZIP, bedrooms, most rent, days listed and kind of house. Each result has the deal check and **Add to leads**. A house you already have shows as "In your leads" (matched by address), so nothing is added twice. The listing agent becomes the contact; with no one named on the listing, the lead waits as "Owner not known yet". Facebook searches, pasting a post and the safety rules are here too.
-- **Look up the owner** on any lead: the owner's name from public records, whether it's a person or a company or trust, their mailing address and whether they live there. A lead waiting for an owner takes their name. RentCast doesn't give phone numbers.
+- **The side panel fits the lead**: who to call and what to say, the outcome buttons and Start the deal; the Facebook post and your first message for a post. Every lead gets the same deal check.
+- **Find leads**: the sites you search yourself (Facebook Marketplace, Zillow, Craigslist, HotPads and any other). Paste a listing's link and text under **Add a listing**: CoBunk reads it, runs the deal check, drafts your first message and adds it under New finds. Course search links and the Facebook searches are here too.
 - CoBunk never calls, texts or messages anyone from here. You do.
-
-**How it works**
-- The `findRentals` and `lookupOwner` functions (`functions/src/index.ts`) check the caller is on the company's team, take one request from the company's 40 a month (`rentcastCounts/{orgId}`, out of the app's reach) and call RentCast (`GET /listings/rental/long-term`, `GET /properties`). A failed call gives the request back.
-- The API key stays on the server. With no key (always so on the emulators) and in sample mode, both answer with made-up sample houses and owners, marked "Sample" everywhere they show.
-- What RentCast sends is turned into CoBunk's shapes in `functions/src/rentcast.ts`, shared with the app.
-
-**Turning it on for the real `cobunk-app` project** (needs the Blaze plan):
-1. Create a RentCast API account and an API key. The free plan has 50 requests a month and charges for each one after that; the 40-a-month limit is per company, so with several companies on one key pick a plan to match.
-2. Store the key as a secret: `firebase functions:secrets:set RENTCAST_API_KEY`.
-3. Deploy the functions: `firebase deploy --only functions`.
+- RentCast (a paid listing search and owner lookup) was removed. Leads it found earlier keep their listing details and owner on record.
 
 ## Stage 9: Rent paid online (Stripe)
 
@@ -231,7 +221,7 @@ Companies pay CoBunk each month, on CoBunk's own Stripe account (not the compani
 - **Free trial**: 14 days of everything, with no card, starting when the company is created. Five days before it ends, a banner says so.
 - **Plans**: Starter $49 a month (up to 12 beds), Growth $149 (up to 50), Portfolio $349 (unlimited). Every plan has every part of CoBunk; they differ only by beds. Beds count in houses being launched, open or full, not leads or deals. The prices and trial length live in `functions/src/plans.ts` (the landing page reads them too).
 - **Settings → Billing**: the trial's days left, the three plans (the smallest that fits is marked), and the owner's buttons: Choose a plan (Stripe Checkout), Switch plans, and "Card, invoices and cancelling, in Stripe" (Stripe's billing page). Choosing a plan during the trial charges nothing until the trial ends.
-- **When the trial ends without a plan, or a plan ends**: everything stays readable, but changes aren't saved until an owner chooses a plan. Members can still pay rent and send repair requests. RentCast searches stop too. A banner on every page says so, and nothing is deleted.
+- **When the trial ends without a plan, or a plan ends**: everything stays readable, but changes aren't saved until an owner chooses a plan. Members can still pay rent and send repair requests. A banner on every page says so, and nothing is deleted.
 - **Bed limit**: on a plan, the app won't add beds past its limit, and a plan too small for the company's beds can't be chosen.
 - **Past due**: while Stripe retries a card, everything keeps working, with a banner to update the card.
 - Companies created before plans have no trial date and aren't limited.
@@ -336,10 +326,10 @@ For houses PadSplit fills: **Money → Import PadSplit**. There's no live link w
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads, email, leads, RentCast, rent paid online, CoBunk's plans, the partner portal, e-signing and PadSplit import
+npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads, email, leads, rent paid online, CoBunk's plans, the partner portal, e-signing and PadSplit import
 npm run test:rules # firestore.rules and storage.rules against the emulators (needs Java)
 npm run test:functions  # the email, Stripe and billing functions on the emulators
-npm run emulators  # local sign-in, Firestore, file storage, email, RentCast (samples) and Stripe (test mode) for accounts mode
+npm run emulators  # local sign-in, Firestore, file storage, email and Stripe (test mode) for accounts mode
 npm run typecheck
 npm run lint
 npm run build
@@ -377,12 +367,11 @@ npm run build
 | `src/lib/attach.ts` | Uploads: storage paths, safe file names, what can be uploaded, who can open what, and attaching a file to the record it proves. Pure functions with tests. |
 | `src/lib/files.ts`, `src/components/Files.tsx` | Saving, opening and deleting the bytes (Firebase Storage or this browser), shrinking photos; upload buttons, photo thumbnails and file lists. |
 | `functions/src/compose.ts` | What an email from CoBunk looks like (sender, reply-to, footer), who may send which kind, size checks and the daily limit. Pure functions with tests, shared by the app and the server. |
-| `functions/src/index.ts`, `functions/src/resend.ts`, `functions/test/` | The `sendMail` function: checks an email, finds its recipient, counts it and sends it through Resend; with tests on the emulators. Also `findRentals` and `lookupOwner` (RentCast), `connectStripe`, `refreshStripe`, `payRent` and `stripeWebhook`, and CoBunk's own plans: `subscribe`, `changePlan`, `billingPortal`, `refreshBilling` and `billingWebhook`. |
+| `functions/src/index.ts`, `functions/src/resend.ts`, `functions/test/` | The `sendMail` function: checks an email, finds its recipient, counts it and sends it through Resend; with tests on the emulators. Also `connectStripe`, `refreshStripe`, `payRent` and `stripeWebhook`, and CoBunk's own plans: `subscribe`, `changePlan`, `billingPortal`, `refreshBilling` and `billingWebhook`. |
 | `src/lib/mail.tsx`, `src/lib/cloud/mail.ts`, `src/components/Email.tsx` | Sending from the app (Firestore outbox or this browser), each email's status, the email draft and invite buttons. |
 | `src/lib/mail-text.ts` | Ready-made emails: the caseworker update and the proof-of-income reminder. |
-| `src/lib/leads.ts` | The one list of leads (leads and Facebook posts, by stage), adding a RentCast find without duplicates and saving the owner on record. Pure functions with tests. |
-| `functions/src/rentcast.ts`, `src/lib/rentcast.ts` | RentCast searches and owner lookups: the query, reading what comes back, the monthly limit and sample results (shared); calling the functions from the app. |
-| `src/components/leads/` | The lead panel and owner lookup, the Facebook post panel, pasting a post, the RentCast search and the Facebook searches. |
+| `src/lib/leads.ts` | The one list of leads (leads and Facebook posts, by stage), 20 on 20 and standby. Pure functions with tests. |
+| `src/components/leads/` | The lead panel and owner lookup, the Facebook post panel, pasting a post and the Facebook searches. |
 | `functions/src/rent.ts` | Rent schedules, what's owed and what paying online covers, and the payment records it makes. Pure functions with tests, shared by the app and `payRent`. |
 | `functions/src/stripe.ts` | Stripe requests, the company's account settings and status, the rent checkout, and checking webhook signatures. Pure helpers with tests. |
 | `functions/src/plans.ts`, `functions/src/billing.ts` | CoBunk's plans, prices and free trial, and where a company stands (`access`), shared by the app and the functions; Stripe Checkout and subscription helpers for billing. Pure, with tests. |

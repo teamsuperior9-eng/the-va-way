@@ -8,7 +8,6 @@ import { listingUrlOf, postMessaged } from "@/lib/follow-ups";
 import { CopyOpen } from "./CopyOpen";
 import type { FbPost } from "@/lib/types";
 import { TextField, fmtDate, money } from "@/components/ui";
-import { ListingOwner } from "./ListingOwner";
 
 /** A Facebook post: what it says, the deal check, your first message, and making it a lead. */
 export function PostPanel({ p, onDone }: { p: FbPost; onDone: (m: string) => void }) {
@@ -36,7 +35,6 @@ export function PostPanel({ p, onDone }: { p: FbPost; onDone: (m: string) => voi
         <div className="rounded-[14px] border border-[var(--line)] p-3"><span className={`chip ${ck.tone}`}>{ck.label}{ck.profit && ck.profit > 0 ? ` · about ${money(ck.profit)}/mo` : ""}</span><p className="muted mt-1.5 text-[13px]">{ck.why}</p></div>
         <div className="rounded-[14px] border border-[var(--line)] p-3"><b className="text-[13.5px]">Contact</b><p className="muted mt-1 text-[13px]">{p.phone || p.email ? `${[p.phone, p.email].filter(Boolean).join(" · ")} from the post.` : (p.site && p.site !== "facebook" ? `No phone or email in the listing. Reply on ${postSite(p)} and ask for a number.` : "Facebook message only. Ask for a phone number in your first message.")}</p></div>
         {p.site ? <div className={`rounded-[14px] border p-3 ${p.who === "agent" ? "border-[#f1b5b5] bg-[var(--red-l)]" : "border-[var(--line)]"}`}><b className="text-[13.5px]">Listed by: {p.who === "agent" ? "an agent or management" : p.who === "not_house" ? "someone renting a single room" : p.whoFrom ? "a private owner" : "not stated"}</b><p className="muted mt-1 text-[13px]">{p.whoFrom ? <>The listing says &ldquo;{p.whoFrom}&rdquo;.</> : "The listing didn't say. Ask in your first message."}{p.who === "agent" ? " The course contacts private owners only: skip it unless the owner answers you directly." : ""}</p></div> : null}
-        {p.address && p.who !== "not_house" ? <ListingOwner address={[p.address, p.city, p.state, p.zip].filter(Boolean).join(", ")} /> : null}
       </div>
 
       {p.who !== "not_house" ? (

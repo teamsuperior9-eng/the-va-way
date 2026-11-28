@@ -6,6 +6,8 @@ import { defaultSettings } from "./settings-data";
 import { SHOTS } from "./listing";
 import { runSeed } from "./seed-run";
 import { growSeed } from "./seed-grow";
+import { docSourcesSeed } from "./seed-docs";
+import { automationSeed } from "./seed-automations";
 
 export const ORG_ID = "sunrise";
 const T = "2026-11-26T15:00:00.000Z";
@@ -252,6 +254,8 @@ export function seed(): AppState {
     settings,
     ...run,
     ...growSeed(ORG_ID, runMessages),
+    docSources: docSourcesSeed(ORG_ID),
+    ...automationSeed(ORG_ID),
   };
 }
 

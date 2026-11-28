@@ -7,7 +7,6 @@ import { activity, addDays, addLead, dayString, task, uid } from "./ops";
 import { logMessage } from "./ops-run";
 import { audienceOf, blockedFor, dueSends, emailFooter, postDraft, readPost } from "./grow";
 import { SITE_LABEL, readListingText, siteOf, type ListingRead } from "../../functions/src/listing-read";
-import { addressKey } from "../../functions/src/rentcast";
 
 const today = (now: string) => dayString(new Date(now));
 
@@ -151,6 +150,8 @@ export function addPastedPost(s: AppState, input: { text: string; url?: string; 
   return addPost(s, { url: input.url || undefined, where: input.where || "Facebook", area: input.area || undefined, foundOn: today(now), title: input.title?.trim() || (r.bedrooms ? `${r.bedrooms} bed house` : "House for rent"), text: input.text.trim(), author: input.author.trim() || "Owner", ...r });
 }
 
+/** The same address however it's typed ("2005 Arborside Drive" and "2005 arborside dr."). */
+const addressKey = (a: string) => a.toLowerCase().replace(/[.,#]/g, " ").replace(/\bstreet\b/g, "st").replace(/\bavenue\b/g, "ave").replace(/\bdrive\b/g, "dr").replace(/\broad\b/g, "rd").replace(/\blane\b/g, "ln").replace(/\bcourt\b/g, "ct").replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
 const sameAddr = (a?: string, b?: string) => !!a && !!b && addressKey(a) === addressKey(b);
 
 /**

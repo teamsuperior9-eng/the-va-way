@@ -4,7 +4,7 @@
 // storage in sample mode (so the sample signing page and the sample team app see the same ones).
 
 import { useEffect, useState } from "react";
-import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
 import { cloudEnabled, firebase } from "./cloud/firebase";
 import { applySignatures, type SignRequest } from "./signing";
 import type { AppState } from "./types";
@@ -44,7 +44,7 @@ const iso = (v: unknown) => (v instanceof Timestamp ? v.toDate().toISOString() :
 
 function fromFirestore(d: DocumentData): SignRequest {
   const r = { ...d } as SignRequest;
-  for (const k of ["openedAt", "signedAt", "teamSignedAt"] as const) {
+  for (const k of ["openedAt", "signedAt", "teamSignedAt", "expiresAt", "declinedAt"] as const) {
     const v = iso(d[k]);
     if (v) r[k] = v;
     else delete r[k];
@@ -54,8 +54,33 @@ function fromFirestore(d: DocumentData): SignRequest {
 
 /** Saves a new request. */
 export async function saveSignRequest(r: SignRequest) {
-  if (!cloudEnabled) return writeLocal(r.token, () => r);
-  await setDoc(doc(firebase().db, "signing", r.token), r);
+  // Firestore takes no undefined values; the link's last day is a timestamp the rules compare.
+  const plain = JSON.parse(JSON.stringify(r)) as SignRequest;
+  if (!cloudEnabled) return writeLocal(r.token, () => plain);
+  const { expiresAt, ...rest } = plain;
+  await setDoc(doc(firebase().db, "signing", r.token), expiresAt ? { ...rest, expiresAt: Timestamp.fromDate(new Date(expiresAt)) } : rest);
+}
+
+/** Takes back a link that hasn't been signed (voiding the document). */
+export async function withdrawSignRequest(token: string) {
+  if (!cloudEnabled) return writeLocal(token, (r) => (r && !r.signedAt ? undefined : r));
+  await deleteDoc(doc(firebase().db, "signing", token));
+}
+
+export type FieldSignature = { name: string; values: Record<string, string>; method: "typed" | "drawn"; signature?: string };
+
+/** Signs a document with fields: the name, what they filled in and a drawn signature. The time is the server's. */
+export async function signWithFields(token: string, a: FieldSignature) {
+  const extra = { values: a.values, method: a.method, ...(a.method === "drawn" && a.signature ? { signature: a.signature } : {}) };
+  if (!cloudEnabled) return writeLocal(token, (r) => (r && !r.signedAt && !r.declinedAt ? { ...r, signedName: a.name.trim(), signedAt: new Date().toISOString(), agreed: true, ...extra } : r));
+  await updateDoc(doc(firebase().db, "signing", token), { signedName: a.name.trim(), signedAt: serverTimestamp(), agreed: true, ...extra });
+}
+
+/** The signer declines to sign, with an optional reason. */
+export async function declineRequest(token: string, reason: string) {
+  const why = reason.trim().slice(0, 500);
+  if (!cloudEnabled) return writeLocal(token, (r) => (r && !r.signedAt && !r.declinedAt ? { ...r, declinedAt: new Date().toISOString(), ...(why ? { declineReason: why } : {}) } : r));
+  await updateDoc(doc(firebase().db, "signing", token), { declinedAt: serverTimestamp(), ...(why ? { declineReason: why } : {}) });
 }
 
 /** Follows one request. Null if there's no such link (or it was withdrawn). */

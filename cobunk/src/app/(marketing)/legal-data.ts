@@ -1,6 +1,6 @@
 // CoBunk's privacy policy and terms of service, shown at /privacy and /terms on the public site.
 // CoBunk is run by Fortwell Living, LLC (North Carolina). A paragraph is a string; a list is a string[].
-// Keep these in step with what the product does: functions/src (Stripe, Resend, RentCast), plans.ts
+// Keep these in step with what the product does: functions/src (Stripe, Resend, Twilio), plans.ts
 // (trial length and prices), and the "records stay readable, nothing is deleted" rule in firestore.rules.
 
 import { PLANS, TRIAL_DAYS } from "../../../functions/src/plans";
@@ -65,7 +65,6 @@ export const PRIVACY: LegalDoc = {
           "Google Cloud and Firebase: hosting, sign-in, database and file storage (United States).",
           "Stripe: our subscription billing, and rent payments through each company's own connected Stripe account.",
           "Resend: delivering the emails CoBunk sends for you.",
-          "RentCast: rental listings and public-record property and owner details, when you search for houses or look up an owner.",
           "Twilio: phone calls and texts, if a company turns them on.",
         ],
       ],
@@ -74,12 +73,6 @@ export const PRIVACY: LegalDoc = {
       h: "Text messages",
       body: [
         "Texts sent through CoBunk go only to people who said yes to texts, and CoBunk doesn't send cold automated texts. Message frequency varies, and message and data rates may apply. Reply STOP to opt out or HELP for help. We don't share mobile numbers or text-messaging consent with third parties or affiliates for marketing or promotional purposes, and text opt-in data and consent aren't shared with any third parties except the providers that deliver the messages.",
-      ],
-    },
-    {
-      h: "Public records",
-      body: [
-        "When a company looks up who owns a house, CoBunk shows owner names and mailing addresses from public property records (through RentCast), so the company can contact the owner about renting or buying the house. A company must use this information lawfully, including the rules on email and calls in the CoBunk Terms.",
       ],
     },
     {
@@ -194,7 +187,7 @@ export const TERMS: LegalDoc = {
     {
       h: "Other services",
       body: [
-        "CoBunk connects to services such as Stripe, Resend, RentCast and Twilio. Their terms apply to your use of them. We aren't responsible for those services, and features that depend on them may change if they do.",
+        "CoBunk connects to services such as Stripe, Resend and Twilio. Their terms apply to your use of them. We aren't responsible for those services, and features that depend on them may change if they do.",
       ],
     },
     {

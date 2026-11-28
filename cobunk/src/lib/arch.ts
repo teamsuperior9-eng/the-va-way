@@ -31,7 +31,7 @@ export type ModuleKey =
   | "rooms" | "placement" | "partners"
   | "house" | "money" | "upkeep"
   | "people" | "documents"
-  | "campaigns" | "scale"
+  | "automations" | "campaigns" | "scale"
   | "settings";
 
 export type Module = {
@@ -83,6 +83,8 @@ export const MODULES: Record<ModuleKey, Module> = {
   documents: { key: "documents", area: "records", label: "Documents", purpose: "Templates, e-signatures and every signed file", owner: "Owner", buildStage: 3,
     tabs: [{ key: "docs", label: "Documents & signatures", href: "/documents" }],
     plan: ["Company lease, room-rental permission and member agreement templates", "E-signatures", "Every signed file on the records it belongs to"] },
+  automations: { key: "automations", area: "grow", label: "Automations & AI", purpose: "Workflows that run on their own, AI drafts and the rules they follow. A person sends every message to an owner", owner: "Owner", buildStage: 4,
+    tabs: [{ key: "auto", label: "Automations & AI", href: "/automations" }] },
   campaigns: { key: "campaigns", area: "grow", label: "Campaigns", purpose: "Email and text sequences to owners, partners and members", owner: "VA", buildStage: 4,
     tabs: [{ key: "camp", label: "Campaigns", href: "/campaigns" }],
     plan: ["Owner and caseworker email sequences with unsubscribe", "No cold auto-texts", "Replies land in the Inbox on the right record"] },
@@ -101,7 +103,7 @@ export const NAV: { label: string; keys: ModuleKey[] }[] = [
   { label: "3 · Fill rooms", keys: ["rooms", "placement", "partners"] },
   { label: "4 · Run homes", keys: ["house", "money", "upkeep"] },
   { label: "Records", keys: ["people", "documents"] },
-  { label: "Grow", keys: ["campaigns", "scale"] },
+  { label: "Grow", keys: ["automations", "campaigns", "scale"] },
   { label: "", keys: ["settings"] },
 ];
 

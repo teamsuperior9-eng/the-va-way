@@ -129,3 +129,28 @@ describe("members' repair photos", () => {
     await assertSucceeds(del(store(MAX), `orgs/${ORG}/fromMembers/${ROY.uid}/f4/leak.jpg`));
   });
 });
+
+describe("PDFs sent for signing", () => {
+  const KEY = "Kb3dEfGhJkLmNpQrStUvWxYz23456789";
+  const at = `signingFiles/${ORG}/${KEY}/document.pdf`;
+
+  it("lets the team add a PDF at a long random key, and nothing else there", async () => {
+    await assertSucceeds(put(store(MAX), at, PDF));
+    await assertFails(put(store(MAX), at, PDF));
+    await assertFails(put(store(MAX), `signingFiles/${ORG}/short/document.pdf`, PDF));
+    await assertFails(put(store(MAX), `signingFiles/${ORG}/${KEY}x/other.pdf`, PDF));
+    await assertFails(put(store(MAX), `signingFiles/${ORG}/${KEY}y/document.pdf`, JPEG));
+    await assertFails(put(store(EVE), `signingFiles/${ORG}/${KEY}z/document.pdf`, PDF));
+    await assertFails(put(store(ROY), `signingFiles/${ORG}/${KEY}w/document.pdf`, PDF));
+  });
+
+  it("lets anyone with the link read it, and only the team take it back", async () => {
+    // Its own key: the emulator keeps a file from the test before for a moment after clearing.
+    const own = `signingFiles/${ORG}/Rb3dEfGhJkLmNpQrStUvWxYz23456789/document.pdf`;
+    await assertSucceeds(put(store(VIC), own, PDF));
+    await assertSucceeds(open(nobody(), own));
+    await assertFails(del(nobody(), own));
+    await assertFails(del(store(EVE), own));
+    await assertSucceeds(del(store(VIC), own));
+  });
+});

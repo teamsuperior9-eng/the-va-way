@@ -11,6 +11,8 @@
 // open team app to see a signature marks the document signed.
 
 import type { AppState, Doc } from "./types";
+import type { DocBrand, DocField, SignerRole } from "./esign-types";
+import { mergeSigners, statusFromSigners } from "./esign";
 import { DOC_TEMPLATES } from "./run-data";
 import { setDocStatus } from "./ops-run";
 import { dayString } from "./ops";
@@ -39,6 +41,31 @@ export type SignRequest = {
   agreed?: boolean;
   teamName?: string;
   teamSignedAt?: string;
+  // Documents with fields (esign.ts). The fields and page count are fingerprinted with the text.
+  fields?: DocField[];
+  pages?: number;
+  /** Which fields are this signer's, and where they are in the signing order. */
+  role?: SignerRole;
+  step?: number;
+  of?: number;
+  /** Signing in order: the request that must be signed first. */
+  after?: string;
+  consent?: boolean;
+  sigTypes?: ("typed" | "drawn")[];
+  /** An uploaded PDF: where the signers' copy is, and the SHA-256 of its bytes. */
+  pdfPath?: string;
+  pdfHash?: string;
+  /** The company's letterhead and the signers in order, copied when sent (for the page layout). */
+  brand?: DocBrand;
+  roles?: SignerRole[];
+  pdfLetterhead?: boolean;
+  expiresAt?: string;
+  /** What the signer filled in, how they signed and their drawn signature (a PNG data URL). */
+  values?: Record<string, string>;
+  method?: "typed" | "drawn";
+  signature?: string;
+  declinedAt?: string;
+  declineReason?: string;
 };
 
 /** A long random key for the link: 32 letters and digits. */
@@ -94,7 +121,7 @@ export function signRequestFor(s: AppState, d: Doc, now: string): SignRequest {
 }
 
 /** Marks the newest log entry with an id from the document, so two team apps write the same one. */
-function markLatest(prev: AppState, next: AppState, id: string): AppState {
+export function markLatest(prev: AppState, next: AppState, id: string): AppState {
   if (next.activities.length <= prev.activities.length) return next;
   return { ...next, activities: [{ ...next.activities[0], id }, ...next.activities.slice(1)] };
 }
@@ -120,6 +147,24 @@ export function applySignatures(s: AppState, reqs: SignRequest[], now: string): 
       state = { ...state, docs: state.docs.map((x) => (x.id === d.id ? { ...x, status: "signed_both", teamName: r.teamName, teamSignedAt: r.teamSignedAt } : x)) };
     }
   }
+  return applyEsignRequests(state, reqs, now);
+}
+
+/** Documents sent with fields: copies each signer's open, signature or decline onto the document. */
+function applyEsignRequests(s: AppState, reqs: SignRequest[], now: string): AppState {
+  let state = s;
+  for (const d of s.docs) {
+    if (!d.esign || d.esign.voidedAt) continue;
+    const merged = mergeSigners(d, reqs);
+    if (merged === d) continue;
+    const status = statusFromSigners(merged.esign!);
+    state = { ...state, docs: state.docs.map((x) => (x.id === d.id ? merged : x)) };
+    if (status !== d.status) {
+      const before = state;
+      state = setDocStatus(state, d.id, status, now);
+      if (status === "signed") state = markLatest(before, state, `a-sign-${d.id}`);
+    }
+  }
   return state;
 }
 
@@ -139,7 +184,12 @@ export const signingLink = (origin: string, token: string) => `${origin}/sign/${
 
 /** A member's documents waiting for them, for their member app page. */
 export function toSignFor(s: AppState, personId: string) {
-  return s.docs
-    .filter((d) => d.personId === personId && d.token && (d.status === "sent" || d.status === "opened"))
+  const open = (d: Doc) => d.status === "sent" || d.status === "opened";
+  const plain = s.docs
+    .filter((d) => d.personId === personId && d.token && open(d))
     .map((d) => ({ token: d.token!, title: d.title, sentOn: d.sentOn ?? d.createdAt.slice(0, 10) }));
+  const withFields = s.docs
+    .filter((d) => d.esign && open(d))
+    .flatMap((d) => d.esign!.signers.filter((x) => x.personId === personId && (x.status === "sent" || x.status === "opened")).map((x) => ({ token: x.token, title: d.title, sentOn: d.sentOn ?? d.createdAt.slice(0, 10) })));
+  return [...plain, ...withFields];
 }
