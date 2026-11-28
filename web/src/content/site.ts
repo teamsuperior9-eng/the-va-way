@@ -12,7 +12,7 @@ export const BRAND = {
   smsHref: "sms:+18035550142",
   email: "hello@fortwellliving.com", // placeholder until the mailbox exists
   replyPromise: "We reply within one business day.",
-  legalName: "Fortwell Living",
+  legalName: "Fortwell Living, LLC",
 };
 
 export const NAV = [
@@ -21,6 +21,7 @@ export const NAV = [
   { href: "#how", label: "How it works" },
   { href: "#partners", label: "Caseworkers" },
   { href: "#landlords", label: "Landlords" },
+  { href: "#contact", label: "Contact" },
 ];
 
 export type SampleRoom = {

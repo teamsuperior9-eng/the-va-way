@@ -281,3 +281,35 @@ input[type="range"].brass::-moz-range-thumb {
   .included-cell:nth-child(3n) { padding-right: 0; }
   .included-cell:not(:nth-child(3n + 1)) { border-left: 1px solid var(--color-line); }
 }
+
+/* Hero: the sun stroke under "land." draws itself in once; the scroll cue drips down its line. */
+.hero-swash path {
+  stroke-dasharray: 320;
+  stroke-dashoffset: 320;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-swash path {
+    animation: hero-swash 1.1s cubic-bezier(0.65, 0, 0.35, 1) 0.9s forwards;
+  }
+  .hero-drip {
+    animation: hero-drip 2.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-swash path {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes hero-swash {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes hero-drip {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(250%);
+  }
+}
