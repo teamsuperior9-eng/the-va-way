@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { addLead, startDeal, type NewLead } from "@/lib/ops";
 import { isPlaceholder, leadRows, rowFor, STAGES, type Stage } from "@/lib/leads";
@@ -32,6 +32,12 @@ function Leads() {
   const [source, setSource] = useState<LeadSource | "all">("all");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(params.get("sel"));
+  const panel = useRef<HTMLDivElement>(null);
+  // On phones the lead's panel sits under the list, so bring it into view when one is picked.
+  const pick = (key: string) => {
+    setSel(key);
+    if (window.matchMedia("(max-width: 1279px)").matches) requestAnimationFrame(() => panel.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }));
+  };
   const [adding, setAdding] = useState<"" | "form" | "post">("");
   const [form, setForm] = useState<NewLead>({ ...BLANK, city: state.org.city });
 
@@ -155,7 +161,7 @@ function Leads() {
           {rows.length ? (
             <table className="tbl">
               <thead>
-                <tr><th>House</th><th>Who to reach</th><th>Deal check</th><th>Stage</th></tr>
+                <tr><th>House</th><th className="hidden sm:table-cell">Who to reach</th><th className="hidden sm:table-cell">Deal check</th><th className="hidden sm:table-cell">Stage</th></tr>
               </thead>
               <tbody>
                 {rows.map((r) => {
@@ -164,21 +170,27 @@ function Leads() {
                   const reach = r.post && !r.lead ? (r.post.phone || r.post.email || "Facebook message") : r.person?.phone || r.person?.email || (isPlaceholder(r.person) ? "look up the owner" : "no contact yet");
                   const isSel = selected?.key === r.key;
                   return (
-                    <tr key={r.key} className={`cursor-pointer ${isSel ? "sel" : ""}`} onClick={() => setSel(r.key)}>
+                    <tr key={r.key} className={`cursor-pointer ${isSel ? "sel" : ""}`} onClick={() => pick(r.key)}>
                       <td>
-                        <button className="text-left font-bold hover:underline" onClick={(e) => { e.stopPropagation(); setSel(r.key); }} aria-current={isSel}>{r.title}</button>
+                        <button className="text-left font-bold hover:underline" onClick={(e) => { e.stopPropagation(); pick(r.key); }} aria-current={isSel}>{r.title}</button>
                         <div className="muted text-[13px]">{r.sub || "details not known"}</div>
                         <div className="mt-1 flex flex-wrap gap-1">
                           <span className="chip">{SOURCE_LABEL[r.source]}{r.house?.listing ? " · RentCast" : ""}</span>
                           {r.house?.listing?.sample || r.post?.sample ? <span className="chip y">Sample</span> : null}
                         </div>
+                        {/* Phones: one stacked row instead of four columns. */}
+                        <div className="mt-2 text-[13px] sm:hidden">{who}<div className="muted text-[12.5px]">{reach}</div></div>
+                        <div className="mt-1.5 flex flex-wrap gap-1 sm:hidden">
+                          <span className={`chip ${r.check.tone}`}>{r.check.label}{r.check.profit && r.check.profit > 0 ? ` · ${money(r.check.profit)}/mo` : ""}</span>
+                          <span className={`chip ${st.tone}`}>{st.label}</span>
+                        </div>
                       </td>
-                      <td className="text-[13.5px]">
+                      <td className="hidden text-[13.5px] sm:table-cell">
                         {who}
                         <div className="muted text-[12.5px]">{reach}{r.lead?.attempts ? ` · ${r.lead.attempts} ${r.lead.attempts === 1 ? "call" : "calls"}, last ${ago(r.lead.lastCallAt)}` : ""}</div>
                       </td>
-                      <td><span className={`chip ${r.check.tone}`}>{r.check.label}{r.check.profit && r.check.profit > 0 ? ` · ${money(r.check.profit)}/mo` : ""}</span></td>
-                      <td><span className={`chip ${st.tone}`}>{st.label}</span></td>
+                      <td className="hidden sm:table-cell"><span className={`chip ${r.check.tone}`}>{r.check.label}{r.check.profit && r.check.profit > 0 ? ` · ${money(r.check.profit)}/mo` : ""}</span></td>
+                      <td className="hidden sm:table-cell"><span className={`chip ${st.tone}`}>{st.label}</span></td>
                     </tr>
                   );
                 })}
@@ -193,7 +205,7 @@ function Leads() {
           )}
         </div>
 
-        <div className="flex flex-col gap-4 self-start xl:sticky xl:top-5">
+        <div ref={panel} className="flex scroll-mt-16 flex-col gap-4 self-start xl:sticky xl:top-5">
           {selected?.lead ? (
             <aside className="card"><LeadPanel key={selected.key} row={selected} onDone={toast.show} onDeal={openDeal} /></aside>
           ) : selected?.post ? (

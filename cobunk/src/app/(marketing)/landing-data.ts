@@ -7,9 +7,13 @@ type Tone = [string, string];
 const G: Tone = ["#DDF1E8", "#0B5D43"], Y: Tone = ["#FFF0A6", "#6C4A00"], B: Tone = ["#E4E9FB", "#2B45A8"], N: Tone = ["#EEF0F3", "#3B4350"], R: Tone = ["#FBE4E1", "#9B2C1F"];
 const row = (a: string, b: string, c: Tone) => ({ a, b, bg: c[0], fg: c[1] });
 
-/** Deterministic star field, so the server and browser draw the same sky. */
+/**
+ * Deterministic star field, so the server and browser draw the same sky. Positions are percentages of
+ * the star layer (.lp-stars), so each layer can be sized to sky that has no words in it. The hero
+ * layer is top + span + 10 px tall on wide screens, which puts every star where it always was.
+ */
 const sky = (n: number, top: number, span: number) =>
-  Array.from({ length: n }, (_, i) => ({ x: ((i * 37 + 11) % 97) + 1 + "%", y: ((i * 53) % span) + top + "px", s: (i % 4 === 0 ? 3 : 2) + "px", t: 3 + (i % 4) + "s", d: (i * 0.3).toFixed(1) + "s" }));
+  Array.from({ length: n }, (_, i) => ({ x: ((i * 37 + 11) % 97) + 1 + "%", y: +((((i * 53) % span) + top) / (top + span + 10) * 100).toFixed(2) + "%", s: (i % 4 === 0 ? 3 : 2) + "px", t: 3 + (i % 4) + "s", d: "-" + (i * 0.3).toFixed(1) + "s" }));
 
 /** Landing classes carry an `lp-` prefix so they never clash with the app's styles. */
 export function lpc(names: string) {
@@ -106,7 +110,6 @@ const PLANS = [
 
 const STATIC = {
   stars: sky(40, 10, 420),
-  stars2: sky(20, 8, 200),
   stars3: sky(30, 10, 700),
   stars4: sky(14, 8, 220),
   street: STREET,

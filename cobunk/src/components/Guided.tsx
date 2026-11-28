@@ -4,7 +4,7 @@
 // the step rail, the "what this step needs" panel, tasks and notes.
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Activity, Task } from "@/lib/types";
 import type { Need } from "@/lib/flow";
 import { useStore } from "@/lib/store";
@@ -14,9 +14,22 @@ import { ago, dueLabel } from "./ui";
 
 const SRC_LABEL = { record: "From records", needed: "You add", calculated: "Worked out" } as const;
 
+/** On phones a step rail is one sideways-scrolling row (.rail in globals.css): keep the current step in view. */
+export function useRailScroll(current: number) {
+  const ref = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const ol = ref.current;
+    const li = ol?.children[current] as HTMLElement | undefined;
+    if (!ol || !li || ol.scrollWidth <= ol.clientWidth) return;
+    ol.scrollLeft += li.getBoundingClientRect().left - ol.getBoundingClientRect().left - 16;
+  }, [current]);
+  return ref;
+}
+
 export function StepRail({ steps, completed, current, onPick, disabled, label, cols = "lg:grid-cols-8" }: { steps: { key: string; title: string; owner: string }[]; completed: number[]; current: number; onPick: (i: number) => void; disabled?: boolean; label: string; cols?: string }) {
+  const ref = useRailScroll(current);
   return (
-    <ol className={`grid grid-cols-2 gap-2 sm:grid-cols-4 ${cols}`} aria-label={label}>
+    <ol ref={ref} className={`rail grid grid-cols-2 gap-2 sm:grid-cols-4 ${cols}`} aria-label={label}>
       {steps.map((s, i) => {
         const done = completed.includes(i);
         const cur = i === current;

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useStore } from "@/lib/store";
 import { addDays, dayString } from "@/lib/ops";
 import { bedReady, setLate, startTurnover } from "@/lib/ops-launch";
@@ -18,6 +18,12 @@ export default function RoomBoard() {
   const { state } = useStore();
   const [filter, setFilter] = useState<Filter>("all");
   const [sel, setSel] = useState<{ houseId: string; bedId: string } | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  // Below the two-column layout the bed's panel sits under every house, so bring it into view.
+  const pick = (houseId: string, bedId: string) => {
+    setSel({ houseId, bedId });
+    if (window.matchMedia("(max-width: 1279px)").matches) requestAnimationFrame(() => panel.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }));
+  };
   const houses = state.houses
     .filter((h) => ["open", "full", "launching"].includes(h.status))
     .filter((h) => filter === "all" || (h.channel ?? "direct") === filter);
@@ -53,14 +59,14 @@ export default function RoomBoard() {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-5">
-          {houses.map((h) => <HouseCard key={h.id} h={h} sel={sel} onPick={(bedId) => setSel({ houseId: h.id, bedId })} waiting={waiting.length} />)}
+          {houses.map((h) => <HouseCard key={h.id} h={h} sel={sel} onPick={(bedId) => pick(h.id, bedId)} waiting={waiting.length} />)}
           {!houses.length ? <p className="muted">No houses here yet.</p> : null}
         </div>
-        <aside className="xl:sticky xl:top-6 xl:self-start">
+        <aside ref={panel} className="scroll-mt-16 xl:sticky xl:top-6 xl:self-start">
           {selHouse && selBed ? <BedPanel h={selHouse} b={selBed} onClose={() => setSel(null)} /> : (
             <div className="card flex flex-col gap-2">
               <h3>Pick a bed</h3>
-              <p className="muted text-[14px]">Click any bed to see who&apos;s in it, match someone from the waitlist, mark rent late, or start a turnover.</p>
+              <p className="muted text-[14px]">Pick any bed to see who&apos;s in it, match someone from the waitlist, mark rent late, or start a turnover.</p>
             </div>
           )}
         </aside>

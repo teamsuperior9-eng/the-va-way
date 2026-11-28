@@ -156,10 +156,42 @@ a.thumb:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .topbar { display: none; }
 @media (max-width: 960px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
-  .side { position: fixed; inset: 0 auto 0 0; width: 280px; z-index: 40; transform: translateX(-100%); transition: transform 0.25s ease; }
-  .side.show { transform: none; box-shadow: 0 0 0 100vmax rgba(11, 34, 41, 0.45); }
-  .topbar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: #0f2a31; color: #fff; position: sticky; top: 0; z-index: 30; }
+  /* The menu slides in from the left. Hidden (not just moved) while closed, so keyboard focus can't land in it. */
+  .side { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 40; transform: translateX(-100%); visibility: hidden; transition: transform 0.25s ease, visibility 0s linear 0.25s; overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .side.show { transform: none; visibility: visible; transition: transform 0.25s ease; box-shadow: 0 0 0 100vmax rgba(11, 34, 41, 0.45); }
+  .side .item { height: 44px; }
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); background: #0f2a31; color: #fff; position: sticky; top: 0; z-index: 30; }
+  .topbar .btn.menu-btn { min-height: 44px; min-width: 44px; padding: 0; }
   .main { padding: 16px 16px 56px; }
+}
+
+/* A one-column grid (phones and tablets, before the lg:/xl: columns start) sizes its column to its
+   widest content, so a long task title or a row of buttons pushed whole cards past the screen edge.
+   In the base layer, so a min-w-[…] utility on an item still wins. */
+@layer base {
+  @media (max-width: 1279px) {
+    .grid > * { min-width: 0; }
+  }
+  /* A table that scrolls sideways: keep its screen-reader-only labels (position: absolute) inside
+     the scroller, or they stretch the whole page past the screen edge. */
+  .overflow-x-auto { position: relative; }
+}
+
+/* Phones: bigger tap targets, 16px inputs (smaller makes iOS zoom in on focus), tighter cards. */
+@media (max-width: 640px) {
+  h1 { font-size: 28px; }
+  .card { padding: 16px; border-radius: 18px; }
+  .btn { min-height: 44px; }
+  .btn.sm { min-height: 40px; }
+  .input, .select, .textarea { font-size: 16px; min-height: 44px; }
+  .check input { width: 20px; height: 20px; margin-top: 1px; }
+  .tbl th { padding: 10px; }
+  .tbl td { padding: 10px; }
+  /* Step rails: one row that scrolls sideways instead of four rows of tiles above the work. */
+  .rail { display: flex; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail > li { flex: none; width: 168px; scroll-snap-align: start; }
+  .toast { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: none; }
 }
 
 /* stage strip */
@@ -174,6 +206,13 @@ a.thumb:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .mtab { padding: 10px 14px; font-size: 14px; font-weight: 700; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .mtab:hover { color: var(--ink); }
 .mtab.on { color: var(--ink); border-bottom-color: var(--acc); }
+
+/* Phones: taller stage pills, section tabs and tappable chips (after their base rules so these win). */
+@media (max-width: 640px) {
+  .stage { height: 36px; }
+  .mtab { padding: 12px; }
+  a.chip, button.chip { min-height: 34px; padding: 6px 12px; }
+}
 
 /* Printing the house rules poster: only the poster, with its colors. */
 @media print {

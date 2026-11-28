@@ -163,7 +163,7 @@ function Countersign({ d, defaultName, onDone }: { d: Doc; defaultName: string; 
     <div className="flex flex-col gap-3 rounded-[14px] bg-[#f6f8f7] p-3">
       <p className="text-[14px]"><b>{d.signedName}</b> signed on {fmtDate(d.signedOn)}. <a className="underline" href={`/sign/${d.token}?view=team`} target="_blank" rel="noreferrer">Read what they signed</a> before you sign for {state.org.name}.</p>
       <label className="flex items-start gap-2 text-[13.5px]">
-        <input type="checkbox" className="mt-1" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+        <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-[var(--acc)]" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
         <span>I&apos;ve read it and sign it electronically for {state.org.name}. My typed name is my signature.</span>
       </label>
       <div className="flex flex-wrap items-end gap-2">

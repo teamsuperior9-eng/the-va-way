@@ -50,7 +50,7 @@ export default function WaitlistPage() {
         })}
       </nav>
 
-      <section className="card !p-0">
+      <section className="card overflow-x-auto !p-0">
         {list.length ? (
           <table className="tbl">
             <thead>

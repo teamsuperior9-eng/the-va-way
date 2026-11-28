@@ -31,7 +31,7 @@ export default function SentEmailPage() {
 
       {mail.outbox.length ? (
         <section className="card !p-0">
-          <table className="tbl">
+          <div className="overflow-x-auto"><table className="tbl">
             <thead><tr><th>When</th><th>To</th><th>What</th><th>Subject</th><th>How it went</th></tr></thead>
             <tbody>
               {mail.outbox.map((m) => {
@@ -47,7 +47,7 @@ export default function SentEmailPage() {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         </section>
       ) : (
         <Empty title="No emails sent yet">Write one in the Inbox, or email an invite, a reminder or a caseworker update.</Empty>

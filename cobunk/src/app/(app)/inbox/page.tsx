@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { dayString } from "@/lib/ops";
 import { leadReplied, logMessage, markThreadRead } from "@/lib/ops-run";
@@ -50,11 +50,12 @@ function Inbox() {
   const [group, setGroup] = useState<InboxGroup>("all");
   const [sel, setSel] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [jump, setJump] = useState(false);
   const all = threads(state);
   const list = group === "all" ? all : all.filter((t) => t.group === group);
   const pid = sel ?? params.get("p") ?? list[0]?.person.id;
   const person = state.people.find((p) => p.id === pid);
-  const open = (id: string) => { setSel(id); setStarting(false); act((s) => markThreadRead(s, id)); };
+  const open = (id: string) => { setSel(id); setStarting(false); setJump(true); act((s) => markThreadRead(s, id)); };
 
   return (
     <div className="flex flex-col gap-4">
@@ -81,7 +82,7 @@ function Inbox() {
           {list.map((t) => <ThreadItem key={t.person.id} t={t} on={t.person.id === pid} onOpen={() => open(t.person.id)} />)}
           {!list.length ? <p className="faint p-6 text-center text-[13px]">No conversations here yet.</p> : null}
         </section>
-        {person ? <ThreadView key={person.id} p={person} onDone={toast.show} /> : <Empty title="No conversation open">Pick one on the left, or start a new message.</Empty>}
+        {person ? <ThreadView key={person.id} p={person} onDone={toast.show} jump={jump} /> : <Empty title="No conversation open">Pick one on the left, or start a new message.</Empty>}
       </div>
       <p className="faint text-[12.5px]">Emails you write here are sent from CoBunk, and replies go to your own email. Texts are copied for you to send from your phone. Log the replies you get here, so everything stays on the person&apos;s record.</p>
       {toast.node}
@@ -108,8 +109,13 @@ function ThreadItem({ t, on, onOpen }: { t: Thread; on: boolean; onOpen: () => v
   );
 }
 
-function ThreadView({ p, onDone }: { p: Person; onDone: (m: string) => void }) {
+function ThreadView({ p, onDone, jump }: { p: Person; onDone: (m: string) => void; jump?: boolean }) {
   const { state, act } = useStore();
+  const ref = useRef<HTMLElement>(null);
+  // On phones the conversation sits under the list, so bring it into view when one is picked.
+  useEffect(() => {
+    if (jump && window.matchMedia("(max-width: 1023px)").matches) ref.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }, [jump]);
   const h = houseFor(state, p);
   const lead = state.leads.find((l) => l.personId === p.id && ["new", "no_answer", "voicemail", "call_back"].includes(l.status));
   const msgs = state.messages.filter((m) => m.personId === p.id);
@@ -124,7 +130,7 @@ function ThreadView({ p, onDone }: { p: Person; onDone: (m: string) => void }) {
   const role = g === "landlords" ? (owned ? `Owner of ${owned === 1 ? "1 house" : `${owned} houses`}` : "Owner") : GROUP_LABEL[g].replace(/s$/, "");
 
   return (
-    <section className="card flex min-w-0 flex-col gap-4" aria-label={`Conversation with ${p.name}`}>
+    <section ref={ref} className="card flex min-w-0 scroll-mt-16 flex-col gap-4" aria-label={`Conversation with ${p.name}`}>
       <div className="flex flex-wrap items-start gap-3 border-b border-[var(--line)] pb-3">
         <div className="mr-auto">
           <h3><PersonLink p={p} /></h3>

@@ -42,7 +42,7 @@ export default function CalendarPage() {
           <button className={`btn sm ${view === "list" ? "pri" : ""}`} aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
         </div>
         <button className="btn sm !px-3" onClick={() => shift(-1)} aria-label="Previous month">‹</button>
-        <h2 className="min-w-[170px] text-center text-[20px]">{title}</h2>
+        <h2 className="min-w-[150px] text-center text-[18px] sm:min-w-[170px] sm:text-[20px]">{title}</h2>
         <button className="btn sm !px-3" onClick={() => shift(1)} aria-label="Next month">›</button>
         <button className="btn sm" onClick={() => { setYm({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 }); setDay(today); }}>Today</button>
         <button className="btn sm pri ml-auto" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>{adding ? "Close" : "+ Add event"}</button>
@@ -62,12 +62,14 @@ export default function CalendarPage() {
                 const inMonth = d.startsWith(monthKey);
                 return (
                   <button key={d} onClick={() => setDay(d)} aria-pressed={day === d} aria-label={`${fmtDate(d, { weekday: "long", month: "long", day: "numeric" })}, ${list.length} items`}
-                    className={`flex min-h-[104px] flex-col gap-1 rounded-[12px] border p-1.5 text-left align-top ${day === d ? "border-[var(--acc)] ring-2 ring-[rgba(79,209,161,.35)]" : "border-[#eef2f0]"} ${inMonth ? "bg-white" : "bg-[#fafbfc]"}`}>
+                    className={`flex min-h-[58px] flex-col gap-1 rounded-[10px] border p-1 text-left align-top sm:min-h-[104px] sm:rounded-[12px] sm:p-1.5 ${day === d ? "border-[var(--acc)] ring-2 ring-[rgba(79,209,161,.35)]" : "border-[#eef2f0]"} ${inMonth ? "bg-white" : "bg-[#fafbfc]"}`}>
                     <span className={`text-[12px] font-bold ${d === today ? "flex h-6 w-6 items-center justify-center rounded-full bg-[var(--acc)] text-white" : inMonth ? "text-[#111827]" : "text-[#9aa1ac]"}`}>{Number(d.slice(8))}</span>
                     {list.slice(0, 3).map((i) => (
-                      <span key={i.id} className={`truncate rounded-[6px] px-1.5 py-0.5 text-[11px] font-semibold ${i.done ? "line-through opacity-60" : ""}`} style={{ background: TONE_BG[i.kind], color: TONE_FG[i.kind] }}>{i.title}</span>
+                      <span key={i.id} className={`hidden truncate rounded-[6px] px-1.5 py-0.5 text-[11px] font-semibold sm:block ${i.done ? "line-through opacity-60" : ""}`} style={{ background: TONE_BG[i.kind], color: TONE_FG[i.kind] }}>{i.title}</span>
                     ))}
-                    {list.length > 3 ? <span className="faint px-1 text-[11px] font-bold">+{list.length - 3} more</span> : null}
+                    {list.length > 3 ? <span className="faint hidden px-1 text-[11px] font-bold sm:block">+{list.length - 3} more</span> : null}
+                    {/* Phones: a dot per item; the day's list shows below when you tap the day. */}
+                    {list.length ? <span className="flex flex-wrap gap-[3px] px-0.5 sm:hidden" aria-hidden="true">{list.slice(0, 6).map((i) => <span key={i.id} className="h-1.5 w-1.5 rounded-full" style={{ background: TONE_FG[i.kind] }} />)}</span> : null}
                   </button>
                 );
               })}

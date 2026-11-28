@@ -11,11 +11,12 @@ import { TRIAL_DAYS } from "../../../functions/src/plans";
 
 export default function Landing() {
   const [step, setStep] = useState(0);
+  const [menu, setMenu] = useState(false);
   const v = landingValues(step, setStep);
   return (
     <div className="lp">
       <header style={{ position: "sticky", top: "0", zIndex: "20", background: "rgba(11,34,41,.82)", backdropFilter: "blur(12px)", borderBottom: "1px solid rgba(255,255,255,.08)" }}>
-        <div className="lp-wrap" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "20px", minHeight: "80px", flexWrap: "wrap" }}>
+        <div className="lp-wrap lp-hbar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "20px", minHeight: "80px", flexWrap: "wrap" }}>
           <a href="/" style={{ display: "flex", alignItems: "center", gap: "11px", textDecoration: "none", color: "#fff" }}>{" "}
             <span style={{ width: "40px", height: "40px", borderRadius: "12px", background: "linear-gradient(160deg,#1FB47F,#0B7A55)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 6px 18px rgba(31,180,127,.45), inset 0 1px 0 rgba(255,255,255,.3)" }}>
               <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
@@ -28,7 +29,13 @@ export default function Landing() {
             <span className="lp-h" style={{ fontSize: "23px", letterSpacing: "-0.04em" }}>{"CoBunk"}
             </span>{" "}
           </a>
-          <nav aria-label="Main" style={{ display: "flex", gap: "28px", fontWeight: "600", fontSize: "15px", flexWrap: "wrap" }}>
+          {/* Phones and tablets: the links fold into a menu under this button (see .lp-menu in landing.css). */}
+          <button type="button" className="lp-menu" aria-expanded={menu} aria-controls="lp-nav" aria-label={menu ? "Close menu" : "Open menu"} onClick={() => setMenu((m) => !m)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              {menu ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+            </svg>
+          </button>
+          <nav id="lp-nav" aria-label="Main" className={menu ? "lp-nav lp-open" : "lp-nav"} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setMenu(false); }} style={{ display: "flex", gap: "28px", fontWeight: "600", fontSize: "15px", flexWrap: "wrap" }}>
             <a href="#tools" style={{ color: "#D5E2E1", textDecoration: "none" }}>{"Platform"}
             </a>
             <a href="#journey" style={{ color: "#D5E2E1", textDecoration: "none" }}>{"How it works"}
@@ -41,26 +48,30 @@ export default function Landing() {
             </a>
             <a href="/signin" style={{ color: "#fff", textDecoration: "none" }}>{"Sign in"}
             </a>
+            <a className="lp-gbtn lp-nav-cta" href="#pricing">{"Start free trial "}
+              <span aria-hidden="true">{"↗"}
+              </span>
+            </a>
           </nav>
-          <a className="lp-gbtn" href="#pricing" style={{ minHeight: "46px" }}>{"Start free trial "}
+          <a className="lp-gbtn lp-hcta" href="#pricing" style={{ minHeight: "46px" }}>{"Start free trial "}
             <span aria-hidden="true">{"↗"}
             </span>
           </a>
         </div>
       </header>
       <section aria-label="CoBunk: every lit window is a filled bed" style={{ position: "relative", overflow: "hidden", color: "#fff", background: "radial-gradient(700px 380px at 80% 22%, rgba(79,209,161,.16), transparent 60%), linear-gradient(180deg, #0B2229 0%, #10303A 30%, #1B4146 56%, #3E6A63 76%, #C99A6C 92%, #E8B37A 100%)" }}>
-        {v.stars.map((st, st_i) => (
-          <Fragment key={st_i}>
-            <span aria-hidden="true" style={{ position: "absolute", left: st.x, top: st.y, width: st.s, height: st.s, borderRadius: "50%", background: "#fff", animation: `lp-cbTwinkle ${st.t} ease-in-out ${st.d} infinite` }} />
-          </Fragment>
-        ))}
-        <span aria-hidden="true" style={{ position: "absolute", right: "7%", top: "70px", width: "84px", height: "84px", borderRadius: "50%", background: "radial-gradient(circle at 35% 35%, #FFF8DE, #F2D98F)", boxShadow: "0 0 70px 24px rgba(255,236,170,.28)" }} />
+        <div className="lp-stars lp-stars-hero" aria-hidden="true">
+          {v.stars.map((st, st_i) => (
+            <span key={st_i} className="lp-star" style={{ left: st.x, top: st.y, width: st.s, height: st.s, animation: `lp-cbTwinkle ${st.t} ease-in-out ${st.d} infinite` }} />
+          ))}
+        </div>
+        <span aria-hidden="true" className="lp-moon" style={{ position: "absolute", right: "7%", top: "70px", width: "84px", height: "84px", borderRadius: "50%", background: "radial-gradient(circle at 35% 35%, #FFF8DE, #F2D98F)", boxShadow: "0 0 70px 24px rgba(255,236,170,.28)" }} />
         <div className="lp-wrap" style={{ position: "relative", display: "flex", flexWrap: "wrap", gap: "40px", alignItems: "center", paddingTop: "70px" }}>
           <div style={{ flex: "1 1 540px", minWidth: "0" }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "10px", padding: "10px 18px", borderRadius: "999px", background: "rgba(255,212,94,.12)", border: "1px solid rgba(255,212,94,.4)", fontWeight: "700", fontSize: "14px", color: "#FFE7A3" }}>
               <span className="lp-win lp-lit" aria-hidden="true" style={{ width: "12px" }} />{"The CRM for rent-by-the-room operators"}
             </span>
-            <h1 className="lp-h" style={{ fontSize: "clamp(50px, 5.8vw, 84px)", marginTop: "28px", color: "#fff" }}>{"Find the house."}
+            <h1 className="lp-h lp-h1" style={{ fontSize: "clamp(50px, 5.8vw, 84px)", marginTop: "28px", color: "#fff" }}>{"Find the house."}
               <br />
               <span className="lp-gl">{"Light every window."}
               </span>
@@ -1630,7 +1641,7 @@ export default function Landing() {
           ))}
         </div>
       </div>
-      <section id="journey" style={{ background: "linear-gradient(180deg,#FFF8DF 0%, #F7F5EF 40%, #F3F6F5 100%)", padding: "110px 0 120px" }}>
+      <section id="journey" className="lp-sec" style={{ background: "linear-gradient(180deg,#FFF8DF 0%, #F7F5EF 40%, #F3F6F5 100%)", padding: "110px 0 120px" }}>
         <div className="lp-wrap">
           <div style={{ textAlign: "center", maxWidth: "840px", margin: "0 auto" }}>
             <div className="lp-eyebrow">{"Follow one house"}
@@ -1642,7 +1653,7 @@ export default function Landing() {
             <p className="lp-lead" style={{ margin: "22px auto 0" }}>{"Click through five steps. The day turns to night as the house fills, and every screen is a real CoBunk screen with a sample house at 418 Pine St."}
             </p>
           </div>
-          <div role="tablist" aria-label="House journey" style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", margin: "40px auto 0", padding: "10px 14px", borderRadius: "999px", background: "rgba(255,255,255,.75)", border: "1px solid #E4E8E6", boxShadow: "0 16px 40px rgba(20,37,46,.08)", width: "fit-content", maxWidth: "100%" }}>
+          <div role="tablist" className="lp-jtabs" aria-label="House journey" style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", margin: "40px auto 0", padding: "10px 14px", borderRadius: "999px", background: "rgba(255,255,255,.75)", border: "1px solid #E4E8E6", boxShadow: "0 16px 40px rgba(20,37,46,.08)", width: "fit-content", maxWidth: "100%" }}>
             {v.steps.map((s, s_i) => (
               <Fragment key={s_i}>
                 <span style={{ display: "flex", alignItems: "center" }}>{" "}
@@ -1652,7 +1663,7 @@ export default function Landing() {
                   </button>{" "}
                   {s.line ? (
                     <>
-                      <span aria-hidden="true" style={{ width: "50px", height: "3px", borderRadius: "2px", background: s.lc }} />
+                      <span aria-hidden="true" className="lp-jline" style={{ width: "50px", height: "3px", borderRadius: "2px", background: s.lc }} />
                     </>
                   ) : null}{" "}
                 </span>
@@ -1661,8 +1672,8 @@ export default function Landing() {
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "44px", alignItems: "flex-start", marginTop: "56px" }}>
             <div style={{ flex: "999 1 600px", minWidth: "0" }}>
-              <div className="lp-jscene" role="img" aria-label={v.sc.alt} style={{ position: "relative", height: "500px", borderRadius: "32px", overflow: "hidden", background: v.sc.sky, boxShadow: "0 40px 80px -30px rgba(20,37,46,.45)", transition: "background .8s ease" }}>
-                <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true" style={{ position: "absolute", inset: "0", width: "100%", height: "100%" }}>
+              <div className="lp-jscene lp-jscene-m" role="img" aria-label={v.sc.alt} style={{ position: "relative", height: "500px", borderRadius: "32px", overflow: "hidden", background: v.sc.sky, boxShadow: "0 40px 80px -30px rgba(20,37,46,.45)", transition: "background .8s ease" }}>
+                <svg className="lp-jsvg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true" style={{ position: "absolute", inset: "0", width: "100%", height: "100%" }}>
                   <defs>
                     <linearGradient id="jLit" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0" stopColor="#FFF4CC" />
@@ -2273,7 +2284,7 @@ export default function Landing() {
                   </g>
                 </svg>
                 {v.sc.is1 ? (
-                  <>
+                  <div className="lp-jcards">
                     <div className="lp-jPop" style={{ position: "absolute", left: "22px", top: "22px", width: "250px", padding: "14px 16px", borderRadius: "20px", background: "rgba(11,34,41,.88)", backdropFilter: "blur(10px)", color: "#fff", boxShadow: "0 20px 40px rgba(0,0,0,.25)" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                         <span style={{ width: "38px", height: "38px", borderRadius: "50%", background: "linear-gradient(160deg,#FFE37A,#F5B533)", color: "#4A3300", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "800", fontSize: "13px", flex: "none" }}>{"GT"}
@@ -2336,10 +2347,10 @@ export default function Landing() {
                         </b>
                       </div>
                     </div>
-                  </>
+                  </div>
                 ) : null}
                 {v.sc.is2 ? (
-                  <>
+                  <div className="lp-jcards">
                     <div className="lp-jPop" style={{ position: "absolute", left: "22px", top: "22px", width: "260px", padding: "16px 18px", borderRadius: "6px 22px 22px 22px", background: "#FFFDF6", boxShadow: "0 24px 48px rgba(60,30,0,.25)", transform: "rotate(-2deg)", color: "var(--ink)" }}>
                       <div style={{ fontSize: "11px", fontWeight: "800", letterSpacing: ".12em", color: "#8A6A1E" }}>{"COMPANY LEASE"}
                       </div>
@@ -2374,10 +2385,10 @@ export default function Landing() {
                         </span>{"House record created"}
                       </span>
                     </div>
-                  </>
+                  </div>
                 ) : null}
                 {v.sc.is3 ? (
-                  <>
+                  <div className="lp-jcards">
                     <div className="lp-jPop" style={{ position: "absolute", left: "22px", top: "22px", width: "248px", padding: "14px 16px", borderRadius: "20px", background: "rgba(255,255,255,.95)", boxShadow: "0 20px 40px rgba(8,24,28,.3)", color: "var(--ink)" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <b style={{ fontSize: "13px" }}>{"Caseworker portal"}
@@ -2411,10 +2422,10 @@ export default function Landing() {
                       <div style={{ fontSize: "11.5px", color: "var(--muted)", marginTop: "8px" }}>{"+ 3 more · same written rules for everyone"}
                       </div>
                     </div>
-                  </>
+                  </div>
                 ) : null}
                 {v.sc.is4 ? (
-                  <>
+                  <div className="lp-jcards">
                     <div className="lp-jPop" style={{ position: "absolute", left: "22px", top: "22px", width: "230px", padding: "14px 16px", borderRadius: "20px", background: "rgba(255,255,255,.95)", boxShadow: "0 20px 40px rgba(8,24,28,.3)", color: "var(--ink)" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <b style={{ fontSize: "13px" }}>{"Move-in checklist"}
@@ -2450,10 +2461,10 @@ export default function Landing() {
                       <div style={{ fontSize: "12px", color: "#C9DADA", marginTop: "2px" }}>{"Room 2 · Wi-Fi: PineSt-Members · chores start Tue"}
                       </div>
                     </div>
-                  </>
+                  </div>
                 ) : null}
                 {v.sc.is5 ? (
-                  <>
+                  <div className="lp-jcards">
                     <div className="lp-jPop" style={{ position: "absolute", right: "22px", top: "22px", width: "250px", padding: "16px 18px", borderRadius: "22px", background: "linear-gradient(160deg, rgba(255,255,255,.97), rgba(255,248,222,.95))", boxShadow: "0 0 0 1px rgba(255,212,94,.5), 0 24px 50px rgba(0,0,0,.35)", color: "var(--ink)" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <b style={{ fontSize: "13px" }}>{"Pine St · December"}
@@ -2480,7 +2491,7 @@ export default function Landing() {
                         </b>
                       </div>
                     </div>
-                  </>
+                  </div>
                 ) : null}
               </div>
               <div className="lp-glass" style={{ position: "relative", margin: "-46px 24px 0", padding: "18px 20px", boxShadow: "0 24px 50px rgba(20,37,46,.18)" }}>
@@ -2516,7 +2527,7 @@ export default function Landing() {
                 </div>
               </div>
             </div>
-            <div style={{ flex: "1 1 360px", padding: "34px", borderRadius: "28px", border: "1.5px solid #EBCB64", background: "rgba(255,253,245,.9)", position: "relative", overflow: "hidden" }}>
+            <div className="lp-jcard" style={{ flex: "1 1 360px", padding: "34px", borderRadius: "28px", border: "1.5px solid #EBCB64", background: "rgba(255,253,245,.9)", position: "relative", overflow: "hidden" }}>
               <span className="lp-wdeco" aria-hidden="true">
                 <i className={lpc(v.d0)} />
                 <i className={lpc(v.d1)} />
@@ -2531,7 +2542,7 @@ export default function Landing() {
                 <span className="lp-eyebrow" style={{ color: "var(--gold-ink)" }}>{v.cur.eyebrow}
                 </span>
               </div>
-              <h3 className="lp-h" style={{ fontSize: "36px", marginTop: "18px", letterSpacing: "-0.035em" }}>{v.cur.title}
+              <h3 className="lp-h lp-jtitle" style={{ fontSize: "36px", marginTop: "18px", letterSpacing: "-0.035em" }}>{v.cur.title}
               </h3>
               <p className="lp-lead" style={{ margin: "14px 0 0" }}>{v.cur.body}
               </p>
@@ -2554,7 +2565,7 @@ export default function Landing() {
           </div>
         </div>
       </section>
-      <section id="who" style={{ padding: "110px 0", background: "radial-gradient(600px 400px at 0% 0%, #FFF6D6 0%, transparent 60%)" }}>
+      <section className="lp-sec" id="who" style={{ padding: "110px 0", background: "radial-gradient(600px 400px at 0% 0%, #FFF6D6 0%, transparent 60%)" }}>
         <div className="lp-wrap">
           <div style={{ display: "flex", flexWrap: "wrap", gap: "40px", alignItems: "flex-end", justifyContent: "space-between" }}>
             <div style={{ flex: "1 1 560px" }}>
@@ -2592,7 +2603,7 @@ export default function Landing() {
                   </h3>
                   <p style={{ color: "var(--muted)", lineHeight: "1.65", margin: "12px 0 0" }}>{w.d}
                   </p>
-                  <a href="#tools" style={{ display: "inline-block", marginTop: "20px", fontWeight: "700", color: "var(--ink)", textUnderlineOffset: "4px" }}>{w.l}{" ↗"}
+                  <a href="#tools" className="lp-wlink" style={{ display: "inline-block", marginTop: "20px", fontWeight: "700", color: "var(--ink)", textUnderlineOffset: "4px" }}>{w.l}{" ↗"}
                   </a>
                 </div>
               </Fragment>
@@ -2600,7 +2611,7 @@ export default function Landing() {
           </div>
         </div>
       </section>
-      <section id="tools" style={{ padding: "110px 0", background: "linear-gradient(180deg,#FFF8E2 0%, #F3F6F5 30%)" }}>
+      <section className="lp-sec" id="tools" style={{ padding: "110px 0", background: "linear-gradient(180deg,#FFF8E2 0%, #F3F6F5 30%)" }}>
         <div className="lp-wrap">
           <div style={{ display: "flex", flexWrap: "wrap", gap: "40px", alignItems: "flex-end", justifyContent: "space-between" }}>
             <div style={{ flex: "1 1 520px" }}>
@@ -2657,12 +2668,7 @@ export default function Landing() {
           </div>
         </div>
       </section>
-      <section style={{ padding: "110px 0 140px", position: "relative", overflow: "hidden", color: "#fff", background: "radial-gradient(700px 400px at 85% 10%, rgba(79,209,161,.14), transparent 60%), linear-gradient(180deg, #0B2229 0%, #123139 60%, #1B4146 100%)" }}>
-        {v.stars3.map((st, st_i) => (
-          <Fragment key={st_i}>
-            <span aria-hidden="true" style={{ position: "absolute", left: st.x, top: st.y, width: "2px", height: "2px", borderRadius: "50%", background: "#fff", animation: `lp-cbTwinkle ${st.t} ease-in-out infinite` }} />
-          </Fragment>
-        ))}
+      <section className="lp-sec" style={{ padding: "110px 0 140px", position: "relative", overflow: "hidden", color: "#fff", background: "radial-gradient(700px 400px at 85% 10%, rgba(79,209,161,.14), transparent 60%), linear-gradient(180deg, #0B2229 0%, #123139 60%, #1B4146 100%)" }}>
         <div className="lp-wrap" style={{ position: "relative" }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: "10px", fontSize: "12px", fontWeight: "800", letterSpacing: ".14em", color: "#FFE7A3" }}>
             <span className="lp-win lp-lit" aria-hidden="true" style={{ width: "14px" }} />{"ILLUSTRATIVE OPERATOR STORIES"}
@@ -2674,7 +2680,12 @@ export default function Landing() {
           </h2>
           <p style={{ margin: "22px 0 0", maxWidth: "680px", fontSize: "17px", lineHeight: "1.7", color: "#C9DADA" }}>{"These sample stories show the kind of week CoBunk is designed to give you. They're not real reviews."}
           </p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "22px", justifyContent: "center", alignItems: "flex-start", marginTop: "60px", color: "var(--ink)" }}>
+          <div style={{ position: "relative", display: "flex", flexWrap: "wrap", gap: "22px", justifyContent: "center", alignItems: "flex-start", marginTop: "60px", color: "var(--ink)" }}>
+            <div className="lp-stars lp-stars-posts" aria-hidden="true">
+              {v.stars3.map((st, st_i) => (
+                <span key={st_i} className="lp-star" style={{ left: st.x, top: st.y, width: "2px", height: "2px", animation: `lp-cbTwinkle ${st.t} ease-in-out ${st.d} infinite` }} />
+              ))}
+            </div>
             {v.posts.map((p, p_i) => (
               <Fragment key={p_i}>
                 <div className="lp-post" style={{ flex: "0 1 360px", transform: `rotate(${p.r}) translateY(${p.y})` }}>
@@ -2684,8 +2695,7 @@ export default function Landing() {
                     <div style={{ flex: "1" }}>
                       <b>{p.n}
                       </b>{" "}
-                      <span style={{ color: "#D4A72C" }}>{"★"}
-                      </span>{" "}
+                      <svg className="lp-rstar" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="#D4A72C" d="M12 2.6l2.9 6 6.5.8-4.8 4.5 1.2 6.5L12 17.3l-5.8 3.1 1.2-6.5-4.8-4.5 6.5-.8z" /></svg>{" "}
                       <span style={{ color: "var(--muted)", fontSize: "14px" }}>{"sample story"}
                       </span>
                       <div style={{ color: "var(--acc)", fontWeight: "700" }}>{p.h}
@@ -2711,7 +2721,7 @@ export default function Landing() {
           </div>
         </div>
       </section>
-      <section id="pricing" style={{ padding: "110px 0", background: "var(--cream)" }}>
+      <section className="lp-sec" id="pricing" style={{ padding: "110px 0", background: "var(--cream)" }}>
         <div className="lp-wrap">
           <div style={{ textAlign: "center" }}>
             <div className="lp-eyebrow">{"Priced by the bed"}
@@ -2724,7 +2734,7 @@ export default function Landing() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: "22px", marginTop: "52px", alignItems: "stretch" }}>
             {v.plans.map((p, p_i) => (
               <Fragment key={p_i}>
-                <div className="lp-card" style={{ padding: "34px 30px", display: "flex", flexDirection: "column", gap: "16px", border: p.bd, background: p.bg }}>
+                <div className="lp-card lp-plan" style={{ padding: "34px 30px", display: "flex", flexDirection: "column", gap: "16px", border: p.bd, background: p.bg }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <b className="lp-h" style={{ fontSize: "22px", letterSpacing: "-0.02em" }}>{p.n}
                     </b>
@@ -2770,7 +2780,7 @@ export default function Landing() {
           </div>
         </div>
       </section>
-      <section id="faq" style={{ padding: "110px 0" }}>
+      <section className="lp-sec" id="faq" style={{ padding: "110px 0" }}>
         <div className="lp-wrap" style={{ display: "flex", flexWrap: "wrap", gap: "60px" }}>
           <div style={{ flex: "1 1 340px" }}>
             <div className="lp-eyebrow">{"Questions"}
@@ -2822,12 +2832,7 @@ export default function Landing() {
       </section>
       <section style={{ padding: "0 0 100px" }}>
         <div className="lp-wrap">
-          <div style={{ position: "relative", overflow: "hidden", borderRadius: "36px", padding: "70px 56px 0", color: "#fff", background: "radial-gradient(500px 260px at 88% 0%, rgba(79,209,161,.3), transparent 60%), linear-gradient(180deg, #0B2229 0%, #1B4146 70%, #3E6A63 100%)" }}>
-            {v.stars4.map((st, st_i) => (
-              <Fragment key={st_i}>
-                <span aria-hidden="true" style={{ position: "absolute", left: st.x, top: st.y, width: "2px", height: "2px", borderRadius: "50%", background: "#fff", animation: `lp-cbTwinkle ${st.t} ease-in-out infinite` }} />
-              </Fragment>
-            ))}
+          <div className="lp-cta" style={{ position: "relative", overflow: "hidden", borderRadius: "36px", padding: "70px 56px 0", color: "#fff", background: "radial-gradient(500px 260px at 88% 0%, rgba(79,209,161,.3), transparent 60%), linear-gradient(180deg, #0B2229 0%, #1B4146 70%, #3E6A63 100%)" }}>
             <div style={{ position: "relative", display: "flex", flexWrap: "wrap", gap: "30px", alignItems: "center", justifyContent: "space-between" }}>
               <div style={{ flex: "1 1 520px" }}>
                 <h2 className="lp-h" style={{ fontSize: "clamp(38px, 4.4vw, 58px)", color: "#fff" }}>{"Your next house is out there."}
@@ -2841,7 +2846,12 @@ export default function Landing() {
               <a className="lp-gbtn" href="#pricing" style={{ minHeight: "58px", fontSize: "17px", padding: "0 30px" }}>{"Start free trial ↗"}
               </a>
             </div>
-            <div aria-hidden="true" style={{ position: "relative", display: "flex", justifyContent: "center", alignItems: "flex-end", gap: "22px", marginTop: "50px" }}>
+            <div aria-hidden="true" className="lp-cta-street" style={{ position: "relative", display: "flex", justifyContent: "center", alignItems: "flex-end", gap: "22px", marginTop: "50px" }}>
+              <div className="lp-stars lp-stars-cta">
+                {v.stars4.map((st, st_i) => (
+                  <span key={st_i} className="lp-star" style={{ left: st.x, top: st.y, width: "2px", height: "2px", animation: `lp-cbTwinkle ${st.t} ease-in-out ${st.d} infinite` }} />
+                ))}
+              </div>
               <div className="lp-hs" style={{ "--w": "110px" } as CSSProperties}>
                 <div className="lp-roof" style={{ background: "#183A3D" }} />
                 <div className="lp-wall" style={{ background: "#2E5A5A" }}>
@@ -2899,7 +2909,7 @@ export default function Landing() {
           </div>
         </div>
       </section>
-      <footer style={{ borderTop: "1px solid var(--line)", padding: "28px 0", fontSize: "14px", color: "var(--muted)" }}>
+      <footer className="lp-foot" style={{ borderTop: "1px solid var(--line)", padding: "28px 0", fontSize: "14px", color: "var(--muted)" }}>
         <div className="lp-wrap" style={{ display: "flex", justifyContent: "space-between", gap: "16px", flexWrap: "wrap" }}>
           <span>{"© 2026 CoBunk · cobunk.com"}
           </span>

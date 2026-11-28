@@ -122,7 +122,7 @@ export function Stat({ label, value, sub, tone }: { label: string; value: React.
   return (
     <div className="card flex flex-col gap-1 !p-4">
       <div className="text-[11.5px] font-bold uppercase tracking-[.08em] text-[#7a888c]">{label}</div>
-      <div className="h text-[28px]" style={{ color }}>{value}</div>
+      <div className="h text-[24px] sm:text-[28px]" style={{ color }}>{value}</div>
       {sub ? <div className="muted text-[13px]">{sub}</div> : null}
     </div>
   );

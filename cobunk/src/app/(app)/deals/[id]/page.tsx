@@ -10,6 +10,7 @@ import { buyDeal } from "@/lib/deal-math";
 import type { Deal, House, Person } from "@/lib/types";
 import { BuyCalc, LeaseCalc } from "@/components/DealCalc";
 import { Icon } from "@/components/Icon";
+import { useRailScroll } from "@/components/Guided";
 import { ago, Choice, dueLabel, Empty, money, NumberField, PersonLink, TextField, useToast } from "@/components/ui";
 
 const SRC_LABEL = { record: "From records", needed: "You add", calculated: "Worked out" } as const;
@@ -25,6 +26,7 @@ export default function DealWorkspace() {
   const d = state.deals.find((x) => x.id === id);
   const h = d && state.houses.find((x) => x.id === d.houseId);
   const p = d && state.people.find((x) => x.id === d.ownerId);
+  const rail = useRailScroll(d ? Math.min(d.step, DEAL_STEPS.length - 1) : 0);
   if (!d || !h || !p) {
     return <Empty title="We couldn't find that deal">It may have been removed. <Link className="underline" href="/deals">Back to the pipeline</Link></Empty>;
   }
@@ -97,7 +99,7 @@ export default function DealWorkspace() {
       </section>
 
       {/* step rail */}
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" aria-label="Deal steps">
+      <ol ref={rail} className="rail grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" aria-label="Deal steps">
         {DEAL_STEPS.map((s, i) => {
           const done = d.completed.includes(i);
           const cur = d.step < DEAL_STEPS.length && i === stepIdx;

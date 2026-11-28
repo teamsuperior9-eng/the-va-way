@@ -33,8 +33,8 @@ export default function PortalPage() {
           <ul className="flex flex-col divide-y divide-[var(--line)]">
             {caseworkers.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
-                <div className="min-w-[180px]"><Link className="font-semibold underline-offset-2 hover:underline" href={`/people/${p.id}`}>{p.name}</Link>{p.company ? <span className="muted block text-[12.5px]">{p.company}</span> : null}</div>
-                <div className="min-w-0 flex-1">{acc ? <CaseworkerAccess person={p} links={links} onDone={toast.show} /> : <button className="btn sm" onClick={() => setCwId(p.id)}>Preview as {p.name}</button>}</div>
+                <div className="min-w-0 sm:min-w-[180px]"><Link className="font-semibold underline-offset-2 hover:underline" href={`/people/${p.id}`}>{p.name}</Link>{p.company ? <span className="muted block text-[12.5px]">{p.company}</span> : null}</div>
+                <div className="min-w-0 flex-1">{acc ? <CaseworkerAccess person={p} links={links} onDone={toast.show} /> : <button className="btn sm max-w-full !whitespace-normal" onClick={() => setCwId(p.id)}>Preview as {p.name}</button>}</div>
               </li>
             ))}
           </ul>
@@ -47,9 +47,9 @@ export default function PortalPage() {
           <div className="flex flex-wrap items-center gap-3 text-[13.5px]">
             <span className="chip y">Preview</span>
             <span className="flex-1">What {page.name} sees.{acc ? " A referral sent here goes on your waitlist, as if they sent it." : ""}</span>
-            <label className="field !flex-row items-center gap-2">
+            <label className="field max-w-full !flex-row items-center gap-2">
               Preview as
-              <select className="select !w-auto" value={cwId} onChange={(e) => setCwId(e.target.value)}>
+              <select className="select min-w-0 !w-auto max-w-full" value={cwId} onChange={(e) => setCwId(e.target.value)}>
                 {caseworkers.map((c) => <option key={c.id} value={c.id}>{c.name}{c.company ? ` · ${c.company}` : ""}</option>)}
               </select>
             </label>

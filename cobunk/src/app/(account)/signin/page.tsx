@@ -161,14 +161,14 @@ export default function SignInPage() {
         </button>
       </form>
 
-      <div className="flex flex-wrap justify-between gap-2 text-[13.5px]">
+      <div className="flex flex-wrap justify-between gap-x-2 text-[13.5px]">
         {mode === "signin" ? (
           <>
-            <button className="font-bold underline" onClick={() => { setMode("create"); setError(null); }}>Create an account</button>
-            <button className="muted underline" onClick={() => { setMode("reset"); setError(null); }}>Forgot your password?</button>
+            <button className="py-2.5 font-bold underline" onClick={() => { setMode("create"); setError(null); }}>Create an account</button>
+            <button className="muted py-2.5 underline" onClick={() => { setMode("reset"); setError(null); }}>Forgot your password?</button>
           </>
         ) : (
-          <button className="font-bold underline" onClick={() => { setMode("signin"); setError(null); }}>Back to sign in</button>
+          <button className="py-2.5 font-bold underline" onClick={() => { setMode("signin"); setError(null); }}>Back to sign in</button>
         )}
       </div>
       {usingEmulator ? <p className="faint text-[12px]">Local test mode: accounts and data live in the Firebase emulators on this computer.</p> : null}

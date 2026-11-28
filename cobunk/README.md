@@ -223,7 +223,7 @@ Members pay rent by card or bank from the member app, straight into the company'
 2. Store the secret key: `firebase functions:secrets:set STRIPE_SECRET_KEY`.
 3. Deploy: `firebase deploy --only firestore,functions`. Then in Stripe, add a webhook endpoint for **connected accounts** at the `stripeWebhook` function's address, with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `account.updated`.
 4. Store its signing secret: `firebase functions:secrets:set STRIPE_WEBHOOK_SECRET`, and deploy the functions again.
-5. If the app runs somewhere other than cobunk.com or cobunk-app.web.app, set `APP_ORIGINS` when you deploy.
+5. If the app runs somewhere other than app.cobunk.com, cobunk.com or cobunk-app.web.app, set `APP_ORIGINS` when you deploy.
 
 ## Stage 10: CoBunk plans (subscriptions)
 
@@ -325,6 +325,11 @@ For houses PadSplit fills: **Money → Import PadSplit**. There's no live link w
 - Its styles are in `landing.css`. Every class and animation starts with `lp-`, and the app's styles load only inside the app, so the two never clash.
 - Links into the app (Sign in, plan buttons) are plain links that load a fresh page, for the same reason.
 - Plan prices and the free trial's length come from `functions/src/plans.ts`, the same numbers Billing charges.
+
+**Addresses**: one deploy to Firebase Hosting (`firebase deploy --only hosting`, using the CLI's Next.js support) serves both.
+- **cobunk.com** (and www) is the public site. Any other path on it, like `/signin`, moves to the same path on app.cobunk.com.
+- **app.cobunk.com** is the app. Its root opens Today, which sends signed-out people to sign-in.
+- A small script in the root layout does this before the page draws (`src/lib/hosts.ts`). Other addresses (localhost, cobunk-app.web.app) are left alone.
 
 ## Run it
 
