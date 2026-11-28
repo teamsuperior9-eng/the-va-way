@@ -29,10 +29,10 @@ describe("the owner on a find you add", () => {
   });
 
   it("makes the owner the contact when no one is named on the listing", () => {
-    const r = addRentalFind(seed(), find({ contact: undefined, office: undefined, byOwner: true }), NOW, true, { names: ["Okafor Holdings LLC"], type: "Organization", mailing: "1 Bay Rd" });
-    expect(personOf(r.state, r.leadId)).toMatchObject({ name: "Okafor Holdings LLC", title: "Owner (company or trust)", mailingAddress: "1 Bay Rd" });
-    expect(houseOf(r.state, r.leadId).listing).toMatchObject({ byOwner: true, sample: true });
-    expect(r.state.activities.some((a) => /company-owned/.test(a.text))).toBe(true);
+    const r = addRentalFind(seed(), find({ contact: undefined, office: undefined }), NOW, true, { names: ["Okafor Holdings LLC"], type: "Organization", mailing: "1 Bay Rd" });
+    expect(personOf(r.state, r.leadId)).toMatchObject({ name: "Okafor Holdings LLC", title: "Owner (organization)", mailingAddress: "1 Bay Rd" });
+    expect(houseOf(r.state, r.leadId).listing).toMatchObject({ noAgent: true, sample: true });
+    expect(r.state.activities.some((a) => /(an organization)/.test(a.text))).toBe(true);
   });
 
   it("carries the office's phone and email when the agent has none", () => {
@@ -41,8 +41,8 @@ describe("the owner on a find you add", () => {
   });
 
   it("gives the contact the mailing address when the contact is the owner on record", () => {
-    const r = addRentalFind(seed(), find({ contact: { kind: "agent", name: "Gail Whitfield", phone: "(555) 010-1234" }, office: undefined, byOwner: true }), NOW, false, { names: ["Gail M Whitfield"], type: "Individual", mailing: "9 Elm St" });
-    expect(personOf(r.state, r.leadId)).toMatchObject({ name: "Gail Whitfield", mailingAddress: "9 Elm St", title: "Listed it (likely the owner)" });
+    const r = addRentalFind(seed(), find({ contact: { kind: "agent", name: "Gail Whitfield", phone: "(555) 010-1234" }, office: undefined }), NOW, false, { names: ["Gail M Whitfield"], type: "Individual", mailing: "9 Elm St" });
+    expect(personOf(r.state, r.leadId)).toMatchObject({ name: "Gail Whitfield", mailingAddress: "9 Elm St", title: "Listing agent" });
     expect(houseOf(r.state, r.leadId).ownerRecord!.personId).toBeUndefined();
   });
 

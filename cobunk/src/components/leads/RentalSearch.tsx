@@ -178,10 +178,7 @@ export function RentalSearch({ onAdded }: { onAdded: (leadId: string, m: string)
         </div>
         {kinds}
         <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px_auto_auto] md:items-end">
-          <label className="check">
-            <input type="checkbox" checked={form.ownerListed} onChange={(e) => setForm({ ...form, ownerListed: e.target.checked })} />
-            <span>Likely listed by the owner<span className="faint block text-[12.5px]">Keeps listings with no agency or property manager named on them. A best guess, not a promise.</span></span>
-          </label>
+          <p className="muted text-[13px]"><b>Private landlords only.</b> Rentals that name an agent, office or broker, or are on the MLS, are left out. RentCast shows no phone or email for the rest; look up the owner for their name and mailing address.</p>
           <label className="field">One room rents for<input className="input" value={form.roomPrice} onChange={set("roomPrice")} inputMode="numeric" placeholder={`${money(room.price)}`} /></label>
           <button type="button" className="btn" onClick={() => act((s) => saveRentSearch(s, form))}>Save search</button>
           <button className="btn pri" type="submit" disabled={busy}><Icon name="search" size={16} /> {busy ? "Searching…" : "Search"}</button>
@@ -211,7 +208,7 @@ export function RentalSearch({ onAdded }: { onAdded: (leadId: string, m: string)
             <ul className="grid gap-3 lg:grid-cols-2">
               {finds.map((f) => <FindCard key={f.id} f={f} room={room.price} looking={looking.has(f.id)} onOwner={() => showOwner(f)} onAdd={() => add(f)} />)}
             </ul>
-          ) : <Empty title="No houses match">Try a nearby city, a wider distance, fewer bedrooms or a higher rent.{form.ownerListed ? " Or turn off Likely listed by the owner." : ""}</Empty>}
+          ) : <Empty title="No houses match">Try a nearby city, a wider distance, fewer bedrooms or a higher rent. Only rentals with no agent, office or broker named show here.</Empty>}
         </>
       ) : null}
     </section>
@@ -256,10 +253,6 @@ function FindCard({ f, room, looking, onOwner, onAdd }: { f: RentalFind; room: n
           {f.contact?.kind === "agent" && f.office && f.office !== who ? <div className="muted">{f.office}</div> : null}
           {phone ? <div><a className="underline" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a></div> : null}
           {email ? <div className="truncate"><a className="underline" href={`mailto:${email}`}>{email}</a></div> : null}
-          <div className="mt-1">
-            {f.byOwner ? <span className="chip g">Likely listed by the owner</span> : <span className="chip">Agency or manager</span>}
-          </div>
-          {f.byWhy ? <div className="faint mt-0.5 text-[12px]">{f.byWhy}</div> : null}
         </div>
         <div>
           <div className="faint text-[12px] font-semibold uppercase tracking-wide">Owner</div>
@@ -267,7 +260,7 @@ function FindCard({ f, room, looking, onOwner, onAdd }: { f: RentalFind; room: n
             kept.names.length ? (
               <>
                 <b>{kept.names.join(" & ")}</b>
-                <div className="mt-0.5"><span className={`chip ${companyOwned(kept) ? "y" : "g"}`}>{companyOwned(kept) ? "Company-owned" : "Individual"}</span>{kept.sample ? <span className="chip y ml-1">Sample</span> : null}</div>
+                <div className="mt-0.5">{kept.type ? <span className={`chip ${companyOwned(kept) ? "y" : "g"}`}>{companyOwned(kept) ? "Organization" : "Individual"}</span> : null}{kept.sample ? <span className={`chip y${kept.type ? " ml-1" : ""}`}>Sample</span> : null}</div>
                 {kept.mailing ? <div className="muted mt-0.5">Mail: {kept.mailing}</div> : null}
                 {kept.occupied === false ? <div className="faint text-[12px]">Doesn&apos;t live there</div> : kept.occupied ? <div className="faint text-[12px]">Lives there</div> : null}
               </>

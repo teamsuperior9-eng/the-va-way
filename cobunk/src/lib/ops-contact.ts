@@ -41,7 +41,7 @@ export function contactFacts(s: AppState, i: { leadId: string; personId: string;
       bathrooms: house?.bathrooms,
       askingRent: house?.askingRent,
       source: house?.source,
-      listedBy: house?.listing?.byOwner ? "owner" : kind === "agent" ? "agent" : kind === "office" ? "office" : "unknown",
+      listedBy: house?.listing?.noAgent ? "none" : kind === "agent" ? "agent" : kind === "office" ? "office" : "unknown",
     },
     to: { name: placeholder(person?.name) ? undefined : person?.name, role: (kind === "agent" || kind === "office") && house?.ownerRecord?.personId !== person?.id ? "listing contact" : "owner" },
     today: dayString(new Date(i.now)),

@@ -6,7 +6,7 @@
 // owner looked up from public records.
 
 import type { AppState, Deal, FbPost, House, Lead, LeadSource, Person } from "./types";
-import { companyOwned, type OwnerRecord, type RentalFind } from "../../functions/src/rentcast";
+import { companyOwned, noAgent, type OwnerRecord, type RentalFind } from "../../functions/src/rentcast";
 import { activity, addDays, addLead, dayString, task, uid } from "./ops";
 import { money as fmtMoney } from "./deal-math";
 import { postCheck, type PostCheck } from "./grow";
@@ -116,7 +116,7 @@ function sameName(a?: string, b?: string) {
   return x.join(" ") === y.join(" ") || (x[x.length - 1] === y[y.length - 1] && x[0][0] === y[0][0]) || (x[0] === y[y.length - 1] && x[x.length - 1][0] === y[0][0]);
 }
 
-const ownerTitle = (o: Pick<OwnerRecord, "names" | "type">) => (companyOwned(o) ? "Owner (company or trust)" : "Owner");
+const ownerTitle = (o: Pick<OwnerRecord, "type">) => (companyOwned(o) ? "Owner (organization)" : "Owner");
 
 /**
  * The person record for the owner on record, when the lead's contact is someone else (an agent
@@ -164,7 +164,7 @@ function applyOwner(s: AppState, houseId: string, owner: OwnerRecord | null, now
 
 const ownerNote = (owner: OwnerRecord | null, address: string, sample: boolean) =>
   owner?.names.length
-    ? `Owner on record${sample ? " (sample)" : ""}: ${owner.names.join(" & ")}${companyOwned(owner) ? " (company-owned)" : ""}${owner.mailing ? `, mail to ${owner.mailing}` : ""}${owner.occupied === false ? ", doesn't live there" : owner.occupied ? ", lives there" : ""}.`
+    ? `Owner on record${sample ? " (sample)" : ""}: ${owner.names.join(" & ")}${companyOwned(owner) ? " (an organization)" : owner.type === "Individual" ? " (an individual)" : ""}${owner.mailing ? `, mail to ${owner.mailing}` : ""}${owner.occupied === false ? ", doesn't live there" : owner.occupied ? ", lives there" : ""}.`
     : `No owner on record for ${address}.`;
 
 /**
@@ -186,18 +186,18 @@ export function addRentalFind(s: AppState, f: RentalFind, now: string, sample = 
     ownerName: contactName ?? named ?? `Owner of ${f.address}`, phone, email, textOk: false,
   }, now);
   const lead = r.state.leads.find((l) => l.id === r.leadId)!;
-  const listing: NonNullable<House["listing"]> = { rentcastId: f.id, listedOn: f.listedOn, daysOnMarket: f.daysOnMarket, contactKind: f.contact?.kind, office: f.office, sample: sample || undefined, byOwner: f.byOwner };
+  const listing: NonNullable<House["listing"]> = { rentcastId: f.id, listedOn: f.listedOn, daysOnMarket: f.daysOnMarket, contactKind: f.contact?.kind, office: f.office, sample: sample || undefined, noAgent: noAgent(f) || undefined };
   let state: AppState = {
     ...r.state,
     houses: r.state.houses.map((h) => (h.id === lead.houseId ? { ...h, listing, state: f.state || h.state, zip: f.zip ?? h.zip, bathrooms: f.bathrooms ?? h.bathrooms } : h)),
   };
   if (!r.reused.person) {
     const title = contactName
-      ? f.byOwner ? "Listed it (likely the owner)" : f.contact?.kind === "agent" ? `Listing agent${f.office ? `, ${f.office}` : ""}` : "Listing office"
+      ? f.contact?.kind === "agent" ? `Listing agent${f.office ? `, ${f.office}` : ""}` : "Listing office"
       : named ? ownerTitle(owner!) : undefined;
     if (title) state = { ...state, people: state.people.map((p) => (p.id === lead.personId ? { ...p, title, company: f.office ?? p.company } : p)) };
   }
-  const bits = [f.listedOn ? `listed ${f.listedOn}` : "", f.daysOnMarket !== undefined ? `${f.daysOnMarket} days on market` : "", f.rent ? `${fmtMoney(f.rent)}/mo` : "", contactName ? `contact: ${contactName}` : "no contact on the listing", f.byOwner ? "likely listed by the owner" : ""].filter(Boolean);
+  const bits = [f.listedOn ? `listed ${f.listedOn}` : "", f.daysOnMarket !== undefined ? `${f.daysOnMarket} days on market` : "", f.rent ? `${fmtMoney(f.rent)}/mo` : "", contactName ? `contact: ${contactName}` : "no contact on the listing", noAgent(f) ? "no agent, office or broker named" : ""].filter(Boolean);
   state = activity(state, { at: now, kind: "note", text: `Found on RentCast${sample ? " (sample)" : ""}: ${bits.join(", ")}.`, personId: lead.personId, houseId: lead.houseId });
   if (owner !== undefined) {
     const lookedUp = !!owner?.names.length;

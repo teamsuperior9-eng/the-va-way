@@ -76,7 +76,7 @@ describe("looking up the owner", () => {
     const house = s.houses.find((h) => h.id === lead.houseId)!;
     expect(house.ownerRecord).toMatchObject({ names: ["Gail Whitfield"], mailing: "9 Elm St, Reno, NV 89501", occupied: false, checkedOn: "2026-11-27" });
     expect(s.people.find((p) => p.id === lead.personId)).toMatchObject({ name: "Gail Whitfield", title: "Owner" });
-    expect(s.activities[0].text).toMatch(/Owner on record: Gail Whitfield, mail to 9 Elm St/);
+    expect(s.activities[0].text).toContain("Owner on record: Gail Whitfield (an individual), mail to 9 Elm St");
   });
 
   it("keeps the agent as the contact, and records when there's no owner on file", () => {

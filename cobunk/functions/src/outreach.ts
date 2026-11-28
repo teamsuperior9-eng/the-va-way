@@ -100,7 +100,7 @@ async function mustBeWritable(orgId: string) {
 
 type Rec = Record<string, unknown>;
 type PersonDoc = { id: string; name?: string; phone?: string; email?: string; unsubscribed?: boolean; textOptOut?: boolean; roles?: string[]; mailingAddress?: string };
-type HouseDoc = { id: string; address?: string; city?: string; state?: string; bedrooms?: number; bathrooms?: number; askingRent?: number; source?: string; ownerId?: string; listing?: { contactKind?: string; byOwner?: boolean }; ownerRecord?: { mailing?: string; personId?: string } };
+type HouseDoc = { id: string; address?: string; city?: string; state?: string; bedrooms?: number; bathrooms?: number; askingRent?: number; source?: string; ownerId?: string; listing?: { contactKind?: string; noAgent?: boolean }; ownerRecord?: { mailing?: string; personId?: string } };
 
 async function leadContext(orgId: string, leadId: unknown, personId: unknown) {
   const db = getFirestore();
@@ -142,7 +142,7 @@ function factsOf(orgName: string, senderName: string, house: HouseDoc | undefine
       bathrooms: house?.bathrooms,
       askingRent: house?.askingRent,
       source: house?.source,
-      listedBy: house?.listing?.byOwner ? "owner" : kind === "agent" ? "agent" : kind === "office" ? "office" : "unknown",
+      listedBy: house?.listing?.noAgent ? "none" : kind === "agent" ? "agent" : kind === "office" ? "office" : "unknown",
     },
     to: { name: placeholder(person.name) ? undefined : person.name, role: listingContact ? "listing contact" : "owner" },
     today,

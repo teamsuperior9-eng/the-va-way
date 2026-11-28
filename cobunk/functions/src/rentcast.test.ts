@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MONTH_LIMIT, addressKey, areaOf, companyName, companyOwned, findProblem, fits, keepFits, listedByOwner, listingParams, lookupAddress, nextMonthCount, personName, range, sampleFinds, sampleOwner, toFinds, toOwner, usedThisMonth, type RentalFind } from "./rentcast";
+import { MONTH_LIMIT, addressKey, areaOf, companyOwned, findProblem, fits, keepFits, listingParams, lookupAddress, noAgent, nextMonthCount, range, sampleFinds, sampleOwner, toFinds, toOwner, usedThisMonth, type RentalFind } from "./rentcast";
 
 const listing = {
   id: "2005-Arborside-Dr,-Austin,-TX-78754",
@@ -25,7 +25,7 @@ describe("RentCast searches", () => {
   it("ask for active listings in the area, with the filters as RentCast ranges", () => {
     const p = listingParams({ city: "san antonio", state: "tx", zip: "78237", minBeds: 3, maxRent: 2600, maxDays: 30, types: ["Single Family", "Townhouse"] });
     expect(Object.fromEntries(p)).toEqual({
-      city: "San Antonio", state: "TX", zipCode: "78237", status: "Active", bedrooms: "3:*", price: "*:2600", daysOld: "*:30", propertyType: "Single Family|Townhouse", limit: "100",
+      city: "San Antonio", state: "TX", zipCode: "78237", status: "Active", bedrooms: "3:*", price: "*:2600", daysOld: "*:30", propertyType: "Single Family|Townhouse", limit: "500",
     });
   });
 
@@ -47,8 +47,8 @@ describe("RentCast searches", () => {
     expect(areaOf({ city: "Austin", zip: "78754" })).toBe("city");
   });
 
-  it("ask for more listings when only owner listings are kept", () => {
-    expect(listingParams({ city: "Austin", state: "TX", ownerListed: true }).get("limit")).toBe("500");
+  it("ask for RentCast's most listings per search (500), since agent listings are dropped after", () => {
+    expect(listingParams({ city: "Austin", state: "TX" }).get("limit")).toBe("500");
   });
 
   it("check the search before it runs", () => {
@@ -71,53 +71,44 @@ describe("RentCast searches", () => {
 
   it("read each listing, its rent and who to call about it", () => {
     const [f] = toFinds([listing, { ...listing }, { id: "x" }]);
-    expect(f).toMatchObject({ address: "2005 Arborside Dr", city: "Austin", state: "TX", zip: "78754", bedrooms: 4, bathrooms: 2.5, sqft: 2100, rent: 2450, propertyType: "Single Family", listedOn: "2026-11-02", daysOnMarket: 25, office: "Realty Co", officePhone: "5125550199", officeEmail: "office@realty.example", byOwner: false });
+    expect(f).toMatchObject({ address: "2005 Arborside Dr", city: "Austin", state: "TX", zip: "78754", bedrooms: 4, bathrooms: 2.5, sqft: 2100, rent: 2450, propertyType: "Single Family", listedOn: "2026-11-02", daysOnMarket: 25, office: "Realty Co", officePhone: "5125550199", officeEmail: "office@realty.example" });
     expect(f.contact).toEqual({ kind: "agent", name: "Ana Diaz", phone: "5125550100", email: "ana@realty.example", website: "https://realty.example/ana" });
     expect(toFinds([listing, listing, { id: "x" }])).toHaveLength(1);
     expect(toFinds({ error: "nope" })).toEqual([]);
-    const byOwner = toFinds([{ ...listing, listingAgent: undefined, listingOffice: undefined }])[0];
-    expect(byOwner.contact).toBeUndefined();
-    expect(byOwner.byOwner).toBe(true);
+    const own = toFinds([{ ...listing, listingAgent: undefined, listingOffice: undefined }])[0];
+    expect(own.contact).toBeUndefined();
+    expect(noAgent(own)).toBe(true);
   });
 
   it("check listings again after the fetch, keeping ones that don't say", () => {
-    const f: RentalFind = { id: "a", address: "1 A St", city: "X", state: "CA", bedrooms: 3, bathrooms: 1, sqft: 1000, rent: 1900, propertyType: "Single Family", daysOnMarket: 10, byOwner: true };
+    const f: RentalFind = { id: "a", address: "1 A St", city: "X", state: "CA", bedrooms: 3, bathrooms: 1, sqft: 1000, rent: 1900, propertyType: "Single Family", daysOnMarket: 10 };
     expect(fits(f, { minBeds: 3, maxBeds: 4, minBaths: 1, maxRent: 2000 })).toBe(true);
     expect(fits(f, { minSqft: 1100 })).toBe(false);
     expect(fits({ ...f, sqft: undefined }, { minSqft: 1100 })).toBe(true);
     expect(fits(f, { maxBeds: 2 })).toBe(false);
     expect(fits({ ...f, propertyType: "Condo" }, {})).toBe(false);
     expect(fits({ ...f, propertyType: "Condo" }, { types: ["Condo"] })).toBe(true);
-    expect(fits({ ...f, byOwner: false }, { ownerListed: true })).toBe(false);
+    expect(fits({ ...f, contact: { kind: "agent", name: "Ana Diaz" } }, {})).toBe(false);
     expect(keepFits([f, { ...f, id: "b", rent: 2500 }], { maxRent: 2000 }).map((x) => x.id)).toEqual(["a"]);
   });
 });
 
-describe("listed by the owner?", () => {
-  const guess = (contact?: RentalFind["contact"], office?: string, officeEmail?: string) => listedByOwner({ contact, office, officeEmail }).owner;
-  it("likely the owner: nobody named, an owner office, or a person with no office", () => {
-    expect(guess()).toBe(true);
-    expect(guess(undefined, "For Rent By Owner")).toBe(true);
-    expect(guess({ kind: "office", name: "Private Landlord" }, "Private Landlord")).toBe(true);
-    expect(guess({ kind: "agent", name: "Denise Whitaker", email: "denise@gmail.com" })).toBe(true);
-    expect(guess({ kind: "agent", name: "Tom Becker" }, "Tom Becker")).toBe(true);
-    expect(guess({ kind: "agent", name: "Tom Becker" }, "Gail Moreau")).toBe(true);
+describe("private landlords only", () => {
+  it("keeps only listings with no agent, office or broker named and no MLS number", () => {
+    const base: RentalFind = { id: "a", address: "1 A St", city: "X", state: "CA" };
+    expect(noAgent(base)).toBe(true);
+    expect(noAgent({ ...base, contact: { kind: "agent", name: "Ana Diaz" } })).toBe(false);
+    expect(noAgent({ ...base, contact: { kind: "office", phone: "5125550199" } })).toBe(false);
+    expect(noAgent({ ...base, office: "Realty Co" })).toBe(false);
+    expect(noAgent({ ...base, mlsNumber: "1234567" })).toBe(false);
+    expect(fits({ ...base, mlsNumber: "1234567" }, {})).toBe(false);
   });
-  it("a company: company words in the office, agent or email domain", () => {
-    expect(guess({ kind: "agent", name: "Ana Diaz" }, "Realty Co")).toBe(false);
-    expect(guess({ kind: "agent", name: "Sam Ortega" }, "Harbor Property Management")).toBe(false);
-    expect(guess({ kind: "agent", name: "Keystone Homes Leasing" })).toBe(false);
-    expect(guess({ kind: "agent", name: "Leo Brandt", email: "leo@keystonerealty.com" })).toBe(false);
-    expect(guess({ kind: "agent", name: "Leo" })).toBe(false);
-    expect(guess({ kind: "office", name: "Sunbelt Group, L.L.C." }, "Sunbelt Group, L.L.C.")).toBe(false);
-    expect(guess({ kind: "agent", name: "Maya Chen" }, "Keller Williams Riverside")).toBe(false);
-  });
-  it("tells names apart", () => {
-    expect(personName("Gail Whitfield")).toBe(true);
-    expect(personName("Whitfield Holdings LLC")).toBe(false);
-    expect(companyName("Okafor Family Trust")).toBe(true);
-    expect(companyName("Gail Whitfield")).toBe(false);
-    expect(listedByOwner({ contact: undefined, office: undefined }).why).toBe("No agent or office on the listing");
+
+  it("reads the MLS number, or marks it on the MLS when only the MLS name is given", () => {
+    const own = { ...listing, listingAgent: undefined, listingOffice: undefined };
+    expect(toFinds([{ ...own, mlsNumber: "ACT-778" }])[0].mlsNumber).toBe("ACT-778");
+    expect(toFinds([{ ...own, mlsName: "UnlockMLS" }])[0].mlsNumber).toBe("on the MLS");
+    expect(toFinds([own])[0].mlsNumber).toBeUndefined();
   });
 });
 
@@ -132,11 +123,10 @@ describe("owners from property records", () => {
     expect(lookupAddress({ address: "2005 Arborside Dr", city: "Austin", state: "TX", zip: "" })).toBe("2005 Arborside Dr, Austin, TX");
   });
 
-  it("mark company-owned from the owner type, or the name when there's no type", () => {
-    expect(companyOwned({ names: ["Gail Whitfield"], type: "Individual" })).toBe(false);
-    expect(companyOwned({ names: ["Gail Whitfield"], type: "Organization" })).toBe(true);
-    expect(companyOwned({ names: ["Moreau Family Trust"] })).toBe(true);
-    expect(companyOwned({ names: ["Joan Park"] })).toBe(false);
+  it("mark an organization only from RentCast's owner type, never from the name", () => {
+    expect(companyOwned({ type: "Individual" })).toBe(false);
+    expect(companyOwned({ type: "Organization" })).toBe(true);
+    expect(companyOwned({})).toBe(false);
   });
 
   it("key one lookup per address however it's typed", () => {
@@ -166,14 +156,14 @@ describe("sample results", () => {
     expect(sampleOwner("1 Main St").names).toEqual(sampleOwner("1 Main St").names);
   });
 
-  it("mix owner listings and managed ones, with phones and emails, and honor every filter", () => {
+  it("keep only listings with no agent, office or MLS, as live, and honor every filter", () => {
     const all = sampleFinds({ city: "Riverside", state: "CA", types: ["Single Family", "Townhouse", "Condo"] }, today);
-    expect(all.some((f) => f.byOwner)).toBe(true);
-    expect(all.some((f) => !f.byOwner && f.contact?.phone && f.contact.email)).toBe(true);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((f) => noAgent(f) && !f.contact)).toBe(true);
     expect(all.some((f) => f.propertyType === "Townhouse")).toBe(true);
-    const course = sampleFinds({ city: "Riverside", state: "CA", minBeds: 3, minSqft: 1100, maxRent: 2000, ownerListed: true }, today);
+    const course = sampleFinds({ city: "Riverside", state: "CA", minBeds: 3, minSqft: 1100, maxRent: 2000 }, today);
     expect(course.length).toBeGreaterThan(0);
-    expect(course.every((f) => f.byOwner && f.bedrooms! >= 3 && f.sqft! >= 1100 && f.rent! <= 2000 && f.propertyType === "Single Family")).toBe(true);
+    expect(course.every((f) => noAgent(f) && f.bedrooms! >= 3 && f.sqft! >= 1100 && f.rent! <= 2000 && f.propertyType === "Single Family")).toBe(true);
     expect(sampleFinds({ city: "Riverside", state: "CA", minBaths: 2, maxBeds: 3 }, today).every((f) => f.bathrooms! >= 2 && f.bedrooms! <= 3)).toBe(true);
     const near = sampleFinds({ address: "1 Main St, Fresno, CA 93701", radius: 5 }, today);
     expect(near[0]).toMatchObject({ city: "Fresno", state: "CA", zip: "93701" });

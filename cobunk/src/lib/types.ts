@@ -65,7 +65,7 @@ export type House = {
   state?: string; // two letters, for owner lookups
   zip?: string;
   /** Found with Leads › Find leads: the RentCast listing it came from. */
-  listing?: { rentcastId: string; listedOn?: string; daysOnMarket?: number; contactKind?: "agent" | "office"; office?: string; sample?: boolean; /** Our guess from who is named on the listing, never a promise. */ byOwner?: boolean };
+  listing?: { rentcastId: string; listedOn?: string; daysOnMarket?: number; contactKind?: "agent" | "office"; office?: string; sample?: boolean; /** RentCast named no agent, office or broker on the listing and it isn't on the MLS. */ noAgent?: boolean };
   /** Who owns it, from public records (Leads › Look up the owner). */
   ownerRecord?: { names: string[]; type?: "Individual" | "Organization"; mailing?: string; occupied?: boolean; checkedOn: string; sample?: boolean; /** The person record for the owner, when it isn't the lead's contact (an agent listed it). */ personId?: ID };
   createdAt: ISO;
@@ -551,7 +551,7 @@ export type OutreachSettings = { mailingAddress: string; dailyLimit: number; sen
 export type GrowInputs = { goal: number; perBed?: number; bedsPerHouse: number; perQuarter: number; cashPerHouse: number; savedOn?: string };
 
 /** The Find leads search form, as typed (numbers stay text until the search runs). roomPrice: what one room rents for, for "One room pays the rent?". */
-export type FindForm = { area: "city" | "zip" | "near"; city: string; state: string; zip: string; address: string; radius: string; minBeds: string; maxBeds: string; minBaths: string; minSqft: string; maxRent: string; maxDays: string; types: string[]; ownerListed: boolean; roomPrice: string };
+export type FindForm = { area: "city" | "zip" | "near"; city: string; state: string; zip: string; address: string; radius: string; minBeds: string; maxBeds: string; minBaths: string; minSqft: string; maxRent: string; maxDays: string; types: string[]; roomPrice: string };
 /** A saved Find leads search. */
 export type RentSearch = { id: ID; name: string; form: FindForm };
 /** One owner lookup kept for the company. names empty = no owner on record. */

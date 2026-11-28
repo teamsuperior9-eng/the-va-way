@@ -7,7 +7,7 @@ import {
 const FACTS: DraftFacts = {
   orgName: "Sunrise Homes",
   senderName: "Ana Ruiz",
-  house: { address: "2210 Cedar Rd", city: "Riverside", state: "CA", bedrooms: 5, bathrooms: 2, askingRent: 1650, source: "listing", listedBy: "owner" },
+  house: { address: "2210 Cedar Rd", city: "Riverside", state: "CA", bedrooms: 5, bathrooms: 2, askingRent: 1650, source: "listing", listedBy: "none" },
   to: { name: "Paul R.", role: "owner" },
   today: "2026-11-28",
 };
@@ -33,7 +33,7 @@ describe("the prompts", () => {
     expect(t).toContain("Company: Sunrise Homes");
     expect(t).toContain("Bedrooms: 5");
     expect(t).toContain("Listed rent: $1650 a month");
-    expect(t).toContain("Listed by: the owner");
+    expect(t).toContain("Listed by: no agent, office or broker named on the listing");
     expect(t).toContain("Today: 2026-11-28");
   });
   it("add the current draft and the instruction for a change", () => {

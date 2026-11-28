@@ -7,10 +7,11 @@
 export const RENTCAST_BASE = "https://api.rentcast.io/v1";
 /** RentCast requests one company may use in a month (each search or owner lookup is one). */
 export const MONTH_LIMIT = 40;
-/** Listings asked for per search. A search costs one request whatever the size. */
-export const PAGE = 100;
-/** With "owner-listed only" on, ask for more (RentCast allows up to 500), since many are dropped after. */
-export const OWNER_PAGE = 500;
+/**
+ * Listings asked for per search: RentCast's most (500). A search costs one request whatever the
+ * size, and the listings that name an agent, office or MLS number are dropped after (see noAgent).
+ */
+export const PAGE = 500;
 /** Most houses one search hands back to the app. */
 export const MAX_FINDS = 100;
 /** The furthest a radius search reaches, in miles (RentCast's own limit is 100). */
@@ -44,8 +45,6 @@ export type FindQuery = {
   maxDays?: number;
   /** Left out or empty: Single Family. */
   types?: PropertyType[];
-  /** Keep only listings that look listed by the owner (see listedByOwner), checked after the fetch. */
-  ownerListed?: boolean;
 };
 
 export type ListingContact = { kind: "agent" | "office"; name?: string; phone?: string; email?: string; website?: string };
@@ -64,16 +63,14 @@ export type RentalFind = {
   propertyType?: string;
   listedOn?: string;
   daysOnMarket?: number;
-  /** Who to call about the listing: the agent, or else the office. Often an owner listing has neither. */
+  /** Who to call about the listing: the agent, or else the office. */
   contact?: ListingContact;
   office?: string;
   /** The office's own phone and email, when the contact is the agent. */
   officePhone?: string;
   officeEmail?: string;
-  /** Our guess, never a promise: the listing looks like the owner's own (see listedByOwner). */
-  byOwner?: boolean;
-  /** Why we guessed that, in a few words. */
-  byWhy?: string;
+  /** RentCast's MLS number, when the listing is on the Multiple Listing Service. */
+  mlsNumber?: string;
 };
 
 /** The owner of a house, from public records. */
@@ -155,60 +152,20 @@ export function listingParams(q: FindQuery): URLSearchParams {
   if (sqft) p.set("squareFootage", sqft);
   if (q.maxRent) p.set("price", `*:${Math.floor(q.maxRent)}`);
   if (q.maxDays) p.set("daysOld", `*:${Math.floor(q.maxDays)}`);
-  p.set("limit", String(q.ownerListed ? OWNER_PAGE : PAGE));
+  p.set("limit", String(PAGE));
   return p;
 }
 
 // ---------- who listed it ----------
-// RentCast doesn't say whether a listing is the owner's own. We guess from who's named on it:
-//   1. No office and no agent named: likely the owner (owners often list with neither).
-//   2. An office named "owner", "by owner", "FRBO", "private landlord" and the like: likely the owner.
-//   3. Any name or email domain with a company word (LLC, Inc, Realty, Properties, Management,
-//      Leasing, Homes, Group, a big brokerage...): a company.
-//   4. No office, and the agent's name reads like a person's: likely the owner listing it themselves.
-//   5. An office whose name is the agent's own name, or reads like a person's: likely the owner.
-//   6. Anything else with an office: a company.
-// It's a guess. The app calls it "Likely listed by the owner" and never promises it.
+// RentCast has no "for rent by owner" filter or field. What it does document on each listing is a
+// listingAgent ("typically representing the property seller"), a listingOffice ("the listing office
+// or broker") and, for MLS listings, mlsName and mlsNumber. CoBunk keeps only the listings with none
+// of these: no agent, office or broker named, and not on the MLS. That's a fact about the listing,
+// not a guess about who's behind it. Such a listing carries no phone or email either; the owner's
+// name and mailing address come from the owner lookup.
 
-const OWNER_WORDS = /\b(owner|owners|by owner|fsbo|frbo|private (owner|landlord|party)|landlord|self|individual)\b/i;
-const COMPANY_WORDS = new RegExp(
-  "\\b(" + [
-    "llc", "l\\.l\\.c", "inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "lp", "llp", "pllc", "trust",
-    "realty", "realtor", "realtors", "real estate", "re", "brokerage", "broker", "brokers", "properties", "property", "prop",
-    "management", "mgmt", "managers", "pm", "leasing", "lease", "rentals", "rental", "homes", "housing", "residential", "residences",
-    "communities", "apartments", "estates", "group", "partners", "associates", "assoc", "advisors", "agency", "team",
-    "investments", "investors", "capital", "holdings", "ventures", "services", "solutions", "enterprises", "assets", "portfolio",
-    "keller williams", "kw", "re/max", "remax", "coldwell", "century 21", "c21", "exp", "compass", "redfin", "sotheby", "berkshire",
-    "invitation", "progress residential", "american homes", "mynd", "roofstock", "evernest", "pmi", "renters warehouse", "home partners",
-  ].join("|") + ")\\b",
-  "i",
-);
-const PERSONAL_MAIL = /@(gmail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|comcast|att|sbcglobal|verizon|proton|protonmail|gmx|mail)\.[a-z.]+$/i;
-
-/** True when a name reads like a company's. */
-export const companyName = (name?: string) => !!name && COMPANY_WORDS.test(name.replace(/[.,]/g, (m) => (m === "." ? "" : " ")));
-/** True when a name reads like a person's: two to four plain words, no company words. */
-export const personName = (name?: string) => !!name && !companyName(name) && !OWNER_WORDS.test(name) && /^[A-Za-z][A-Za-z'’-]*(\s+[A-Za-z][A-Za-z'’.-]*){1,3}$/.test(name.trim());
-/** True when an email is at a company's domain with a company word in it (realty, properties...). */
-const companyMail = (email?: string) => {
-  if (!email || PERSONAL_MAIL.test(email)) return false;
-  const domain = email.split("@")[1]?.split(".").slice(0, -1).join(" ") ?? "";
-  return /(realty|realtor|propert|manage|mgmt|leasing|rental|homes|housing|residential|group|partners|kw|remax|coldwell|century21|compass|redfin|invitation)/i.test(domain);
-};
-
-/** Our guess at whether the owner listed this house themselves, and why. */
-export function listedByOwner(f: Pick<RentalFind, "contact" | "office" | "officeEmail">): { owner: boolean; why: string } {
-  const agent = f.contact?.kind === "agent" ? f.contact : undefined;
-  const office = f.office?.trim();
-  if (!office && !agent?.name && !f.contact?.name) return { owner: true, why: "No agent or office on the listing" };
-  if (office && OWNER_WORDS.test(office) && !companyName(office)) return { owner: true, why: `Office is "${office}"` };
-  if (companyName(office) || companyName(agent?.name) || companyName(f.contact?.name)) return { owner: false, why: `Listed by ${office || agent?.name || f.contact?.name}` };
-  if (companyMail(agent?.email) || companyMail(f.officeEmail) || companyMail(f.contact?.email)) return { owner: false, why: "Listed from a company email" };
-  if (!office) return personName(agent?.name) ? { owner: true, why: `Listed by ${agent!.name}, with no office` } : { owner: false, why: "Listed by an agent" };
-  if (agent?.name && office.toLowerCase() === agent.name.toLowerCase()) return { owner: true, why: `${office} lists it under their own name` };
-  if (personName(office)) return { owner: true, why: `Office is a person's name (${office})` };
-  return { owner: false, why: `Listed by ${office}` };
-}
+/** True when the listing names no agent, office or broker and has no MLS number. */
+export const noAgent = (f: Pick<RentalFind, "contact" | "office" | "mlsNumber">) => !f.contact && !f.office?.trim() && !f.mlsNumber;
 
 type Raw = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -247,9 +204,9 @@ export function toFind(r: Raw): RentalFind | null {
     office: str(office?.name),
     officePhone: contact?.kind === "agent" ? str(office?.phone) : undefined,
     officeEmail: contact?.kind === "agent" ? str(office?.email) : undefined,
+    mlsNumber: str(r.mlsNumber) ?? (str(r.mlsName) ? "on the MLS" : undefined),
   };
-  const by = listedByOwner(f);
-  return { ...f, byOwner: by.owner, byWhy: by.why };
+  return f;
 }
 
 export function toFinds(body: unknown): RentalFind[] {
@@ -276,7 +233,7 @@ export function fits(f: RentalFind, q: FindQuery): boolean {
   const out = (v: number | undefined, lo?: number, hi?: number) => v !== undefined && ((lo !== undefined && v < lo) || (hi !== undefined && v > hi));
   if (out(f.bedrooms, q.minBeds, q.maxBeds) || out(f.bathrooms, q.minBaths) || out(f.sqft, q.minSqft) || out(f.rent, undefined, q.maxRent) || out(f.daysOnMarket, undefined, q.maxDays)) return false;
   if (f.propertyType && !(typesOf(q) as string[]).includes(f.propertyType)) return false;
-  if (q.ownerListed && !f.byOwner) return false;
+  if (!noAgent(f)) return false;
   return true;
 }
 
@@ -295,8 +252,8 @@ export function toOwner(body: unknown): OwnerRecord | null {
   return { names, type, mailing, occupied: typeof r.ownerOccupied === "boolean" ? r.ownerOccupied : undefined };
 }
 
-/** True when a company, trust or other organization owns it: RentCast's owner type, or the name when the type is missing. */
-export const companyOwned = (o: Pick<OwnerRecord, "names" | "type">) => (o.type ? o.type === "Organization" : o.names.some((n) => companyName(n)));
+/** True when RentCast says the owner is an "Organization" (a company, LLC, trust...). No type: not known, so false. */
+export const companyOwned = (o: Pick<OwnerRecord, "type">) => o.type === "Organization";
 
 /** "Street, City, State, Zip" for an owner lookup. */
 export function lookupAddress(h: { address: string; city?: string; state?: string; zip?: string }) {
@@ -323,18 +280,18 @@ export const monthKey = (iso: string) => iso.slice(0, 7);
 // everywhere they show.
 
 const STREETS = ["Juniper Ln", "Harbor View Dr", "Sycamore St", "Mesa Verde Ave", "Linden Ct", "Orchard Way", "Canyon Crest Dr", "Bluebell Rd", "Foxglove St", "Granite Ave", "Willowbrook Dr", "Quail Run", "Aster Pl", "Cottonwood Dr", "Ridgeline Rd", "Larkspur Ln"];
-/** Who listed each sample: owners on their own, and companies. */
-const LISTERS: { agent?: string; office?: string; mail?: string; officeMail?: string }[] = [
+/** Who listed each sample: no one named (kept), and agents, offices and MLS listings (dropped, as live). */
+const LISTERS: { agent?: string; office?: string; mail?: string; officeMail?: string; mls?: string }[] = [
   {},
   { agent: "Denise Whitaker", mail: "denise.whitaker@mail.test" },
-  { office: "For Rent By Owner", agent: "Ray Castillo", mail: "raycastillo@mail.test" },
+  {},
   { agent: "Sam Ortega", office: "Harbor Property Management", mail: "sam@harborpm.test", officeMail: "leasing@harborpm.test" },
   {},
-  { agent: "Priya Nand", office: "Sunbelt Realty Group", mail: "priya@sunbeltrealty.test" },
-  { office: "Tom Becker", agent: "Tom Becker", mail: "tbecker@mail.test" },
-  { agent: "Leo Brandt", office: "Keystone Homes Leasing LLC", mail: "leo@keystonehomes.test", officeMail: "rent@keystonehomes.test" },
-  { agent: "Maya Chen", office: "Mesa Residential", mail: "maya@mesaresidential.test" },
-  { agent: "Rosa Jimenez", mail: "rosaj@mail.test" },
+  { agent: "Priya Nand", office: "Sunbelt Realty Group", mail: "priya@sunbeltrealty.test", mls: "SR-1042" },
+  {},
+  { office: "Keystone Homes Leasing LLC", officeMail: "rent@keystonehomes.test" },
+  {},
+  { mls: "CR-2210" },
   {},
 ];
 
@@ -387,13 +344,13 @@ export function sampleFinds(q: FindQuery, today: string): RentalFind[] {
       propertyType: i % 6 === 5 ? "Townhouse" : i % 9 === 8 ? "Condo" : "Single Family",
       listedOn: listed,
       daysOnMarket: days,
-      contact,
+      contact: contact ?? (who.office ? { kind: "office", name: who.office, phone: phone(r), email: who.officeMail } : undefined),
       office: who.office,
       officePhone: who.office && contact ? phone(r) : undefined,
       officeEmail: who.officeMail,
+      mlsNumber: who.mls,
     };
-    const by = listedByOwner(f);
-    all.push({ ...f, byOwner: by.owner, byWhy: by.why });
+    all.push(f);
   }
   // Plenty to pick from, so the course filters still leave a page of houses.
   return keepFits(all, q).slice(0, SAMPLE_PAGE);

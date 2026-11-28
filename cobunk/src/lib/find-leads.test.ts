@@ -20,12 +20,12 @@ describe("the search form", () => {
 
   it("fills in the course preset and keeps the area", () => {
     const f = applyPreset({ ...blankForm("Austin"), state: "TX", minBeds: "1", types: ["Condo"], maxRent: "3000" });
-    expect(f).toMatchObject({ city: "Austin", state: "TX", types: ["Single Family"], minBeds: "3", minSqft: "1100", maxRent: "2000", ownerListed: true });
+    expect(f).toMatchObject({ city: "Austin", state: "TX", types: ["Single Family"], minBeds: "3", minSqft: "1100", maxRent: "2000" });
     expect(isPreset(f)).toBe(true);
     expect(isPreset({ ...f, maxRent: "2400" })).toBe(false);
-    expect(formQuery(f)).toMatchObject({ types: ["Single Family"], minBeds: 3, minSqft: 1100, maxRent: 2000, ownerListed: true });
+    expect(formQuery(f)).toMatchObject({ types: ["Single Family"], minBeds: 3, minSqft: 1100, maxRent: 2000 });
     expect(COURSE_PRESET.types).toEqual(["Single Family"]);
-    expect(searchName(f)).toBe("Austin, TX · 3+ bd · 1,100+ sq ft · up to $2,000 · owners");
+    expect(searchName(f)).toBe("Austin, TX · 3+ bd · 1,100+ sq ft · up to $2,000");
   });
 
   it("saves a search once and removes it", () => {
@@ -57,15 +57,15 @@ describe("one room pays the rent?", () => {
     expect(typicalRoom(noHouses).from).toBe(noHouses.deals.some((d) => d.status !== "lost" && d.mode === "lease") ? "deals" : "default");
     expect(typicalRoom({ ...noHouses, deals: [] })).toEqual({ price: DEFAULT_ROOM, from: "default" });
   });
-  it("sorts best fit first: pass, close, then the rest; owner listings first within each", () => {
+  it("sorts best fit first: pass, close, then the rest; more to spare first within each", () => {
     const list = [
       find({ id: "fail", rent: 2600 }),
       find({ id: "close", rent: 1950 }),
       find({ id: "pass-agent", rent: 1700 }),
-      find({ id: "pass-owner", rent: 1750, byOwner: true }),
+      find({ id: "pass-owner", rent: 1750 }),
       find({ id: "unknown", rent: undefined }),
     ];
-    expect(byFit(list, 1800).map((f) => f.id)).toEqual(["pass-owner", "pass-agent", "close", "unknown", "fail"]);
+    expect(byFit(list, 1800).map((f) => f.id)).toEqual(["pass-agent", "pass-owner", "close", "unknown", "fail"]);
   });
 });
 
