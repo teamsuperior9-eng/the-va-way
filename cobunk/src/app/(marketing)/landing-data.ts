@@ -10,10 +10,32 @@ const row = (a: string, b: string, c: Tone) => ({ a, b, bg: c[0], fg: c[1] });
 /**
  * Deterministic star field, so the server and browser draw the same sky. Positions are percentages of
  * the star layer (.lp-stars), so each layer can be sized to sky that has no words in it. The hero
- * layer is top + span + 10 px tall on wide screens, which puts every star where it always was.
+ * layer is top + span + 10 px tall on wide screens.
+ * Each star gets its own size (mostly fine, a few bright), tint (white, warm or cool), twinkle speed and
+ * phase; every ninth one is a bright four-point sparkle.
  */
-const sky = (n: number, top: number, span: number) =>
-  Array.from({ length: n }, (_, i) => ({ x: ((i * 37 + 11) % 97) + 1 + "%", y: +((((i * 53) % span) + top) / (top + span + 10) * 100).toFixed(2) + "%", s: (i % 4 === 0 ? 3 : 2) + "px", t: 3 + (i % 4) + "s", d: "-" + (i * 0.3).toFixed(1) + "s" }));
+export type Star = { x: string; y: string; s: number; t: string; d: string; tone: number; spark: boolean };
+const hash = (i: number, k: number) => (((Math.imul(i + 1, 2654435761) >>> k) & 255) / 255);
+const sky = (n: number, top: number, span: number, sparks = true): Star[] =>
+  Array.from({ length: n }, (_, i) => {
+    const spark = sparks && i % 9 === 4;
+    const r = hash(i, 3);
+    return {
+      x: ((i * 37 + 11) % 97) + 1 + "%",
+      y: +((((i * 53) % span) + top) / (top + span + 10) * 100).toFixed(2) + "%",
+      s: spark ? 3 : r > 0.86 ? 2.6 : r > 0.5 ? 1.9 : 1.3,
+      t: (2.6 + hash(i, 11) * 4.2).toFixed(1) + "s",
+      d: "-" + (hash(i, 19) * 7).toFixed(1) + "s",
+      tone: i % 5 === 0 ? 1 : i % 7 === 0 ? 2 : 0,
+      spark,
+    };
+  });
+/** Star dust along the Milky Way: tiny, faint stars scattered around a diagonal band across the hero sky. */
+const dust = (n: number): Star[] =>
+  Array.from({ length: n }, (_, i) => {
+    const x = 50 + (i / n) * 50;
+    return { x: x.toFixed(1) + "%", y: (88 - (x - 50) * 1.5 + (hash(i, 5) - 0.5) * 22).toFixed(1) + "%", s: hash(i, 9) > 0.8 ? 1.4 : 1, t: (3 + hash(i, 13) * 5).toFixed(1) + "s", d: "-" + (hash(i, 21) * 8).toFixed(1) + "s", tone: i % 3 === 0 ? 2 : 0, spark: false };
+  });
 
 /** Landing classes carry an `lp-` prefix so they never clash with the app's styles. */
 export function lpc(names: string) {
@@ -109,9 +131,10 @@ const PLANS = [
 ];
 
 const STATIC = {
-  stars: sky(40, 10, 420),
-  stars3: sky(30, 10, 700),
-  stars4: sky(14, 8, 220),
+  stars: sky(64, 10, 420),
+  dust: dust(60),
+  stars3: sky(64, 10, 700),
+  stars4: sky(48, 8, 300),
   street: STREET,
   walkers: WALKERS,
   marquee: MARQUEE.concat(MARQUEE),

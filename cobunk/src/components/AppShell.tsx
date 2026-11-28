@@ -29,7 +29,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <button className="btn sm ghost menu-btn !text-white" onClick={() => setMenu(true)} aria-label="Open menu" aria-expanded={menu}>
           <Icon name="menu" />
         </button>
-        <Logo size={26} />
+        <Logo size={26} onDark />
         <span className="h text-[16px]">CoBunk</span>
       </div>
       <Sidebar open={menu} onNavigate={() => setMenu(false)} />

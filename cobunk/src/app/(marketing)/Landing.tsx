@@ -6,8 +6,9 @@
    so the public site's styles and the app's styles are never on the same page. */
 
 import { Fragment, useState, type CSSProperties } from "react";
-import { landingValues, lpc } from "./landing-data";
+import { landingValues, lpc, type Star } from "./landing-data";
 import { TRIAL_DAYS } from "../../../functions/src/plans";
+import { Logo } from "@/components/Icon";
 
 export default function Landing() {
   const [step, setStep] = useState(0);
@@ -15,17 +16,11 @@ export default function Landing() {
   const v = landingValues(step, setStep);
   return (
     <div className="lp">
-      <header style={{ position: "sticky", top: "0", zIndex: "20", background: "rgba(11,34,41,.82)", backdropFilter: "blur(12px)", borderBottom: "1px solid rgba(255,255,255,.08)" }}>
+      {/* Solid night teal, the same as the top of the sky. (See-through, it sat on the light page and read as grey.) */}
+      <header style={{ position: "sticky", top: "0", zIndex: "20", background: "#0B2229", borderBottom: "1px solid rgba(255,255,255,.06)" }}>
         <div className="lp-wrap lp-hbar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "20px", minHeight: "80px", flexWrap: "wrap" }}>
           <a href="/" style={{ display: "flex", alignItems: "center", gap: "11px", textDecoration: "none", color: "#fff" }}>{" "}
-            <span style={{ width: "40px", height: "40px", borderRadius: "12px", background: "linear-gradient(160deg,#1FB47F,#0B7A55)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 6px 18px rgba(31,180,127,.45), inset 0 1px 0 rgba(255,255,255,.3)" }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 11 12 4l9 7" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M6 10v10h12V10" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinejoin="round" />
-                <rect x="9" y="12" width="2.6" height="3" rx=".5" fill="#FFD45E" />
-                <rect x="12.4" y="12" width="2.6" height="3" rx=".5" fill="#FFD45E" />
-              </svg>
-            </span>{" "}
+            <Logo size={40} onDark />{" "}
             <span className="lp-h" style={{ fontSize: "23px", letterSpacing: "-0.04em" }}>{"CoBunk"}
             </span>{" "}
           </a>
@@ -61,9 +56,15 @@ export default function Landing() {
       </header>
       <section aria-label="CoBunk: every lit window is a filled bed" style={{ position: "relative", overflow: "hidden", color: "#fff", background: "radial-gradient(700px 380px at 80% 22%, rgba(79,209,161,.16), transparent 60%), linear-gradient(180deg, #0B2229 0%, #10303A 30%, #1B4146 56%, #3E6A63 76%, #C99A6C 92%, #E8B37A 100%)" }}>
         <div className="lp-stars lp-stars-hero" aria-hidden="true">
-          {v.stars.map((st, st_i) => (
-            <span key={st_i} className="lp-star" style={{ left: st.x, top: st.y, width: st.s, height: st.s, animation: `lp-cbTwinkle ${st.t} ease-in-out ${st.d} infinite` }} />
+          <span className="lp-milky" />
+          {v.dust.map((st, st_i) => (
+            <StarDot key={"d" + st_i} {...st} dim />
           ))}
+          {v.stars.map((st, st_i) => (
+            <StarDot key={st_i} {...st} />
+          ))}
+          <span className="lp-shoot" style={{ left: "88%", top: "6%" }} />
+          <span className="lp-shoot" style={{ left: "74%", top: "2%", animationDelay: "6.5s" }} />
         </div>
         <span aria-hidden="true" className="lp-moon" style={{ position: "absolute", right: "7%", top: "70px", width: "84px", height: "84px", borderRadius: "50%", background: "radial-gradient(circle at 35% 35%, #FFF8DE, #F2D98F)", boxShadow: "0 0 70px 24px rgba(255,236,170,.28)" }} />
         <div className="lp-wrap" style={{ position: "relative", display: "flex", flexWrap: "wrap", gap: "40px", alignItems: "center", paddingTop: "70px" }}>
@@ -2454,7 +2455,7 @@ export default function Landing() {
                     </div>
                     <div className="lp-jPop" style={{ position: "absolute", right: "22px", top: "22px", width: "230px", padding: "12px 14px", borderRadius: "18px", background: "rgba(11,34,41,.88)", backdropFilter: "blur(10px)", color: "#fff", boxShadow: "0 20px 40px rgba(0,0,0,.25)", animationDelay: "1.6s" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "11px", color: "#A9C4C4" }}>
-                        <span style={{ width: "18px", height: "18px", borderRadius: "5px", background: "linear-gradient(160deg,#1FB47F,#0B7A55)" }} />{"CoBunk member app · now"}
+                        <Logo size={18} onDark />{"CoBunk member app · now"}
                       </div>
                       <b style={{ display: "block", fontSize: "14px", marginTop: "6px" }}>{"Welcome home, Derrick 🔑"}
                       </b>
@@ -2683,7 +2684,7 @@ export default function Landing() {
           <div style={{ position: "relative", display: "flex", flexWrap: "wrap", gap: "22px", justifyContent: "center", alignItems: "flex-start", marginTop: "60px", color: "var(--ink)" }}>
             <div className="lp-stars lp-stars-posts" aria-hidden="true">
               {v.stars3.map((st, st_i) => (
-                <span key={st_i} className="lp-star" style={{ left: st.x, top: st.y, width: "2px", height: "2px", animation: `lp-cbTwinkle ${st.t} ease-in-out ${st.d} infinite` }} />
+                <StarDot key={st_i} {...st} />
               ))}
             </div>
             {v.posts.map((p, p_i) => (
@@ -2830,95 +2831,109 @@ export default function Landing() {
           </div>
         </div>
       </section>
-      <section style={{ padding: "0 0 100px" }}>
-        <div className="lp-wrap">
-          <div className="lp-cta" style={{ position: "relative", overflow: "hidden", borderRadius: "36px", padding: "70px 56px 0", color: "#fff", background: "radial-gradient(500px 260px at 88% 0%, rgba(79,209,161,.3), transparent 60%), linear-gradient(180deg, #0B2229 0%, #1B4146 70%, #3E6A63 100%)" }}>
-            <div style={{ position: "relative", display: "flex", flexWrap: "wrap", gap: "30px", alignItems: "center", justifyContent: "space-between" }}>
-              <div style={{ flex: "1 1 520px" }}>
-                <h2 className="lp-h" style={{ fontSize: "clamp(38px, 4.4vw, 58px)", color: "#fff" }}>{"Your next house is out there."}
-                  <br />
-                  <span className="lp-gl">{"Let's turn the lights on."}
-                  </span>
-                </h2>
-                <p style={{ color: "#C5D0D3", fontSize: "17px", lineHeight: "1.6", margin: "18px 0 0" }}>{"Start free, bring your first house, and invite your house manager."}
-                </p>
-              </div>
-              <a className="lp-gbtn" href="#pricing" style={{ minHeight: "58px", fontSize: "17px", padding: "0 30px" }}>{"Start free trial ↗"}
-              </a>
+      {/* Closing band: full width, edge to edge, with the street sitting on the ground line at the bottom. */}
+      <section className="lp-cta" style={{ position: "relative", overflow: "hidden", padding: "96px 0 0", color: "#fff", background: "radial-gradient(900px 380px at 85% 0%, rgba(79,209,161,.3), transparent 60%), linear-gradient(180deg, #0B2229 0%, #1B4146 70%, #3E6A63 100%)" }}>
+        <div className="lp-wrap" style={{ position: "relative" }}>
+          <div style={{ position: "relative", display: "flex", flexWrap: "wrap", gap: "30px", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ flex: "1 1 520px" }}>
+              <h2 className="lp-h" style={{ fontSize: "clamp(38px, 4.4vw, 58px)", color: "#fff" }}>{"Your next house is out there."}
+                <br />
+                <span className="lp-gl">{"Let's turn the lights on."}
+                </span>
+              </h2>
+              <p style={{ color: "#C5D0D3", fontSize: "17px", lineHeight: "1.6", margin: "18px 0 0" }}>{"Start free, bring your first house, and invite your house manager."}
+              </p>
             </div>
-            <div aria-hidden="true" className="lp-cta-street" style={{ position: "relative", display: "flex", justifyContent: "center", alignItems: "flex-end", gap: "22px", marginTop: "50px" }}>
-              <div className="lp-stars lp-stars-cta">
-                {v.stars4.map((st, st_i) => (
-                  <span key={st_i} className="lp-star" style={{ left: st.x, top: st.y, width: "2px", height: "2px", animation: `lp-cbTwinkle ${st.t} ease-in-out ${st.d} infinite` }} />
-                ))}
-              </div>
-              <div className="lp-hs" style={{ "--w": "110px" } as CSSProperties}>
-                <div className="lp-roof" style={{ background: "#183A3D" }} />
-                <div className="lp-wall" style={{ background: "#2E5A5A" }}>
-                  <div className="lp-wins" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                  </div>
-                  <span className="lp-door" />
+            <a className="lp-gbtn" href="#pricing" style={{ minHeight: "58px", fontSize: "17px", padding: "0 30px" }}>{"Start free trial ↗"}
+            </a>
+          </div>
+          <div aria-hidden="true" className="lp-cta-street" style={{ position: "relative", display: "flex", justifyContent: "center", alignItems: "flex-end", gap: "22px", marginTop: "50px" }}>
+            <div className="lp-stars lp-stars-cta">
+              {v.stars4.map((st, st_i) => (
+                <StarDot key={st_i} {...st} />
+              ))}
+            </div>
+            <div className="lp-hs" style={{ "--w": "110px" } as CSSProperties}>
+              <div className="lp-roof" style={{ background: "#183A3D" }} />
+              <div className="lp-wall" style={{ background: "#2E5A5A" }}>
+                <div className="lp-wins" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
                 </div>
-              </div>
-              <div className="lp-hs" style={{ "--w": "84px" } as CSSProperties}>
-                <div className="lp-roof" style={{ background: "#22313F" }} />
-                <div className="lp-wall" style={{ background: "#3A4F63" }}>
-                  <div className="lp-wins" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                  </div>
-                  <span className="lp-door" />
-                </div>
-              </div>
-              <div className="lp-hs" style={{ "--w": "136px" } as CSSProperties}>
-                <div className="lp-roof" style={{ background: "#24292D" }} />
-                <div className="lp-wall" style={{ background: "#3A3F44" }}>
-                  <div className="lp-wins" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
-                    <span className="lp-win lp-flick" />
-                    <span className="lp-win" />
-                    <span className="lp-win" />
-                    <span className="lp-win" />
-                    <span className="lp-win" />
-                    <span className="lp-win" />
-                  </div>
-                  <span className="lp-door" />
-                </div>
-              </div>
-              <div className="lp-hs" style={{ "--w": "96px" } as CSSProperties}>
-                <div className="lp-roof" style={{ background: "#33281D" }} />
-                <div className="lp-wall" style={{ background: "#5B4B3A" }}>
-                  <div className="lp-wins" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                    <span className="lp-win lp-lit" />
-                  </div>
-                  <span className="lp-door" />
-                </div>
+                <span className="lp-door" />
               </div>
             </div>
-            <div aria-hidden="true" style={{ height: "26px", margin: "0 -56px", background: "#0E1D20" }} />
+            <div className="lp-hs" style={{ "--w": "84px" } as CSSProperties}>
+              <div className="lp-roof" style={{ background: "#22313F" }} />
+              <div className="lp-wall" style={{ background: "#3A4F63" }}>
+                <div className="lp-wins" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
+                </div>
+                <span className="lp-door" />
+              </div>
+            </div>
+            <div className="lp-hs" style={{ "--w": "136px" } as CSSProperties}>
+              <div className="lp-roof" style={{ background: "#24292D" }} />
+              <div className="lp-wall" style={{ background: "#3A3F44" }}>
+                <div className="lp-wins" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+                  <span className="lp-win lp-flick" />
+                  <span className="lp-win" />
+                  <span className="lp-win" />
+                  <span className="lp-win" />
+                  <span className="lp-win" />
+                  <span className="lp-win" />
+                </div>
+                <span className="lp-door" />
+              </div>
+            </div>
+            <div className="lp-hs" style={{ "--w": "96px" } as CSSProperties}>
+              <div className="lp-roof" style={{ background: "#33281D" }} />
+              <div className="lp-wall" style={{ background: "#5B4B3A" }}>
+                <div className="lp-wins" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
+                  <span className="lp-win lp-lit" />
+                </div>
+                <span className="lp-door" />
+              </div>
+            </div>
           </div>
         </div>
+        <div aria-hidden="true" style={{ position: "relative", height: "26px", background: "#0E1D20" }} />
       </section>
       <footer className="lp-foot" style={{ borderTop: "1px solid var(--line)", padding: "28px 0", fontSize: "14px", color: "var(--muted)" }}>
         <div className="lp-wrap" style={{ display: "flex", justifyContent: "space-between", gap: "16px", flexWrap: "wrap" }}>
-          <span>{"© 2026 CoBunk · cobunk.com"}
+          <span>{"© 2026 CoBunk · Fortwell Living, LLC"}
           </span>
-          <span style={{ display: "flex", gap: "20px" }}>
+          <span style={{ display: "flex", gap: "20px", flexWrap: "wrap" }}>
+            <a href="/privacy" style={{ color: "var(--muted)" }}>{"Privacy Policy"}
+            </a>
+            <a href="/terms" style={{ color: "var(--muted)" }}>{"Terms of Service"}
+            </a>
             <a href="/signin" style={{ color: "var(--muted)" }}>{"Sign in"}
             </a>
           </span>
         </div>
       </footer>
     </div>
+  );
+}
+
+/** One star: a soft-glowing dot (white, warm or cool) that twinkles at its own pace; sparkles get a four-point flare. */
+function StarDot({ x, y, s, t, d, tone, spark, dim }: Star & { dim?: boolean }) {
+  return (
+    <span
+      className={spark ? "lp-star lp-spark" : dim ? "lp-star lp-dust" : "lp-star"}
+      data-tone={tone || undefined}
+      style={{ left: x, top: y, width: s + "px", height: s + "px", animationDuration: t, animationDelay: d }}
+    />
   );
 }

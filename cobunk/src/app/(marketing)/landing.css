@@ -202,7 +202,7 @@ body{margin:0}
   .lp-jcard{padding:24px 22px!important}
   .lp-jtitle{font-size:30px!important}
   .lp-plan{padding:28px 22px!important}
-  .lp-cta{padding:44px 22px 0!important;border-radius:28px!important}
+  .lp-cta{padding:56px 0 0!important}
   .lp-cta-street{zoom:.62;margin-top:36px!important}
   .lp-foot a{display:inline-flex;align-items:center;min-height:44px}
   .lp-wlink{padding:11px 0;margin-top:9px!important}
@@ -215,17 +215,35 @@ body{margin:0}
 /* Night-sky stars. Each field is one layer placed over sky with no words in it, so a star never
    lands between letters and reads as a stray dot. Positions are percentages of the layer. */
 .lp-stars{position:absolute;left:0;right:0;top:0;pointer-events:none}
-.lp-star{position:absolute;border-radius:50%;background:#fff}
+.lp-star{position:absolute;border-radius:50%;background:#fff;box-shadow:0 0 3px 1px rgba(255,255,255,.35);animation:lp-starTw 4s ease-in-out infinite}
+/* tints: warm (1) and cool (2) stars among the white ones */
+.lp-star[data-tone="1"]{background:#FFF1C9;box-shadow:0 0 4px 1px rgba(255,214,120,.45)}
+.lp-star[data-tone="2"]{background:#D9EDFF;box-shadow:0 0 4px 1px rgba(160,205,255,.45)}
+/* Milky Way dust: tiny and faint */
+.lp-dust{opacity:.5;box-shadow:none;animation-name:lp-dustTw}
+/* bright stars: a glowing core with a four-point flare that slowly breathes and turns */
+.lp-spark{box-shadow:0 0 6px 2px rgba(255,255,255,.75),0 0 18px 5px rgba(255,226,160,.22);animation-name:lp-sparkle}
+.lp-spark::before,.lp-spark::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent);transform:translate(-50%,-50%)}
+.lp-spark::after{width:18px;transform:translate(-50%,-50%) rotate(90deg)}
+@keyframes lp-starTw{0%,100%{opacity:.35}45%{opacity:1}60%{opacity:.8}}
+@keyframes lp-dustTw{0%,100%{opacity:.18}50%{opacity:.6}}
+@keyframes lp-sparkle{0%,100%{opacity:.6;transform:scale(.75) rotate(0deg)}50%{opacity:1;transform:scale(1.2) rotate(18deg)}}
+/* the Milky Way: a faint diagonal haze behind the stars */
+.lp-milky{position:absolute;left:38%;right:-12%;top:8%;height:70%;transform:rotate(-34deg);background:radial-gradient(ellipse 50% 22% at 50% 50%,rgba(205,228,255,.13),transparent 70%),radial-gradient(ellipse 34% 9% at 46% 52%,rgba(255,240,205,.09),transparent 70%);filter:blur(4px)}
+/* shooting stars: a streak every 13 s, heading down and to the left */
+.lp-shoot{position:absolute;width:140px;height:2px;margin-left:-140px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95));filter:drop-shadow(0 0 4px rgba(255,255,255,.85));opacity:0;transform-origin:100% 50%;animation:lp-shoot 13s linear infinite}
+@keyframes lp-shoot{0%{opacity:0;transform:rotate(150deg) translateX(0)}1%{opacity:1}6%{opacity:0;transform:rotate(150deg) translateX(340px)}100%{opacity:0;transform:rotate(150deg) translateX(340px)}}
+@media (prefers-reduced-motion:reduce){.lp-star,.lp-shoot{animation:none}.lp-shoot{display:none}}
 /* Hero, two columns: the sky over the house, plus the strip above the badge. */
 .lp-stars-hero{height:440px;-webkit-mask-image:linear-gradient(90deg,transparent calc(50% - 10px),#000 calc(50% + 30px)),linear-gradient(180deg,#000 54px,transparent 64px);mask-image:linear-gradient(90deg,transparent calc(50% - 10px),#000 calc(50% + 30px)),linear-gradient(180deg,#000 54px,transparent 64px)}
 /* Hero, one column (the words run full width): a thinner sky in the strip above the badge. */
 @media (max-width:1179px){
   .lp-stars-hero{height:62px;-webkit-mask-image:none;mask-image:none}
-  .lp-stars-hero .lp-star:not(:nth-child(4n+1)){display:none}
+  .lp-stars-hero .lp-star:not(:nth-child(3n+1)),.lp-stars-hero .lp-dust,.lp-milky,.lp-shoot{display:none}
 }
 @media (max-width:640px){.lp-stars-hero{height:56px}}
 /* Stories: across the whole section, behind and between the cards. */
 .lp-stars-posts{top:-40px;bottom:-110px;left:calc(50% - 50vw);right:calc(50% - 50vw)}
 /* Closing card: the sky above and between the little houses. */
-.lp-stars-cta{top:-50px;bottom:0;left:-60px;right:-60px}
+.lp-stars-cta{top:-140px;bottom:0;left:calc(50% - 50vw);right:calc(50% - 50vw)}
 .lp-rstar{display:inline-block;vertical-align:-2px}

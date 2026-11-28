@@ -34,7 +34,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
   return (
     <nav className={`side ${open ? "show" : ""}`} aria-label="Main">
       <Link href="/today" className="mb-2 flex items-center gap-3 px-2 py-1 no-underline" onClick={onNavigate}>
-        <Logo />
+        <Logo onDark />
         <span>
           <span className="h block text-[18px] text-white">CoBunk</span>
           <span className="block text-[12px] font-semibold text-[#8fb3b0]">{state.org.name}</span>

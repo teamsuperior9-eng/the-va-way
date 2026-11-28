@@ -38,20 +38,18 @@ export function Icon({ name, size = 20, className, strokeWidth = 1.8 }: { name: 
   );
 }
 
-export function Logo({ size = 34 }: { size?: number }) {
+/**
+ * The CoBunk mark: a roof over four windows. Three are lit (filled beds) and one is green (an open bed),
+ * the whole product in one icon. `onDark` turns the roof white for dark grounds.
+ */
+export function Logo({ size = 34, onDark = false }: { size?: number; onDark?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
-      <defs>
-        <linearGradient id="cb-logo" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#1FB47F" />
-          <stop offset="1" stopColor="#0B7A55" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="11" fill="url(#cb-logo)" />
-      <path d="M9 19.5 20 11l11 8.5V30H9z" fill="#0B2229" opacity=".28" />
-      <path d="M8 19 20 9.5 32 19" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="13" y="20" width="5.5" height="6" rx="1.2" fill="#FFD45E" />
-      <rect x="21.5" y="20" width="5.5" height="6" rx="1.2" fill="#FFD45E" />
+    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" className="shrink-0">
+      <path d="M5 18 20 6l15 12" fill="none" stroke={onDark ? "#fff" : "#0B2229"} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="10" y="18" width="9" height="8" rx="1.6" fill="#FFD45E" />
+      <rect x="21" y="18" width="9" height="8" rx="1.6" fill="#FFD45E" />
+      <rect x="10" y="28" width="9" height="8" rx="1.6" fill="#FFD45E" />
+      <rect x="21" y="28" width="9" height="8" rx="1.6" fill="#1FB47F" />
     </svg>
   );
 }
