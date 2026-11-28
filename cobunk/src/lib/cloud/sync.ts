@@ -21,6 +21,7 @@ import { LISTS, ORDER, allWrites, assemble, fromDoc, newCompanyState, recordId, 
 import { newOrgId, normEmail, type Caseworker, type CaseworkerInvite, type Home, type Invite, type Member, type Membership, type PartnerHome, type Resident, type ResidentInvite, type TeamRole } from "./team";
 import type { PartnerPage, ReferralDoc } from "../partner";
 import type { Portal } from "../portal";
+import { readForm, type PublicFormDoc, type WebInquiryDoc } from "../../../functions/src/webform";
 
 type Rec = Record<string, unknown>;
 
@@ -329,5 +330,28 @@ export function watchReferrals(db: Firestore, orgId: string, onChange: (refs: Re
 export async function clearReferrals(db: Firestore, orgId: string, ids: string[]) {
   const batch = writeBatch(db);
   for (const id of ids) batch.delete(doc(db, "orgs", orgId, "partnerReferrals", id));
+  await batch.commit();
+}
+
+// ---------- the website contact form ----------
+
+/** A company's public form settings (publicForms/{orgId}), or null if it was never set up. Anyone can read it. */
+export async function getPublicForm(db: Firestore, orgId: string): Promise<PublicFormDoc | null> {
+  return readForm((await getDoc(doc(db, "publicForms", orgId))).data(), orgId);
+}
+
+/** An owner saves the form's settings. firestore.rules checks the shape. */
+export async function savePublicForm(db: Firestore, f: PublicFormDoc) {
+  await setDoc(doc(db, "publicForms", f.orgId), f);
+}
+
+/** Website messages waiting to be added to the records (for the team). */
+export function watchInquiries(db: Firestore, orgId: string, onChange: (qs: WebInquiryDoc[]) => void, onError: (e: Error) => void) {
+  return onSnapshot(collection(db, "orgs", orgId, "webInquiries"), (s) => onChange(s.docs.map((d) => d.data() as WebInquiryDoc)), onError);
+}
+
+export async function clearInquiries(db: Firestore, orgId: string, ids: string[]) {
+  const batch = writeBatch(db);
+  for (const id of ids) batch.delete(doc(db, "orgs", orgId, "webInquiries", id));
   await batch.commit();
 }

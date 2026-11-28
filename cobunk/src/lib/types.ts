@@ -24,6 +24,10 @@ export type Person = {
   notes?: string;
   rentersInsurance?: boolean; // members: optional, never required
   unsubscribed?: boolean; // asked for no more campaign email
+  /** Texted STOP to the company's Twilio number. Only the server sets it; CoBunk won't text them. */
+  textOptOut?: boolean;
+  /** Owners: where they get mail, from public records (Leads › Find leads, Look up the owner). */
+  mailingAddress?: string;
   createdAt: ISO;
 };
 
@@ -61,9 +65,9 @@ export type House = {
   state?: string; // two letters, for owner lookups
   zip?: string;
   /** Found with Leads › Find leads: the RentCast listing it came from. */
-  listing?: { rentcastId: string; listedOn?: string; daysOnMarket?: number; contactKind?: "agent" | "office"; office?: string; sample?: boolean };
+  listing?: { rentcastId: string; listedOn?: string; daysOnMarket?: number; contactKind?: "agent" | "office"; office?: string; sample?: boolean; /** Our guess from who is named on the listing, never a promise. */ byOwner?: boolean };
   /** Who owns it, from public records (Leads › Look up the owner). */
-  ownerRecord?: { names: string[]; type?: "Individual" | "Organization"; mailing?: string; occupied?: boolean; checkedOn: string; sample?: boolean };
+  ownerRecord?: { names: string[]; type?: "Individual" | "Organization"; mailing?: string; occupied?: boolean; checkedOn: string; sample?: boolean; /** The person record for the owner, when it isn't the lead's contact (an agent listed it). */ personId?: ID };
   createdAt: ISO;
 };
 
@@ -77,6 +81,8 @@ export type Lead = {
   status: LeadStatus;
   attempts: number;
   lastCallAt?: ISO;
+  /** A house the owner of another lead said is coming free: it waits in Leads › Standby until then. */
+  standby?: { fromLeadId: ID; freeOn?: string; notes?: string };
   createdAt: ISO;
 };
 
@@ -111,7 +117,8 @@ export type Deal = {
   signedAt?: ISO;
 };
 
-export type ActivityKind = "call" | "note" | "step" | "system";
+/** text, email: sent from CoBunk or logged. listing-message: a message copied to paste into a listing site. */
+export type ActivityKind = "call" | "note" | "step" | "system" | "text" | "email" | "listing-message";
 export type Activity = { id: ID; orgId: ID; at: ISO; kind: ActivityKind; text: string; personId?: ID; houseId?: ID; dealId?: ID; launchId?: ID; placementId?: ID; agencyId?: ID };
 
 export type TaskOwner = "Owner" | "VA" | "House manager" | "Bookkeeper";
@@ -222,6 +229,10 @@ export type Settings = {
   grow: GrowInputs;
   /** What the Facebook finder looks for. */
   finder: FinderSearch[];
+  /** Saved Find leads searches (RentCast). */
+  rentSearches?: RentSearch[];
+  /** Owner lookups this company already paid for, by address (addressKey), so a second look is free. */
+  ownerLookups?: Record<string, OwnerLookup>;
   /** What members see in the member app. */
   memberApp: MemberAppSettings;
 };
@@ -459,8 +470,12 @@ export type Message = {
   dealId?: ID;
   placementId?: ID;
   read: boolean;
-  /** Outbound: CoBunk sent it ("sent"), or you sent it yourself after CoBunk copied it. Inbound: you logged it. */
-  via: "copied" | "logged" | "sent";
+  /** Outbound: CoBunk sent it ("sent"), or you sent it yourself after CoBunk copied it. Inbound: you logged it, or it came in to the company's Twilio number ("received"). */
+  via: "copied" | "logged" | "sent" | "received";
+  /** Texts through the company's Twilio account. */
+  twilioSid?: string;
+  /** Sample mode or Twilio test mode: recorded, but nothing was sent. */
+  simulated?: true;
   /** Sent by CoBunk: its email in orgs/{orgId}/outbox, which says whether it went. */
   mailId?: ID;
   seconds?: number; // calls and voicemails
@@ -534,6 +549,13 @@ export type Enrollment = {
 };
 export type OutreachSettings = { mailingAddress: string; dailyLimit: number; sendFrom: string; windowFrom: string; windowTo: string; weekdaysOnly: boolean };
 export type GrowInputs = { goal: number; perBed?: number; bedsPerHouse: number; perQuarter: number; cashPerHouse: number; savedOn?: string };
+
+/** The Find leads search form, as typed (numbers stay text until the search runs). roomPrice: what one room rents for, for "One room pays the rent?". */
+export type FindForm = { area: "city" | "zip" | "near"; city: string; state: string; zip: string; address: string; radius: string; minBeds: string; maxBeds: string; minBaths: string; minSqft: string; maxRent: string; maxDays: string; types: string[]; ownerListed: boolean; roomPrice: string };
+/** A saved Find leads search. */
+export type RentSearch = { id: ID; name: string; form: FindForm };
+/** One owner lookup kept for the company. names empty = no owner on record. */
+export type OwnerLookup = { names: string[]; type?: "Individual" | "Organization"; mailing?: string; occupied?: boolean; checkedOn: string; sample?: boolean };
 
 export type FinderSearch = { id: ID; words: string; where: "marketplace" | "groups"; area: string; on: boolean };
 export type FbPost = {

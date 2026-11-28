@@ -331,11 +331,20 @@ export function removeFile(s: AppState, id: string): AppState {
 export function logMessage(s: AppState, m: Omit<Message, "id" | "orgId" | "read"> & { read?: boolean }): AppState {
   const msg: Message = { read: m.dir === "out", ...m, id: uid("msg"), orgId: s.org.id };
   let state: AppState = { ...s, messages: [...s.messages, msg] };
-  if (m.dir === "out") state = activity(state, { at: m.at, kind: m.channel === "call" ? "call" : "note", text: `${m.channel === "text" ? "Text" : m.channel === "email" ? "Email" : "Call"} to ${s.people.find((p) => p.id === m.personId)?.name ?? "contact"} ${m.via === "sent" ? "(sent from CoBunk)" : "(you sent it)"}: ${m.body.slice(0, 80)}${m.body.length > 80 ? "…" : ""}`, personId: m.personId, houseId: m.houseId });
+  if (m.dir === "out") {
+    // Texts and emails get their own kinds, so the day's outreach counts them.
+    const kind = m.channel === "text" || m.channel === "email" ? m.channel : "call";
+    const how = m.simulated ? "(sample mode: nothing sent)" : m.via === "sent" ? "(sent from CoBunk)" : "(you sent it)";
+    state = activity(state, { at: m.at, kind, text: `${m.channel === "text" ? "Text" : m.channel === "email" ? "Email" : "Call"} to ${s.people.find((p) => p.id === m.personId)?.name ?? "contact"} ${how}: ${m.body.slice(0, 80)}${m.body.length > 80 ? "…" : ""}`, personId: m.personId, houseId: m.houseId });
+  }
   if (m.dir === "in") {
     // A reply stops their campaign sequences; "stop" or "unsubscribe" also keeps them out of new ones.
     state = stopOnReply(state, m.personId);
     if (/^\s*(stop|unsubscribe)\b/i.test(m.body)) state = setUnsubscribed(state, m.personId, true, m.at);
+    // A text that is only an opt-out word (STOP, END, QUIT...) also stops texts to them.
+    if (m.channel === "text" && /^\s*(stop|stop ?all|unsubscribe|cancel|end|quit|opt ?out|revoke)[\s.!]*$/i.test(m.body)) {
+      state = { ...state, people: state.people.map((p) => (p.id === m.personId ? { ...p, textOptOut: true } : p)) };
+    }
   }
   return state;
 }

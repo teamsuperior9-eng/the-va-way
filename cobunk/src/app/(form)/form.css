@@ -1,0 +1,74 @@
+/* The embeddable website contact form. Colours come from the company's settings or the iframe's
+   address (?accent=&ink=&bg=&radius=), set as variables on .wf by the page. */
+
+/* Light, like most sites: an iframe whose colour scheme differs from its page gets a solid background. */
+:root { color-scheme: light; }
+html, body { margin: 0; padding: 0; background: transparent; }
+* { box-sizing: border-box; }
+
+.wf {
+  --wf-accent: #1d4634;
+  --wf-on-accent: #fff;
+  --wf-ink: #17251d;
+  --wf-bg: transparent;
+  --wf-radius: 12px;
+  --wf-muted: color-mix(in srgb, var(--wf-ink) 68%, transparent);
+  --wf-line: color-mix(in srgb, var(--wf-ink) 20%, transparent);
+  --wf-field: #fff;
+  --wf-bad: #b42318;
+  font-family: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--wf-ink);
+  background: var(--wf-bg);
+  font-size: 16px;
+  line-height: 1.45;
+  padding: 4px 4px 8px;
+}
+.wf.wf-filled { padding: 20px 16px; }
+.wf .wf-in { max-width: 640px; margin: 0 auto; }
+.wf h1 { font-family: var(--font-head), var(--font-body), sans-serif; font-size: 22px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 4px; font-weight: 800; }
+.wf .wf-sub { margin: 0 0 18px; color: var(--wf-muted); font-size: 15px; }
+.wf form { display: flex; flex-direction: column; gap: 16px; }
+.wf fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.wf legend, .wf .wf-label { display: block; font-weight: 700; font-size: 15px; margin: 0 0 6px; padding: 0; }
+.wf .wf-opt { font-weight: 500; color: var(--wf-muted); }
+.wf .wf-hint { display: block; font-size: 13.5px; color: var(--wf-muted); margin-top: 4px; }
+
+.wf .wf-kinds { display: grid; grid-template-columns: 1fr; gap: 8px; }
+@media (min-width: 480px) { .wf .wf-kinds { grid-template-columns: 1fr 1fr; } }
+.wf .wf-kind { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border: 1.5px solid var(--wf-line); border-radius: var(--wf-radius); background: var(--wf-field); cursor: pointer; font-weight: 600; font-size: 15px; }
+.wf .wf-kind input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--wf-accent); }
+.wf .wf-kind:has(input:checked) { border-color: var(--wf-accent); box-shadow: inset 0 0 0 1px var(--wf-accent); }
+.wf .wf-kind:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--wf-accent) 45%, transparent); outline-offset: 2px; }
+
+.wf .wf-row { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 480px) { .wf .wf-row { grid-template-columns: 1fr 1fr; } }
+.wf input[type="text"], .wf input[type="email"], .wf input[type="tel"], .wf select, .wf textarea {
+  width: 100%; font: inherit; color: var(--wf-ink); background: var(--wf-field);
+  border: 1.5px solid var(--wf-line); border-radius: var(--wf-radius); padding: 11px 13px; min-height: 48px;
+}
+.wf textarea { min-height: 112px; resize: vertical; }
+.wf input:focus-visible, .wf select:focus-visible, .wf textarea:focus-visible, .wf button:focus-visible, .wf a:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--wf-accent) 45%, transparent); outline-offset: 1px; border-color: var(--wf-accent);
+}
+.wf [aria-invalid="true"] { border-color: var(--wf-bad); }
+.wf .wf-count { text-align: right; font-size: 12.5px; color: var(--wf-muted); margin-top: 4px; }
+
+.wf .wf-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--wf-muted); cursor: pointer; }
+.wf .wf-check input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--wf-accent); }
+
+.wf .wf-legal { font-size: 13.5px; color: var(--wf-muted); margin: 0; }
+.wf a { color: var(--wf-accent); text-underline-offset: 2px; font-weight: 600; }
+
+.wf .wf-send { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 28px; border: 0; border-radius: var(--wf-radius); background: var(--wf-accent); color: var(--wf-on-accent); font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; width: 100%; }
+@media (min-width: 480px) { .wf .wf-send { width: auto; align-self: flex-start; } }
+.wf .wf-send:disabled { opacity: 0.6; cursor: progress; }
+.wf .wf-error { color: var(--wf-bad); font-weight: 600; font-size: 14.5px; margin: 0; }
+.wf .wf-error:empty { display: none; }
+
+.wf .wf-note { padding: 20px; border: 1.5px solid var(--wf-line); border-radius: var(--wf-radius); background: var(--wf-field); }
+.wf .wf-note h1, .wf .wf-note p { margin: 0; }
+.wf .wf-note p { margin-top: 6px; color: var(--wf-muted); }
+.wf .wf-note:focus { outline: none; }
+
+/* The hidden field only scripts fill in. */
+.wf .wf-trap { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }

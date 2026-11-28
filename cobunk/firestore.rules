@@ -32,6 +32,18 @@ rules_version = '2';
 //   orgs/{orgId}/partnerReferrals/{id}       a referral they send; the team's app adds it to the
 //                                            waitlist and removes it
 //
+// The website contact form. publicForms/{orgId} is the form's public settings (on or off, the
+// company's name, privacy and terms links, a colour): anyone can read it, an owner writes it. The
+// webForm function saves each message to orgs/{orgId}/webInquiries/{id}; only the team reads it
+// (and removes it once it's in the records). webFormCounts, webFormIps and webFormSalt are the
+// function's limits: no rule here allows them.
+//
+// Texts and calls (Twilio, functions/src/outreach.ts). Each company connects its own Twilio account.
+// twilioAccounts/{orgId} holds its credentials, encrypted; twilioNumbers, twilioCalls and aiCounts
+// (the daily AI limit) are the functions' own: no rule here allows any of them. The team reads
+// orgs/{orgId}/twilio/status (connected, the number), orgs/{orgId}/twilio/counts (today's texts and
+// calls) and orgs/{orgId}/smsContacts/{phone} (first text sent, opted out). Only the functions write them.
+//
 // CoBunk's plans. A company's free trial starts when it's created (orgs/{orgId}.trialStart, set
 // by the server's clock and never changed). orgs/{orgId}/billing/subscription is CoBunk's own
 // subscription for the company, written only by the billing functions. After the trial, the team
@@ -59,7 +71,7 @@ service cloud.firestore {
     function billingPath(orgId) { return /databases/$(database)/documents/orgs/$(orgId)/billing/subscription; }
 
     // Lists with their own rules below, not the generic record rule.
-    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal', 'outbox', 'stripe', 'billing', 'caseworkers', 'caseworkerInvites', 'partnerPages', 'partnerReferrals']; }
+    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal', 'outbox', 'stripe', 'billing', 'caseworkers', 'caseworkerInvites', 'partnerPages', 'partnerReferrals', 'webInquiries', 'twilio', 'smsContacts']; }
 
     // Before this request.
     function isMember(orgId) { return signedIn() && exists(memberPath(orgId, request.auth.uid)); }
@@ -96,8 +108,10 @@ service cloud.firestore {
 
     function memberShape(uid) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['uid', 'email', 'name', 'role', 'joinedAt'])
-        && d.uid == uid && d.email is string && d.name is string && validRole(d.role);
+      return d.keys().hasOnly(['uid', 'email', 'name', 'role', 'joinedAt', 'phone'])
+        && d.uid == uid && d.email is string && d.name is string && validRole(d.role)
+        // Their own phone, which CoBunk rings first when they call an owner.
+        && (!('phone' in d) || (d.phone is string && d.phone.size() <= 30));
     }
 
     // "Which companies am I in?" and "Who invited me?" across all companies.
@@ -170,6 +184,27 @@ service cloud.firestore {
       allow delete: if isMember(resource.data.orgId) && !('signedAt' in resource.data);
     }
 
+    // ---------- the website contact form ----------
+
+    // The form page reads this with no account. Links are https only, the colour is #rrggbb.
+    match /publicForms/{orgId} {
+      function formShape() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['orgId', 'orgName', 'enabled', 'privacyUrl', 'termsUrl', 'accent', 'updatedAt'])
+          && d.keys().hasAll(['orgId', 'orgName', 'enabled', 'privacyUrl', 'termsUrl', 'accent', 'updatedAt'])
+          && d.orgId == orgId
+          && shortText(d.orgName, 200)
+          && d.enabled is bool
+          && shortText(d.privacyUrl, 500) && (d.privacyUrl == '' || d.privacyUrl.matches('https://[^\\s<>"]+'))
+          && shortText(d.termsUrl, 500) && (d.termsUrl == '' || d.termsUrl.matches('https://[^\\s<>"]+'))
+          && d.accent is string && (d.accent == '' || d.accent.matches('#[0-9a-fA-F]{6}'))
+          && d.updatedAt is string;
+      }
+      allow read: if true;
+      allow create, update: if isOwner(orgId) && formShape();
+      allow delete: if isOwner(orgId);
+    }
+
     match /orgs/{orgId} {
       // Members of a house and caseworkers see the company's name in their apps.
       allow read: if isMember(orgId) || isResident(orgId) || isCaseworker(orgId);
@@ -201,9 +236,10 @@ service cloud.firestore {
             && get(invitePath(orgId, myEmail())).data.role == request.resource.data.role
             && !existsAfter(invitePath(orgId, myEmail())))
         );
-        // Owners change other people's roles. Anyone can update their own name, but not their role.
+        // Owners change other people's roles. Anyone can update their own name and phone, but not their role.
         allow update: if memberShape(uid) && request.resource.data.email == resource.data.email && (
-          (isOwner(orgId) && uid != request.auth.uid)
+          (isOwner(orgId) && uid != request.auth.uid
+            && request.resource.data.get('phone', null) == resource.data.get('phone', null))
           || (uid == request.auth.uid && request.resource.data.role == resource.data.role)
         );
         // Owners remove other people; anyone but an owner can leave.
@@ -334,10 +370,30 @@ service cloud.firestore {
         allow update: if false;
       }
 
+      // A message from the website contact form. Only the webForm function writes it.
+      match /webInquiries/{id} {
+        allow read, delete: if isMember(orgId);
+        allow create, update: if false;
+      }
+
       // ---------- rent online (Stripe) ----------
 
       match /stripe/{docId} {
         allow read: if isMember(orgId) || isResident(orgId);
+        allow write: if false;
+      }
+
+      // ---------- texts and calls (Twilio) ----------
+
+      // Connected or not, the number, today's counts. Never the credentials (those are in
+      // twilioAccounts/{orgId}, which no rule allows). Only the Twilio functions write these.
+      match /twilio/{docId} {
+        allow read: if isMember(orgId);
+        allow write: if false;
+      }
+      // One per phone number CoBunk has texted: first text sent, and whether they texted STOP.
+      match /smsContacts/{phone} {
+        allow read: if isMember(orgId);
         allow write: if false;
       }
 

@@ -104,3 +104,20 @@ export const BLOCKED = {
   limit: `Your company has sent ${DAY_LIMIT} emails today. Try again tomorrow, or copy it and send it yourself.`,
   bad: "That email is missing a subject or a message.",
 } as const;
+
+// ---------- email to a house owner (the contact panel on a lead) ----------
+
+/**
+ * What every email to an owner ends with (CAN-SPAM): the company's postal address and how to stop
+ * getting them. The emailOwner function adds it on the server, so it can't be left out; sendMail
+ * then adds the usual "Sent by … using CoBunk" line below it.
+ */
+export function ownerEmailFooter(orgName: string, mailingAddress: string) {
+  const addr = mailingAddress.replace(/\r\n?/g, "\n").trim();
+  return `\n\n—\n${oneLine(orgName, 80) || "Our company"}${addr ? `\n${addr}` : ""}\nDon't want emails from us? Reply "unsubscribe" and we won't email you again.`;
+}
+
+export const OWNER_EMAIL_BLOCKED = {
+  noAddress: "Add your company's mailing address in Campaigns → Sending safeguards first. Every email to an owner has to include it.",
+  unsubscribed: "They asked not to get emails from you. CoBunk won't email them.",
+} as const;

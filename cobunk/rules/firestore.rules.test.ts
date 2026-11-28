@@ -390,6 +390,49 @@ describe("the partner portal", () => {
   });
 });
 
+describe("the website contact form", () => {
+  const anyone = () => env.unauthenticatedContext().firestore() as unknown as Firestore;
+  const form = (extra: Record<string, unknown> = {}) => ({ orgId: ORG, orgName: "Sunrise", enabled: true, privacyUrl: "https://sunrise.test/privacy", termsUrl: "", accent: "#1d4634", updatedAt: NOW, ...extra });
+  const inquiry = { id: "w1", orgId: ORG, kind: "room", name: "Kim", email: "kim@example.com", phone: "", moveIn: "", city: "", message: "", textOk: false, createdAt: NOW };
+
+  it("lets only an owner set the form up, with https links and a hex colour", async () => {
+    await assertSucceeds(setDoc(doc(db(ANA), "publicForms", ORG), form()));
+    await assertSucceeds(setDoc(doc(db(ANA), "publicForms", ORG), form({ enabled: false, privacyUrl: "" })));
+    for (const bad of [{ privacyUrl: "http://sunrise.test" }, { termsUrl: "javascript:alert(1)" }, { accent: "red" }, { orgId: "other" }, { enabled: "yes" }, { extra: 1 }]) {
+      await assertFails(setDoc(doc(db(ANA), "publicForms", ORG), form(bad)));
+    }
+    await assertFails(setDoc(doc(db(VIC), "publicForms", ORG), form()));
+    await assertFails(setDoc(doc(db(EVE), "publicForms", ORG), form()));
+    await assertFails(setDoc(doc(anyone(), "publicForms", ORG), form()));
+    await assertFails(setDoc(doc(db(ANA), "publicForms", "someone-else"), form({ orgId: "someone-else" })));
+  });
+
+  it("lets anyone read the form's settings, so the page can show them", async () => {
+    await assertSucceeds(setDoc(doc(db(ANA), "publicForms", ORG), form()));
+    await assertSucceeds(getDoc(doc(anyone(), "publicForms", ORG)));
+    await assertFails(deleteDoc(doc(db(EVE), "publicForms", ORG)));
+    await assertSucceeds(deleteDoc(doc(db(ANA), "publicForms", ORG)));
+  });
+
+  it("keeps messages for the team: only the function writes them", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore() as unknown as Firestore, "orgs", ORG, "webInquiries", "w1"), inquiry); });
+    await assertFails(setDoc(doc(anyone(), "orgs", ORG, "webInquiries", "w2"), { ...inquiry, id: "w2" }));
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "webInquiries", "w2"), { ...inquiry, id: "w2" }));
+    await assertFails(updateDoc(doc(db(ANA), "orgs", ORG, "webInquiries", "w1"), { name: "Changed" }));
+    await assertFails(getDoc(doc(db(EVE), "orgs", ORG, "webInquiries", "w1")));
+    await assertFails(getDoc(doc(anyone(), "orgs", ORG, "webInquiries", "w1")));
+    await assertSucceeds(getDoc(doc(db(MAX), "orgs", ORG, "webInquiries", "w1")));
+    await assertSucceeds(deleteDoc(doc(db(MAX), "orgs", ORG, "webInquiries", "w1")));
+  });
+
+  it("never lets the app touch the function's limits", async () => {
+    for (const path of [["webFormCounts", ORG], ["webFormIps", "abc"], ["webFormSalt", "current"]] as const) {
+      await assertFails(getDoc(doc(db(ANA), path[0], path[1])));
+      await assertFails(setDoc(doc(db(ANA), path[0], path[1]), { window: "x", count: 0 }));
+    }
+  });
+});
+
 describe("e-signing links", () => {
   const TOKEN = "Ab3dEfGhJkLmNpQrStUvWxYz23456789";
   const HASH = "a".repeat(64);
@@ -563,5 +606,53 @@ describe("CoBunk's plans", () => {
     await assertFails(getDoc(doc(db(EVE), "orgs", ORG, "billing", "subscription")));
     await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "billing", "subscription"), { status: "active", plan: "portfolio", updatedAt: NOW }));
     await assertFails(deleteDoc(doc(db(ANA), "orgs", ORG, "billing", "subscription")));
+  });
+});
+
+describe("texts and calls (Twilio)", () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore() as unknown as Firestore;
+      await setDoc(doc(d, "twilioAccounts", ORG), { sealed: { v: 1, iv: "x", tag: "y", data: "z" }, phone: "+19515550100" });
+      await setDoc(doc(d, "twilioNumbers", "+19515550100"), { orgId: ORG });
+      await setDoc(doc(d, "aiCounts", ORG), { day: "2026-11-28", count: 3 });
+      await setDoc(doc(d, "twilioCalls", "c1"), { orgId: ORG, to: "+12135550100" });
+      await setDoc(doc(d, "orgs", ORG, "twilio", "status"), { connected: true, phone: "+19515550100" });
+      await setDoc(doc(d, "orgs", ORG, "twilio", "counts"), { day: "2026-11-28", texts: 4, calls: 1 });
+      await setDoc(doc(d, "orgs", ORG, "smsContacts", "+12135550100"), { phone: "+12135550100", optedOut: true });
+    });
+  });
+
+  it("never lets anyone read or write the credentials, the number index, calls or the AI count", async () => {
+    for (const w of [ANA, VIC, EVE]) {
+      for (const [c, id] of [["twilioAccounts", ORG], ["twilioNumbers", "+19515550100"], ["aiCounts", ORG], ["twilioCalls", "c1"]]) {
+        await assertFails(getDoc(doc(db(w), c, id)));
+        await assertFails(setDoc(doc(db(w), c, id), { orgId: ORG }));
+        await assertFails(deleteDoc(doc(db(w), c, id)));
+      }
+    }
+  });
+
+  it("lets the team read the status, today's counts and opt-outs, but never change them", async () => {
+    for (const w of [ANA, VIC, MAX]) {
+      await assertSucceeds(getDoc(doc(db(w), "orgs", ORG, "twilio", "status")));
+      await assertSucceeds(getDoc(doc(db(w), "orgs", ORG, "twilio", "counts")));
+      await assertSucceeds(getDoc(doc(db(w), "orgs", ORG, "smsContacts", "+12135550100")));
+      await assertFails(setDoc(doc(db(w), "orgs", ORG, "twilio", "counts"), { day: "2026-11-28", texts: 0, calls: 0 }));
+      await assertFails(updateDoc(doc(db(w), "orgs", ORG, "smsContacts", "+12135550100"), { optedOut: false }));
+      await assertFails(deleteDoc(doc(db(w), "orgs", ORG, "smsContacts", "+12135550100")));
+      await assertFails(setDoc(doc(db(w), "orgs", ORG, "twilio", "status"), { connected: true, phone: "+15550000000" }));
+    }
+    await assertFails(getDoc(doc(db(EVE), "orgs", ORG, "twilio", "status")));
+    await assertFails(getDoc(doc(db(EVE), "orgs", ORG, "smsContacts", "+12135550100")));
+  });
+
+  it("lets each person set their own phone for calls, and nobody else's", async () => {
+    await assertSucceeds(setDoc(doc(db(VIC), "orgs", ORG, "members", VIC.uid), { ...member(VIC, "va"), phone: "(951) 555-0101" }));
+    await assertFails(setDoc(doc(db(VIC), "orgs", ORG, "members", VIC.uid), { ...member(VIC, "va"), phone: "x".repeat(31) }));
+    await assertFails(setDoc(doc(db(VIC), "orgs", ORG, "members", VIC.uid), { ...member(VIC, "va"), phone: 9515550101 }));
+    // An owner still changes roles, but can't point someone else's calls at another phone.
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "members", MAX.uid), { ...member(MAX, "manager"), phone: "(951) 555-0199" }));
+    await assertSucceeds(setDoc(doc(db(ANA), "orgs", ORG, "members", MAX.uid), member(MAX, "va")));
   });
 });
