@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DRAFT_SYSTEM, SUMMARY_SCHEMA, SUMMARY_SYSTEM, TEXT_DRAFT_MAX, draftProblems, draftSchema, draftUserText, factsText, nameFix, parseDraft, parseSummary, sampleDraft,
+  DRAFT_CHANNELS, DRAFT_SYSTEM, FOLLOW_UP_CHANNELS, SUMMARY_SCHEMA, SUMMARY_SYSTEM, TEXT_DRAFT_MAX, draftProblems, draftSchema, draftUserText, factsText, nameFix, parseDraft, parseSummary, sampleDraft,
   sampleSummary, summaryUserText, type DraftFacts,
 } from "./ai";
 
@@ -136,5 +136,59 @@ describe("sample drafts", () => {
     expect(s).toMatchObject({ answer: "call_back", nextDate: "2026-12-03", anotherHouse: true, sample: true });
     expect(sampleSummary("Not interested.", "2026-11-28").answer).toBe("no");
     expect(sampleSummary("Yes, interested, come see it tomorrow", "2026-11-28")).toMatchObject({ answer: "yes", nextDate: "2026-11-29" });
+  });
+});
+
+describe("follow-up drafts (nudge, standby, negotiate)", () => {
+  const vias = ["text", "email", "listing-message"] as const;
+  it("are channels draftOutreach takes, with the rules kept in the prompt", () => {
+    for (const ch of FOLLOW_UP_CHANNELS) expect(DRAFT_CHANNELS).toContain(ch);
+    expect(DRAFT_SYSTEM).toMatch(/nudge:/);
+    expect(DRAFT_SYSTEM).toMatch(/next 3 months/);
+    expect(DRAFT_SYSTEM).toMatch(/cleaning|clean and paint/);
+    expect(DRAFT_SYSTEM).toMatch(/Never send anything|never send anything/);
+    expect(DRAFT_SYSTEM).toMatch(/RentCast/);
+    expect(DRAFT_SYSTEM).not.toMatch(/\$\d/);
+  });
+  it("say how it goes out, which nudge and the amount in the facts", () => {
+    const t = draftUserText({ ...FACTS, followUp: { via: "email", nudge: 2 } }, "nudge");
+    expect(t).toContain("Send as: an email");
+    expect(t).toContain("nudge 2 of 2 (the last one)");
+    expect(draftUserText({ ...FACTS, followUp: { via: "text", amount: 450 } }, "negotiate")).toContain("Amount to ask off the first month: $450");
+    expect(draftSchema("standby", "email")).toMatchObject({ required: ["subject", "body"] });
+    expect(draftSchema("standby", "text")).toMatchObject({ required: ["body"] });
+    expect(parseDraft("nudge", JSON.stringify({ subject: "Hi", body: "Hello" }), "email")).toMatchObject({ subject: "Hi" });
+    expect(parseDraft("nudge", JSON.stringify({ subject: "Hi", body: "Hello" }), "text").subject).toBeUndefined();
+  });
+  it("have sample drafts that pass the same checks, by every way out", () => {
+    for (const ch of FOLLOW_UP_CHANNELS) for (const via of vias) for (const nudge of [1, 2] as const) {
+      const d = sampleDraft({ ...FACTS, followUp: { via, nudge, amount: 300 } }, ch);
+      expect(d.sample).toBe(true);
+      expect(draftProblems(ch, d, FACTS.orgName, { via, amount: 300 })).toEqual([]);
+      if (via === "email") expect(d.subject).toBeTruthy();
+    }
+    expect(sampleDraft({ ...FACTS, followUp: { via: "text" } }, "standby").body).toMatch(/another house .*next 3 months/);
+    expect(sampleDraft({ ...FACTS, followUp: { via: "text", amount: 1250 } }, "negotiate").body).toContain("$1,250");
+    expect(sampleDraft({ ...FACTS, followUp: { via: "text", nudge: 2 } }, "nudge").body).toMatch(/won't keep messaging/);
+  });
+  it("are checked: a text stays short, standby asks about another house, the ask says its amount and why", () => {
+    const ok = { body: "Hi Paul, Ana with Sunrise Homes. Do you have another house coming free in the next 3 months?" };
+    expect(draftProblems("standby", ok, "Sunrise Homes", { via: "text" })).toEqual([]);
+    expect(draftProblems("standby", { body: "Sunrise Homes: would you reconsider?" }, "Sunrise Homes").join()).toMatch(/another house/);
+    expect(draftProblems("nudge", { body: `Sunrise Homes ${"x".repeat(TEXT_DRAFT_MAX)}` }, "Sunrise Homes", { via: "text" }).join()).toMatch(/characters/);
+    expect(draftProblems("nudge", { body: `Sunrise Homes ${"x".repeat(TEXT_DRAFT_MAX)}` }, "Sunrise Homes", { via: "email" }).join()).toMatch(/subject/);
+    const ask = { body: "Sunrise Homes here. We clean and paint before move-in. Would you take $300 off the first month?" };
+    expect(draftProblems("negotiate", ask, "Sunrise Homes", { amount: 300 })).toEqual([]);
+    expect(draftProblems("negotiate", ask, "Sunrise Homes", { amount: 400 }).join()).toMatch(/\$400/);
+    expect(draftProblems("negotiate", { body: "Sunrise Homes: would you take $300 off?" }, "Sunrise Homes", { amount: 300 }).join()).toMatch(/cleaning and painting/);
+  });
+  it("catch pressure, urgency, guarantees and fair-housing problems in follow-ups too", () => {
+    const base = "Hi Paul, Ana with Sunrise Homes again. Open to an organization holding the lease?";
+    expect(draftProblems("nudge", { body: `${base} This is your final notice.` }, "Sunrise Homes").join()).toMatch(/pressures/);
+    expect(draftProblems("negotiate", { body: `${base} We clean and paint. $300 off or we'll walk away.` }, "Sunrise Homes").join()).toMatch(/pressures/);
+    expect(draftProblems("nudge", { body: `${base} Act now.` }, "Sunrise Homes").join()).toMatch(/hurry/);
+    expect(draftProblems("nudge", { body: `${base} Guaranteed rent.` }, "Sunrise Homes").join()).toMatch(/guarantee/);
+    expect(draftProblems("standby", { body: `${base} Another house? Adults only.` }, "Sunrise Homes").join()).toMatch(/protected/);
+    expect(draftProblems("nudge", { body: "Hi Paul, just checking in." }, "Sunrise Homes").join()).toMatch(/name the company/);
   });
 });

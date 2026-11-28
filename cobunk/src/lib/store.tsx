@@ -24,6 +24,8 @@ import { blockedChange, ENDED_NOTE, useBillingAccess } from "./billing-watch";
 import type { Access } from "../../functions/src/plans";
 import { useSignatureIntake } from "./signing-store";
 import { useWebInquiryIntake } from "./web-form-store";
+import { useInboundEmailIntake } from "./inbound-store";
+import { useFollowUpSweep } from "./follow-up-sweep";
 
 const KEY = `cobunk:v1:${ORG_ID}`;
 
@@ -135,6 +137,10 @@ function LocalStore({ children }: { children: React.ReactNode }) {
   useSignatureIntake(state?.org.id ?? null, state, act, !!billing?.writable);
   // Messages from the sample company's website form (/form/…), saved in this browser.
   useWebInquiryIntake(state?.org.id ?? null, state, act, !!billing?.writable);
+  // Sample replies from Settings → Integrations → Owner replies by email, saved in this browser.
+  useInboundEmailIntake(state?.org.id ?? null, state, act, !!billing?.writable);
+  // Nudges to owners close by themselves when the owner replies or answers (follow-ups.ts).
+  useFollowUpSweep(state, act, !!billing?.writable);
 
   const reset = useCallback(() => {
     localStorage.removeItem(KEY);
@@ -258,6 +264,10 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
   useSignatureIntake(orgId, state, act, !!billing?.writable);
   // Messages from the company's website form, the same way as referrals below.
   useWebInquiryIntake(orgId, state, act, !!billing?.writable);
+  // Owners' replies forwarded to the company's CoBunk address, onto the lead's thread.
+  useInboundEmailIntake(orgId, state, act, !!billing?.writable);
+  // Nudges to owners close by themselves when the owner replies or answers (follow-ups.ts).
+  useFollowUpSweep(state, act, !!billing?.writable);
 
   // Referrals from the partner portal: the first team app to see one adds it to the waitlist,
   // then removes it. Not while the trial has ended without a plan: they wait until there's one.

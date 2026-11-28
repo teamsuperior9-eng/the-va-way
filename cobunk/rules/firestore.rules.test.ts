@@ -656,3 +656,66 @@ describe("texts and calls (Twilio)", () => {
     await assertSucceeds(setDoc(doc(db(ANA), "orgs", ORG, "members", MAX.uid), member(MAX, "va")));
   });
 });
+
+describe("email through the company's own Resend account", () => {
+  const email = { id: "e-1", orgId: ORG, from: "a1@convo.zillow.com", fromName: "Lou via Zillow", subject: "Re: 77 Oak Ct", text: "Still available.", attachments: [], relay: true, senderCheck: "pass", receivedAt: NOW };
+  const thread = { id: "t-0123456789ab", orgId: ORG, subject: "Re: 77 Oak Ct", folder: "inbox", unread: 1, count: 1, lastAt: NOW, lastFrom: "a1@convo.zillow.com", snippet: "Still available.", people: ["a1@convo.zillow.com"] };
+  const anyone = () => env.unauthenticatedContext().firestore() as unknown as Firestore;
+  const seed = () => env.withSecurityRulesDisabled(async (ctx) => {
+    const d = ctx.firestore() as unknown as Firestore;
+    await setDoc(doc(d, "orgs", ORG, "inboundEmails", "e-1"), email);
+    await setDoc(doc(d, "orgs", ORG, "mail", "status"), { connected: true, keyEnd: "abcd", domains: [] });
+    await setDoc(doc(d, "orgs", ORG, "mailboxes", "mb-1"), { id: "mb-1", kind: "identity", address: "ana@sunrise.test", domain: "sunrise.test", createdAt: NOW });
+    await setDoc(doc(d, "orgs", ORG, "emailThreads", thread.id), thread);
+    await setDoc(doc(d, "orgs", ORG, "emailMessages", "in-1"), { id: "in-1", orgId: ORG, threadId: thread.id, dir: "in", from: "a1@convo.zillow.com", to: [], subject: "Re: 77 Oak Ct", text: "Still available.", attachments: [], at: NOW });
+    await setDoc(doc(d, "resendAccounts", ORG), { orgId: ORG, keyEnd: "abcd" });
+    await setDoc(doc(d, "resendEvents", `${ORG}_msg_1`), { orgId: ORG, status: "done" });
+  });
+
+  it("lets the team read and remove received emails for the lead's thread, and nobody write them", async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(db(MAX), "orgs", ORG, "inboundEmails", "e-1")));
+    await assertSucceeds(getDocs(collection(db(VIC), "orgs", ORG, "inboundEmails")));
+    await assertFails(getDoc(doc(db(EVE), "orgs", ORG, "inboundEmails", "e-1")));
+    await assertFails(getDoc(doc(anyone(), "orgs", ORG, "inboundEmails", "e-1")));
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "inboundEmails", "e-2"), { ...email, id: "e-2" }));
+    await assertFails(updateDoc(doc(db(ANA), "orgs", ORG, "inboundEmails", "e-1"), { text: "Changed" }));
+    await assertFails(deleteDoc(doc(db(EVE), "orgs", ORG, "inboundEmails", "e-1")));
+    await assertSucceeds(deleteDoc(doc(db(MAX), "orgs", ORG, "inboundEmails", "e-1")));
+  });
+
+  it("lets the team read the status, mailboxes and emails, and only the functions write them", async () => {
+    await seed();
+    for (const path of [["mail", "status"], ["mailboxes", "mb-1"], ["emailMessages", "in-1"]] as const) {
+      await assertSucceeds(getDoc(doc(db(VIC), "orgs", ORG, path[0], path[1])));
+      await assertFails(getDoc(doc(db(EVE), "orgs", ORG, path[0], path[1])));
+      await assertFails(setDoc(doc(db(ANA), "orgs", ORG, path[0], path[1]), { changed: true }, { merge: true }));
+      await assertFails(deleteDoc(doc(db(ANA), "orgs", ORG, path[0], path[1])));
+    }
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "mailboxes", "mb-2"), { id: "mb-2", kind: "identity", address: "x@evil.test", domain: "evil.test", createdAt: NOW }));
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "emailMessages", "out-1"), { id: "out-1", threadId: thread.id, dir: "out" }));
+  });
+
+  it("lets the team move a conversation, mark it read and link it to a lead, and nothing else", async () => {
+    await seed();
+    const t = (w: Who) => doc(db(w), "orgs", ORG, "emailThreads", thread.id);
+    await assertSucceeds(getDocs(collection(db(MAX), "orgs", ORG, "emailThreads")));
+    await assertSucceeds(updateDoc(t(VIC), { folder: "done", unread: 0 }));
+    await assertSucceeds(updateDoc(t(MAX), { personId: "p-1", leadId: "l-1" }));
+    await assertFails(updateDoc(t(VIC), { folder: "archive" }));
+    await assertFails(updateDoc(t(VIC), { unread: -1 }));
+    await assertFails(updateDoc(t(VIC), { subject: "Changed" }));
+    await assertFails(updateDoc(t(EVE), { folder: "spam" }));
+    await assertFails(setDoc(doc(db(ANA), "orgs", ORG, "emailThreads", "t-new000000000"), { ...thread, id: "t-new000000000" }));
+    await assertFails(deleteDoc(t(ANA)));
+  });
+
+  it("never lets the app touch the sealed account or the event log", async () => {
+    await seed();
+    for (const path of [["resendAccounts", ORG], ["resendEvents", `${ORG}_msg_1`], ["emulatorResend", "x"]] as const) {
+      await assertFails(getDoc(doc(db(ANA), path[0], path[1])));
+      await assertFails(setDoc(doc(db(ANA), path[0], path[1]), { orgId: ORG }));
+      await assertFails(getDoc(doc(anyone(), path[0], path[1])));
+    }
+  });
+});

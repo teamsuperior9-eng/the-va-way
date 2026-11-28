@@ -88,7 +88,7 @@ function Leads() {
 
   return (
     <div className="flex flex-col gap-5">
-      <OutreachTracker />
+      <OutreachTracker onOpen={(k) => { setStage("all"); setSource("all"); pick(k); }} />
       <div className="flex flex-wrap items-center gap-2">
         {([["all", "All"], ...STAGES.map((s) => [s.key, s.label])] as [Stage | "all", string][]).map(([k, label]) => (
           <button key={k} className={`btn sm ${stage === k ? "pri" : ""}`} onClick={() => setStage(k)} aria-pressed={stage === k}>
@@ -122,7 +122,7 @@ function Leads() {
             <h2 className="mr-auto">Add a lead</h2>
             <div className="flex gap-1.5" role="tablist">
               <button role="tab" aria-selected={adding === "form"} className={`btn sm ${adding === "form" ? "pri" : ""}`} onClick={() => setAdding("form")}>Type it in</button>
-              <button role="tab" aria-selected={adding === "post"} className={`btn sm ${adding === "post" ? "pri" : ""}`} onClick={() => setAdding("post")}>Paste a Facebook post</button>
+              <button role="tab" aria-selected={adding === "post"} className={`btn sm ${adding === "post" ? "pri" : ""}`} onClick={() => setAdding("post")}>Paste a listing</button>
             </div>
           </div>
           {adding === "form" ? (
@@ -170,7 +170,7 @@ function Leads() {
                 {rows.map((r) => {
                   const st = STAGES.find((s) => s.key === r.stage)!;
                   const who = r.post && !r.lead ? r.post.author : isPlaceholder(r.person) ? "Owner not known yet" : r.person?.name;
-                  const reach = r.post && !r.lead ? (r.post.phone || r.post.email || "Facebook message") : r.person?.phone || r.person?.email || (isPlaceholder(r.person) ? "look up the owner" : "no contact yet");
+                  const reach = r.post && !r.lead ? (r.post.phone || r.post.email || (r.post.site && r.post.site !== "facebook" ? "reply on the listing" : "Facebook message")) : r.person?.phone || r.person?.email || (isPlaceholder(r.person) ? "look up the owner" : "no contact yet");
                   const isSel = selected?.key === r.key;
                   return (
                     <tr key={r.key} className={`cursor-pointer ${isSel ? "sel" : ""}`} onClick={() => pick(r.key)}>
@@ -202,7 +202,7 @@ function Leads() {
           ) : (
             <div className="p-6">
               <Empty title={all.length ? "No leads here" : "No leads yet"}>
-                {all.length ? "Try another stage or source, or clear the search." : <>Search houses for rent in <Link className="underline" href="/leads/find">Find leads</Link>, paste a Facebook post, or add one you found yourself.</>}
+                {all.length ? "Try another stage or source, or clear the search." : <>Search houses for rent in <Link className="underline" href="/leads/find">Find leads</Link>, paste a listing or Facebook post, or add one you found yourself.</>}
               </Empty>
             </div>
           )}

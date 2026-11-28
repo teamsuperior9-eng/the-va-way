@@ -1,7 +1,7 @@
 // Reaching a house owner from a lead: AI drafts, texts and calls through the company's own Twilio
 // account, and emails with the company's postal address. Exported from index.ts.
 //
-//   draftOutreach     a draft text, email, call notes or listing message (Gemini). Never sent by the AI.
+//   draftOutreach     a draft text, email, call notes, listing message or follow-up (nudge, standby, negotiate) (Gemini). Never sent by the AI.
 //   summarizeCall     rough call notes in; a summary, the owner's answer, the next step out (Gemini)
 //
 // Gemini runs on Vertex AI in this same Google Cloud project, signed in as the functions' own
@@ -32,7 +32,7 @@ import { HttpsError, onCall, onRequest } from "firebase-functions/https";
 import * as logger from "firebase-functions/logger";
 import { defineSecret, defineString } from "firebase-functions/params";
 import {
-  AI_DAY_LIMIT, DRAFT_CHANNELS, DRAFT_SYSTEM, INSTRUCTION_MAX, NOTES_MAX, SUMMARY_SCHEMA, SUMMARY_SYSTEM, draftProblems, draftSchema, draftUserText, nameFix, parseDraft,
+  AI_DAY_LIMIT, DRAFT_CHANNELS, DRAFT_SYSTEM, DRAFT_VIAS, INSTRUCTION_MAX, NEGOTIATE_DEFAULT, NEGOTIATE_MAX, isFollowUp, type DraftVia, NOTES_MAX, SUMMARY_SCHEMA, SUMMARY_SYSTEM, draftProblems, draftSchema, draftUserText, nameFix, parseDraft,
   parseSummary, sampleDraft, sampleSummary, summaryUserText, type DraftChannel, type DraftFacts, type DraftResult,
 } from "./ai";
 import { OWNER_EMAIL_BLOCKED, dayKey, mailProblem, ownerEmailFooter, validAddress, type TeamRole } from "./compose";
@@ -72,7 +72,7 @@ const compact = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(
 
 type Member = { role?: TeamRole; name?: string; email?: string; phone?: string };
 
-async function teamMember(orgId: unknown, uid: string | undefined): Promise<Member & { uid: string }> {
+export async function teamMember(orgId: unknown, uid: string | undefined): Promise<Member & { uid: string }> {
   if (!uid) throw new HttpsError("unauthenticated", "Sign in again.");
   if (!okId(orgId)) throw new HttpsError("invalid-argument", "Which company?");
   const m = await getFirestore().doc(`orgs/${orgId}/members/${uid}`).get();
@@ -152,7 +152,7 @@ function factsOf(orgName: string, senderName: string, house: HouseDoc | undefine
 // ---------- AI ----------
 
 /** Takes one AI request from today's allowance (aiCounts/{orgId}, which no one can read or write from the app). */
-async function takeAi(orgId: string) {
+export async function takeAi(orgId: string) {
   const db = getFirestore();
   const ref = db.doc(`aiCounts/${orgId}`);
   const today = dayKey(new Date().toISOString());
@@ -165,7 +165,7 @@ async function takeAi(orgId: string) {
 }
 
 /** One request to Gemini on Vertex AI for a JSON answer in `schema`. */
-async function askAi(system: string, user: string, schema: Record<string, unknown>): Promise<string> {
+export async function askAi(system: string, user: string, schema: Record<string, unknown>): Promise<string> {
   // Loaded here, not at the top: the SDK takes about a second to load, and every function in this
   // codebase pays the top-level load time when it starts (and the deploy has a 10s load limit).
   const { ApiError, FinishReason, GoogleGenAI, ThinkingLevel } = await import("@google/genai");
@@ -205,37 +205,49 @@ async function askAi(system: string, user: string, schema: Record<string, unknow
   }
 }
 
-function readDraft(channel: DraftChannel, raw: string, orgName: string): { d: DraftResult; problems: string[] } {
+function readDraft(channel: DraftChannel, raw: string, orgName: string, follow?: DraftFacts["followUp"]): { d: DraftResult; problems: string[] } {
   let d: DraftResult;
   try {
-    d = parseDraft(channel, raw);
+    d = parseDraft(channel, raw, follow?.via);
   } catch {
     return { d: { channel, body: "" }, problems: ["It didn't come back in the right shape."] };
   }
-  if (channel !== "call") d = { ...d, ...nameFix(channel, d, orgName) };
-  return { d, problems: draftProblems(channel, d, orgName) };
+  if (channel !== "call") d = { ...d, ...nameFix(channel, d, orgName, follow?.via) };
+  return { d, problems: draftProblems(channel, d, orgName, { via: follow?.via, amount: follow?.amount }) };
+}
+
+/** A follow-up's options from the app (how it goes out, which nudge, the amount to ask off), checked here. */
+function followUpOf(ch: DraftChannel, data: Rec): DraftFacts["followUp"] {
+  if (!isFollowUp(ch)) return undefined;
+  const via = DRAFT_VIAS.includes(data.via as DraftVia) ? (data.via as DraftVia) : "text";
+  const nudge: 1 | 2 | undefined = ch === "nudge" ? (data.nudge === 2 ? 2 : 1) : undefined;
+  const n = Number(data.amount);
+  const amount = ch === "negotiate" ? (Number.isFinite(n) && n >= 25 && n <= NEGOTIATE_MAX ? Math.round(n) : NEGOTIATE_DEFAULT) : undefined;
+  const firstVia = typeof data.firstVia === "string" && /^[a-z -]{2,30}$/i.test(data.firstVia) ? data.firstVia : undefined;
+  return compact({ via, nudge, amount, firstVia });
 }
 
 /** A draft for one owner. Nothing is sent: the team member edits it and presses Send themselves. */
 export const draftOutreach = onCall({ maxInstances: 10, timeoutSeconds: 120 }, async (req) => {
   const { orgId, leadId, personId, channel, instruction, previous } = (req.data ?? {}) as Rec;
   const me = await teamMember(orgId, req.auth?.uid);
-  if (!DRAFT_CHANNELS.includes(channel as DraftChannel)) throw new HttpsError("invalid-argument", "A text, an email, call notes or a listing message?");
+  if (!DRAFT_CHANNELS.includes(channel as DraftChannel)) throw new HttpsError("invalid-argument", "A text, an email, call notes, a listing message or a follow-up?");
   const ch = channel as DraftChannel;
   const ins = typeof instruction === "string" ? instruction.slice(0, INSTRUCTION_MAX) : undefined;
   const prev = typeof previous === "string" ? previous.slice(0, 2000) : undefined;
   const id = orgId as string;
   const [ctx, org] = await Promise.all([leadContext(id, leadId, personId), getFirestore().doc(`orgs/${id}`).get()]);
-  const facts = factsOf(String(org.data()?.name ?? ""), String(me.name ?? ""), ctx.house, ctx.person, dayKey(new Date().toISOString()));
+  const follow = followUpOf(ch, req.data as Rec);
+  const facts: DraftFacts = { ...factsOf(String(org.data()?.name ?? ""), String(me.name ?? ""), ctx.house, ctx.person, dayKey(new Date().toISOString())), ...(follow ? { followUp: follow } : {}) };
 
   if (emulated()) return { draft: sampleDraft(facts, ch, ins), sample: true };
   await takeAi(id);
   const user = draftUserText(facts, ch, { instruction: ins, previous: prev });
-  let r = readDraft(ch, await askAi(DRAFT_SYSTEM, user, draftSchema(ch)), facts.orgName);
+  let r = readDraft(ch, await askAi(DRAFT_SYSTEM, user, draftSchema(ch, follow?.via)), facts.orgName, follow);
   if (r.problems.length) {
     // Once more, saying what was wrong. The check runs again on the new draft.
     const fix = `${draftUserText(facts, ch, { instruction: ins, previous: r.d.body })}\n\nCoBunk's checks found problems with the current draft. Rewrite it to fix them:\n${r.problems.map((p) => `- ${p}`).join("\n")}`;
-    r = readDraft(ch, await askAi(DRAFT_SYSTEM, fix, draftSchema(ch)), facts.orgName);
+    r = readDraft(ch, await askAi(DRAFT_SYSTEM, fix, draftSchema(ch, follow?.via)), facts.orgName, follow);
     if (r.problems.length) {
       logger.warn("Draft failed the checks twice", { orgId: id, channel: ch, problems: r.problems });
       throw new HttpsError("failed-precondition", `The AI's draft didn't pass CoBunk's checks (${r.problems[0].replace(/\.$/, "")}). Try again, or write it yourself.`);

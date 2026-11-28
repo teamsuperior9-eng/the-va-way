@@ -6,6 +6,8 @@ import type { AppState, Audience, Campaign, CampaignStep, Enrollment, FbPost, Fi
 import { activity, addDays, addLead, dayString, task, uid } from "./ops";
 import { logMessage } from "./ops-run";
 import { audienceOf, blockedFor, dueSends, emailFooter, postDraft, readPost } from "./grow";
+import { SITE_LABEL, readListingText, siteOf, type ListingRead } from "../../functions/src/listing-read";
+import { addressKey } from "../../functions/src/rentcast";
 
 const today = (now: string) => dayString(new Date(now));
 
@@ -149,6 +151,35 @@ export function addPastedPost(s: AppState, input: { text: string; url?: string; 
   return addPost(s, { url: input.url || undefined, where: input.where || "Facebook", area: input.area || undefined, foundOn: today(now), title: input.title?.trim() || (r.bedrooms ? `${r.bedrooms} bed house` : "House for rent"), text: input.text.trim(), author: input.author.trim() || "Owner", ...r });
 }
 
+const sameAddr = (a?: string, b?: string) => !!a && !!b && addressKey(a) === addressKey(b);
+
+/**
+ * A listing pasted from any site (Zillow, Craigslist, Facebook, HotPads…): what the reader found
+ * (`read`: the instant reader's or the AI's), filed with the Facebook posts as a New find with a
+ * first message drafted. Once per link and once per address: a house already in Leads comes back
+ * as `leadId` instead.
+ */
+export function addPastedListing(s: AppState, input: { text: string; url?: string; read?: ListingRead; author?: string; where?: string; title?: string }, now: string): { state: AppState; postId: string; duplicate: boolean; leadId?: string } {
+  const url = input.url?.trim() || undefined;
+  const r = input.read ?? readListingText(input.text, url);
+  const site = siteOf(url) ?? r.site;
+  if (r.address) {
+    const dupPost = s.posts.find((p) => sameAddr(p.address, r.address) && (!p.city || !r.city || p.city.toLowerCase() === r.city.toLowerCase()));
+    if (dupPost) return { state: s, postId: dupPost.id, duplicate: true, leadId: dupPost.leadId };
+    const house = s.houses.find((h) => sameAddr(h.address, r.address) && (!h.city || !r.city || h.city.toLowerCase() === r.city.toLowerCase()));
+    const lead = house && s.leads.find((l) => l.houseId === house.id);
+    if (lead) return { state: s, postId: "", duplicate: true, leadId: lead.id };
+  }
+  const type = r.propertyType?.toLowerCase() ?? "house";
+  const title = input.title?.trim() || (r.address ? `${r.address}${r.bedrooms ? ` · ${r.bedrooms} bed ${type}` : ""}` : r.bedrooms ? `${r.bedrooms} bed ${type}` : `${r.propertyType ?? "House"} for rent`);
+  const author = input.author?.trim() || r.posterName || (r.who === "agent" ? "Agent or office" : "Owner");
+  return addPost(s, {
+    url, where: input.where?.trim() || SITE_LABEL[site], area: r.city || undefined, foundOn: today(now), title, text: input.text.trim(), author,
+    who: r.who, bedrooms: r.bedrooms, bathrooms: r.bathrooms, rent: r.rent, phone: r.phone, email: r.email,
+    site, address: r.address, city: r.city, state: r.state, zip: r.zip, sqft: r.sqft, propertyType: r.propertyType, whoFrom: r.whoFrom,
+  });
+}
+
 export function updatePost(s: AppState, id: string, patch: Partial<FbPost>): AppState {
   return { ...s, posts: s.posts.map((p) => (p.id === id ? { ...p, ...patch } : p)) };
 }
@@ -157,9 +188,19 @@ export function updatePost(s: AppState, id: string, patch: Partial<FbPost>): App
 export function savePost(s: AppState, id: string, input: { address: string; ownerName?: string; phone?: string; email?: string }, now: string): AppState {
   const p = s.posts.find((x) => x.id === id);
   if (!p || p.leadId) return s;
-  const r = addLead(s, { address: input.address, city: s.org.city, bedrooms: p.bedrooms ?? 3, askingRent: p.rent, source: "facebook", listingUrl: p.url, ownerName: input.ownerName || p.author, phone: input.phone || p.phone, email: input.email || p.email, textOk: false }, now);
-  return updatePost(r.state, id, { leadId: r.leadId, status: p.status === "messaged" ? "messaged" : "saved" });
+  // A listing from another site is a "listing" lead; its link stays on the house (House.listingUrl).
+  const source = p.site && p.site !== "facebook" ? "listing" : "facebook";
+  const r = addLead(s, { address: input.address, city: p.city || s.org.city, bedrooms: p.bedrooms ?? 3, askingRent: p.rent, source, listingUrl: p.url, ownerName: input.ownerName || p.author, phone: input.phone || p.phone, email: input.email || p.email, textOk: false }, now);
+  let state = r.state;
+  const lead = state.leads.find((l) => l.id === r.leadId);
+  if (lead && (p.state || p.zip || p.bathrooms)) {
+    state = { ...state, houses: state.houses.map((h) => (h.id === lead.houseId ? { ...h, state: h.state ?? p.state, zip: h.zip ?? p.zip, bathrooms: h.bathrooms ?? p.bathrooms, listingUrl: h.listingUrl ?? p.url } : h)) };
+  }
+  return updatePost(state, id, { leadId: r.leadId, status: p.status === "messaged" ? "messaged" : "saved" });
 }
+
+/** "Facebook", "Zillow", "Craigslist"… where a post or listing came from. */
+export const postSite = (p: Pick<FbPost, "site">) => SITE_LABEL[p.site ?? "facebook"];
 
 /** You sent the first message yourself on Facebook. */
 export function markPostMessaged(s: AppState, id: string, now: string): AppState {
@@ -167,7 +208,7 @@ export function markPostMessaged(s: AppState, id: string, now: string): AppState
   if (!p) return s;
   const lead = s.leads.find((l) => l.id === p.leadId);
   const state = updatePost(s, id, { status: "messaged" });
-  return activity(state, { at: now, kind: "note", text: `Messaged ${p.author} on Facebook about "${p.title}" (you sent it).`, personId: lead?.personId, houseId: lead?.houseId });
+  return activity(state, { at: now, kind: "note", text: `Messaged ${p.author} on ${postSite(p)} about "${p.title}" (you sent it).`, personId: lead?.personId, houseId: lead?.houseId });
 }
 
 export function addSearch(s: AppState, f: Omit<FinderSearch, "id" | "on">): AppState {

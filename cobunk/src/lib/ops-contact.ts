@@ -49,8 +49,8 @@ export function contactFacts(s: AppState, i: { leadId: string; personId: string;
 }
 
 /** Sample mode: a canned draft, marked as such. */
-export function sampleDraftFor(s: AppState, i: { leadId: string; personId: string; senderName: string; now: string; channel: DraftChannel; instruction?: string }): DraftResult {
-  return sampleDraft(contactFacts(s, i), i.channel, i.instruction);
+export function sampleDraftFor(s: AppState, i: { leadId: string; personId: string; senderName: string; now: string; channel: DraftChannel; instruction?: string; followUp?: DraftFacts["followUp"] }): DraftResult {
+  return sampleDraft({ ...contactFacts(s, i), ...(i.followUp ? { followUp: i.followUp } : {}) }, i.channel, i.instruction);
 }
 
 // ---------- why a button is off ----------

@@ -44,7 +44,7 @@ export function FinderSearches() {
         <TextField label="Area" value={area} onChange={setArea} placeholder="Westgate" />
         <button className="btn self-end" disabled={!words.trim()} onClick={() => { act((s) => addSearch(s, { words: words.trim(), where, area: area.trim() || "All areas" })); setWords(""); setArea(""); }}>Add search</button>
       </div>
-      <p className="faint text-[12.5px]">The finder extension will run these slowly in its own browser window. Until it arrives, run them yourself on Facebook and paste anything good with Paste a Facebook post.</p>
+      <p className="faint text-[12.5px]">The finder extension will run these slowly in its own browser window. Until it arrives, run them yourself on Facebook and paste anything good with Add a listing.</p>
       <h4 className="mt-2 font-bold">Account safety</h4>
       <ul className="grid gap-3 md:grid-cols-2">
         {SAFETY.map(([t, d]) => <li key={t} className="rounded-[14px] border border-[var(--line)] p-4"><b>{t}</b><p className="muted mt-1 text-[13.5px]">{d}</p></li>)}

@@ -38,6 +38,15 @@ rules_version = '2';
 // (and removes it once it's in the records). webFormCounts, webFormIps and webFormSalt are the
 // function's limits: no rule here allows them.
 //
+// Email through the company's own Resend account (functions/src/mail-model.ts). resendAccounts/{orgId}
+// (the API key and the webhook's signing secret, sealed), resendEvents/{id} (each webhook event)
+// and emulatorResend/{id} (the emulator's stand-in account) are the functions' own: no rule here
+// allows them. The team reads orgs/{orgId}/mail/status (domains, DNS records, the webhook),
+// mailboxes, emailThreads and emailMessages; only the functions write them, except that the team
+// may move a thread between folders, mark it read and link it to a lead. The inboundEmail function
+// saves each email for the lead's thread to orgs/{orgId}/inboundEmails/{id}; only the team reads it
+// (and removes it once it's on the lead's thread).
+//
 // Texts and calls (Twilio, functions/src/outreach.ts). Each company connects its own Twilio account.
 // twilioAccounts/{orgId} holds its credentials, encrypted; twilioNumbers, twilioCalls and aiCounts
 // (the daily AI limit) are the functions' own: no rule here allows any of them. The team reads
@@ -71,7 +80,7 @@ service cloud.firestore {
     function billingPath(orgId) { return /databases/$(database)/documents/orgs/$(orgId)/billing/subscription; }
 
     // Lists with their own rules below, not the generic record rule.
-    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal', 'outbox', 'stripe', 'billing', 'caseworkers', 'caseworkerInvites', 'partnerPages', 'partnerReferrals', 'webInquiries', 'twilio', 'smsContacts']; }
+    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal', 'outbox', 'stripe', 'billing', 'caseworkers', 'caseworkerInvites', 'partnerPages', 'partnerReferrals', 'webInquiries', 'twilio', 'smsContacts', 'inboundEmails', 'mail', 'mailboxes', 'emailThreads', 'emailMessages']; }
 
     // Before this request.
     function isMember(orgId) { return signedIn() && exists(memberPath(orgId, request.auth.uid)); }
@@ -374,6 +383,40 @@ service cloud.firestore {
       match /webInquiries/{id} {
         allow read, delete: if isMember(orgId);
         allow create, update: if false;
+      }
+
+      // ---------- email (the company's own Resend account) ----------
+
+      // A received email for the lead's thread, written only by the inboundEmail function.
+      match /inboundEmails/{id} {
+        allow read, delete: if isMember(orgId);
+        allow create, update: if false;
+      }
+      // Settings' view of the account (never the key: that's in resendAccounts/{orgId}), and the
+      // mailboxes. Only the functions write them; owners change mailboxes through saveMailbox.
+      match /mail/{docId} {
+        allow read: if isMember(orgId);
+        allow write: if false;
+      }
+      match /mailboxes/{id} {
+        allow read: if isMember(orgId);
+        allow write: if false;
+      }
+      // Conversations and their emails, written by the functions. The team may only move a
+      // conversation between folders, mark it read, and link it to a lead.
+      match /emailThreads/{id} {
+        allow read: if isMember(orgId);
+        allow create, delete: if false;
+        allow update: if isMember(orgId) && paidUp(orgId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['folder', 'unread', 'personId', 'leadId'])
+          && request.resource.data.folder in ['inbox', 'other', 'spam', 'done']
+          && request.resource.data.unread is int && request.resource.data.unread >= 0
+          && (!('personId' in request.resource.data) || (request.resource.data.personId is string && request.resource.data.personId.size() < 200))
+          && (!('leadId' in request.resource.data) || (request.resource.data.leadId is string && request.resource.data.leadId.size() < 200));
+      }
+      match /emailMessages/{id} {
+        allow read: if isMember(orgId);
+        allow write: if false;
       }
 
       // ---------- rent online (Stripe) ----------

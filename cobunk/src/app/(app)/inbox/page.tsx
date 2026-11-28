@@ -11,6 +11,8 @@ import type { Channel, Person } from "@/lib/types";
 import { Empty, HouseLink, PersonLink, TextField, useToast } from "@/components/ui";
 import { MailChip, MailNote } from "@/components/Email";
 import { useMail } from "@/lib/mail";
+import { alertTitle, recentAlerts } from "@/lib/inbound-email";
+import { EmailInbox } from "@/components/EmailInbox";
 
 const GROUPS: InboxGroup[] = ["all", "landlords", "caseworkers", "members", "applicants"];
 
@@ -56,14 +58,34 @@ function Inbox() {
   const pid = sel ?? params.get("p") ?? list[0]?.person.id;
   const person = state.people.find((p) => p.id === pid);
   const open = (id: string) => { setSel(id); setStarting(false); setJump(true); act((s) => markThreadRead(s, id)); };
+  const [view, setView] = useState<"people" | "email">(params.get("view") === "email" ? "email" : "people");
+  const views = (
+    <div className="flex gap-1.5" role="tablist" aria-label="Inbox view">
+      <button role="tab" aria-selected={view === "people"} className={`btn sm ${view === "people" ? "pri" : ""}`} onClick={() => setView("people")}>Conversations</button>
+      <button role="tab" aria-selected={view === "email"} className={`btn sm ${view === "email" ? "pri" : ""}`} onClick={() => setView("email")}>Email</button>
+    </div>
+  );
+  if (view === "email") {
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {views}
+          <p className="muted mr-auto text-[14px]">Email to your company&apos;s Resend address. Replies from leads also show on their conversation.</p>
+        </div>
+        <EmailInbox />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
+        {views}
         <p className="muted mr-auto text-[14px]">Email, texts and calls in one place, attached to the person and the house.</p>
         <button className="btn sm pri" onClick={() => setStarting(!starting)}>New message</button>
       </div>
       {starting ? <NewThread onPick={open} onCancel={() => setStarting(false)} /> : null}
+      <ZillowAlerts />
 
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Who">
         {GROUPS.map((g) => {
@@ -158,7 +180,7 @@ function ThreadView({ p, onDone, jump }: { p: Person; onDone: (m: string) => voi
                 {m.channel === "voicemail" || m.channel === "call" ? <span className="muted mb-1 block text-[12.5px]">{m.channel === "voicemail" ? "Voicemail" : "Call"}{m.seconds ? ` · ${duration(m.seconds)}` : ""}</span> : null}
                 {m.body}
               </div>
-              <span className={`faint mt-1 flex flex-wrap items-center gap-1.5 text-[12px] ${out ? "justify-end" : ""}`}>{CHANNEL_LABEL[m.channel]} · {when(m.at)}{out ? (m.via === "sent" ? " · from CoBunk" : m.via === "copied" ? " · you sent it" : " · logged") : m.via === "logged" ? " · you logged it" : ""}{m.mailId ? <MailChip id={m.mailId} /> : null}</span>
+              <span className={`faint mt-1 flex flex-wrap items-center gap-1.5 text-[12px] ${out ? "justify-end" : ""}`}>{CHANNEL_LABEL[m.channel]} · {when(m.at)}{out ? (m.via === "sent" ? " · from CoBunk" : m.via === "copied" ? " · you sent it" : " · logged") : m.via === "logged" ? " · you logged it" : m.channel === "email" && m.via === "received" ? " · received" : ""}{!out && m.simulated ? " · Sample" : ""}{m.mailId ? <MailChip id={m.mailId} /> : null}</span>
             </li>
           );
         })}
@@ -260,6 +282,39 @@ function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone:
         </>
       )}
     </div>
+  );
+}
+
+/** Zillow saved-search alerts received this week: their listings are New finds, not replies. */
+function ZillowAlerts() {
+  const { state } = useStore();
+  const [now] = useState(() => new Date().toISOString());
+  const alerts = recentAlerts(state, now);
+  if (!alerts.length) return null;
+  return (
+    <section className="card flex flex-col gap-3" aria-label="Zillow alerts">
+      {alerts.map((a) => (
+        <div key={a.id} className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h3 className="mr-auto text-[16px]">{alertTitle(a.added)}{a.posts.some((p) => p.sample) ? <span className="chip y ml-2 align-middle">Sample</span> : null}</h3>
+            <span className="faint text-[12px]">{when(a.at)}</span>
+            <Link className="btn sm" href="/leads/find">Open Find leads</Link>
+          </div>
+          {a.posts.length ? (
+            <ul className="flex flex-col gap-1.5 text-[13.5px]">
+              {a.posts.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-[12px] bg-[#f4f8f6] px-3 py-2">
+                  <b className="mr-auto min-w-0 break-words">{p.address ? `${p.address}${p.city ? `, ${p.city}` : ""}` : p.title}</b>
+                  <span className="muted">{[p.rent ? `$${p.rent.toLocaleString("en-US")}/mo` : "", p.bedrooms ? `${p.bedrooms} bd` : "", p.bathrooms ? `${p.bathrooms} ba` : "", p.sqft ? `${p.sqft.toLocaleString("en-US")} sqft` : ""].filter(Boolean).join(" · ")}</span>
+                  {p.url && !p.sample ? <a className="underline" href={p.url} target="_blank" rel="noreferrer noopener">Open on Zillow</a> : p.sample ? <span className="faint" title={p.url}>Sample: the link goes nowhere</span> : null}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="faint text-[13px]">{a.text}</p>}
+          <p className="faint text-[12.5px]">Check &ldquo;Listed by&rdquo; on Zillow before you send a message yourself. CoBunk doesn&apos;t open Zillow or send anything.</p>
+        </div>
+      ))}
+    </section>
   );
 }
 

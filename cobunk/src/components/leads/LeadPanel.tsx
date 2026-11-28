@@ -5,10 +5,12 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { isPlaceholder, setOwnerRecord, STAGES, type LeadRow } from "@/lib/leads";
 import { lookupAddress, useRentcast } from "@/lib/rentcast";
-import { markPostMessaged } from "@/lib/ops-grow";
+import { listingUrlOf, postMessaged, setLeadAnswer, type Answer } from "@/lib/follow-ups";
+import { OUTCOME_LABEL } from "@/lib/ops";
 import { Icon } from "@/components/Icon";
 import { ContactOwner } from "@/components/contact/ContactOwner";
 import { LandlordAnswers } from "./LandlordAnswers";
+import { CopyOpen } from "./CopyOpen";
 import { SOURCE_LABEL, fmtDate, money } from "@/components/ui";
 
 /** A lead: the deal check, where it came from, the owner on record, and reaching the owner (text, email, call). */
@@ -54,7 +56,9 @@ export function LeadPanel({ row, onDone, onDeal }: { row: LeadRow; onDone: (m: s
           {unknownOwner && !person?.phone ? (
             <p className="chip y self-start whitespace-normal">{house?.ownerRecord?.mailing ? "No phone yet. You could write to the owner's mailing address above." : "No phone yet. Look up the owner, or find them in county records."}</p>
           ) : null}
-          <ContactOwner lead={lead} house={house} onDone={onDone} />
+          <OwnerAnswer lead={lead} onDone={onDone} />
+          {/* A new answer remounts it, so it opens on what to write next (standby, money off). */}
+          <ContactOwner key={lead.status} lead={lead} house={house} onDone={onDone} />
           <LandlordAnswers />
           <div className="flex flex-wrap gap-2">
             <button className="btn gold" onClick={() => onDeal(lead.id)}>Start the deal <Icon name="arrow" size={15} strokeWidth={2.2} /></button>
@@ -67,13 +71,30 @@ export function LeadPanel({ row, onDone, onDeal }: { row: LeadRow; onDone: (m: s
         <details className="rounded-[14px] border border-[var(--line)] p-3">
           <summary className="cursor-pointer text-[14px] font-semibold">The Facebook post · {post.status === "messaged" ? "you messaged them" : "not messaged yet"}</summary>
           <blockquote className="mt-2 rounded-[12px] bg-[#f6f8f7] p-3 text-[13.5px] italic">&ldquo;{post.text}&rdquo;</blockquote>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {post.draft ? <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(post.draft!); onDone("Copied. Paste it into Facebook Messenger and send it yourself."); }}>Copy first message</button> : null}
-            {post.url ? <a className="btn sm" href={post.url} target="_blank" rel="noreferrer">Open the post</a> : null}
-            {post.status !== "messaged" ? <button className="btn sm" onClick={() => { act((s, now) => markPostMessaged(s, post.id, now)); onDone("Marked as messaged."); }}>I messaged them</button> : null}
+          <div className="mt-2 flex flex-col gap-2">
+            {post.draft ? <CopyOpen text={post.draft} url={listingUrlOf(undefined, post)} where="the post" onCopied={onDone} onSent={() => { act((s, now) => postMessaged(s, post.id, now)); onDone("Logged. Nudges are set for day 2 and day 5 if they don't answer."); }} /> : null}
+            {post.status !== "messaged" ? <button className="btn sm self-start" onClick={() => { act((s, now) => postMessaged(s, post.id, now)); onDone("Marked as messaged. Nudges are set for day 2 and day 5."); }}>I messaged them</button> : null}
           </div>
         </details>
       ) : null}
+    </div>
+  );
+}
+
+const ANSWERS: Answer[] = ["interested", "not_interested", "call_back"];
+
+/** The owner's answer, however it came: moves the lead, and closes its nudges. */
+function OwnerAnswer({ lead, onDone }: { lead: NonNullable<LeadRow["lead"]>; onDone: (m: string) => void }) {
+  const { act } = useStore();
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Their answer">
+      <span className="text-[13px] font-bold">Their answer</span>
+      {ANSWERS.map((a) => (
+        <button key={a} type="button" className={`btn sm ${lead.status === a ? "pri" : ""}`} aria-pressed={lead.status === a}
+          onClick={() => { act((s, now) => setLeadAnswer(s, lead.id, a, now)); onDone(a === "not_interested" ? "Marked Not interested. Ask about another house coming free." : a === "interested" ? "Marked Interested. Ask about money off the first month." : `Marked ${OUTCOME_LABEL[a]}.`); }}>
+          {OUTCOME_LABEL[a]}
+        </button>
+      ))}
     </div>
   );
 }

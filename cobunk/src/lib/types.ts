@@ -136,7 +136,29 @@ export type Task = {
   placementId?: ID;
   fromWorkflow?: string; // which guided step made it
   cal?: CalKind; // how it shows on the calendar
+  /** A nudge to an owner who hasn't answered a first message (lib/follow-ups.ts). */
+  followUp?: FollowUpTask;
   createdAt: ISO;
+};
+
+/** How a first message to an owner went: CoBunk's text or email, a call, a message pasted on the listing site, or Facebook. */
+export type FollowVia = "text" | "email" | "call" | "listing-message" | "facebook";
+/** Why a nudge closed without you sending it. "sent": you sent it. */
+export type FollowUpClosed = "sent" | "replied" | "answered" | "opted_out" | "gone";
+export type FollowUpTask = {
+  /** The lead, or the Facebook post when it isn't a lead yet. */
+  leadId?: ID;
+  postId?: ID;
+  /** 1 or 2: which nudge (FOLLOW_UP_DAYS). */
+  n: number;
+  /** How the first message went, and when. */
+  via: FollowVia;
+  sentAt: ISO;
+  /** The nudge drafted for it (AI, or the sample draft in sample mode), saved so it's ready to copy or send. */
+  draft?: string;
+  subject?: string;
+  closed?: FollowUpClosed;
+  closedAt?: ISO;
 };
 
 // ---------- Stage 2: launch houses, fill rooms ----------
@@ -231,6 +253,8 @@ export type Settings = {
   finder: FinderSearch[];
   /** Saved Find leads searches (RentCast). */
   rentSearches?: RentSearch[];
+  /** Find leads › Course search links: the areas and filters for one-click Zillow, Facebook and Craigslist searches. */
+  siteSearch?: SiteSearch;
   /** Owner lookups this company already paid for, by address (addressKey), so a second look is free. */
   ownerLookups?: Record<string, OwnerLookup>;
   /** What members see in the member app. */
@@ -480,6 +504,8 @@ export type Message = {
   mailId?: ID;
   seconds?: number; // calls and voicemails
   campaignId?: ID; // sent as a campaign step or announcement
+  /** Emails forwarded to the company's CoBunk address: who sent it (a listing site's relay address, say). */
+  fromEmail?: string;
 };
 
 export type MoneySettings = { graceDays: number; lateFee: number; returnedFee: number };
@@ -558,6 +584,11 @@ export type RentSearch = { id: ID; name: string; form: FindForm };
 export type OwnerLookup = { names: string[]; type?: "Individual" | "Organization"; mailing?: string; occupied?: boolean; checkedOn: string; sample?: boolean };
 
 export type FinderSearch = { id: ID; words: string; where: "marketplace" | "groups"; area: string; on: boolean };
+/** Course search links: filters as typed (numbers stay text), and where to search. */
+export type SiteFilters = { minBeds: string; minSqft: string; maxRent: string; housesOnly: boolean; ownersOnly: boolean };
+/** One area: a city and state, or a ZIP. craigslist: the site's subdomain (inlandempire); facebook: the Marketplace place in its links (sanantonio). */
+export type SearchArea = { id: ID; city: string; state: string; zip: string; craigslist?: string; facebook?: string };
+export type SiteSearch = { filters: SiteFilters; areas: SearchArea[] };
 export type FbPost = {
   id: ID;
   orgId: ID;
@@ -578,4 +609,16 @@ export type FbPost = {
   leadId?: ID;
   draft?: string;
   sample?: boolean; // sample posts link nowhere
+  /** A listing pasted from any site (Add a listing). url above is the listing's link. No site: a Facebook post. */
+  site?: "zillow" | "craigslist" | "facebook" | "hotpads" | "apartments" | "trulia" | "realtor" | "other";
+  address?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  sqft?: number;
+  propertyType?: string;
+  /** The listing's own words about who listed it ("Listed by property owner"). Empty: it didn't say. */
+  whoFrom?: string;
+  /** Filed from a Zillow saved-search alert forwarded to the company's CoBunk address (its email's id). */
+  alertId?: ID;
 };

@@ -81,7 +81,7 @@ export function leadRows(s: AppState): LeadRow[] {
     rows.push({
       key: p.id,
       stage: p.status === "skipped" ? "closed" : p.status === "messaged" ? "waiting" : "found",
-      source: "facebook",
+      source: p.site && p.site !== "facebook" ? "listing" : "facebook",
       title: p.title,
       sub: [p.area, p.where, p.bedrooms ? `${p.bedrooms} bd` : "", p.rent ? `${fmtMoney(p.rent)}/mo` : ""].filter(Boolean).join(" · "),
       rent: p.rent,
@@ -232,8 +232,8 @@ export function setOwnerRecord(s: AppState, houseId: string, owner: OwnerRecord 
 // A Facebook post you messaged before it was a lead counts once by itself.
 
 export const DAILY_GOAL = 20;
-const OUTREACH_KINDS = new Set(["call", "text", "email", "listing-message"]);
-const SENT_NOTE = /^(Text|Email|Call) to |^Messaged .+ on Facebook/;
+export const OUTREACH_KINDS = new Set(["call", "text", "email", "listing-message"]);
+export const SENT_NOTE = /^(Text|Email|Call) to |^Messaged .+ on Facebook/;
 
 /** How many owners you've reached out to today, toward 20, and which leads. */
 export function outreachToday(s: AppState, now: string): { count: number; goal: number; leadIds: string[] } {
@@ -264,8 +264,8 @@ export function outreachToday(s: AppState, now: string): { count: number; goal: 
 
 // ---------- standby ----------
 
-/** Lead stages where the owner has said yes, so asking about their next house makes sense. */
-export const canAskStandby = (stage: Stage) => stage === "interested" || stage === "deal";
+/** Lead stages where the owner has answered (yes, or no to this house), so asking about their next house makes sense. */
+export const canAskStandby = (stage: Stage) => stage === "interested" || stage === "deal" || stage === "closed";
 
 /** The standby leads that came from this lead. */
 export const standbyFrom = (s: AppState, leadId: string) => s.leads.filter((l) => l.standby?.fromLeadId === leadId);
