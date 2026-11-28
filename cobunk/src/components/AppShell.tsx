@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useStore } from "@/lib/store";
@@ -15,10 +15,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { savedAt, reset, mode, saving, error, clearError, state, billing } = useStore();
   const onBilling = pathname === "/settings/billing";
 
+  // Phones: Escape closes the menu.
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
+
   return (
     <div className="shell">
       <div className="topbar">
-        <button className="btn sm ghost !text-white" onClick={() => setMenu(true)} aria-label="Open menu">
+        <button className="btn sm ghost menu-btn !text-white" onClick={() => setMenu(true)} aria-label="Open menu" aria-expanded={menu}>
           <Icon name="menu" />
         </button>
         <Logo size={26} />

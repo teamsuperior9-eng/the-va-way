@@ -54,10 +54,10 @@ export default function TodayPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <section className="card dusk relative flex flex-wrap items-end gap-6 overflow-hidden !border-0 !p-7">
+      <section className="card dusk relative flex flex-wrap items-end gap-6 overflow-hidden !border-0 !p-5 sm:!p-7">
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-bold text-[#8fb3b0]">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
-          <h2 className="mt-1 text-[30px] text-white">{hello}, {state.org.ownerName}.</h2>
+          <h2 className="mt-1 text-[26px] text-white sm:text-[30px]">{hello}, {state.org.ownerName}.</h2>
           <p className="mt-2 text-[15px] text-[#bcd2cf]">
             {dueNow ? <><b className="text-[#ffd45e]">{dueNow} {dueNow === 1 ? "task needs" : "tasks need"} you today</b>, </> : "Nothing is overdue. "}
             {resume.length} {resume.length === 1 ? "deal is" : "deals are"} in progress and {t.total - t.filled} {t.total - t.filled === 1 ? "bed is" : "beds are"} open.
@@ -69,7 +69,7 @@ export default function TodayPage() {
         </div>
       </section>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Beds filled" value={`${t.filled}/${t.total}`} sub={`${t.houses} houses running`} />
         <Stat label="Rent this month" value={money(ms.collected)} sub={`of ${money(ms.expected)} expected`} tone="g" />
         <Stat label="Late rent" value={<Link className="no-underline" href="/money">{ms.latePeople}</Link>} sub={ms.latePeople ? `${money(ms.lateAmount)} past the grace days` : "Everyone's paid"} tone={ms.latePeople ? "r" : undefined} />
@@ -77,7 +77,7 @@ export default function TodayPage() {
       </div>
 
       <section className="card flex flex-col gap-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h3>Pick up where you left off</h3>
           <span className="faint text-[13px]">{pickUp.length > 6 ? `Showing 6 of ${pickUp.length}: ` : ""}deals, launches and placements</span>
         </div>

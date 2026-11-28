@@ -70,7 +70,7 @@ export function SignDocument({ token, viewer = "signer", compact = false }: { to
         {req.signerName ? <p className="muted text-[14px]">For {req.signerName}</p> : null}
       </header>
 
-      <section className="card whitespace-pre-wrap text-[14.5px] leading-[1.65]" aria-label="The document">{req.body}</section>
+      <section className="card whitespace-pre-wrap break-words text-[14.5px] leading-[1.65]" aria-label="The document">{req.body}</section>
 
       {req.signedAt ? (
         <section className="card flex flex-col gap-3" aria-label="Signatures">
@@ -98,7 +98,7 @@ export function SignDocument({ token, viewer = "signer", compact = false }: { to
           <h2 className="text-[18px]">Sign</h2>
           {matches === false ? <p role="alert" className="text-[13.5px] font-semibold text-[#b42318]">This text doesn&apos;t match what was sent. Don&apos;t sign it: ask {req.orgName} for a new link.</p> : null}
           <label className="flex items-start gap-2 text-[14px]">
-            <input type="checkbox" className="mt-1" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-[var(--acc)]" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
             <span>I&apos;ve read this document and agree to sign it electronically. My typed name is my signature and counts the same as signing on paper. I can ask {req.orgName} for a paper copy at any time.</span>
           </label>
           <label className="field">

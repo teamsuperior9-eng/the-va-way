@@ -26,14 +26,14 @@ export default function IntegrationsPage() {
         ))}
       </div>
       <section className="card !p-0">
-        <table className="tbl">
+        <div className="overflow-x-auto"><table className="tbl">
           <thead><tr><th>Connection</th><th>What it does</th><th>Arrives</th></tr></thead>
           <tbody>
             {rest.map((i) => (
               <tr key={i.key}><td className="font-semibold">{i.name}</td><td className="text-[13.5px]">{i.does}</td><td><span className="chip">Later</span></td></tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </section>
     </div>
   );

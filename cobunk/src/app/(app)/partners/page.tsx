@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { addDays, dayString } from "@/lib/ops";
 import { AGENCY_CALL_LABEL, addAgency, addCaseworker, updateAgency } from "@/lib/ops-fill";
@@ -16,6 +16,12 @@ export default function PartnersPage() {
   const { state } = useStore();
   const toast = useToast();
   const [sel, setSel] = useState<string | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  // Below the two-column layout the agency's panel sits under the table, so bring it into view.
+  const pick = (id: string) => {
+    setSel(id);
+    if (window.matchMedia("(max-width: 1279px)").matches) requestAnimationFrame(() => panel.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }));
+  };
   const [adding, setAdding] = useState(false);
   const [announce, setAnnounce] = useState(false);
   const order: AgencyKind[] = ["government", "health", "nonprofit", "jobs", "faith"];
@@ -58,7 +64,7 @@ export default function PartnersPage() {
       {adding ? <AddAgency onDone={(id) => { setAdding(false); setSel(id); }} /> : null}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="card !p-0">
+        <section className="card overflow-x-auto !p-0">
           <table className="tbl">
             <thead><tr><th>Agency</th><th className="hidden md:table-cell">Who you talk to</th><th>Provider list</th><th className="hidden lg:table-cell">Last call</th><th>Referrals</th></tr></thead>
             <tbody>
@@ -68,7 +74,7 @@ export default function PartnersPage() {
                 return (
                   <tr key={x.id} className={sel === x.id ? "sel" : ""}>
                     <td>
-                      <button className="text-left font-semibold underline decoration-[#cfe0d8] underline-offset-4" onClick={() => setSel(x.id)}>{x.name}</button>
+                      <button className="text-left font-semibold underline decoration-[#cfe0d8] underline-offset-4" onClick={() => pick(x.id)}>{x.name}</button>
                       <span className="faint block text-[12px]">{KIND_LABEL[x.kind]}{x.area ? ` · ${x.area}` : ""}</span>
                     </td>
                     <td className="hidden text-[13.5px] md:table-cell">{x.contactRole}<span className="faint block text-[12px]">{cws ? `${cws} caseworker${cws === 1 ? "" : "s"}` : "No caseworkers yet"}</span></td>
@@ -83,7 +89,7 @@ export default function PartnersPage() {
           <p className="faint px-4 py-3 text-[12.5px]">Government agencies are listed first. They refer more often, and their clients usually have steady income.</p>
         </section>
 
-        <aside className="xl:sticky xl:top-6 xl:self-start">
+        <aside ref={panel} className="scroll-mt-16 xl:sticky xl:top-6 xl:self-start">
           {a ? <AgencyPanel a={a} onClose={() => setSel(null)} /> : (
             <div className="card flex flex-col gap-2">
               <h3>Pick an agency</h3>

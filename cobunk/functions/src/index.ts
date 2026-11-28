@@ -205,7 +205,7 @@ export const lookupOwner = onCall({ secrets: [RENTCAST_API_KEY], maxInstances: 5
 
 const STRIPE_SECRET_KEY = defineSecret("STRIPE_SECRET_KEY");
 const STRIPE_WEBHOOK_SECRET = defineSecret("STRIPE_WEBHOOK_SECRET");
-const APP_ORIGINS = defineString("APP_ORIGINS", { default: "https://cobunk.com,https://cobunk-app.web.app", description: "Comma-separated addresses the app runs at. Stripe only sends people back to these." });
+const APP_ORIGINS = defineString("APP_ORIGINS", { default: "https://app.cobunk.com,https://cobunk.com,https://cobunk-app.web.app", description: "Comma-separated addresses the app runs at. Stripe only sends people back to these." });
 
 const stripeKey = () => (emulated() ? "" : STRIPE_SECRET_KEY.value());
 const origins = () => (emulated() ? `${APP_ORIGINS.value()},http://localhost:3100,http://127.0.0.1:3100` : APP_ORIGINS.value());

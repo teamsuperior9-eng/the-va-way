@@ -96,7 +96,7 @@ function Team() {
             <h3>Your team</h3>
             <p className="muted text-[14px]">Everyone signs in with their own email and works in {state.org.name} live.</p>
           </div>
-          <table className="tbl">
+          <div className="overflow-x-auto"><table className="tbl">
             <thead><tr><th>Name</th><th className="hidden md:table-cell">Email</th><th>Role</th><th /></tr></thead>
             <tbody>
               {team.members.map((m) => {
@@ -126,7 +126,7 @@ function Team() {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
           {owner && owners === 1 ? <p className="faint px-5 pb-4 text-[12.5px]">You&apos;re the only owner. Make someone else an owner too, so the company is never locked out.</p> : null}
         </section>
 

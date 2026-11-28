@@ -23,7 +23,7 @@ export default function AlertsPage() {
           <h3>Alert rules</h3>
           <p className="muted text-[14px]">Who hears about what, how and when.</p>
         </div>
-        <table className="tbl">
+        <div className="overflow-x-auto"><table className="tbl">
           <thead><tr><th>Alert</th><th className="hidden md:table-cell">Who</th>{CH.map((c) => <th key={c.k}>{c.label}</th>)}</tr></thead>
           <tbody>
             {st.alerts.map((a) => (
@@ -38,7 +38,7 @@ export default function AlertsPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <p className="faint px-5 py-3 text-[12.5px]">Today shows every alert now. Email and text delivery arrive with cloud accounts; these choices are saved for then.</p>
       </section>
 

@@ -36,14 +36,14 @@ export function PartnerPortal({ page, onSend, pending = [], top }: { page: Partn
 
   return (
     <div className="overflow-hidden rounded-[22px] border border-[var(--line)] bg-[#fbfaf6]">
-      <header className="flex flex-wrap items-center gap-3 bg-[#14252e] px-6 py-4 text-white">
+      <header className="flex flex-wrap items-center gap-3 bg-[#14252e] px-4 py-4 text-white sm:px-6">
         <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-[var(--gold)] font-extrabold text-[#4a3300]">{page.orgName[0]}</span>
         <div className="flex-1"><b className="h block text-[16px] text-white">{page.orgName}</b><span className="text-[12px] text-[#8fb3b0]">Partner portal</span></div>
         <span className="text-[12.5px] text-[#cfe3df]">{page.name}{page.company ? ` · ${page.company}` : ""}</span>
         {top}
       </header>
 
-      <div className="grid gap-6 p-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid gap-6 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <section className="flex flex-col gap-4">
           <div>
             <h2 className="text-[22px]">Open beds</h2>
@@ -83,7 +83,7 @@ export function PartnerPortal({ page, onSend, pending = [], top }: { page: Partn
           </div>
         </section>
 
-        <section className="flex flex-col gap-3 rounded-[18px] border border-[var(--line)] bg-white p-5">
+        <section className="flex flex-col gap-3 rounded-[18px] border border-[var(--line)] bg-white p-4 sm:p-5">
           <h3>Refer a client</h3>
           <div className="grid grid-cols-2 gap-3">
             <TextField label="Client first name" value={f.first} onChange={(v) => setF({ ...f, first: v })} required />
@@ -101,7 +101,7 @@ export function PartnerPortal({ page, onSend, pending = [], top }: { page: Partn
           <button className="btn pri" disabled={busy || !!problem} onClick={send}>{busy ? "Sending…" : "Send referral"}</button>
         </section>
       </div>
-      <div className="faint px-6 pb-4 text-[12px]">Powered by CoBunk</div>
+      <div className="faint px-4 pb-4 text-[12px] sm:px-6">Powered by CoBunk</div>
     </div>
   );
 }
