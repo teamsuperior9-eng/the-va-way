@@ -60,13 +60,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const { db } = firebase();
+    // Your companies come first. The other lookups (invites, the member app, the partner portal)
+    // can't take them away: if one fails, it counts as none, and you still get into your company.
+    const extra = <T,>(p: Promise<T[]>): Promise<T[]> => p.catch((e: unknown) => { console.warn("CoBunk sign-in lookup failed", e); return []; });
     const [ms, inv, hs, minv, ph, pinv] = await Promise.all([
       myMemberships(db, u.uid),
-      u.email ? myInvites(db, u.email) : Promise.resolve([]),
-      myHomes(db, u.uid),
-      u.email ? myResidentInvites(db, u.email) : Promise.resolve([]),
-      myPartnerHomes(db, u.uid),
-      u.email ? myCaseworkerInvites(db, u.email) : Promise.resolve([]),
+      u.email ? extra(myInvites(db, u.email)) : Promise.resolve([]),
+      extra(myHomes(db, u.uid)),
+      u.email ? extra(myResidentInvites(db, u.email)) : Promise.resolve([]),
+      extra(myPartnerHomes(db, u.uid)),
+      u.email ? extra(myCaseworkerInvites(db, u.email)) : Promise.resolve([]),
     ]);
     setMemberships(ms);
     setInvites(inv);
