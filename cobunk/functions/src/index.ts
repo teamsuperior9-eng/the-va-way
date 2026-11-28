@@ -711,10 +711,11 @@ export { connectTwilio, disconnectTwilio, draftOutreach, emailOwner, sendText, s
 //   resendSetup, saveMailbox         domains, receiving, the webhook ("Set it up for me") and mailboxes
 //   inboundEmail                     Resend's webhook, ?org=<orgId>: email in, delivery of email out. Never replies.
 //   retryMailEvents                  every 10 minutes: webhook events that failed, with backoff
-//   sendEmailReply                   one reply, sent when a person presses Send
+//   sendEmail                        a new email, reply, reply all or forward, sent when a person presses Send
+//   sendEmailReply                   the first version's reply (older app builds)
 export { connectResend, disconnectResend, resendSetup, saveMailbox } from "./mail-account";
 export { inboundEmail, retryMailEvents } from "./mail-inbound";
-export { sendEmailReply } from "./mail-reply";
+export { sendEmail, sendEmailReply } from "./mail-reply";
 
 // ---------- reading a pasted rental listing (listing.ts) ----------
 //   readListing      Gemini reads a listing a team member copied from Zillow, Craigslist, Facebook or anywhere

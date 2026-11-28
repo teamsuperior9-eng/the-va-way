@@ -44,9 +44,10 @@ export const MAIL_LIMITS = { subject: 300, text: 20_000, snippet: 160, reference
 export const WEBHOOK_EVENTS = ["email.received", "email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed", "email.delivery_delayed"] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
-export type MailFolder = "inbox" | "other" | "spam" | "done";
+export type MailFolder = "inbox" | "sent" | "other" | "spam" | "done";
 export const FOLDERS: { id: MailFolder; label: string }[] = [
   { id: "inbox", label: "Inbox" },
+  { id: "sent", label: "Sent" },
   { id: "other", label: "Other" },
   { id: "spam", label: "Spam" },
   { id: "done", label: "Done" },
@@ -135,6 +136,8 @@ export type EmailMessageDoc = {
   fromName?: string;
   to: string[];
   cc?: string[];
+  /** Sent mail only: blind copies, kept so the team can see who got it. */
+  bcc?: string[];
   subject: string;
   /** Plain text, quoted history kept for the reader. HTML is never stored or shown. */
   text: string;
@@ -375,4 +378,96 @@ export const snippetOf = (text: string) => text.replace(/\s+/g, " ").trim().slic
 export function retryDelay(attempts: number): number | null {
   const mins = [1, 5, 30, 120, 360][attempts - 1];
   return mins === undefined ? null : mins * 60_000;
+}
+
+// ---------- writing: Compose, Reply, Reply all, Forward (like Cycle Leads' composer) ----------
+
+export type ComposeMode = "new" | "reply" | "replyAll" | "forward";
+export const COMPOSE_MODES: ComposeMode[] = ["new", "reply", "replyAll", "forward"];
+
+/** Addresses typed in a To, Cc or Bcc box: split on commas, semicolons and spaces, checked, no repeats. */
+export function splitAddresses(raw: string | string[] | undefined): { ok: string[]; bad: string[] } {
+  const parts = (Array.isArray(raw) ? raw : (raw ?? "").split(/[,;\s]+/)).map((x) => String(x).trim()).filter(Boolean);
+  const ok: string[] = [];
+  const bad: string[] = [];
+  for (const p of parts) {
+    const { email } = parseAddress(p);
+    if (!email) bad.push(p);
+    else if (!ok.includes(email)) ok.push(email);
+  }
+  return { ok, bad };
+}
+
+/**
+ * Who a Reply or Reply all goes to, from the stored email being answered. Reply: their Reply-To,
+ * else the sender. Reply all: that, plus everyone else on To and Cc, without the company's own
+ * addresses (any mailbox, any address on a receiving domain, any thread-tagged route).
+ */
+export function replyRecipients(parent: Pick<EmailMessageDoc, "from" | "replyTo" | "to" | "cc">, mode: "reply" | "replyAll", ours: string[], ourDomains: string[]): { to: string[]; cc: string[] } {
+  const own = (a: string) => {
+    const base = baseAddress(a);
+    return !base || ours.includes(base) || ourDomains.some((d) => base.endsWith(`@${d}`));
+  };
+  const first = parseAddress(parent.replyTo || parent.from).email;
+  const to = first && !own(first) ? [first] : [];
+  if (mode === "reply") return { to, cc: [] };
+  const others = [...parent.to, ...(parent.cc ?? [])].map((a) => parseAddress(a).email).filter((a) => a && !own(a) && !to.includes(a));
+  return { to, cc: [...new Set(others)] };
+}
+
+/**
+ * The email a Reply, Reply all or Forward answers: the newest one from them; when they haven't
+ * written yet (an email the team sent), the team's newest one, so a follow-up stays in the thread.
+ * A forward takes the newest email of either side. Spam is never answered.
+ */
+export function answerParent<M extends Pick<EmailMessageDoc, "dir" | "spam" | "at">>(msgs: M[], mode: ComposeMode): M | undefined {
+  if (mode === "new") return undefined;
+  const rev = [...msgs].sort((a, b) => b.at.localeCompare(a.at));
+  if (mode === "forward") return rev.find((m) => !m.spam);
+  return rev.find((m) => m.dir === "in" && !m.spam) ?? rev.find((m) => m.dir === "out");
+}
+
+/** Who an answer goes to: replyRecipients for their email; for a follow-up to the team's own email, the same people again. */
+export function answerRecipients(parent: Pick<EmailMessageDoc, "dir" | "from" | "replyTo" | "to" | "cc">, mode: "reply" | "replyAll", ours: string[], ourDomains: string[]): { to: string[]; cc: string[] } {
+  if (parent.dir === "out") return { to: [...parent.to], cc: mode === "replyAll" ? [...(parent.cc ?? [])] : [] };
+  return replyRecipients(parent, mode, ours, ourDomains);
+}
+
+export const forwardSubject = (subject: string) => `Fwd: ${stripReplyPrefixes(subject) || "(no subject)"}`.slice(0, MAIL_LIMITS.subject);
+
+const quoteWhen = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+};
+
+/** The earlier email under a reply or a forward, added on the server from what was stored (plain text). */
+export function quoteOf(parent: Pick<EmailMessageDoc, "from" | "fromName" | "to" | "subject" | "text" | "at">, mode: ComposeMode): string {
+  if (mode === "new") return "";
+  const who = parent.fromName ? `${parent.fromName} <${parent.from}>` : parent.from;
+  const body = parent.text.slice(0, 8000);
+  if (mode === "forward") {
+    return ["", "", "---------- Forwarded message ----------", `From: ${who}`, `Date: ${quoteWhen(parent.at)}`, `Subject: ${parent.subject}`, `To: ${parent.to.join(", ")}`, "", body].join("\n");
+  }
+  return ["", "", `On ${quoteWhen(parent.at)}, ${who} wrote:`, ...body.split("\n").map((l) => `> ${l}`)].join("\n");
+}
+
+/** A new conversation's id, from the request id, so pressing Send twice makes one thread. */
+export function newThreadId(requestId: string): string {
+  const base = requestId.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 32);
+  return `t-${base.padEnd(8, "0")}`;
+}
+
+export type ComposeInput = { mode: ComposeMode; to: string[]; cc: string[]; bcc: string[]; subject: string; text: string };
+
+/** Why this email can't be sent yet, or null. Checked in the app and again on the server. */
+export function composeProblem(c: ComposeInput, bad: string[] = []): string | null {
+  if (bad.length) return `Not an email address: ${bad.slice(0, 3).join(", ")}`;
+  const all = c.to.length + c.cc.length + c.bcc.length;
+  if (!all) return "Add who to send it to.";
+  if (all > MAIL_LIMITS.to) return `Send to ${MAIL_LIMITS.to} people at most.`;
+  if (!c.subject.trim()) return "Add a subject.";
+  if (c.subject.length > MAIL_LIMITS.subject) return `Keep the subject under ${MAIL_LIMITS.subject} characters.`;
+  if (!c.text.trim() && c.mode !== "forward") return "Write your message first.";
+  if (c.text.length > MAIL_LIMITS.text) return `Keep it under ${MAIL_LIMITS.text.toLocaleString()} characters.`;
+  return null;
 }

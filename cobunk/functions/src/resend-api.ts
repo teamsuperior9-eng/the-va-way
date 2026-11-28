@@ -16,6 +16,8 @@ export class ResendError extends Error {
 export type ResendReceived = {
   from?: string;
   to?: string[];
+  /** Copied recipients (the webhook's data.cc), kept so Reply all reaches them. */
+  cc?: string[];
   subject?: string;
   text?: string | null;
   html?: string | null;
@@ -27,7 +29,7 @@ export type ResendReceived = {
   authentication?: { spf?: string; dkim?: string; dmarc?: string } | null;
 };
 
-export type SendInput = { from: string; to: string[]; subject: string; text: string; replyTo?: string; headers?: Record<string, string> };
+export type SendInput = { from: string; to: string[]; cc?: string[]; bcc?: string[]; subject: string; text: string; replyTo?: string; headers?: Record<string, string> };
 export type RawWebhook = { id?: string; endpoint?: string; events?: string[]; status?: string };
 
 export interface ResendClient {
@@ -89,7 +91,7 @@ export function liveClient(key: string): ResendClient {
     },
     async send(e, idempotencyKey) {
       const r = await call<{ id?: string }>(key, "POST", "/emails", {
-        from: e.from, to: e.to, subject: e.subject, text: e.text, ...(e.replyTo ? { reply_to: e.replyTo } : {}), ...(e.headers && Object.keys(e.headers).length ? { headers: e.headers } : {}),
+        from: e.from, to: e.to, ...(e.cc?.length ? { cc: e.cc } : {}), ...(e.bcc?.length ? { bcc: e.bcc } : {}), subject: e.subject, text: e.text, ...(e.replyTo ? { reply_to: e.replyTo } : {}), ...(e.headers && Object.keys(e.headers).length ? { headers: e.headers } : {}),
       }, { "Idempotency-Key": idempotencyKey });
       return String(r.id ?? "");
     },

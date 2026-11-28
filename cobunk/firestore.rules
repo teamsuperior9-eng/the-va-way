@@ -409,7 +409,7 @@ service cloud.firestore {
         allow create, delete: if false;
         allow update: if isMember(orgId) && paidUp(orgId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['folder', 'unread', 'personId', 'leadId'])
-          && request.resource.data.folder in ['inbox', 'other', 'spam', 'done']
+          && request.resource.data.folder in ['inbox', 'sent', 'other', 'spam', 'done']
           && request.resource.data.unread is int && request.resource.data.unread >= 0
           && (!('personId' in request.resource.data) || (request.resource.data.personId is string && request.resource.data.personId.size() < 200))
           && (!('leadId' in request.resource.data) || (request.resource.data.leadId is string && request.resource.data.leadId.size() < 200));

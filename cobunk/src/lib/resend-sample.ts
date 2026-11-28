@@ -5,7 +5,9 @@
 import type { AppState } from "./types";
 import { sampleAlert, sampleInbound } from "./inbound-email";
 import type { InboundEmailDoc } from "../../functions/src/inbound";
-import { replySubject, snippetOf, type EmailMessageDoc, type EmailThreadDoc, type MailboxDoc, type MailStatusDoc } from "../../functions/src/mail-model";
+import {
+  answerParent, forwardSubject, newThreadId, quoteOf, replySubject, snippetOf, type ComposeMode, type EmailMessageDoc, type EmailThreadDoc, type MailboxDoc, type MailStatusDoc,
+} from "../../functions/src/mail-model";
 
 export const SAMPLE_DOMAIN = "sunrise-sample.test";
 export const SAMPLE_ROUTE = "replies@sample0123.resend.app";
@@ -92,4 +94,25 @@ export function sampleReply(t: EmailThreadDoc, from: MailboxDoc, to: string, tex
     id: `out-${id}`, orgId: t.orgId, threadId: t.id, dir: "out", from: from.address, fromName: from.name, to: [to], subject: replySubject(t.subject),
     text, attachments: [], at: now, status: "sending", sentBy: "You", sample: true,
   };
+}
+
+/**
+ * Sample mode's Compose, Reply, Reply all and Forward: recorded in this browser only, never sent.
+ * Built the way the server builds a real one (mail-reply.ts): the earlier email quoted under it,
+ * a new conversation in Sent for a new email.
+ */
+export function sampleSend(orgId: string, e: { mode: ComposeMode; thread?: EmailThreadDoc; mailbox?: MailboxDoc; to: string[]; cc: string[]; bcc: string[]; subject: string; text: string; requestId: string }, threadMsgs: EmailMessageDoc[], now: string): { thread: EmailThreadDoc; message: EmailMessageDoc } {
+  const from = e.mailbox!;
+  const parent = answerParent(threadMsgs, e.mode);
+  const subject = e.subject.trim() || (parent ? (e.mode === "forward" ? forwardSubject(parent.subject) : replySubject(parent.subject)) : "");
+  const threadId = e.thread?.id ?? newThreadId(e.requestId);
+  const message: EmailMessageDoc = {
+    id: `out-${e.requestId}`, orgId, threadId, dir: "out", from: from.address, fromName: from.name, to: e.to, ...(e.cc.length ? { cc: e.cc } : {}), ...(e.bcc.length ? { bcc: e.bcc } : {}),
+    subject, text: parent ? `${e.text}${quoteOf(parent, e.mode)}` : e.text, attachments: [], at: now, status: "sending", sentBy: "You", sample: true,
+  };
+  const people = [...new Set([...(e.thread?.people ?? []), ...e.to, ...e.cc])];
+  const thread: EmailThreadDoc = e.thread
+    ? { ...e.thread, lastAt: now, lastFrom: from.address, lastFromName: from.name, snippet: snippetOf(e.text || message.text), count: e.thread.count + 1, unread: 0, people, folder: e.thread.folder === "spam" || e.thread.folder === "sent" ? e.thread.folder : "inbox" }
+    : { id: threadId, orgId, subject, folder: "sent", unread: 0, count: 1, lastAt: now, lastFrom: from.address, lastFromName: from.name, snippet: snippetOf(e.text), people, mailboxId: from.id, sample: true };
+  return { thread, message };
 }

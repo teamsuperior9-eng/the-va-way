@@ -270,3 +270,43 @@ describe("sendEmailReply", () => {
     expect(await read("orgs", ORG, "emailMessages", "out-req-00000001")).toMatchObject({ status: "delivered", messageId: "out1@resend.test" });
   });
 });
+
+describe("sendEmail: Compose, Reply all and Forward", () => {
+  it("sends a new email as its own conversation in Sent, once per press", async () => {
+    await ready();
+    const data = { orgId: ORG, mode: "new", to: ["owner@oak.test"], cc: [], bcc: ["boss@sunrisehomes.test"], subject: "Company lease for 9 Elm", text: "Hi, is 9 Elm still open?", requestId: "req-new-0001" };
+    expect((await call("sendEmail", va.token, { ...data, to: [], bcc: [] })).error?.message).toBe("Add who to send it to.");
+    expect((await call("sendEmail", va.token, { ...data, to: ["nope"] })).error?.message).toBe("Not an email address: nope");
+    expect((await call("sendEmail", va.token, { ...data, mode: "spam-everyone" })).error?.status).toBe("INVALID_ARGUMENT");
+    const r = await call("sendEmail", va.token, data);
+    expect(r.result).toMatchObject({ id: "out-req-new-0001", status: "sending" });
+    expect((await call("sendEmail", va.token, data)).result?.id).toBe("out-req-new-0001");
+    const sent = ((await fake(KEY))?.sent ?? []).filter((s) => s.subject === "Company lease for 9 Elm");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: ["owner@oak.test"], bcc: ["boss@sunrisehomes.test"] });
+    const threadId = String(r.result?.threadId);
+    expect(await read("orgs", ORG, "emailThreads", threadId)).toMatchObject({ folder: "sent", subject: "Company lease for 9 Elm", people: ["owner@oak.test"], count: 1 });
+  });
+
+  it("replies to everyone, and forwards with the email underneath", async () => {
+    await ready();
+    const first = received({ to: [ROUTE, "pat@partner.test"], cc: ["kim@owner.test"], from: "lou@owner.test", message_id: "<lou1@owner.test>", subject: "Viewing", headers: {} });
+    await webhook(first.event);
+    const { threadId } = (await read("orgs", ORG, "emailMessages", `in-${first.emailId}`)) as { threadId: string };
+    const all = await call("sendEmail", va.token, { orgId: ORG, mode: "replyAll", threadId, text: "Saturday at 10 works.", requestId: "req-all-0001" });
+    expect(all.result?.threadId).toBe(threadId);
+    const fwd = await call("sendEmail", va.token, { orgId: ORG, mode: "forward", threadId, to: ["va@sunrisehomes.test"], text: "", requestId: "req-fwd-0001" });
+    expect(fwd.result?.threadId).toBe(threadId);
+    const sent = (await fake(KEY))?.sent ?? [];
+    const re = sent.find((s) => s.subject === "Re: Viewing") as { to: string[]; cc?: string[]; headers?: Record<string, string>; text?: string };
+    expect(re).toMatchObject({ to: ["lou@owner.test"], cc: ["pat@partner.test", "kim@owner.test"], headers: { "In-Reply-To": "<lou1@owner.test>" } });
+    expect(re.text).toContain("> Still available.");
+    const fw = sent.find((s) => s.subject === "Fwd: Viewing") as { to: string[]; headers?: Record<string, string>; text?: string };
+    expect(fw.to).toEqual(["va@sunrisehomes.test"]);
+    expect(fw.headers ?? {}).not.toHaveProperty("In-Reply-To");
+    // Like Gmail, Forward sends the newest email in the conversation (here the reply above), earlier ones quoted inside it.
+    expect(fw.text).toContain("---------- Forwarded message ----------\nFrom: Sunrise Homes <ana@sunrisehomes.test>");
+    expect(fw.text).toContain("> Still available.");
+    expect(await read("orgs", ORG, "emailThreads", threadId)).toMatchObject({ count: 3, unread: 0 });
+  });
+});
