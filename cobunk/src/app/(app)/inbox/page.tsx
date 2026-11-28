@@ -72,7 +72,7 @@ function Inbox() {
           {views}
           <p className="muted mr-auto text-[14px]">Email to your company&apos;s Resend address. Replies from leads also show on their conversation.</p>
         </div>
-        <EmailInbox />
+        <EmailInbox compose={params.get("compose") ?? undefined} />
       </div>
     );
   }

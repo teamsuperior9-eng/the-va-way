@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   WEBHOOK_EVENTS, baseAddress, checklist, findMailbox, friendlyResend, isRootDomain, messageIdsIn, nextStatus, normalizeMessageId, okResendKey, okSigningSecret,
   receivingName, receivingRecords, replyHeaders, replySubject, replyToFor, retryDelay, sendingRecords, suspicious, tagged, threadTokenOf, toDomain, verifyTokenIn,
-  webhookEndpoint, webhookPlan, type MailboxDoc,
+  webhookEndpoint, webhookPlan, composeProblem, forwardSubject, newThreadId, quoteOf, replyRecipients, splitAddresses, type MailboxDoc,
 } from "./mail-model";
 
 const box = (x: Partial<MailboxDoc>): MailboxDoc => ({ id: "mb-1", kind: "identity", address: "ana@sunrise.test", domain: "sunrise.test", createdAt: "2026-11-28T00:00:00.000Z", ...x });
@@ -132,5 +132,45 @@ describe("spam, verify codes, delivery, retries", () => {
   it("backs off, then gives up", () => {
     expect([1, 2, 3, 4, 5].map(retryDelay)).toEqual([60_000, 300_000, 1_800_000, 7_200_000, 21_600_000]);
     expect(retryDelay(6)).toBeNull();
+  });
+});
+
+describe("writing email: Compose, Reply, Reply all, Forward", () => {
+  const parent = {
+    from: "lou@owner.test", replyTo: "", to: ["team@sunrise.test", "pat@partner.test"], cc: ["in+t_t-abc12345@abc123.resend.app", "kim@owner.test"],
+    fromName: "Lou", subject: "Re: 77 Oak Ct", text: "Saturday works.\nBring the lease.", at: "2026-11-28T15:00:00.000Z",
+  };
+  it("splits typed addresses, keeps the good ones once and names the bad ones", () => {
+    expect(splitAddresses("a@x.test, b@x.test;A@X.test  nope")).toEqual({ ok: ["a@x.test", "b@x.test"], bad: ["nope"] });
+    expect(splitAddresses(["Lou <lou@owner.test>"]).ok).toEqual(["lou@owner.test"]);
+    expect(splitAddresses("")).toEqual({ ok: [], bad: [] });
+  });
+  it("replies to the sender, or to everyone but the company's own addresses", () => {
+    const ours = ["team@sunrise.test"];
+    expect(replyRecipients(parent, "reply", ours, ["abc123.resend.app"])).toEqual({ to: ["lou@owner.test"], cc: [] });
+    expect(replyRecipients(parent, "replyAll", ours, ["abc123.resend.app"])).toEqual({ to: ["lou@owner.test"], cc: ["pat@partner.test", "kim@owner.test"] });
+    expect(replyRecipients({ ...parent, replyTo: "a1b2@convo.zillow.com" }, "reply", ours, []).to).toEqual(["a1b2@convo.zillow.com"]);
+  });
+  it("quotes the earlier email under a reply, and adds it under a forward", () => {
+    expect(quoteOf(parent, "reply")).toContain("Lou <lou@owner.test> wrote:\n> Saturday works.\n> Bring the lease.");
+    expect(quoteOf(parent, "forward")).toContain("---------- Forwarded message ----------\nFrom: Lou <lou@owner.test>");
+    expect(quoteOf(parent, "new")).toBe("");
+    expect(forwardSubject("Re: 77 Oak Ct")).toBe("Fwd: 77 Oak Ct");
+  });
+  it("makes one conversation per Send press", () => {
+    const id = newThreadId("3F2a-9C1d-ffff-0000");
+    expect(id).toBe(newThreadId("3F2a-9C1d-ffff-0000"));
+    expect(id).toMatch(/^t-[a-z0-9]{8,40}$/);
+    expect(newThreadId("ab-12")).toMatch(/^t-[a-z0-9]{8,40}$/);
+  });
+  it("says why it can't be sent yet", () => {
+    const c = { mode: "new" as const, to: ["a@x.test"], cc: [], bcc: [], subject: "Lease", text: "Hi" };
+    expect(composeProblem(c)).toBeNull();
+    expect(composeProblem({ ...c, to: [] })).toBe("Add who to send it to.");
+    expect(composeProblem({ ...c, subject: " " })).toBe("Add a subject.");
+    expect(composeProblem({ ...c, text: "" })).toBe("Write your message first.");
+    expect(composeProblem({ ...c, mode: "forward", text: "" })).toBeNull();
+    expect(composeProblem(c, ["nope"])).toBe("Not an email address: nope");
+    expect(composeProblem({ ...c, to: Array.from({ length: 11 }, (_, i) => `p${i}@x.test`) })).toBe("Send to 10 people at most.");
   });
 });

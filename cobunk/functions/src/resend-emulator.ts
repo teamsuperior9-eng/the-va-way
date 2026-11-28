@@ -14,7 +14,7 @@ import { ResendError, type RawWebhook, type ResendClient } from "./resend-api";
 
 export const emulatorWebhookSecret = (endpoint: string) => `whsec_${createHash("sha256").update(`cobunk-emulator-webhook|${endpoint}`).digest("base64")}`;
 
-type State = { domains: MailDomain[]; webhooks: RawWebhook[]; sent: { id: string; from: string; to: string[]; subject: string; replyTo?: string; headers?: Record<string, string>; key: string }[] };
+type State = { domains: MailDomain[]; webhooks: RawWebhook[]; sent: { id: string; from: string; to: string[]; cc?: string[]; bcc?: string[]; subject: string; text?: string; replyTo?: string; headers?: Record<string, string>; key: string }[] };
 
 const RECORDS: DnsRecord[] = [
   { record: "SPF", name: "send", type: "MX", value: "feedback-smtp.us-east-1.amazonses.com", priority: 10, ttl: "Auto", status: "verified" },
@@ -86,7 +86,7 @@ export function emulatorClient(key: string): ResendClient {
       const s = await load();
       const id = `emu-${createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 20)}`;
       // Like Resend's Idempotency-Key: the same key sends once.
-      if (!s.sent.some((x) => x.id === id)) s.sent.push({ id, from: e.from, to: e.to, subject: e.subject, ...(e.replyTo ? { replyTo: e.replyTo } : {}), ...(e.headers ? { headers: e.headers } : {}), key: idempotencyKey });
+      if (!s.sent.some((x) => x.id === id)) s.sent.push({ id, from: e.from, to: e.to, ...(e.cc?.length ? { cc: e.cc } : {}), ...(e.bcc?.length ? { bcc: e.bcc } : {}), subject: e.subject, text: e.text, ...(e.replyTo ? { replyTo: e.replyTo } : {}), ...(e.headers ? { headers: e.headers } : {}), key: idempotencyKey });
       await save(s);
       return id;
     },

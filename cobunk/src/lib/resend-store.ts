@@ -17,11 +17,11 @@ import { friendly } from "./stripe";
 import { useStore } from "./store";
 import { queueSampleIntake } from "./inbound-store";
 import { sampleAlert, sampleInbound } from "./inbound-email";
-import { SAMPLE_DOMAIN, SAMPLE_ROUTE, sampleBoxes, sampleMail, sampleReply, sampleStatus } from "./resend-sample";
+import { SAMPLE_DOMAIN, SAMPLE_ROUTE, sampleBoxes, sampleMail, sampleReply, sampleSend, sampleStatus } from "./resend-sample";
 import type { AppState } from "./types";
 import type { InboundEmailDoc } from "../../functions/src/inbound";
 import {
-  okResendKey, receivingName, snippetOf, type EmailMessageDoc, type EmailThreadDoc, type MailboxDoc, type MailFolder, type MailStatusDoc,
+  okResendKey, receivingName, snippetOf, type ComposeMode, type EmailMessageDoc, type EmailThreadDoc, type MailboxDoc, type MailFolder, type MailStatusDoc,
 } from "../../functions/src/mail-model";
 
 const KEY = "cobunk:resend:sample";
@@ -235,7 +235,7 @@ export function useEmailMessages(threadId: string | null) {
 
 export type FolderCounts = Record<MailFolder, { all: number; unread: number }>;
 export function folderCounts(threads: EmailThreadDoc[]): FolderCounts {
-  const c: FolderCounts = { inbox: { all: 0, unread: 0 }, other: { all: 0, unread: 0 }, spam: { all: 0, unread: 0 }, done: { all: 0, unread: 0 } };
+  const c: FolderCounts = { inbox: { all: 0, unread: 0 }, sent: { all: 0, unread: 0 }, other: { all: 0, unread: 0 }, spam: { all: 0, unread: 0 }, done: { all: 0, unread: 0 } };
   for (const t of threads) { c[t.folder].all += 1; c[t.folder].unread += t.unread ? 1 : 0; }
   return c;
 }
@@ -258,3 +258,35 @@ export function useSendReply() {
     return { id: r.id, sample: false };
   }, [mode, orgId, state]);
 }
+
+export type SendEmailInput = { mode: ComposeMode; thread?: EmailThreadDoc; mailbox: MailboxDoc | undefined; to: string[]; cc: string[]; bcc: string[]; subject: string; text: string; requestId: string };
+
+/**
+ * A new email, reply, reply all or forward, when a person presses Send (like Cycle Leads' composer).
+ * The server adds the quoted email, the threading headers and Reply-To; the request id makes a retry send once.
+ */
+export function useSendEmail() {
+  const { mode, state } = useStore();
+  const acc = useAccount();
+  const orgId = acc?.orgId ?? state.org.id;
+  return useCallback(async (e: SendEmailInput): Promise<{ id: string; threadId: string; sample: boolean }> => {
+    if (mode === "local") {
+      if (!e.mailbox) throw new Error("Add the address your team sends from in Settings → Integrations → Email.");
+      const now = new Date().toISOString();
+      const parentMsgs = e.thread ? seeded(state).messages.filter((m) => m.threadId === e.thread!.id) : [];
+      const { thread, message } = sampleSend(state.org.id, e, parentMsgs, now);
+      update(state, (v) => ({
+        ...v,
+        messages: [...v.messages, message],
+        threads: v.threads.some((x) => x.id === thread.id) ? v.threads.map((x) => (x.id === thread.id ? thread : x)) : [thread, ...v.threads],
+      }));
+      return { id: message.id, threadId: thread.id, sample: true };
+    }
+    const r = await call<{ id: string; threadId: string }>("sendEmail", {
+      orgId, mode: e.mode, threadId: e.thread?.id, mailboxId: e.mailbox?.id, to: e.to, cc: e.cc, bcc: e.bcc, subject: e.subject, text: e.text, requestId: e.requestId,
+    });
+    return { id: r.id, threadId: r.threadId, sample: false };
+  }, [mode, orgId, state]);
+}
+
+export const newRequestId = rid;

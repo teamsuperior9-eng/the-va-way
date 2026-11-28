@@ -145,7 +145,7 @@ async function delivery(orgId: string, type: string, d: Rec): Promise<string> {
 async function fullEmail(key: string, d: Rec): Promise<ResendReceived> {
   if (emulated()) {
     const h = (d.headers ?? {}) as Record<string, string>;
-    return { from: d.from as string, to: list(d.to) as string[], subject: d.subject as string, text: d.text as string, html: d.html as string, headers: h, message_id: d.message_id as string, received_for: list(d.received_for) as string[], attachments: d.attachments as ResendReceived["attachments"], authentication: (d.authentication as ResendReceived["authentication"]) ?? null };
+    return { from: d.from as string, to: list(d.to) as string[], cc: list(d.cc) as string[], subject: d.subject as string, text: d.text as string, html: d.html as string, headers: h, message_id: d.message_id as string, received_for: list(d.received_for) as string[], attachments: d.attachments as ResendReceived["attachments"], authentication: (d.authentication as ResendReceived["authentication"]) ?? null };
   }
   return clientFor(key).received(d.email_id as string);
 }
@@ -205,6 +205,7 @@ async function received(orgId: string, d: Rec, key: string): Promise<string> {
   const msg: EmailMessageDoc = compact({
     id: msgRef.id, orgId, threadId: threadRef.id, dir: "in" as const, from: intake.from, fromName: intake.fromName || undefined,
     to: list(full.to ?? d.to).map((x) => baseAddress(x)).filter(Boolean).slice(0, MAIL_LIMITS.to),
+    cc: ((c) => (c.length ? c : undefined))(list(full.cc ?? d.cc).map((x) => baseAddress(x)).filter(Boolean).slice(0, MAIL_LIMITS.to)),
     subject: subject.slice(0, MAIL_LIMITS.subject), text: rawText.slice(0, MAIL_LIMITS.text), attachments,
     messageId: messageId || undefined, references: [...new Set(refs)].slice(-MAIL_LIMITS.references), at: now, emailId,
     replyTo: list(full.reply_to).map((x) => baseAddress(x)).filter(Boolean)[0],
