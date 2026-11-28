@@ -12,6 +12,8 @@ import { Empty, SOURCE_LABEL, money, NumberField, TextField, ago, useToast } fro
 import { LeadPanel } from "@/components/leads/LeadPanel";
 import { PostPanel } from "@/components/leads/PostPanel";
 import { AddPost } from "@/components/leads/AddPost";
+import { OutreachTracker } from "@/components/leads/OutreachTracker";
+import { StandbyCard } from "@/components/leads/StandbyCard";
 
 const BLANK: NewLead = { address: "", city: "", bedrooms: 4, askingRent: 0, source: "listing", listingUrl: "", ownerName: "", phone: "", email: "", textOk: false };
 
@@ -86,6 +88,7 @@ function Leads() {
 
   return (
     <div className="flex flex-col gap-5">
+      <OutreachTracker />
       <div className="flex flex-wrap items-center gap-2">
         {([["all", "All"], ...STAGES.map((s) => [s.key, s.label])] as [Stage | "all", string][]).map(([k, label]) => (
           <button key={k} className={`btn sm ${stage === k ? "pri" : ""}`} onClick={() => setStage(k)} aria-pressed={stage === k}>
@@ -207,7 +210,10 @@ function Leads() {
 
         <div ref={panel} className="flex scroll-mt-16 flex-col gap-4 self-start xl:sticky xl:top-5">
           {selected?.lead ? (
-            <aside className="card"><LeadPanel key={selected.key} row={selected} onDone={toast.show} onDeal={openDeal} /></aside>
+            <>
+              <aside className="card"><LeadPanel key={selected.key} row={selected} onDone={toast.show} onDeal={openDeal} /></aside>
+              <StandbyCard key={`standby-${selected.key}`} row={selected} onDone={toast.show} onOpen={(id) => { setStage("all"); setSource("all"); pick(id); }} />
+            </>
           ) : selected?.post ? (
             <PostPanel key={selected.key} p={selected.post} onDone={toast.show} />
           ) : (

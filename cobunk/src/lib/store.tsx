@@ -23,6 +23,7 @@ import { canEditSettings } from "./cloud/team";
 import { blockedChange, ENDED_NOTE, useBillingAccess } from "./billing-watch";
 import type { Access } from "../../functions/src/plans";
 import { useSignatureIntake } from "./signing-store";
+import { useWebInquiryIntake } from "./web-form-store";
 
 const KEY = `cobunk:v1:${ORG_ID}`;
 
@@ -132,6 +133,8 @@ function LocalStore({ children }: { children: React.ReactNode }) {
 
   // Signatures from the sample signing page (/sign/…), saved in this browser.
   useSignatureIntake(state?.org.id ?? null, state, act, !!billing?.writable);
+  // Messages from the sample company's website form (/form/…), saved in this browser.
+  useWebInquiryIntake(state?.org.id ?? null, state, act, !!billing?.writable);
 
   const reset = useCallback(() => {
     localStorage.removeItem(KEY);
@@ -253,6 +256,8 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
   usePortalSync(orgId, state);
   usePartnerSync(orgId, state);
   useSignatureIntake(orgId, state, act, !!billing?.writable);
+  // Messages from the company's website form, the same way as referrals below.
+  useWebInquiryIntake(orgId, state, act, !!billing?.writable);
 
   // Referrals from the partner portal: the first team app to see one adds it to the waitlist,
   // then removes it. Not while the trial has ended without a plan: they wait until there's one.

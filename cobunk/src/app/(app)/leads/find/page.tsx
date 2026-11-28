@@ -9,7 +9,7 @@ import { RentalSearch } from "@/components/leads/RentalSearch";
 import { FinderSearches } from "@/components/leads/FinderSearches";
 import { AddPost } from "@/components/leads/AddPost";
 
-const FLOW = ["Search", "Deal check", "Add to leads", "Look up the owner", "You call or message"];
+const FLOW = ["Search", "One room pays the rent?", "Show owner", "Add to leads", "Message 20 owners a day"];
 
 export default function FindLeadsPage() {
   const { state } = useStore();

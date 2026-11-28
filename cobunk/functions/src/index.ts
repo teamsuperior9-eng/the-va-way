@@ -6,12 +6,15 @@
 //   connectStripe, refreshStripe   a company connects its own Stripe account to take rent online
 //   payRent       a member pays what they owe through Stripe Checkout, into the company's account
 //   stripeWebhook Stripe says a payment went through: record it on the member's rent
+//   webForm       a message from a company's website contact form (cobunk.com/form/{orgId}, in an
+//                 iframe on their site): check it and save it to orgs/{orgId}/webInquiries/{id}
 //
 // The app never chooses the recipient or the sender. The function reads the address from the
 // person or invite record, sends from "Company via CoBunk" at MAIL_FROM, sets reply-to to the
 // team member who wrote it, and counts it against the company's daily limit (mailCounts/{orgId},
 // which no one can read or write from the app).
 
+import { createHash, randomBytes } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { onDocumentCreated } from "firebase-functions/firestore";
@@ -24,7 +27,8 @@ import { currentAccount, dayString, dueRows, onlinePayments, partsText, readPart
 import { accountDoc, allowedOrigin, checkoutParams, newAccountParams, rentCheckout, stripe, verifySignature, type RentCheckout, type StripeAccountDoc } from "./stripe";
 import { billingEvent, priceParams, subscribeParams, subscriptionDoc, trialEndFor } from "./billing";
 import { GOOD_STATUSES, access, bedsIn, planOf, planProblem, priceKey, type BillingDoc, type Plan } from "./plans";
-import { MONTH_LIMIT, RENTCAST_BASE, findProblem, listingParams, monthKey, nextMonthCount, sampleFinds, sampleOwner, toFinds, toOwner, type FindQuery } from "./rentcast";
+import { FORM_MESSAGES, IP_HOUR_LIMIT, ORG_DAY_LIMIT, dayOf, formProblem, hourOf, ipHashInput, isBot, newInquiry, nextWindowCount, readForm, readInput, tooQuick } from "./webform";
+import { MONTH_LIMIT, RENTCAST_BASE, addressKey, findProblem, keepFits, listingParams, monthKey, nextMonthCount, sampleFinds, sampleOwner, toFinds, toOwner, usedThisMonth, type FindQuery, type OwnerRecord } from "./rentcast";
 
 initializeApp();
 
@@ -128,16 +132,20 @@ const RENTCAST_API_KEY = defineSecret("RENTCAST_API_KEY");
 
 type Use = { sample: true } | { sample: false; key: string; used: number; refund: () => Promise<void> };
 
-/** Checks the caller is on the company's team, then takes one request from this month's allowance. */
-async function useRentcast(uid: string | undefined, orgId: unknown): Promise<Use> {
+/** Checks the caller is on the company's team and the company can still write. The RentCast key, or "" for samples. */
+async function rentcastTeam(uid: string | undefined, orgId: unknown): Promise<{ orgId: string; key: string }> {
   if (!uid) throw new HttpsError("unauthenticated", "Sign in again.");
   if (typeof orgId !== "string" || !orgId || orgId.includes("/")) throw new HttpsError("invalid-argument", "Which company?");
-  const db = getFirestore();
-  const member = await db.doc(`orgs/${orgId}/members/${uid}`).get();
+  const member = await getFirestore().doc(`orgs/${orgId}/members/${uid}`).get();
   if (!member.exists) throw new HttpsError("permission-denied", "Only people on the team can search.");
   if (!(await orgAccess(orgId)).writable) throw new HttpsError("failed-precondition", TRIAL_ENDED);
-  const key = emulated() ? "" : RENTCAST_API_KEY.value();
+  return { orgId, key: emulated() ? "" : RENTCAST_API_KEY.value() };
+}
+
+/** Takes one request from this month's allowance. */
+async function takeRentcast(orgId: string, key: string): Promise<Use> {
   if (!key) return { sample: true };
+  const db = getFirestore();
   const ref = db.doc(`rentcastCounts/${orgId}`);
   const month = monthKey(new Date().toISOString());
   const used = await db.runTransaction(async (tx) => {
@@ -162,16 +170,20 @@ async function rentcast(key: string, path: string, params: URLSearchParams): Pro
   return res.json();
 }
 
-/** Houses listed for rent in an area. */
+/**
+ * Houses listed for rent in an area. The filters RentCast can't apply (owner-listed only) and a
+ * second check of the rest run here, after the fetch (keepFits in rentcast.ts).
+ */
 export const findRentals = onCall({ secrets: [RENTCAST_API_KEY], maxInstances: 5, timeoutSeconds: 30 }, async (req) => {
   const { orgId, query } = (req.data ?? {}) as { orgId?: string; query?: FindQuery };
-  if (!query) throw new HttpsError("invalid-argument", "What should CoBunk search for?");
+  if (!query || typeof query !== "object") throw new HttpsError("invalid-argument", "What should CoBunk search for?");
   const problem = findProblem(query);
   if (problem) throw new HttpsError("invalid-argument", problem);
-  const use = await useRentcast(req.auth?.uid, orgId);
+  const team = await rentcastTeam(req.auth?.uid, orgId);
+  const use = await takeRentcast(team.orgId, team.key);
   if (use.sample) return { finds: sampleFinds(query, new Date().toISOString()), sample: true, used: 0, limit: MONTH_LIMIT };
   try {
-    return { finds: toFinds(await rentcast(use.key, "/listings/rental/long-term", listingParams(query))), sample: false, used: use.used, limit: MONTH_LIMIT };
+    return { finds: keepFits(toFinds(await rentcast(use.key, "/listings/rental/long-term", listingParams(query))), query), sample: false, used: use.used, limit: MONTH_LIMIT };
   } catch (e) {
     logger.error("RentCast search failed", { orgId, error: String(e) });
     await use.refund();
@@ -179,14 +191,30 @@ export const findRentals = onCall({ secrets: [RENTCAST_API_KEY], maxInstances: 5
   }
 });
 
-/** Who owns a house, from public records: names, owner or company, mailing address. */
+/**
+ * Who owns a house, from public records: names, owner or company, mailing address. Each answer
+ * is kept per company and address in rentcastOwners/{orgId}_{hash} (server only, like
+ * rentcastCounts), so looking up the same house again doesn't use another request.
+ */
 export const lookupOwner = onCall({ secrets: [RENTCAST_API_KEY], maxInstances: 5, timeoutSeconds: 30 }, async (req) => {
   const { orgId, address } = (req.data ?? {}) as { orgId?: string; address?: string };
   if (typeof address !== "string" || address.trim().length < 6 || address.length > 200) throw new HttpsError("invalid-argument", "Add the house's full address.");
-  const use = await useRentcast(req.auth?.uid, orgId);
+  const team = await rentcastTeam(req.auth?.uid, orgId);
+  if (!team.key) return { owner: sampleOwner(address), sample: true, used: 0, limit: MONTH_LIMIT };
+  const db = getFirestore();
+  const cacheRef = db.doc(`rentcastOwners/${team.orgId}_${createHash("sha256").update(addressKey(address)).digest("hex").slice(0, 40)}`);
+  const cached = await cacheRef.get();
+  if (cached.exists) {
+    const count = await db.doc(`rentcastCounts/${team.orgId}`).get();
+    return { owner: (cached.get("owner") as OwnerRecord | null) ?? null, sample: false, cached: true, used: usedThisMonth(count.data(), monthKey(new Date().toISOString())), limit: MONTH_LIMIT };
+  }
+  const use = await takeRentcast(team.orgId, team.key);
   if (use.sample) return { owner: sampleOwner(address), sample: true, used: 0, limit: MONTH_LIMIT };
   try {
-    return { owner: toOwner(await rentcast(use.key, "/properties", new URLSearchParams({ address: address.trim(), limit: "1" }))), sample: false, used: use.used, limit: MONTH_LIMIT };
+    // A single-property lookup sends only the address (RentCast: "omit all other query parameters").
+    const owner = toOwner(await rentcast(use.key, "/properties", new URLSearchParams({ address: address.trim().replace(/\s+/g, " ") })));
+    await cacheRef.set({ owner, address: address.trim(), at: new Date().toISOString() });
+    return { owner, sample: false, used: use.used, limit: MONTH_LIMIT };
   } catch (e) {
     logger.error("RentCast owner lookup failed", { orgId, error: String(e) });
     await use.refund();
@@ -585,3 +613,95 @@ export const billingWebhook = onRequest({ secrets: [STRIPE_SECRET_KEY, STRIPE_BI
     res.status(500).send("Try again");
   }
 });
+
+// ---------- the website contact form ----------
+// A company's own website embeds cobunk.com/form/{orgId}; the page posts here. Anyone can, so:
+// the company must have turned the form on (publicForms/{orgId}.enabled, set by an owner), a
+// filled-in hidden field is taken as a script and quietly dropped, a form sent within a couple of
+// seconds of opening is turned back, and there are limits. webFormCounts/{orgId} counts a
+// company's messages per day, and webFormIps/{hash} each address per hour, where the hash is of
+// the address with a secret salt (webFormSalt/current, made on first use) and the hour, so the
+// address itself is never saved. No rule in firestore.rules allows any of the three.
+// The message lands in orgs/{orgId}/webInquiries/{id}, which only the team can read; the first
+// team app to see it adds it to the records and removes it (src/lib/web-inquiry.ts).
+
+let salt: string | null = null;
+async function formSalt() {
+  if (salt) return salt;
+  const db = getFirestore();
+  const ref = db.doc("webFormSalt/current");
+  salt = await db.runTransaction(async (tx) => {
+    const v = (await tx.get(ref)).get("value");
+    if (typeof v === "string" && v.length >= 32) return v;
+    const fresh = randomBytes(32).toString("hex");
+    tx.set(ref, { value: fresh });
+    return fresh;
+  });
+  return salt;
+}
+
+/** The visitor's address, as Google's front end saw it. Only ever hashed. */
+function visitorIp(req: { ip?: string; get(name: string): string | undefined }) {
+  return req.ip || (req.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+}
+
+export const webForm = onRequest({ maxInstances: 10, timeoutSeconds: 20, memory: "256MiB" }, async (req, res) => {
+  // Only CoBunk's own form page posts here (the iframe on the company's site is that page).
+  const from = allowedOrigin(req.get("origin"), origins());
+  if (from) {
+    res.set("Access-Control-Allow-Origin", from);
+    res.set("Vary", "Origin");
+    res.set("Access-Control-Allow-Methods", "POST");
+    res.set("Access-Control-Allow-Headers", "Content-Type");
+    res.set("Access-Control-Max-Age", "3600");
+  }
+  if (req.method === "OPTIONS") { res.status(from ? 204 : 403).end(); return; }
+  if (req.method !== "POST") { res.status(405).json({ ok: false, error: "POST only" }); return; }
+  if (!from) { res.status(403).json({ ok: false, error: FORM_MESSAGES.broken }); return; }
+  if ((req.rawBody?.length ?? 0) > 8000) { res.status(413).json({ ok: false, error: "That message is too long." }); return; }
+
+  const f = readInput(req.body);
+  if (isBot(f)) { res.json({ ok: true }); return; }
+  const problem = formProblem(f);
+  if (problem) { res.status(400).json({ ok: false, error: problem }); return; }
+  if (tooQuick(f)) { res.status(400).json({ ok: false, error: FORM_MESSAGES.quick }); return; }
+
+  const db = getFirestore();
+  try {
+    const [formSnap, org] = await Promise.all([db.doc(`publicForms/${f.orgId}`).get(), db.doc(`orgs/${f.orgId}`).get()]);
+    const form = readForm(formSnap.data(), f.orgId);
+    if (!org.exists || !form?.enabled) { res.status(403).json({ ok: false, error: FORM_MESSAGES.closed }); return; }
+
+    const now = new Date().toISOString();
+    const hour = hourOf(now);
+    const hash = createHash("sha256").update(ipHashInput(await formSalt(), visitorIp(req), hour)).digest("hex");
+    const orgRef = db.doc(`webFormCounts/${f.orgId}`);
+    const ipRef = db.doc(`webFormIps/${hash}`);
+    const ref = db.collection(`orgs/${f.orgId}/webInquiries`).doc();
+    const saved = await db.runTransaction(async (tx) => {
+      const [o, ip] = await Promise.all([tx.get(orgRef), tx.get(ipRef)]);
+      const day = dayOf(now);
+      const orgCount = nextWindowCount(o.data(), day, ORG_DAY_LIMIT);
+      const ipCount = nextWindowCount(ip.data(), hour, IP_HOUR_LIMIT);
+      if (orgCount === null || ipCount === null) return false;
+      tx.set(orgRef, { window: day, count: orgCount });
+      // expireAt: for a Firestore TTL policy on webFormIps, if one is set up. Nothing depends on it.
+      tx.set(ipRef, { window: hour, count: ipCount, expireAt: new Date(Date.now() + 2 * 3600_000) });
+      tx.create(ref, newInquiry(f, { id: ref.id, now }));
+      return true;
+    });
+    if (!saved) { res.status(429).json({ ok: false, error: FORM_MESSAGES.busy }); return; }
+    res.json({ ok: true });
+  } catch (e) {
+    logger.error("Website form failed", { orgId: f.orgId, error: String(e) });
+    res.status(500).json({ ok: false, error: FORM_MESSAGES.broken });
+  }
+});
+
+// ---------- contacting house owners (outreach.ts) ----------
+//   draftOutreach, summarizeCall   AI drafts and call summaries (Gemini on Vertex AI). The AI never sends anything.
+//   connectTwilio, disconnectTwilio  an owner connects the company's own Twilio account
+//   sendText, startCall            one text or one call, started by the team member who pressed the button
+//   twilioVoice, twilioInbound     Twilio webhooks: the "press 1" step of a call, and replies / STOP
+//   emailOwner                     an email to an owner, with the postal address and an unsubscribe line
+export { connectTwilio, disconnectTwilio, draftOutreach, emailOwner, sendText, startCall, summarizeCall, twilioInbound, twilioVoice } from "./outreach";

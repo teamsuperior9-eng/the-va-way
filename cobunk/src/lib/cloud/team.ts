@@ -12,7 +12,8 @@ export const ROLES: { key: TeamRole; label: string; does: string }[] = [
 /** The task owner names used across the app ("Owner", "VA", "House manager", "Bookkeeper"). */
 export const ROLE_LABEL: Record<TeamRole, string> = Object.fromEntries(ROLES.map((r) => [r.key, r.label])) as Record<TeamRole, string>;
 
-export type Member = { uid: string; email: string; name: string; role: TeamRole; joinedAt: string };
+/** phone: their own phone, which CoBunk rings first when they call an owner (Twilio). */
+export type Member = { uid: string; email: string; name: string; role: TeamRole; joinedAt: string; phone?: string };
 export type Invite = { email: string; role: TeamRole; orgName: string; invitedBy: string; createdAt: string };
 /** A company someone belongs to, as shown in the company switcher. */
 export type Membership = { orgId: string; orgName: string; role: TeamRole };

@@ -1,0 +1,213 @@
+// The website contact form: a company's own website embeds cobunk.com/form/{orgId} in an iframe,
+// and each message lands in that company's CoBunk account.
+//   publicForms/{orgId}             the form's public settings (on or off, the company's name, its
+//                                   privacy and terms links, a colour). Anyone can read it; an
+//                                   owner writes it from Settings → Integrations.
+//   orgs/{orgId}/webInquiries/{id}  one message, written only by the webForm function. The first
+//                                   team app to see it adds it to the records (src/lib/web-inquiry.ts)
+//                                   and removes it, like a partner portal referral.
+// The form asks only what it needs to get back to someone. Fair housing: never anything about
+// disability, health, criminal history, vouchers, age or family.
+//
+// Pure functions with no server imports, so the app shares these checks (the form page shows the
+// same messages the function sends back).
+
+import { validAddress } from "./compose";
+
+export const KINDS = ["room", "caseworker", "landlord", "other"] as const;
+export type InquiryKind = (typeof KINDS)[number];
+export const KIND_LABEL: Record<InquiryKind, string> = {
+  room: "Looking for a room",
+  caseworker: "A caseworker or case manager",
+  landlord: "A landlord or homeowner",
+  other: "Something else",
+};
+
+export const MOVE_IN = ["Now", "Within 30 days", "1–3 months", "Just looking"] as const;
+
+export const LIMITS = { name: 80, email: 120, phone: 30, city: 60, message: 1000 } as const;
+/** A person takes at least this long to fill the form in. Faster is a script. */
+export const MIN_FILL_MS = 2500;
+/** Messages a company's form takes in a day. */
+export const ORG_DAY_LIMIT = 200;
+/** Messages from one address (hashed) in an hour, across every company's form. */
+export const IP_HOUR_LIMIT = 6;
+
+/** What the form page sends. `website` is the honeypot: hidden from people, so it stays empty. */
+export type WebFormInput = {
+  orgId: string;
+  kind: string;
+  name: string;
+  email: string;
+  phone: string;
+  moveIn: string;
+  city: string;
+  message: string;
+  textOk: boolean;
+  website: string;
+  /** Milliseconds between the form appearing and being sent. */
+  elapsed: number;
+};
+
+/** orgs/{orgId}/webInquiries/{id}: one message, cleaned. Only the webForm function writes it. */
+export type WebInquiryDoc = {
+  id: string;
+  orgId: string;
+  kind: InquiryKind;
+  name: string;
+  email: string;
+  phone: string;
+  moveIn: string; // room seekers only, one of MOVE_IN or ""
+  city: string; // landlords only
+  message: string;
+  textOk: boolean; // the SMS consent box, ticked by them
+  createdAt: string;
+};
+
+/** publicForms/{orgId}. firestore.rules checks its shape. */
+export type PublicFormDoc = {
+  orgId: string;
+  orgName: string;
+  enabled: boolean;
+  privacyUrl: string; // "" or https://…
+  termsUrl: string; // "" or https://…
+  accent: string; // "" or #rrggbb
+  updatedAt: string;
+};
+
+export const FORM_MESSAGES = {
+  closed: "This form isn't taking messages right now.",
+  busy: "Lots of messages right now. Please try again in an hour.",
+  quick: "That was quick. Check your details, then press Send again.",
+  broken: "Something went wrong. Please try again in a minute.",
+} as const;
+
+const str = (x: unknown, max: number) => (typeof x === "string" ? x : "").replace(/\s+/g, " ").trim().slice(0, max);
+const text = (x: unknown, max: number) => (typeof x === "string" ? x : "").replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, max);
+
+export const okOrgId = (x: unknown): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(x);
+export const isKind = (x: unknown): x is InquiryKind => typeof x === "string" && (KINDS as readonly string[]).includes(x);
+export const phoneDigits = (p: string) => p.replace(/\D/g, "");
+export const okHex = (x: unknown): x is string => typeof x === "string" && /^#[0-9a-fA-F]{6}$/.test(x);
+export const okHttps = (x: unknown): x is string => {
+  if (typeof x !== "string" || x.length > 500 || !/^https:\/\/[^\s"'<>]+$/.test(x)) return false;
+  try {
+    return new URL(x).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+/** The request body as a WebFormInput, whatever was sent. Lengths are checked by formProblem. */
+export function readInput(body: unknown): WebFormInput {
+  const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const raw = (k: string) => (typeof b[k] === "string" ? (b[k] as string) : "");
+  return {
+    orgId: raw("orgId"), kind: raw("kind"), name: raw("name"), email: raw("email"), phone: raw("phone"),
+    moveIn: raw("moveIn"), city: raw("city"), message: raw("message"), website: raw("website"),
+    textOk: b.textOk === true,
+    elapsed: typeof b.elapsed === "number" && Number.isFinite(b.elapsed) ? b.elapsed : 0,
+  };
+}
+
+/** A filled-in honeypot: a script, not a person. The function says "sent" and drops it. */
+export const isBot = (f: Pick<WebFormInput, "website">) => f.website.trim() !== "";
+export const tooQuick = (f: Pick<WebFormInput, "elapsed">) => !(f.elapsed >= MIN_FILL_MS);
+
+/** Why the form can't be sent yet, or null. The same messages show on the form. */
+export function formProblem(f: WebFormInput): string | null {
+  if (!okOrgId(f.orgId)) return "This form isn't set up right. Please contact the company another way.";
+  if (!isKind(f.kind)) return "Pick what brings you here.";
+  const name = f.name.trim();
+  if (!name) return "Add your name.";
+  if (f.name.length > LIMITS.name) return `Keep your name under ${LIMITS.name} characters.`;
+  const email = f.email.trim();
+  const phone = f.phone.trim();
+  if (!email && !phone) return "Add an email or a phone number so we can reach you.";
+  if (email && (f.email.length > LIMITS.email || !validAddress(email))) return "Check your email address.";
+  if (phone && (f.phone.length > LIMITS.phone || phoneDigits(phone).length < 10 || phoneDigits(phone).length > 15 || /[^\d\s()+.\-x]/i.test(phone))) return "Check your phone number.";
+  if (f.textOk && !phone) return "Add a phone number to get texts, or untick the box.";
+  if (f.kind === "room" && f.moveIn && !(MOVE_IN as readonly string[]).includes(f.moveIn)) return "Pick when you need to move in.";
+  if (f.kind === "landlord" && f.city.length > LIMITS.city) return `Keep the city under ${LIMITS.city} characters.`;
+  if (f.message.length > LIMITS.message) return `Keep your message under ${LIMITS.message.toLocaleString("en-US")} characters.`;
+  return null;
+}
+
+/** The message as saved: trimmed, cut to size, and only the fields that go with its kind. */
+export function newInquiry(f: WebFormInput, o: { id: string; now: string }): WebInquiryDoc {
+  const kind = isKind(f.kind) ? f.kind : "other";
+  const phone = str(f.phone, LIMITS.phone);
+  return {
+    id: o.id,
+    orgId: f.orgId,
+    kind,
+    name: str(f.name, LIMITS.name),
+    email: str(f.email, LIMITS.email).toLowerCase(),
+    phone,
+    moveIn: kind === "room" && (MOVE_IN as readonly string[]).includes(f.moveIn) ? f.moveIn : "",
+    city: kind === "landlord" ? str(f.city, LIMITS.city) : "",
+    message: text(f.message, LIMITS.message),
+    textOk: f.textOk === true && !!phone,
+    createdAt: o.now,
+  };
+}
+
+/** The form's settings as the form page uses them. Anything odd is dropped. */
+export function readForm(d: unknown, orgId: string): PublicFormDoc | null {
+  if (!d || typeof d !== "object") return null;
+  const x = d as Record<string, unknown>;
+  if (x.orgId !== orgId) return null;
+  return {
+    orgId,
+    orgName: str(x.orgName, 200),
+    enabled: x.enabled === true,
+    privacyUrl: okHttps(x.privacyUrl) ? x.privacyUrl : "",
+    termsUrl: okHttps(x.termsUrl) ? x.termsUrl : "",
+    accent: okHex(x.accent) ? x.accent : "",
+    updatedAt: typeof x.updatedAt === "string" ? x.updatedAt : "",
+  };
+}
+
+/** Why an owner's form settings can't be saved, or null. Matches firestore.rules. */
+export function formSettingsProblem(f: { privacyUrl: string; termsUrl: string; accent: string }): string | null {
+  if (f.privacyUrl && !okHttps(f.privacyUrl)) return "The privacy policy link has to start with https://.";
+  if (f.termsUrl && !okHttps(f.termsUrl)) return "The terms link has to start with https://.";
+  if (f.accent && !okHex(f.accent)) return "Pick a colour like #1d4634.";
+  return null;
+}
+
+// ---------- limits ----------
+
+export const dayOf = (iso: string) => iso.slice(0, 10);
+export const hourOf = (iso: string) => iso.slice(0, 13);
+
+/** The next count for a window (a day or an hour), or null once the limit is reached. */
+export function nextWindowCount(saved: { window?: string; count?: number } | undefined, window: string, limit: number): number | null {
+  const n = saved?.window === window ? saved.count ?? 0 : 0;
+  return n >= limit ? null : n + 1;
+}
+
+/** The text hashed for the per-address limit. The salt is secret and the hour is in it, so the hash can't be matched to an address later. */
+export const ipHashInput = (salt: string, ip: string, hour: string) => `${salt}|${hour}|${ip.trim().toLowerCase()}`;
+
+// ---------- how the form looks ----------
+
+export type FormTheme = { accent: string; onAccent: string; ink: string; bg: string; radius: number };
+
+/** Black or white text, whichever reads better on a colour. */
+export function textOn(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#111111" : "#ffffff";
+}
+
+/**
+ * The form's colours: the iframe's address (?accent=%231d4634&ink=…&bg=…&radius=16) first, then
+ * the company's colour. Hex colours and a radius of 0 to 32 only; anything else is ignored.
+ */
+export function formTheme(q: { get(name: string): string | null }, savedAccent = ""): FormTheme {
+  const hex = (k: string) => { const v = q.get(k); return okHex(v) ? v.toLowerCase() : ""; };
+  const accent = hex("accent") || (okHex(savedAccent) ? savedAccent.toLowerCase() : "") || "#1d4634";
+  const r = q.get("radius");
+  const radius = r !== null && /^\d{1,2}$/.test(r) && Number(r) <= 32 ? Number(r) : 12;
+  return { accent, onAccent: textOn(accent), ink: hex("ink") || "#17251d", bg: hex("bg") || "transparent", radius };
+}

@@ -3,36 +3,21 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { logCall, OUTCOME_LABEL } from "@/lib/ops";
 import { isPlaceholder, setOwnerRecord, STAGES, type LeadRow } from "@/lib/leads";
 import { lookupAddress, useRentcast } from "@/lib/rentcast";
 import { markPostMessaged } from "@/lib/ops-grow";
-import type { LeadStatus } from "@/lib/types";
 import { Icon } from "@/components/Icon";
-import { EmailButton } from "@/components/Email";
+import { ContactOwner } from "@/components/contact/ContactOwner";
 import { LandlordAnswers } from "./LandlordAnswers";
 import { SOURCE_LABEL, fmtDate, money } from "@/components/ui";
 
-const OUTCOMES: Exclude<LeadStatus, "new" | "deal">[] = ["interested", "call_back", "voicemail", "no_answer", "not_interested"];
-
-/** A lead: who to reach and how, the deal check, where it came from, the owner on record, and logging the call. */
+/** A lead: the deal check, where it came from, the owner on record, and reaching the owner (text, email, call). */
 export function LeadPanel({ row, onDone, onDeal }: { row: LeadRow; onDone: (m: string) => void; onDeal: (leadId: string) => void }) {
-  const { state, act } = useStore();
-  const [outcome, setOutcome] = useState<(typeof OUTCOMES)[number] | "">("");
-  const [note, setNote] = useState("");
+  const { act } = useStore();
   const { lead, house, person, deal, post, check } = row;
   if (!lead) return null;
   const stage = STAGES.find((s) => s.key === row.stage)!;
   const unknownOwner = isPlaceholder(person);
-  const first = person?.name.split(" ")[0] ?? "there";
-
-  const saveCall = () => {
-    if (!outcome) return;
-    act((s, now) => logCall(s, lead.id, outcome, note, now));
-    onDone(`Call logged on ${person?.name}'s record.`);
-    setNote("");
-    setOutcome("");
-  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -66,36 +51,15 @@ export function LeadPanel({ row, onDone, onDeal }: { row: LeadRow; onDone: (m: s
         <Link className="btn pri" href={`/deals/${deal.id}`}>Open the deal <Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {person?.phone ? (
-              <a className="btn pri flex-1" href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}><Icon name="phone" size={16} /> Call {person.phone}</a>
-            ) : (
-              <span className="chip y self-start">{unknownOwner ? "No phone yet. Look up the owner, or find them in county records." : house?.ownerRecord?.mailing ? "No phone on file. You could write to the owner's mailing address above." : "No phone on file."}</span>
-            )}
-            {person?.email ? (
-              <EmailButton small person={person} label={`Email ${first}`} subject={`Your rental at ${house?.address ?? "your house"}`} text={`Hi ${first},\n\nI saw ${house?.address ?? "your house"} is for rent. I run ${state.org.name}, a local housing company. We'd lease the whole home on a 12-month company lease, with rent paid on time every month and the upkeep handled. Is it still available, and could I see it this week?\n\nThank you,\n${state.org.name}`} about={{ houseId: house?.id }} onSent={onDone} />
-            ) : null}
-          </div>
-          <div className="rounded-[14px] bg-[#f4f8f6] p-3 text-[13.5px] leading-relaxed">
-            <b>What to say:</b> &ldquo;Hi, I run a small company that leases whole houses for the long term and rents the rooms to working adults and veterans. We pay on time every month and handle the upkeep. Would you be open to that?&rdquo;
-          </div>
+          {unknownOwner && !person?.phone ? (
+            <p className="chip y self-start whitespace-normal">{house?.ownerRecord?.mailing ? "No phone yet. You could write to the owner's mailing address above." : "No phone yet. Look up the owner, or find them in county records."}</p>
+          ) : null}
+          <ContactOwner lead={lead} house={house} onDone={onDone} />
           <LandlordAnswers />
-          <fieldset className="flex flex-col gap-2 border-0 p-0">
-            <legend className="field mb-2">How did the call go?</legend>
-            <div className="flex flex-wrap gap-2">
-              {OUTCOMES.map((o) => (
-                <button key={o} type="button" className={`btn sm ${outcome === o ? "pri" : ""}`} aria-pressed={outcome === o} onClick={() => setOutcome(o)}>{OUTCOME_LABEL[o]}</button>
-              ))}
-            </div>
-          </fieldset>
-          <label className="field">Notes
-            <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Best time to call back, what they asked, how many people they'd allow…" />
-          </label>
           <div className="flex flex-wrap gap-2">
-            <button className="btn" disabled={!outcome} onClick={saveCall}>Save call</button>
             <button className="btn gold" onClick={() => onDeal(lead.id)}>Start the deal <Icon name="arrow" size={15} strokeWidth={2.2} /></button>
           </div>
-          <p className="faint text-[12.5px]">{lead.attempts ? `${lead.attempts} ${lead.attempts === 1 ? "call" : "calls"} so far. ` : ""}Starting the deal opens the guided steps with the owner&apos;s details carried over. Texting stays off unless the owner said yes{person?.textOk ? " (they did)" : ""}.</p>
+          <p className="faint text-[12.5px]">{lead.attempts ? `${lead.attempts} ${lead.attempts === 1 ? "call" : "calls"} so far. ` : ""}Starting the deal opens the guided steps with the owner&apos;s details carried over.</p>
         </>
       )}
 
