@@ -1,0 +1,71 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { WordmarkInline } from "@/components/brand";
+import { BRAND, NAV } from "@/content/site";
+
+// The header sits clear over the hero video (white logo and links), then turns solid white
+// once the visitor scrolls. Animation tool: CSS transitions only.
+
+function subscribe(onChange: () => void) {
+  window.addEventListener("scroll", onChange, { passive: true });
+  return () => window.removeEventListener("scroll", onChange);
+}
+const scrolled = () => window.scrollY > 20;
+
+export default function SiteHeader() {
+  const solid = useSyncExternalStore(subscribe, scrolled, () => false);
+  const tone = solid ? "ink" : "paper";
+  return (
+    <header
+      className={`fixed inset-x-0 top-0 z-40 transition-[background-color,box-shadow,height] duration-300 ${
+        solid
+          ? "bg-white/95 shadow-[0_1px_0_rgba(23,37,29,.08),0_10px_30px_-18px_rgba(23,37,29,.35)] backdrop-blur-md"
+          : "bg-transparent"
+      }`}
+    >
+      <div
+        className={`wrap flex items-center justify-between gap-6 transition-[height] duration-300 ${solid ? "h-[72px]" : "h-[88px]"}`}
+      >
+        <a
+          href="#"
+          aria-label={`${BRAND.name}, home`}
+          className={`shrink-0 transition-[filter] duration-300 ${solid ? "" : "[filter:drop-shadow(0_1px_10px_rgba(23,37,29,.55))]"}`}
+        >
+          <span className="block md:hidden">
+            <WordmarkInline size={36} tone={tone} />
+          </span>
+          <span className="hidden md:block">
+            <WordmarkInline size={44} tone={tone} />
+          </span>
+        </a>
+        <div className="flex items-center gap-8">
+          <nav aria-label="Main" className="hidden lg:block">
+            <ul className="flex items-center gap-7 text-sm font-medium">
+              {NAV.map((n) => (
+                <li key={n.href}>
+                  <a
+                    href={n.href}
+                    className={`whitespace-nowrap transition ${solid ? "text-ink/70 hover:text-terra" : "text-paper/90 [text-shadow:0_1px_12px_rgba(23,37,29,.65)] hover:text-paper"}`}
+                  >
+                    {n.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <a
+            href="#rooms"
+            className={`rounded-full px-5 py-2.5 text-sm font-semibold transition ${
+              solid
+                ? "bg-forest text-paper hover:bg-ink"
+                : "bg-sun text-ink hover:bg-paper"
+            }`}
+          >
+            See rooms
+          </a>
+        </div>
+      </div>
+    </header>
+  );
+}

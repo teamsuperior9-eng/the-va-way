@@ -1,26 +1,251 @@
 @import "tailwindcss";
 
+/* Fortwell Living: warm paper, forest green, terracotta, brass and sun, laid out as modern rounded panels (bento).
+   One sans (Geist) for everything; Instrument Serif lives only in the logo. */
+@theme {
+  --color-paper: #f5efe4;
+  --color-paper-2: #ece3d3;
+  --color-card: #fffaf1;
+  --color-ink: #17251d;
+  --color-muted: #5d6a60;
+  --color-line: #ddd2bf;
+  --color-forest: #1d4634;
+  --color-forest-2: #2b5d46;
+  --color-moss: #7fa284;
+  --color-terra: #c2553b;
+  --color-terra-2: #a8432e;
+  --color-brass: #c9984b;
+  --color-sun: #f2b33d;
+  --color-sky: #cfe2ea;
+  --color-blush: #efd2bf;
+  --font-display: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument), Georgia, serif;
+  --font-body: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --shadow-soft: 0 1px 2px rgba(18, 26, 21, 0.04), 0 12px 32px -12px rgba(18, 26, 21, 0.14);
+}
+
+/* Full-width layout: content runs edge to edge up to a wide 105rem, with a side gutter that grows with the screen.
+   --gutter is the left edge of that content, for strips that scroll past it (photos, steps). */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --pad: 1.25rem;
+  --gutter: max(var(--pad), calc((100vw - 105rem) / 2 + var(--pad)));
 }
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
+@media (min-width: 640px) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --pad: 2rem;
+  }
+}
+@media (min-width: 1024px) {
+  :root {
+    --pad: 3.5rem;
+  }
+}
+@utility wrap {
+  margin-inline: auto;
+  width: 100%;
+  max-width: calc(105rem + 2 * var(--pad));
+  padding-inline: var(--pad);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+/* Accent words inside headings: same font, just the accent color (set with a text-* class). */
+.accent {
+  font-style: normal;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-terra);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+/* Section labels: "01 / Rooms". */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  background: rgba(23, 37, 29, 0.06);
+  padding: 0.35rem 0.8rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* The arch: Fortwell's doorway shape, used for the hero window, images and buttons. */
+.arch {
+  border-radius: 999px 999px 24px 24px;
+}
+
+/* Marquee of what's included. Animation tool: CSS only. Stops for reduced motion. */
+.marquee {
+  display: flex;
+  width: max-content;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .marquee {
+    animation: marquee 38s linear infinite;
+  }
+  .marquee-wrap:hover .marquee {
+    animation-play-state: paused;
+  }
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* The SVG key's gentle sway (the fallback when there is no 3D). Animation tool: CSS only. */
+@media (prefers-reduced-motion: no-preference) {
+  .sway {
+    animation: sway 5.5s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: 50% 0%;
+  }
+  .sway-slow {
+    animation: sway 7s ease-in-out infinite reverse;
+    transform-box: fill-box;
+    transform-origin: 50% 0%;
+  }
+}
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+/* On big screens the hero still drifts slowly when there is no wide video. Animation tool: CSS only.
+   Off for reduced motion. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 1024px) {
+  .hero-drift {
+    animation: hero-drift 24s ease-in-out infinite alternate;
+    transform-origin: 60% 45%;
+  }
+}
+@keyframes hero-drift {
+  from {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.12) translate3d(-1.5%, -1%, 0);
+  }
+}
+
+/* Hero lines rise in on load, one after another (--d is each line's delay). Animation tool: CSS only. */
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--d, 0ms);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+
+/* Fine film grain over the hero picture. */
+.grain {
+  pointer-events: none;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Receipt paper edge. */
+.zigzag {
+  --z: 10px;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--z)) 100%;
+}
+
+/* Landlord estimator doors grow in and out. Animation tool: CSS only. */
+.door {
+  transition:
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .door {
+    transition: none;
+  }
+}
+
+input[type="range"].brass {
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--color-terra) var(--fill, 50%), var(--color-line) var(--fill, 50%));
+}
+input[type="range"].brass::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #f3d79d, var(--color-brass) 55%, #8a6326);
+  box-shadow: 0 4px 10px -2px rgba(23, 37, 29, 0.45);
+  cursor: grab;
+}
+input[type="range"].brass::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #f3d79d, var(--color-brass) 55%, #8a6326);
+  box-shadow: 0 4px 10px -2px rgba(23, 37, 29, 0.45);
+  cursor: grab;
+}
+
+/* The logo's light spill continues under the name (WordmarkInline). */
+.fw-spill {
+  background: linear-gradient(90deg, rgba(242, 179, 61, 0.85), rgba(242, 179, 61, 0.35) 70%, rgba(242, 179, 61, 0));
+  clip-path: polygon(0 0, 88% 0, 100% 100%, 0 100%);
+}
+/* On dark grounds the spill is a faint warm band, so the lighter burnt-orange LIVING stays readable. */
+.fw-spill-dark {
+  background: linear-gradient(90deg, rgba(242, 179, 61, 0.2), rgba(242, 179, 61, 0.06) 70%, rgba(242, 179, 61, 0));
+  clip-path: polygon(0 0, 88% 0, 100% 100%, 0 100%);
+}
+/* Hovering the logo swings the door a little wider. Animation tool: CSS only. */
+.fw-leaf {
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fw-leaf {
+    transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .fw-lockup:hover .fw-leaf {
+    transform: scaleX(0.55) skewY(-8deg);
+  }
 }
