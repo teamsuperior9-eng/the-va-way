@@ -1,8 +1,12 @@
 // Reaching a house owner from a lead: AI drafts, texts and calls through the company's own Twilio
 // account, and emails with the company's postal address. Exported from index.ts.
 //
-//   draftOutreach     a draft text, email, call notes or listing message (Claude). Never sent by the AI.
-//   summarizeCall     rough call notes in; a summary, the owner's answer, the next step out (Claude)
+//   draftOutreach     a draft text, email, call notes or listing message (Gemini). Never sent by the AI.
+//   summarizeCall     rough call notes in; a summary, the owner's answer, the next step out (Gemini)
+//
+// Gemini runs on Vertex AI in this same Google Cloud project, signed in as the functions' own
+// service account: there's no API key to keep, and it bills to the project's billing account. It
+// needs the Vertex AI API turned on in the project (aiplatform.googleapis.com).
 //   connectTwilio     an owner connects the company's own Twilio account and picks its number
 //   disconnectTwilio  an owner disconnects it
 //   sendText          one text to one person, sent by the team member who pressed Send
@@ -28,7 +32,7 @@ import { HttpsError, onCall, onRequest } from "firebase-functions/https";
 import * as logger from "firebase-functions/logger";
 import { defineSecret, defineString } from "firebase-functions/params";
 import {
-  AI_DAY_LIMIT, AI_MODEL, DRAFT_CHANNELS, DRAFT_SYSTEM, INSTRUCTION_MAX, NOTES_MAX, SUMMARY_SCHEMA, SUMMARY_SYSTEM, draftProblems, draftSchema, draftUserText, nameFix, parseDraft,
+  AI_DAY_LIMIT, DRAFT_CHANNELS, DRAFT_SYSTEM, INSTRUCTION_MAX, NOTES_MAX, SUMMARY_SCHEMA, SUMMARY_SYSTEM, draftProblems, draftSchema, draftUserText, nameFix, parseDraft,
   parseSummary, sampleDraft, sampleSummary, summaryUserText, type DraftChannel, type DraftFacts, type DraftResult,
 } from "./ai";
 import { OWNER_EMAIL_BLOCKED, dayKey, mailProblem, ownerEmailFooter, validAddress, type TeamRole } from "./compose";
@@ -39,7 +43,14 @@ import {
   unseal, validSignature, xml, zonesFor, type Sealed, type TwilioCreds, type TwilioError, type TwilioNumber,
 } from "./twilio";
 
-const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
+const GEMINI_MODEL = defineString("GEMINI_MODEL", {
+  default: "gemini-3.5-flash",
+  description: "The Gemini model on Vertex AI for AI drafts and call summaries.",
+});
+const GEMINI_LOCATION = defineString("GEMINI_LOCATION", {
+  default: "global",
+  description: "The Vertex AI location Gemini is called in (global serves the newest models).",
+});
 const TWILIO_CRED_KEY = defineSecret("TWILIO_CRED_KEY");
 const TWILIO_WEBHOOK_BASE = defineString("TWILIO_WEBHOOK_BASE", {
   default: "",
@@ -153,36 +164,43 @@ async function takeAi(orgId: string) {
   if (n === null) throw new HttpsError("resource-exhausted", `Your company has used its ${AI_DAY_LIMIT} AI drafts for today. Write this one yourself, or try again tomorrow.`);
 }
 
-/** One request to Claude for a JSON answer in `schema`. The system prompt is cached; the facts come after it. */
-async function askClaude(key: string, system: string, user: string, schema: Record<string, unknown>): Promise<string> {
+/** One request to Gemini on Vertex AI for a JSON answer in `schema`. */
+async function askAi(system: string, user: string, schema: Record<string, unknown>): Promise<string> {
   // Loaded here, not at the top: the SDK takes about a second to load, and every function in this
   // codebase pays the top-level load time when it starts (and the deploy has a 10s load limit).
-  const { default: Anthropic } = await import("@anthropic-ai/sdk");
-  const client = new Anthropic({ apiKey: key, timeout: 60_000, maxRetries: 2 });
+  const { ApiError, FinishReason, GoogleGenAI, ThinkingLevel } = await import("@google/genai");
+  const ai = new GoogleGenAI({ vertexai: true, project: project(), location: GEMINI_LOCATION.value() || "global", httpOptions: { timeout: 60_000 } });
   try {
-    const res = await client.beta.messages.create({
-      model: AI_MODEL,
-      max_tokens: 4000,
-      betas: ["server-side-fallback-2026-07-01"],
-      // If Claude declines, the API retries on the model Anthropic recommends for that case.
-      fallbacks: "default",
-      output_config: { effort: "low", format: { type: "json_schema", schema } },
-      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: user }],
+    const res = await ai.models.generateContent({
+      model: GEMINI_MODEL.value() || "gemini-3.5-flash",
+      contents: [{ role: "user", parts: [{ text: user }] }],
+      config: {
+        systemInstruction: system,
+        responseMimeType: "application/json",
+        responseJsonSchema: schema,
+        // Short drafts don't need deep thinking; low keeps it quick and cheap.
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        maxOutputTokens: 4000,
+      },
     });
-    if (res.stop_reason === "refusal") throw new HttpsError("failed-precondition", "The AI wouldn't write this one. Write it yourself.");
-    if (res.stop_reason === "max_tokens") throw new HttpsError("unavailable", "The AI's answer ran long. Try again.");
-    const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+    if (res.promptFeedback?.blockReason) throw new HttpsError("failed-precondition", "The AI wouldn't write this one. Write it yourself.");
+    const finish = res.candidates?.[0]?.finishReason;
+    if (finish === FinishReason.SAFETY || finish === FinishReason.PROHIBITED_CONTENT || finish === FinishReason.BLOCKLIST) {
+      throw new HttpsError("failed-precondition", "The AI wouldn't write this one. Write it yourself.");
+    }
+    if (finish === FinishReason.MAX_TOKENS) throw new HttpsError("unavailable", "The AI's answer ran long. Try again.");
+    const text = res.text ?? "";
     if (!text.trim()) throw new HttpsError("unavailable", "The AI didn't answer. Try again.");
     return text;
   } catch (e) {
     if (e instanceof HttpsError) throw e;
-    if (e instanceof Anthropic.RateLimitError) throw new HttpsError("resource-exhausted", "The AI is busy. Try again in a minute.");
-    if (e instanceof Anthropic.AuthenticationError) {
-      logger.error("Anthropic key refused");
+    if (e instanceof ApiError && e.status === 429) throw new HttpsError("resource-exhausted", "The AI is busy. Try again in a minute.");
+    if (e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) {
+      // The Vertex AI API is off in the project, the service account lacks access, or the model name is wrong.
+      logger.error("Gemini refused the request", { status: e.status, error: e.message });
       throw new HttpsError("unavailable", "AI drafts aren't working on this server right now. Write it yourself for now.");
     }
-    logger.error("Claude request failed", { error: String(e) });
+    logger.error("Gemini request failed", { error: String(e) });
     throw new HttpsError("unavailable", "The AI didn't answer. Try again in a minute.");
   }
 }
@@ -199,7 +217,7 @@ function readDraft(channel: DraftChannel, raw: string, orgName: string): { d: Dr
 }
 
 /** A draft for one owner. Nothing is sent: the team member edits it and presses Send themselves. */
-export const draftOutreach = onCall({ secrets: [ANTHROPIC_API_KEY], maxInstances: 10, timeoutSeconds: 120 }, async (req) => {
+export const draftOutreach = onCall({ maxInstances: 10, timeoutSeconds: 120 }, async (req) => {
   const { orgId, leadId, personId, channel, instruction, previous } = (req.data ?? {}) as Rec;
   const me = await teamMember(orgId, req.auth?.uid);
   if (!DRAFT_CHANNELS.includes(channel as DraftChannel)) throw new HttpsError("invalid-argument", "A text, an email, call notes or a listing message?");
@@ -210,15 +228,14 @@ export const draftOutreach = onCall({ secrets: [ANTHROPIC_API_KEY], maxInstances
   const [ctx, org] = await Promise.all([leadContext(id, leadId, personId), getFirestore().doc(`orgs/${id}`).get()]);
   const facts = factsOf(String(org.data()?.name ?? ""), String(me.name ?? ""), ctx.house, ctx.person, dayKey(new Date().toISOString()));
 
-  const key = emulated() ? "" : ANTHROPIC_API_KEY.value();
-  if (!key) return { draft: sampleDraft(facts, ch, ins), sample: true };
+  if (emulated()) return { draft: sampleDraft(facts, ch, ins), sample: true };
   await takeAi(id);
   const user = draftUserText(facts, ch, { instruction: ins, previous: prev });
-  let r = readDraft(ch, await askClaude(key, DRAFT_SYSTEM, user, draftSchema(ch)), facts.orgName);
+  let r = readDraft(ch, await askAi(DRAFT_SYSTEM, user, draftSchema(ch)), facts.orgName);
   if (r.problems.length) {
     // Once more, saying what was wrong. The check runs again on the new draft.
     const fix = `${draftUserText(facts, ch, { instruction: ins, previous: r.d.body })}\n\nCoBunk's checks found problems with the current draft. Rewrite it to fix them:\n${r.problems.map((p) => `- ${p}`).join("\n")}`;
-    r = readDraft(ch, await askClaude(key, DRAFT_SYSTEM, fix, draftSchema(ch)), facts.orgName);
+    r = readDraft(ch, await askAi(DRAFT_SYSTEM, fix, draftSchema(ch)), facts.orgName);
     if (r.problems.length) {
       logger.warn("Draft failed the checks twice", { orgId: id, channel: ch, problems: r.problems });
       throw new HttpsError("failed-precondition", `The AI's draft didn't pass CoBunk's checks (${r.problems[0].replace(/\.$/, "")}). Try again, or write it yourself.`);
@@ -228,7 +245,7 @@ export const draftOutreach = onCall({ secrets: [ANTHROPIC_API_KEY], maxInstances
 });
 
 /** Rough call notes in; a summary, the owner's answer, the next step and whether another house is coming out. */
-export const summarizeCall = onCall({ secrets: [ANTHROPIC_API_KEY], maxInstances: 10, timeoutSeconds: 120 }, async (req) => {
+export const summarizeCall = onCall({ maxInstances: 10, timeoutSeconds: 120 }, async (req) => {
   const { orgId, leadId, personId, notes } = (req.data ?? {}) as Rec;
   await teamMember(orgId, req.auth?.uid);
   if (typeof notes !== "string" || notes.trim().length < 3) throw new HttpsError("invalid-argument", "Type a few notes from the call first.");
@@ -237,11 +254,10 @@ export const summarizeCall = onCall({ secrets: [ANTHROPIC_API_KEY], maxInstances
   const [ctx, org] = await Promise.all([leadContext(id, leadId, personId), getFirestore().doc(`orgs/${id}`).get()]);
   const today = dayKey(new Date().toISOString());
   const facts = factsOf(String(org.data()?.name ?? ""), "", ctx.house, ctx.person, today);
-  const key = emulated() ? "" : ANTHROPIC_API_KEY.value();
-  if (!key) return { summary: sampleSummary(notes, today), sample: true };
+  if (emulated()) return { summary: sampleSummary(notes, today), sample: true };
   await takeAi(id);
   try {
-    return { summary: parseSummary(await askClaude(key, SUMMARY_SYSTEM, summaryUserText(facts, notes), SUMMARY_SCHEMA)), sample: false };
+    return { summary: parseSummary(await askAi(SUMMARY_SYSTEM, summaryUserText(facts, notes), SUMMARY_SCHEMA)), sample: false };
   } catch (e) {
     if (e instanceof HttpsError) throw e;
     throw new HttpsError("unavailable", "The summary didn't come back right. Try again.");

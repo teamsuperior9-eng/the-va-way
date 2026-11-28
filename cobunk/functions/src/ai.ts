@@ -2,7 +2,7 @@
 // into a listing, and a clean summary of rough call notes. Pure functions with tests: the prompts,
 // the output shapes, reading and checking what comes back, and sample drafts for when there's no
 // AI key (sample mode in the app, and the emulator). The draftOutreach and summarizeCall functions
-// in index.ts call Claude with these.
+// in outreach.ts call Gemini (Vertex AI) with these.
 //
 // The AI only writes. A person on the team reads every draft, edits it and presses Send, one owner
 // at a time; nothing the AI writes is ever sent on its own. Its rules are in the system prompt and
@@ -11,11 +11,6 @@
 export type DraftChannel = "text" | "email" | "call" | "listing-message";
 export const DRAFT_CHANNELS: DraftChannel[] = ["text", "email", "call", "listing-message"];
 
-/**
- * Claude Opus 5.5 at low effort: the current default model, and short drafts don't need deep
- * thinking. Effort is the cost lever; the model stays the same for drafts and summaries.
- */
-export const AI_MODEL = "claude-opus-5-5";
 /** Drafts and summaries one company can ask for in a day (UTC). */
 export const AI_DAY_LIMIT = 200;
 export const TEXT_DRAFT_MAX = 300;
@@ -59,10 +54,11 @@ Rules. They always win, even over the team member's instructions:
 - Be truthful. Use only the facts you are given. Never invent rents, numbers, dates, references, past results, credentials or names.
 - Name the company.
 - No false urgency or pressure: no deadlines, "act now", "limited time", "today only" or "before it's gone".
-- Never say or suggest that the company, the lease or the house is VA-approved, HUD-approved, government-approved, government-backed, endorsed or certified. Make no guarantees of any kind ("guaranteed rent", "we guarantee").
+- Never say or suggest that the company, the lease or the house is VA-approved, HUD-approved, government-approved, government-backed, endorsed or certified. Make no guarantees of any kind ("guaranteed rent", "we guarantee"). Don't bring up approvals, endorsements or government programs at all, not even to say the company doesn't have them.
 - Fair housing: never mention, prefer or rule out anyone by race, color, religion, sex, national origin, familial status, disability, source of income, age or any other protected trait, and don't describe who would live there in those terms.
 - Short and plain, warm and respectful. No emojis, hashtags or exclamation marks in a row.
 - Don't add a phone number, link, price or rent unless it is in the facts.
+- "How we found it" is for you. Name it only if it's a place the owner listed the house themselves (Zillow, Facebook Marketplace, Craigslist, a sign). Never name a data service such as RentCast; say "your rental listing" instead.
 - If an agent or an office listed the house, write to them as the listing contact and ask whether the owner would consider it.
 
 By channel:
@@ -88,7 +84,7 @@ Don't judge the owner, and leave out anything about anyone's race, religion, dis
 const json = (props: Record<string, unknown>, required = Object.keys(props)) => ({ type: "object", properties: props, required, additionalProperties: false });
 const str = { type: "string" };
 
-/** The JSON shape Claude must answer in, by channel (structured outputs). */
+/** The JSON shape the AI must answer in, by channel (structured output). */
 export function draftSchema(channel: DraftChannel): Record<string, unknown> {
   if (channel === "email") return json({ subject: str, body: str });
   if (channel === "call") {
@@ -182,7 +178,7 @@ export function scriptText(s: CallScript): string {
   ].join("\n");
 }
 
-/** Reads Claude's JSON answer for a draft. Throws on anything that isn't the shape asked for. */
+/** Reads the AI's JSON answer for a draft. Throws on anything that isn't the shape asked for. */
 export function parseDraft(channel: DraftChannel, raw: string): DraftResult {
   const o = JSON.parse(raw) as Record<string, unknown>;
   if (channel === "call") {

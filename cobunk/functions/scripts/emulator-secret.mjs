@@ -3,7 +3,7 @@
 // emulator never sends email or calls RentCast or Stripe (see src/index.ts), so the values are never used.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-const KEYS = ["RESEND_API_KEY", "RENTCAST_API_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_BILLING_WEBHOOK_SECRET", "ANTHROPIC_API_KEY", "TWILIO_CRED_KEY"];
+const KEYS = ["RESEND_API_KEY", "RENTCAST_API_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_BILLING_WEBHOOK_SECRET", "TWILIO_CRED_KEY"];
 const file = new URL("../.secret.local", import.meta.url);
 const have = existsSync(file) ? readFileSync(file, "utf8") : "";
 const missing = KEYS.filter((k) => !new RegExp(`^${k}=`, "m").test(have));

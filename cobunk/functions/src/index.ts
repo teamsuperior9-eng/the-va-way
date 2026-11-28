@@ -699,7 +699,7 @@ export const webForm = onRequest({ maxInstances: 10, timeoutSeconds: 20, memory:
 });
 
 // ---------- contacting house owners (outreach.ts) ----------
-//   draftOutreach, summarizeCall   AI drafts and call summaries (Claude). The AI never sends anything.
+//   draftOutreach, summarizeCall   AI drafts and call summaries (Gemini on Vertex AI). The AI never sends anything.
 //   connectTwilio, disconnectTwilio  an owner connects the company's own Twilio account
 //   sendText, startCall            one text or one call, started by the team member who pressed the button
 //   twilioVoice, twilioInbound     Twilio webhooks: the "press 1" step of a call, and replies / STOP
