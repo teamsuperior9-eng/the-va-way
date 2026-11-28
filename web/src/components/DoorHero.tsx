@@ -31,7 +31,7 @@ function RoomBehind({ photo }: { photo?: TourPhoto }) {
         fill
         priority
         sizes="(max-width: 768px) 90vw, 460px"
-        className="object-cover"
+        className="object-cover object-[64%_50%]"
       />
     );
   }

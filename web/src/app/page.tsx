@@ -1,12 +1,12 @@
 import { WordmarkInline } from "@/components/brand";
 import CostCompare from "@/components/CostCompare";
+import Image from "next/image";
 import Faq from "@/components/Faq";
 import DoorHero from "@/components/DoorHero";
 import HeroVideo from "@/components/HeroVideo";
 import LandlordEstimator from "@/components/LandlordEstimator";
 import { Reveal } from "@/components/motion";
 import ReferralTracker from "@/components/ReferralTracker";
-import PhotoTour from "@/components/PhotoTour";
 import RoomTags from "@/components/RoomTags";
 import SiteHeader from "@/components/SiteHeader";
 import StepsRail from "@/components/StepsRail";
@@ -17,15 +17,15 @@ import {
   INCLUDED,
   LANDLORD_POINTS,
   NAV,
-  PHOTO_TOUR,
   PROGRAMS,
   SAMPLE_ROOMS,
   WE_ARE,
   WE_ARE_NOT,
+  type TourPhoto,
 } from "@/content/site";
 
 // Fortwell Living's home page: full-width bands, edge to edge. Each animated piece uses exactly one animation tool:
-// DoorHero, StepsRail: GSAP + ScrollTrigger · RoomTags, PhotoTour, CostCompare, ReferralTracker, Faq, Reveal: Motion
+// DoorHero, StepsRail: GSAP + ScrollTrigger · RoomTags, CostCompare, ReferralTracker, Faq, Reveal: Motion
 // 3D door: React Three Fiber's frame loop · header, landlord doors, logo hover: CSS · hero: a plain looping <video>.
 
 const lowest = Math.min(...SAMPLE_ROOMS.map((r) => r.weekly));
@@ -123,28 +123,6 @@ function Hero() {
   );
 }
 
-function Icon({ d, light = false }: { d: string; light?: boolean }) {
-  return (
-    <span
-      className={`grid h-11 w-11 place-items-center rounded-2xl ${light ? "bg-paper/15" : "bg-paper-2"}`}
-      aria-hidden="true"
-    >
-      <svg
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d={d} />
-      </svg>
-    </span>
-  );
-}
-
 function SectionHead({
   kicker,
   title,
@@ -199,93 +177,166 @@ function Rooms() {
 }
 
 // What's included, as full-width color blocks of mixed sizes.
-const INCLUDED_LOOK = [
-  {
-    span: "lg:col-span-2 lg:row-span-2",
-    tone: "bg-forest text-paper",
-    icon: "M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M3 18v2M21 18v2M6 10V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3",
-    big: true,
-  },
-  {
-    span: "lg:col-span-2",
-    tone: "bg-sun",
-    icon: "M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14 14 0 0 1 20 0M12 19.5h.01",
-  },
-  { span: "", tone: "bg-card", icon: "M3 11 12 4l9 7M5 9.5V20h14V9.5" },
-  {
-    span: "",
-    tone: "bg-blush",
-    icon: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z",
-  },
-  {
-    span: "lg:col-span-2",
-    tone: "bg-paper-2",
-    icon: "M4 4h16v16H4zM4 9h16M9 4v5",
-  },
-  {
-    span: "lg:col-span-2",
-    tone: "bg-terra text-paper",
-    icon: "M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
-  },
+// The shared room the "in the rent" section points at. Positions are % of the photo, which is shown uncropped.
+const ROOM_SHOT = { src: "/hero/shared-room.webp", w: 1376, h: 768 };
+const ROOM_SPOTS = [
+  { x: 79, y: 52, label: "Twin bed, made up" },
+  { x: 63, y: 44, label: "Lamp & nightstand" },
+  { x: 21, y: 46, label: "Your own dresser" },
+  { x: 66, y: 22, label: "Curtains" },
+  { x: 92, y: 85, label: "Door that locks" },
 ];
+
+// One week, itemized: everything after the room line costs nothing extra.
+const RECEIPT = [
+  "Power & water",
+  "Gas & trash",
+  "Fast Wi-Fi",
+  "Furniture & linens",
+  "Laundry & kitchen",
+  "Shared spaces cleaned",
+  "Repairs",
+];
+
+const INCLUDED_ICONS = [
+  "M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M3 18v2M21 18v2M6 10V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3",
+  "M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14 14 0 0 1 20 0M12 19.5h.01",
+  "M3 11 12 4l9 7M5 9.5V20h14V9.5",
+  "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z",
+  "M4 4h16v16H4zM4 9h16M9 4v5",
+  "M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
+];
+
+/** A pin on the photo: a sun dot that softly pulses, with its label beside it (labels from small tablets up). */
+function Spot({ x, y, label, n }: { x: number; y: number; label: string; n: number }) {
+  const flip = x > 70; // labels near the right edge open to the left
+  return (
+    <li className="absolute" style={{ left: `${x}%`, top: `${y}%` }}>
+      <span className="relative -ml-3.5 -mt-3.5 flex items-center">
+        <span className="spot-pulse absolute h-7 w-7 rounded-full bg-sun/60" aria-hidden="true" />
+        <span className="relative grid h-7 w-7 place-items-center rounded-full bg-sun font-mono text-xs font-bold text-ink shadow-[0_4px_14px_rgba(23,37,29,.35)] ring-2 ring-white">
+          {n}
+        </span>
+        <span
+          className={`absolute top-1/2 hidden -translate-y-1/2 whitespace-nowrap rounded-full bg-ink/80 px-3 py-1.5 text-sm font-semibold text-paper backdrop-blur-md sm:block ${flip ? "right-9" : "left-9"}`}
+        >
+          {label}
+        </span>
+      </span>
+    </li>
+  );
+}
+
+/** The receipt for one week: the room, then every extra at $0, then the same total. */
+function Receipt() {
+  return (
+    <div className="receipt relative bg-white px-7 pb-12 pt-8 sm:px-9">
+      <div className="flex items-baseline justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
+        <span>Your week</span>
+        <span>Shared room</span>
+      </div>
+      <dl className="mt-6 font-mono text-[15px]">
+        <div className="flex items-baseline gap-3 border-b border-ink/10 pb-4">
+          <dt className="font-semibold">Room, furnished</dt>
+          <dd className="ml-auto font-semibold">${lowest}</dd>
+        </div>
+        {RECEIPT.map((line) => (
+          <div key={line} className="flex items-baseline gap-3 py-2.5">
+            <dt className="text-ink/75">{line}</dt>
+            <span className="mb-1 flex-1 border-b border-dotted border-ink/25" aria-hidden="true" />
+            <dd className="font-semibold text-forest">$0</dd>
+          </div>
+        ))}
+        <div className="mt-3 flex items-baseline gap-3 border-t-2 border-ink pt-4">
+          <dt className="font-sans text-lg font-bold">Total a week</dt>
+          <dd className="ml-auto font-sans text-4xl font-bold tracking-[-0.04em]">${lowest}</dd>
+        </div>
+      </dl>
+      <p className="mt-5 text-sm text-muted">No bills in your name. No furniture to buy. Weekly or monthly.</p>
+    </div>
+  );
+}
 
 function Included() {
   return (
-    <section className="pt-24 lg:pt-32">
+    <section className="relative overflow-hidden pt-24 lg:pt-32">
       <div className="wrap">
         <SectionHead
           kicker="One price"
           title="Everything a room needs,"
           accent="in the rent."
-          intro="No bills in your name, no furniture to buy, no laundromat runs."
+          intro="Walk in with your clothes and your toothbrush. The rest is already there, and it's already paid for."
         />
       </div>
-      <ul className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4">
-        {INCLUDED.map((it, i) => {
-          const look = INCLUDED_LOOK[i % INCLUDED_LOOK.length];
-          const light = look.tone.includes("text-paper");
-          return (
-            <li
-              key={it.t}
-              className={`${look.tone} ${look.span} flex flex-col justify-between px-[var(--pad)] py-10 lg:px-10 lg:py-12`}
-            >
-              <Reveal delay={i * 0.05}>
-                <Icon d={look.icon} light={light} />
-                <h3
-                  className={`mt-6 font-bold tracking-[-0.04em] ${look.big ? "text-4xl sm:text-5xl" : "text-2xl"}`}
-                >
-                  {it.t}
-                </h3>
-                <p
-                  className={`mt-2 ${look.big ? "max-w-sm text-lg" : "text-sm"} ${light ? "text-paper/80" : "text-ink/70"}`}
-                >
-                  {it.d}
-                </p>
+
+      {/* the room, pinned, with the week's receipt laid over its corner on big screens */}
+      <div className="wrap mt-12 grid items-center gap-10 lg:grid-cols-12 lg:gap-0">
+        <Reveal className="lg:col-span-8 lg:col-start-1 lg:row-start-1">
+          <figure className="relative overflow-hidden rounded-[28px] bg-paper-2 shadow-[0_40px_80px_-40px_rgba(23,37,29,.5)]">
+            <div className="relative" style={{ aspectRatio: `${ROOM_SHOT.w} / ${ROOM_SHOT.h}` }}>
+              <Image
+                src={ROOM_SHOT.src}
+                alt="A furnished shared room: two made-up twin beds, each with a lamp, nightstand and dresser, curtains on the window and a door that locks."
+                fill
+                sizes="(max-width: 1024px) 100vw, 66vw"
+                className="object-cover"
+              />
+              <ol aria-label="What's in the room">
+                {ROOM_SPOTS.map((s, i) => (
+                  <Spot key={s.label} n={i + 1} {...s} />
+                ))}
+              </ol>
+            </div>
+            {/* on phones the pins are numbers only; the key sits under the photo */}
+            <ol className="grid grid-cols-2 gap-x-4 gap-y-2 px-5 py-4 text-sm sm:hidden" aria-hidden="true">
+              {ROOM_SPOTS.map((s, i) => (
+                <li key={s.label} className="flex items-center gap-2">
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-sun font-mono text-[10px] font-bold">
+                    {i + 1}
+                  </span>
+                  {s.label}
+                </li>
+              ))}
+            </ol>
+          </figure>
+        </Reveal>
+        <div className="relative z-10 drop-shadow-[0_24px_36px_rgba(23,37,29,.28)] lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:-translate-x-10 lg:translate-y-16">
+          <Reveal delay={0.15}>
+            <Receipt />
+          </Reveal>
+        </div>
+      </div>
+
+      {/* the six things, in a clean hairline grid */}
+      <div className="wrap mt-24 lg:mt-36">
+        <ul className="grid border-t border-line sm:grid-cols-2 lg:grid-cols-3">
+          {INCLUDED.map((it, i) => (
+            <li key={it.t} className="included-cell group border-b border-line py-9">
+              <Reveal delay={(i % 3) * 0.06}>
+                <div className="flex items-center gap-4">
+                  <span className="grid h-12 w-12 place-items-center rounded-full bg-sun/25 text-ink transition group-hover:bg-sun">
+                    <svg
+                      width="22"
+                      height="22"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d={INCLUDED_ICONS[i % INCLUDED_ICONS.length]} />
+                    </svg>
+                  </span>
+                  <span className="font-mono text-xs text-muted">{String(i + 1).padStart(2, "0")}</span>
+                </div>
+                <h3 className="mt-6 text-2xl font-bold tracking-[-0.035em]">{it.t}</h3>
+                <p className="mt-2 max-w-sm text-ink/70">{it.d}</p>
               </Reveal>
             </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-function Photos() {
-  return (
-    <section
-      id="photos"
-      className="scroll-mt-28 overflow-hidden pt-24 lg:pt-32"
-    >
-      <div className="wrap">
-        <SectionHead
-          kicker="Inside"
-          title="Walk through a"
-          accent="real house."
-          intro="Every photo is one of our houses, taken by us. What you see is what you move into."
-        />
-      </div>
-      <div className="mt-10">
-        <PhotoTour photos={PHOTO_TOUR} />
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -438,7 +489,14 @@ function Questions() {
 
 // The closing band: the 3D door opens as it scrolls into view, onto the room you're asking about.
 function Ask() {
-  const photo = PHOTO_TOUR.find((p) => p.id === "maple-room2");
+  // behind the door: the shared room, two twin beds (not tied to a particular house)
+  const photo: TourPhoto = {
+    id: "shared-room",
+    house: "A Fortwell room",
+    space: "Shared room",
+    caption: "Two made-up twin beds, each with a lamp and nightstand",
+    src: "/hero/shared-room.webp",
+  };
   return (
     <section
       id="ask"
@@ -563,7 +621,6 @@ export default function Home() {
       <main>
         <Hero />
         <Rooms />
-        <Photos />
         <Compare />
         <Included />
         <StepsRail />
