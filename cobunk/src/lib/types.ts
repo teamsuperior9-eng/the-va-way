@@ -1,0 +1,559 @@
+// Shared records. Every record carries orgId so the same shapes work multi-tenant
+// (Firestore: orgs/{orgId}/{collection}/{id}).
+
+import type { BuyInputs, LeaseInputs } from "./deal-math";
+
+export type ID = string;
+export type ISO = string; // ISO date-time
+
+export type Org = { id: ID; name: string; city: string; ownerName: string };
+
+export type PersonRole = "owner_lead" | "landlord" | "member" | "applicant" | "caseworker" | "team";
+
+export type Person = {
+  id: ID;
+  orgId: ID;
+  name: string;
+  phone?: string;
+  email?: string;
+  textOk: boolean; // consent to receive texts
+  roles: PersonRole[];
+  company?: string; // agency or employer
+  agencyId?: ID; // caseworkers: the referral partner they work for
+  title?: string; // e.g. "VA", "House manager"
+  notes?: string;
+  rentersInsurance?: boolean; // members: optional, never required
+  unsubscribed?: boolean; // asked for no more campaign email
+  createdAt: ISO;
+};
+
+/** setup = the house is still launching, so the bed isn't open yet. */
+export type BedStatus = "filled" | "open" | "turnover" | "setup";
+export type Bed = { id: ID; label: string; price: number; status: BedStatus; memberId?: ID; late?: boolean; matchedId?: ID; readyOn?: string };
+export type Room = { id: ID; name: string; beds: Bed[] };
+
+export type HouseStatus = "lead" | "deal" | "launching" | "open" | "full";
+export type LeadSource = "listing" | "facebook" | "mailer" | "records" | "referral" | "other";
+
+export type House = {
+  id: ID;
+  orgId: ID;
+  address: string;
+  city: string;
+  ownerId?: ID; // Person (owner lead / landlord)
+  bedrooms: number;
+  bathrooms?: number;
+  askingRent?: number;
+  askingPrice?: number;
+  status: HouseStatus;
+  source: LeadSource;
+  listingUrl?: string;
+  rooms: Room[];
+  dealId?: ID;
+  managerId?: ID;
+  monthlyProfit?: number; // from the deal check
+  channel?: "direct" | "padsplit"; // who fills the rooms
+  launchId?: ID;
+  /** The company lease with the landlord (leased houses). Owned houses have a loan instead. */
+  lease?: { start: string; end: string; rent: number; increase?: string };
+  /** Rent plan new members at this house start on, from Money › Rent plans. */
+  defaultPlan?: { plan: RentPlanKind; dueDay: number };
+  state?: string; // two letters, for owner lookups
+  zip?: string;
+  /** Found with Leads › Find leads: the RentCast listing it came from. */
+  listing?: { rentcastId: string; listedOn?: string; daysOnMarket?: number; contactKind?: "agent" | "office"; office?: string; sample?: boolean };
+  /** Who owns it, from public records (Leads › Look up the owner). */
+  ownerRecord?: { names: string[]; type?: "Individual" | "Organization"; mailing?: string; occupied?: boolean; checkedOn: string; sample?: boolean };
+  createdAt: ISO;
+};
+
+export type LeadStatus = "new" | "no_answer" | "voicemail" | "call_back" | "interested" | "not_interested" | "deal";
+
+export type Lead = {
+  id: ID;
+  orgId: ID;
+  houseId: ID;
+  personId: ID;
+  status: LeadStatus;
+  attempts: number;
+  lastCallAt?: ISO;
+  createdAt: ISO;
+};
+
+export type DealMode = "lease" | "buy";
+export type DealStatus = "active" | "signed" | "lost";
+
+export type OfferTerms = {
+  monthlyRent: number;
+  termMonths: number;
+  startDate: string;
+  permissionToRentRooms: boolean;
+  sentAt?: ISO;
+  response?: "waiting" | "accepted" | "countered" | "declined";
+};
+
+export type Deal = {
+  id: ID;
+  orgId: ID;
+  houseId: ID;
+  ownerId: ID;
+  mode: DealMode;
+  step: number; // index of the step in progress
+  completed: number[]; // indexes of finished steps
+  fields: Record<string, string>; // step answers that don't live on a record
+  lease: LeaseInputs;
+  buy: BuyInputs;
+  tour: Record<string, boolean>;
+  offer: OfferTerms;
+  status: DealStatus;
+  createdAt: ISO;
+  savedAt: ISO;
+  signedAt?: ISO;
+};
+
+export type ActivityKind = "call" | "note" | "step" | "system";
+export type Activity = { id: ID; orgId: ID; at: ISO; kind: ActivityKind; text: string; personId?: ID; houseId?: ID; dealId?: ID; launchId?: ID; placementId?: ID; agencyId?: ID };
+
+export type TaskOwner = "Owner" | "VA" | "House manager" | "Bookkeeper";
+export type Task = {
+  id: ID;
+  orgId: ID;
+  title: string;
+  owner: TaskOwner;
+  due?: string; // yyyy-mm-dd
+  done: boolean;
+  houseId?: ID;
+  dealId?: ID;
+  personId?: ID;
+  launchId?: ID;
+  placementId?: ID;
+  fromWorkflow?: string; // which guided step made it
+  cal?: CalKind; // how it shows on the calendar
+  createdAt: ISO;
+};
+
+// ---------- Stage 2: launch houses, fill rooms ----------
+
+/** Guided launch: from a signed lease to open beds. */
+export type Launch = {
+  id: ID;
+  orgId: ID;
+  houseId: ID;
+  dealId?: ID;
+  step: number;
+  completed: number[];
+  checks: Record<string, boolean>;
+  fields: Record<string, string>;
+  shots: Record<string, boolean>; // listing photo shot list
+  status: "active" | "open";
+  createdAt: ISO;
+  savedAt: ISO;
+  openedAt?: ISO;
+};
+
+export type ApplicantSource = "referral" | "facebook" | "website" | "walk_in" | "other";
+export type ScreenResult = "pass" | "fail" | "waiting";
+export type PlacementStatus = "active" | "moved_in" | "declined" | "withdrawn";
+
+/** Guided placement: one applicant from inquiry to move-in. */
+export type Placement = {
+  id: ID;
+  orgId: ID;
+  personId: ID;
+  source: ApplicantSource;
+  caseworkerId?: ID;
+  agencyId?: ID;
+  houseId?: ID;
+  bedId?: ID;
+  step: number;
+  completed: number[];
+  checks: Record<string, boolean>;
+  fields: Record<string, string>;
+  screen: Record<string, ScreenResult>; // screening rule id -> result
+  decision?: "approved" | "declined";
+  declineRule?: string; // the written rule a "no" was based on
+  status: PlacementStatus;
+  createdAt: ISO;
+  savedAt: ISO;
+  movedInAt?: ISO;
+};
+
+export type AgencyKind = "government" | "nonprofit" | "health" | "faith" | "jobs";
+export type AgencyCall = "not_called" | "call_back" | "voicemail" | "talked" | "meeting" | "partner" | "not_now";
+
+/** A referral partner: an agency whose caseworkers send residents. */
+export type Agency = {
+  id: ID;
+  orgId: ID;
+  name: string;
+  area?: string;
+  kind: AgencyKind;
+  contactRole: string; // who you talk to there
+  phone?: string;
+  providerList: "approved" | "applied" | "not_asked";
+  call: AgencyCall;
+  lastCallAt?: ISO;
+  notes?: string;
+  createdAt: ISO;
+};
+
+export type CalKind = "money" | "tour" | "move" | "safe" | "care";
+export type CalEvent = { id: ID; orgId: ID; date: string; time?: string; title: string; kind: CalKind; houseId?: ID; personId?: ID };
+
+export type HouseRule = { id: ID; t: string; d: string; on: boolean };
+export type AlertRule = { id: ID; label: string; when: string; who: string; app: boolean; email: boolean; text: boolean };
+
+export type Settings = {
+  setup: Record<string, boolean>; // setup guide steps ticked by hand
+  business: Record<string, boolean>; // business setup checklist
+  screeningRules: { id: ID; text: string }[];
+  houseRules: HouseRule[];
+  deposit: number;
+  alerts: AlertRule[];
+  quietFrom: string;
+  quietTo: string;
+  digest: boolean;
+  money: MoneySettings;
+  /** Non-medical assessment for a licensed care or support program. Off unless they are one. */
+  supportServices: boolean;
+  /** Campaign sending rules. The mailing address goes in every email footer. */
+  outreach: OutreachSettings;
+  /** The saved Grow plan. */
+  grow: GrowInputs;
+  /** What the Facebook finder looks for. */
+  finder: FinderSearch[];
+  /** What members see in the member app. */
+  memberApp: MemberAppSettings;
+};
+
+export type MemberAppSettings = { payHow: string };
+
+// ---------- Stage 3: run homes ----------
+
+export type RentPlanKind = "weekly" | "biweekly" | "monthly";
+export type Payer = "member" | "agency" | "payee" | "padsplit";
+export type PayMethod = "card" | "bank" | "autopay" | "cash" | "money_order" | "check" | "agency" | "padsplit" | "other";
+
+/**
+ * Who pays rent for a bed and on what schedule. Weekly and every-two-weeks plans fall on a
+ * weekday (dueDay 0-6, Sunday = 0); monthly plans on a day of the month (dueDay 1-28).
+ * A PadSplit house has one account for the whole house and no personId.
+ */
+export type RentAccount = {
+  id: ID;
+  orgId: ID;
+  personId?: ID;
+  houseId: ID;
+  bedId?: ID;
+  plan: RentPlanKind;
+  amount: number; // each payment
+  dueDay: number;
+  startOn: string; // first due date counts from here
+  first?: { due: string; amount: number }; // pro-rated first payment at move-in
+  endOn?: string; // moved out
+  payer: Payer;
+  agencyId?: ID;
+  autopay: boolean;
+  createdAt: ISO;
+};
+
+export type Payment = {
+  id: ID;
+  orgId: ID;
+  accountId?: ID;
+  personId?: ID;
+  houseId: ID;
+  amount: number;
+  on: string; // yyyy-mm-dd it arrived
+  forDue: string; // the due date it pays toward
+  method: PayMethod;
+  label?: string; // e.g. "First payment, pro-rated"
+  createdAt: ISO;
+  /** Paid online with Stripe: the checkout it came from. Settled once the team's app has logged it. */
+  online?: { session: string; test?: true; settled?: true };
+};
+
+export type BillKind = "rent" | "mortgage" | "utilities" | "internet" | "insurance" | "taxes" | "repairs" | "supplies" | "other";
+export type Bill = {
+  id: ID;
+  orgId: ID;
+  houseId?: ID; // none = all houses
+  payee: string;
+  kind: BillKind;
+  amount: number;
+  dueDay: number; // day of the month
+  repeat: "monthly" | "once";
+  month?: string; // yyyy-mm, for one-time bills
+  from?: string; // yyyy-mm, the first month a monthly bill is due
+  estimated: boolean; // amount changes month to month
+  paid: Record<string, string>; // yyyy-mm -> date paid
+  loanId?: ID;
+  createdAt: ISO;
+};
+
+export type DepositStatus = "held" | "returned" | "kept_part" | "kept_all";
+export type Deposit = {
+  id: ID;
+  orgId: ID;
+  personId: ID;
+  houseId: ID;
+  amount: number;
+  heldOn: string;
+  status: DepositStatus;
+  charges: { what: string; amount: number }[];
+  returnBy?: string; // set when the member moves out
+  closedOn?: string;
+  createdAt: ISO;
+};
+
+export type LoanKind = "seller_note" | "card" | "credit_line" | "private";
+export type Loan = {
+  id: ID;
+  orgId: ID;
+  kind: LoanKind;
+  name: string; // "Seller-finance note", "Business card"
+  lender: string;
+  houseId?: ID;
+  purpose?: string;
+  principal: number; // amount borrowed (seller note: price minus down)
+  ratePct: number;
+  years: number; // amortization, 0 for cards and lines
+  interestOnly: boolean;
+  firstDue?: string; // first payment date
+  balloonOn?: string;
+  price?: number;
+  down?: number;
+  escrowMonthly?: number;
+  balance?: number; // cards, lines and private loans: what's owed today
+  monthly?: number; // cards, lines and private loans: the usual payment
+  promoEnds?: string;
+  promoRatePct?: number; // the rate after the promo
+  dueOn?: string; // credit lines: pay by
+  paidCount: number; // seller notes: payments made
+  notes?: string;
+  createdAt: ISO;
+};
+
+export type RepairStatus = "new" | "scheduled" | "done";
+export type Repair = {
+  id: ID;
+  orgId: ID;
+  houseId: ID;
+  where?: string; // "Room 2", "Kitchen"
+  title: string;
+  from: "member" | "manager" | "inspection" | "you";
+  whose: "landlord" | "ours";
+  status: RepairStatus;
+  vendorId?: ID;
+  when?: string; // scheduled date
+  quote?: number;
+  cost?: number;
+  doneOn?: string;
+  billId?: ID;
+  /** What the member wrote, from the member app. */
+  note?: string;
+  /** The member who asked for it (member app). */
+  memberId?: ID;
+  /** Their sign-in account, when they sent it from the member app with accounts on. */
+  reportedBy?: string;
+  /** Photos the member added (stored file paths). */
+  photos?: string[];
+  createdAt: ISO;
+};
+
+export type Vendor = { id: ID; orgId: ID; name: string; trade: string; phone?: string; createdAt: ISO };
+
+export type TurnoverCheck = "inspection" | "keys" | "deposit" | "clean" | "linens" | "reopen";
+export type Turnover = {
+  id: ID;
+  orgId: ID;
+  houseId: ID;
+  bedId: ID;
+  fromPersonId?: ID;
+  startedOn: string;
+  readyOn: string;
+  checks: Partial<Record<TurnoverCheck, boolean>>;
+  photos: number;
+  status: "active" | "done";
+  doneOn?: string;
+  createdAt: ISO;
+};
+
+export type SafetyItem = "smoke" | "co" | "extinguisher" | "exits";
+/** The last time each safety item was checked at a house, and when extinguishers expire. */
+export type SafetyLog = { houseId: ID; checked: Partial<Record<SafetyItem, string>>; extinguisherExpires?: string };
+
+export type Policy = { id: ID; orgId: ID; kind: "liability" | "property"; name: string; houseId?: ID; renews: string; note?: string };
+
+export type Incident = { id: ID; orgId: ID; houseId: ID; on: string; kind: string; summary: string; status: "open" | "closed"; createdAt: ISO };
+
+export type DocStatus = "draft" | "sent" | "opened" | "signed" | "signed_both";
+export type Doc = {
+  id: ID;
+  orgId: ID;
+  template: string; // key in DOC_TEMPLATES
+  title: string;
+  personId?: ID;
+  houseId?: ID;
+  dealId?: ID;
+  placementId?: ID;
+  status: DocStatus;
+  sentOn?: string;
+  signedOn?: string;
+  remindedOn?: string;
+  /** E-signing (signing.ts): the exact text sent, its SHA-256 fingerprint and the private link's key. */
+  body?: string;
+  hash?: string;
+  token?: string;
+  /** The name the signer typed, and when they signed (the server's clock). */
+  signedName?: string;
+  signedAt?: ISO;
+  /** For documents both sides sign: who on the team countersigned, and when. */
+  teamName?: string;
+  teamSignedAt?: ISO;
+  createdAt: ISO;
+};
+
+/** Who on the team can open an uploaded file. */
+export type FileAccess = "team" | "office" | "owners";
+
+/**
+ * A file: a link to where it's saved, or an upload (with `path`). Uploads can be attached to the
+ * record they belong to: a repair, a turnover, a listing shot, a launch check or a placement check.
+ */
+export type FileRecord = {
+  id: ID;
+  orgId: ID;
+  houseId?: ID;
+  personId?: ID;
+  name: string;
+  kind: string;
+  link?: string;
+  addedOn: string;
+  createdAt: ISO;
+  /** Uploaded file: where it's stored, its type and size. */
+  path?: string;
+  type?: string;
+  size?: number;
+  access?: FileAccess;
+  repairId?: ID;
+  turnoverId?: ID;
+  launchId?: ID;
+  placementId?: ID;
+  /** The shot (listing) or check (launch, placement) this file is proof of. */
+  shot?: string;
+  check?: string;
+};
+
+export type Channel = "email" | "text" | "call" | "voicemail";
+export type Message = {
+  id: ID;
+  orgId: ID;
+  personId: ID;
+  channel: Channel;
+  dir: "in" | "out";
+  at: ISO;
+  subject?: string;
+  body: string;
+  houseId?: ID;
+  dealId?: ID;
+  placementId?: ID;
+  read: boolean;
+  /** Outbound: CoBunk sent it ("sent"), or you sent it yourself after CoBunk copied it. Inbound: you logged it. */
+  via: "copied" | "logged" | "sent";
+  /** Sent by CoBunk: its email in orgs/{orgId}/outbox, which says whether it went. */
+  mailId?: ID;
+  seconds?: number; // calls and voicemails
+  campaignId?: ID; // sent as a campaign step or announcement
+};
+
+export type MoneySettings = { graceDays: number; lateFee: number; returnedFee: number };
+
+export type AppState = {
+  version: 4;
+  org: Org;
+  people: Person[];
+  houses: House[];
+  leads: Lead[];
+  deals: Deal[];
+  activities: Activity[];
+  tasks: Task[];
+  launches: Launch[];
+  placements: Placement[];
+  agencies: Agency[];
+  events: CalEvent[];
+  settings: Settings;
+  // Stage 3
+  accounts: RentAccount[];
+  payments: Payment[];
+  bills: Bill[];
+  deposits: Deposit[];
+  loans: Loan[];
+  repairs: Repair[];
+  vendors: Vendor[];
+  turnovers: Turnover[];
+  safety: SafetyLog[];
+  policies: Policy[];
+  incidents: Incident[];
+  docs: Doc[];
+  files: FileRecord[];
+  messages: Message[];
+  // Stage 4
+  campaigns: Campaign[];
+  enrollments: Enrollment[];
+  posts: FbPost[];
+};
+
+// ---------- Stage 4: grow ----------
+
+export type Audience = "landlords" | "caseworkers" | "applicants" | "members";
+export type StepKind = "email" | "text" | "task";
+/** One step of a sequence. `day` counts from the day someone is added (0 = right away). */
+export type CampaignStep = { id: ID; day: number; kind: StepKind; subject?: string; body: string };
+export type Campaign = {
+  id: ID;
+  orgId: ID;
+  name: string;
+  audience: Audience;
+  status: "draft" | "running" | "paused";
+  steps: CampaignStep[];
+  createdAt: ISO;
+};
+/** One person going through one sequence. Stops when they reply or unsubscribe. */
+export type Enrollment = {
+  id: ID;
+  orgId: ID;
+  campaignId: ID;
+  personId: ID;
+  startedOn: string;
+  step: number; // index of the next step
+  nextOn?: string;
+  status: "active" | "replied" | "done" | "stopped" | "unsubscribed";
+  sent: number;
+  createdAt: ISO;
+};
+export type OutreachSettings = { mailingAddress: string; dailyLimit: number; sendFrom: string; windowFrom: string; windowTo: string; weekdaysOnly: boolean };
+export type GrowInputs = { goal: number; perBed?: number; bedsPerHouse: number; perQuarter: number; cashPerHouse: number; savedOn?: string };
+
+export type FinderSearch = { id: ID; words: string; where: "marketplace" | "groups"; area: string; on: boolean };
+export type FbPost = {
+  id: ID;
+  orgId: ID;
+  url?: string;
+  where: string; // group or "Marketplace"
+  area?: string;
+  foundOn: string;
+  title: string;
+  text: string;
+  author: string;
+  who: "owner" | "agent" | "not_house";
+  bedrooms?: number;
+  bathrooms?: number;
+  rent?: number;
+  phone?: string;
+  email?: string;
+  status: "new" | "messaged" | "saved" | "skipped";
+  leadId?: ID;
+  draft?: string;
+  sample?: boolean; // sample posts link nowhere
+};

@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "cobunk-app",
+    "local": "demo-cobunk"
+  }
+}

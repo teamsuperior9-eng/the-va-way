@@ -1,0 +1,399 @@
+rules_version = '2';
+
+// CoBunk: every company (org) keeps its data under orgs/{orgId}. Only its members can see it.
+//   orgs/{orgId}                 name, city, who created it
+//   orgs/{orgId}/members/{uid}   the team: owner, va, manager (house manager), bookkeeper
+//   orgs/{orgId}/invites/{email} people invited to join, until they accept
+//   orgs/{orgId}/meta/settings   company settings (owner and VA can change them)
+//   orgs/{orgId}/{list}/{id}     one document per record: houses, leads, deals, people, tasks...
+//
+// The member app. Members (the people renting rooms) never read the records. Instead:
+//   orgs/{orgId}/residents/{uid}          a member's access, linked to their person record
+//   orgs/{orgId}/residentInvites/{email}  member app invites, until they accept
+//   orgs/{orgId}/portal/{personId}        what that member may see, kept current by the team's app
+//   orgs/{orgId}/repairs/{id}             members may add a repair request for their own house
+//
+// Email. The team saves an email to orgs/{orgId}/outbox/{id}; the sendMail function (functions/)
+// looks up the recipient, sends it and writes back what happened. mailCounts/{orgId} (the daily
+// limit) is only for the function: no rule here allows it.
+//
+// RentCast. Find leads calls the findRentals and lookupOwner functions, which keep the API key.
+// rentcastCounts/{orgId} (the monthly limit) is only for them: no rule here allows it either.
+//
+// Stripe. orgs/{orgId}/stripe/account says whether the company takes rent online. Only the
+// Stripe functions write it; the team and the house's members read it. Payments paid online are
+// saved by those functions too (the app never says a payment was made online on its own).
+//
+// The partner portal. Caseworkers (people at agencies that send residents) never read the records:
+//   orgs/{orgId}/caseworkers/{uid}           a caseworker's access, linked to their person record
+//   orgs/{orgId}/caseworkerInvites/{email}   partner portal invites, until they accept
+//   orgs/{orgId}/partnerPages/{personId}     what that caseworker may see (open beds without house
+//                                            numbers, their own referrals), kept current by the team's app
+//   orgs/{orgId}/partnerReferrals/{id}       a referral they send; the team's app adds it to the
+//                                            waitlist and removes it
+//
+// CoBunk's plans. A company's free trial starts when it's created (orgs/{orgId}.trialStart, set
+// by the server's clock and never changed). orgs/{orgId}/billing/subscription is CoBunk's own
+// subscription for the company, written only by the billing functions. After the trial, the team
+// changes records only while that subscription is in good standing (paidUp). Reading never stops,
+// and members can still send repair requests. Companies set up before plans have no trialStart.
+// functions/src/plans.ts works this out the same way for the app; keep the two in step.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function hasEmail() { return signedIn() && request.auth.token.email != null; }
+    function verified() { return request.auth.token.email_verified == true; }
+    function validRole(r) { return r in ['owner', 'va', 'manager', 'bookkeeper']; }
+
+    function orgPath(orgId) { return /databases/$(database)/documents/orgs/$(orgId); }
+    function memberPath(orgId, uid) { return /databases/$(database)/documents/orgs/$(orgId)/members/$(uid); }
+    function invitePath(orgId, email) { return /databases/$(database)/documents/orgs/$(orgId)/invites/$(email); }
+    function residentPath(orgId, uid) { return /databases/$(database)/documents/orgs/$(orgId)/residents/$(uid); }
+    function residentInvitePath(orgId, email) { return /databases/$(database)/documents/orgs/$(orgId)/residentInvites/$(email); }
+    function portalPath(orgId, personId) { return /databases/$(database)/documents/orgs/$(orgId)/portal/$(personId); }
+    function personPath(orgId, personId) { return /databases/$(database)/documents/orgs/$(orgId)/people/$(personId); }
+    function caseworkerPath(orgId, uid) { return /databases/$(database)/documents/orgs/$(orgId)/caseworkers/$(uid); }
+    function caseworkerInvitePath(orgId, email) { return /databases/$(database)/documents/orgs/$(orgId)/caseworkerInvites/$(email); }
+    function billingPath(orgId) { return /databases/$(database)/documents/orgs/$(orgId)/billing/subscription; }
+
+    // Lists with their own rules below, not the generic record rule.
+    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal', 'outbox', 'stripe', 'billing', 'caseworkers', 'caseworkerInvites', 'partnerPages', 'partnerReferrals']; }
+
+    // Before this request.
+    function isMember(orgId) { return signedIn() && exists(memberPath(orgId, request.auth.uid)); }
+    function role(orgId) { return get(memberPath(orgId, request.auth.uid)).data.role; }
+    function isOwner(orgId) { return isMember(orgId) && role(orgId) == 'owner'; }
+    // Owners, VAs and house managers give members access.
+    function managesMembers(orgId) { return isMember(orgId) && role(orgId) in ['owner', 'va', 'manager']; }
+    // A member of a house (resident) with member app access, and their person record.
+    function isResident(orgId) { return signedIn() && exists(residentPath(orgId, request.auth.uid)); }
+    function myPersonId(orgId) { return get(residentPath(orgId, request.auth.uid)).data.personId; }
+    // A caseworker with partner portal access, and their person record.
+    function isCaseworker(orgId) { return signedIn() && exists(caseworkerPath(orgId, request.auth.uid)); }
+    function myCaseworkerId(orgId) { return get(caseworkerPath(orgId, request.auth.uid)).data.personId; }
+    function shortText(x, max) { return x is string && x.size() <= max; }
+    // Up to 3 photos, each one the member uploaded to their own folder (see storage.rules).
+    function myPhoto(orgId, p) { return p is string && p.matches('orgs/' + orgId + '/fromMembers/' + request.auth.uid + '/[^/]+/[^/]+'); }
+    function myPhotos(orgId, ps) {
+      return ps is list && ps.size() <= 3
+        && (ps.size() < 1 || myPhoto(orgId, ps[0]))
+        && (ps.size() < 2 || myPhoto(orgId, ps[1]))
+        && (ps.size() < 3 || myPhoto(orgId, ps[2]));
+    }
+    // After this request (so a new company can be set up in one batch).
+    function memberAfter(orgId) { return signedIn() && existsAfter(memberPath(orgId, request.auth.uid)); }
+    function roleAfter(orgId) { return getAfter(memberPath(orgId, request.auth.uid)).data.role; }
+
+    // The free trial (14 days, as TRIAL_DAYS in functions/src/plans.ts) or a subscription in good standing.
+    function paidUp(orgId) {
+      let org = getAfter(orgPath(orgId)).data;
+      return !('trialStart' in org)
+        || request.time < org.trialStart + duration.value(14, 'd')
+        || (exists(billingPath(orgId)) && get(billingPath(orgId)).data.status in ['active', 'trialing', 'past_due']);
+    }
+
+    function memberShape(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'email', 'name', 'role', 'joinedAt'])
+        && d.uid == uid && d.email is string && d.name is string && validRole(d.role);
+    }
+
+    // "Which companies am I in?" and "Who invited me?" across all companies.
+    match /{path=**}/members/{uid} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /{path=**}/invites/{email} {
+      allow read: if hasEmail() && resource.data.email == myEmail();
+    }
+
+    match /{path=**}/residents/{uid} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /{path=**}/residentInvites/{email} {
+      allow read: if hasEmail() && resource.data.email == myEmail();
+    }
+
+    match /{path=**}/caseworkers/{uid} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /{path=**}/caseworkerInvites/{email} {
+      allow read: if hasEmail() && resource.data.email == myEmail();
+    }
+
+    // E-signing (src/lib/signing.ts). The long random token in the link is the key: anyone with the
+    // link can read that one request; only the team can list their company's. The signer can add,
+    // once each, when they opened it and their signature; the team can countersign once after them.
+    // Every time is the server's. The text, its fingerprint and who it's for never change.
+    match /signing/{token} {
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function signerOpens() {
+        return changed().hasOnly(['openedAt']) && !('openedAt' in resource.data)
+          && !('signedAt' in resource.data)
+          && request.resource.data.openedAt == request.time;
+      }
+      function signerSigns() {
+        let d = request.resource.data;
+        return changed().hasOnly(['signedName', 'signedAt', 'agreed', 'openedAt'])
+          && changed().hasAll(['signedName', 'signedAt', 'agreed'])
+          && !('signedAt' in resource.data)
+          && d.signedAt == request.time && d.agreed == true
+          && d.signedName is string && d.signedName.size() >= 2 && d.signedName.size() <= 100
+          && (!('openedAt' in changed()) || (!('openedAt' in resource.data) && d.openedAt == request.time));
+      }
+      function teamCountersigns() {
+        let d = request.resource.data;
+        return isMember(resource.data.orgId) && paidUp(resource.data.orgId)
+          && resource.data.both == true && ('signedAt' in resource.data) && !('teamSignedAt' in resource.data)
+          && changed().hasOnly(['teamName', 'teamSignedAt']) && changed().hasAll(['teamName', 'teamSignedAt'])
+          && d.teamSignedAt == request.time
+          && d.teamName is string && d.teamName.size() >= 2 && d.teamName.size() <= 100;
+      }
+
+      allow get: if true;
+      allow list: if isMember(resource.data.orgId);
+      allow create: if token.size() >= 32 && token.size() <= 64
+        && isMember(request.resource.data.orgId) && paidUp(request.resource.data.orgId)
+        && request.resource.data.keys().hasOnly(['token', 'orgId', 'docId', 'title', 'orgName', 'signerName', 'body', 'hash', 'both', 'createdAt'])
+        && request.resource.data.token == token
+        && shortText(request.resource.data.docId, 100) && request.resource.data.docId.size() > 0
+        && shortText(request.resource.data.title, 200)
+        && shortText(request.resource.data.orgName, 200)
+        && shortText(request.resource.data.signerName, 200)
+        && shortText(request.resource.data.body, 60000) && request.resource.data.body.size() >= 20
+        && request.resource.data.hash is string && request.resource.data.hash.matches('[0-9a-f]{64}')
+        && request.resource.data.both is bool
+        && request.resource.data.createdAt is string;
+      allow update: if signerOpens() || signerSigns() || teamCountersigns();
+      // The team can withdraw a link that hasn't been signed.
+      allow delete: if isMember(resource.data.orgId) && !('signedAt' in resource.data);
+    }
+
+    match /orgs/{orgId} {
+      // Members of a house and caseworkers see the company's name in their apps.
+      allow read: if isMember(orgId) || isResident(orgId) || isCaseworker(orgId);
+      // Creating a company also makes you its first owner, in the same batch. Its free trial
+      // starts now, by the server's clock.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'city', 'ownerName', 'createdBy', 'createdAt', 'trialStart'])
+        && request.resource.data.trialStart == request.time
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.createdBy == request.auth.uid
+        && getAfter(memberPath(orgId, request.auth.uid)).data.role == 'owner';
+      allow update: if isOwner(orgId)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.get('trialStart', null) == resource.data.get('trialStart', null)
+        && request.resource.data.keys().hasOnly(['name', 'city', 'ownerName', 'createdBy', 'createdAt', 'trialStart']);
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow read: if isMember(orgId);
+        allow create: if signedIn() && uid == request.auth.uid && memberShape(uid) && (
+          // The person who creates the company becomes its owner.
+          (!exists(orgPath(orgId)) && getAfter(orgPath(orgId)).data.createdBy == request.auth.uid
+            && request.resource.data.role == 'owner')
+          ||
+          // Someone invited joins with the role they were invited for, and the invite is used up.
+          (hasEmail() && verified()
+            && request.resource.data.email == myEmail()
+            && exists(invitePath(orgId, myEmail()))
+            && get(invitePath(orgId, myEmail())).data.role == request.resource.data.role
+            && !existsAfter(invitePath(orgId, myEmail())))
+        );
+        // Owners change other people's roles. Anyone can update their own name, but not their role.
+        allow update: if memberShape(uid) && request.resource.data.email == resource.data.email && (
+          (isOwner(orgId) && uid != request.auth.uid)
+          || (uid == request.auth.uid && request.resource.data.role == resource.data.role)
+        );
+        // Owners remove other people; anyone but an owner can leave.
+        allow delete: if (isOwner(orgId) && uid != request.auth.uid)
+          || (signedIn() && uid == request.auth.uid && resource.data.role != 'owner');
+      }
+
+      match /invites/{email} {
+        allow read: if isMember(orgId) || (hasEmail() && email == myEmail());
+        allow create, update: if isOwner(orgId) && paidUp(orgId)
+          && request.resource.data.keys().hasOnly(['email', 'role', 'orgName', 'invitedBy', 'createdAt'])
+          && request.resource.data.email == email && email == email.lower()
+          && validRole(request.resource.data.role);
+        // Owners cancel invites; the invited person accepts (with joining) or declines.
+        allow delete: if isOwner(orgId) || (hasEmail() && email == myEmail());
+      }
+
+      match /meta/{docId} {
+        allow read: if isMember(orgId);
+        allow write: if memberAfter(orgId) && roleAfter(orgId) in ['owner', 'va'] && paidUp(orgId);
+      }
+
+      // ---------- the member app ----------
+
+      match /residentInvites/{email} {
+        allow read: if isMember(orgId) || (hasEmail() && email == myEmail());
+        allow create, update: if managesMembers(orgId) && paidUp(orgId)
+          && request.resource.data.keys().hasOnly(['email', 'personId', 'name', 'orgName', 'invitedBy', 'createdAt'])
+          && request.resource.data.email == email && email == email.lower()
+          && request.resource.data.personId is string && request.resource.data.personId.size() > 0;
+        allow delete: if managesMembers(orgId) || (hasEmail() && email == myEmail());
+      }
+
+      match /residents/{uid} {
+        allow read: if isMember(orgId) || (signedIn() && uid == request.auth.uid);
+        // The invited member joins as the person they were invited as, and the invite is used up.
+        allow create: if signedIn() && uid == request.auth.uid && hasEmail() && verified()
+          && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'personId', 'joinedAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.email == myEmail()
+          && request.resource.data.name is string
+          && exists(residentInvitePath(orgId, myEmail()))
+          && get(residentInvitePath(orgId, myEmail())).data.personId == request.resource.data.personId
+          && !existsAfter(residentInvitePath(orgId, myEmail()));
+        allow update: if false;
+        // The team removes access; a member can leave.
+        allow delete: if managesMembers(orgId) || (signedIn() && uid == request.auth.uid);
+      }
+
+      match /portal/{personId} {
+        allow read: if isMember(orgId) || (isResident(orgId) && myPersonId(orgId) == personId);
+        // Any open team app keeps these current.
+        allow write: if isMember(orgId);
+      }
+
+      // A member's repair request: only for their own house, as themselves, as a new request.
+      // Members can't read repairs; their portal shows the ones they sent.
+      match /repairs/{id} {
+        allow create: if isResident(orgId)
+          && request.resource.data.keys().hasOnly(['id', 'orgId', 'houseId', 'where', 'title', 'note', 'photos', 'from', 'whose', 'status', 'memberId', 'reportedBy', 'createdAt', '_o'])
+          && request.resource.data.id == id
+          && request.resource.data.orgId == orgId
+          && request.resource.data.from == 'member'
+          && request.resource.data.whose == 'ours'
+          && request.resource.data.status == 'new'
+          && request.resource.data.reportedBy == request.auth.uid
+          && request.resource.data.memberId == myPersonId(orgId)
+          && request.resource.data.houseId == get(portalPath(orgId, myPersonId(orgId))).data.house.id
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
+          && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 2000))
+          && (!('where' in request.resource.data) || (request.resource.data.where is string && request.resource.data.where.size() <= 100))
+          && (!('photos' in request.resource.data) || myPhotos(orgId, request.resource.data.photos))
+          && request.resource.data.createdAt is string
+          && request.resource.data._o is number;
+      }
+
+      // ---------- the partner portal ----------
+
+      match /caseworkerInvites/{email} {
+        allow read: if isMember(orgId) || (hasEmail() && email == myEmail());
+        allow create, update: if managesMembers(orgId) && paidUp(orgId)
+          && request.resource.data.keys().hasOnly(['email', 'personId', 'name', 'orgName', 'invitedBy', 'createdAt'])
+          && request.resource.data.email == email && email == email.lower()
+          && request.resource.data.personId is string && request.resource.data.personId.size() > 0;
+        allow delete: if managesMembers(orgId) || (hasEmail() && email == myEmail());
+      }
+
+      match /caseworkers/{uid} {
+        allow read: if isMember(orgId) || (signedIn() && uid == request.auth.uid);
+        // The invited caseworker joins as the person they were invited as, and the invite is used up.
+        allow create: if signedIn() && uid == request.auth.uid && hasEmail() && verified()
+          && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'personId', 'joinedAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.email == myEmail()
+          && request.resource.data.name is string
+          && exists(caseworkerInvitePath(orgId, myEmail()))
+          && get(caseworkerInvitePath(orgId, myEmail())).data.personId == request.resource.data.personId
+          && !existsAfter(caseworkerInvitePath(orgId, myEmail()));
+        allow update: if false;
+        allow delete: if managesMembers(orgId) || (signedIn() && uid == request.auth.uid);
+      }
+
+      match /partnerPages/{personId} {
+        allow read: if isMember(orgId) || (isCaseworker(orgId) && myCaseworkerId(orgId) == personId);
+        // Any open team app keeps these current.
+        allow write: if isMember(orgId);
+      }
+
+      // A caseworker's referral: as themselves, first name and last initial only, short fields.
+      // Only the team reads it (and removes it once it's on the waitlist).
+      match /partnerReferrals/{id} {
+        allow read, delete: if isMember(orgId);
+        allow create: if isCaseworker(orgId)
+          && request.resource.data.keys().hasOnly(['id', 'orgId', 'caseworkerId', 'sentBy', 'first', 'last', 'phone', 'by', 'income', 'amount', 'note', 'createdAt'])
+          && request.resource.data.id == id
+          && request.resource.data.orgId == orgId
+          && request.resource.data.caseworkerId == myCaseworkerId(orgId)
+          && request.resource.data.sentBy == request.auth.uid
+          && shortText(request.resource.data.first, 60) && request.resource.data.first.size() > 0
+          && request.resource.data.last is string && request.resource.data.last.matches('[A-Z]')
+          && shortText(request.resource.data.phone, 30) && request.resource.data.phone.size() >= 7
+          && shortText(request.resource.data.by, 10)
+          && shortText(request.resource.data.income, 40)
+          && shortText(request.resource.data.amount, 6)
+          && shortText(request.resource.data.note, 1000)
+          && request.resource.data.createdAt is string;
+        allow update: if false;
+      }
+
+      // ---------- rent online (Stripe) ----------
+
+      match /stripe/{docId} {
+        allow read: if isMember(orgId) || isResident(orgId);
+        allow write: if false;
+      }
+
+      // ---------- CoBunk's plans ----------
+
+      match /billing/{docId} {
+        allow read: if isMember(orgId);
+        allow write: if false;
+      }
+
+      // ---------- email ----------
+
+      // The team saves an email; only the sendMail function changes it after that. The app picks
+      // what it's about (a person, or an invite), never the address: the function looks that up.
+      match /outbox/{id} {
+        allow read: if isMember(orgId);
+        allow create: if isMember(orgId) && paidUp(orgId)
+          && request.resource.data.keys().hasOnly(['id', 'kind', 'personId', 'inviteEmail', 'subject', 'text', 'createdBy', 'createdAt', 'status'])
+          && request.resource.data.id == id
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.status == 'queued'
+          && request.resource.data.createdAt is string
+          && request.resource.data.subject is string
+          && request.resource.data.subject.size() > 0 && request.resource.data.subject.size() <= 200
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 10000
+          && (
+            (request.resource.data.kind == 'message'
+              && !('inviteEmail' in request.resource.data)
+              && request.resource.data.personId is string
+              && exists(personPath(orgId, request.resource.data.personId)))
+            || (request.resource.data.kind == 'invite' && isOwner(orgId)
+              && !('personId' in request.resource.data)
+              && request.resource.data.inviteEmail is string
+              && exists(invitePath(orgId, request.resource.data.inviteEmail)))
+            || (request.resource.data.kind == 'memberInvite' && managesMembers(orgId)
+              && !('personId' in request.resource.data)
+              && request.resource.data.inviteEmail is string
+              && exists(residentInvitePath(orgId, request.resource.data.inviteEmail)))
+            || (request.resource.data.kind == 'partnerInvite' && managesMembers(orgId)
+              && !('personId' in request.resource.data)
+              && request.resource.data.inviteEmail is string
+              && exists(caseworkerInvitePath(orgId, request.resource.data.inviteEmail)))
+          );
+        allow update, delete: if false;
+      }
+
+      // Every list of records. Each record carries the company's id.
+      match /{list}/{id} {
+        allow read: if isMember(orgId) && !ownRules(list);
+        allow create, update: if !ownRules(list)
+          && memberAfter(orgId)
+          && request.resource.data.orgId == orgId
+          && paidUp(orgId);
+        allow delete: if !ownRules(list) && memberAfter(orgId) && paidUp(orgId);
+      }
+    }
+  }
+}

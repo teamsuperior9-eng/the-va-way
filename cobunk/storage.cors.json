@@ -1,0 +1,13 @@
+[
+  {
+    "origin": [
+      "https://cobunk.com",
+      "https://www.cobunk.com",
+      "https://cobunk-app.web.app",
+      "https://cobunk-app.firebaseapp.com",
+      "http://localhost:3100"
+    ],
+    "method": ["GET"],
+    "maxAgeSeconds": 3600
+  }
+]
