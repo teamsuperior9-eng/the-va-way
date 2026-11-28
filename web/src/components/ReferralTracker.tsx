@@ -1,9 +1,11 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 
 // What a caseworker sees after referring someone: a referral moving through its steps.
+// It plays on its own while it's on screen: a step every 1.6s, a pause on "Keys handed over", then again.
+// Off screen it pauses; with reduced motion it stays on the last step.
 // Animation tool: Motion only (the moving marker uses a shared layout animation).
 
 const STAGES = [
@@ -13,46 +15,42 @@ const STAGES = [
   { t: "Application decided", d: "The same written criteria for everyone, and a clear answer." },
   { t: "Keys handed over", d: "Lease, receipt and the program paperwork, sent to you." },
 ];
+const LAST = STAGES.length - 1;
+const STEP_MS = 1600;
+const HOLD_MS = 3200;
 
 export default function ReferralTracker() {
-  const [stage, setStage] = useState(1);
-  const [playing, setPlaying] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const inView = useInView(root, { amount: 0.5 });
+  const reduce = useReducedMotion();
+  const [step, setStep] = useState(0);
+  const stage = reduce ? LAST : step;
 
   useEffect(() => {
-    if (!playing) return;
-    let s = 0;
-    const id = setInterval(() => {
-      s += 1;
-      setStage(s);
-      if (s >= STAGES.length - 1) {
-        clearInterval(id);
-        setPlaying(false);
-      }
-    }, 1300);
-    return () => clearInterval(id);
-  }, [playing]);
-
-  const play = () => {
-    setStage(0);
-    setPlaying(true);
-  };
+    if (!inView || reduce) return;
+    const id = setTimeout(() => setStep((s) => (s >= LAST ? 0 : s + 1)), step >= LAST ? HOLD_MS : STEP_MS);
+    return () => clearTimeout(id);
+  }, [inView, reduce, step]);
 
   return (
-    <div className="rounded-[28px] bg-card p-6 shadow-[0_30px_60px_-40px_rgba(23,37,29,.55)] ring-1 ring-line sm:p-8">
+    <div
+      ref={root}
+      className="rounded-[28px] bg-card p-6 shadow-[0_30px_60px_-40px_rgba(23,37,29,.55)] ring-1 ring-line sm:p-8"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.16em] text-muted">Referral FW-0142</p>
           <p className="mt-1 font-display text-2xl font-bold tracking-tight">Client: J. R. · SSVF</p>
         </div>
-        <button
-          type="button"
-          onClick={play}
-          className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper transition hover:bg-forest"
-        >
-          {playing ? "Playing…" : "Watch it move"}
-        </button>
+        <p className="flex items-center gap-2 rounded-full bg-paper-2 px-3 py-1.5 font-mono text-xs text-muted" aria-hidden="true">
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-forest/60 motion-reduce:hidden" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-forest" />
+          </span>
+          Step {stage + 1} of {STAGES.length}
+        </p>
       </div>
-      <ol className="mt-7 space-y-1" aria-live="polite">
+      <ol className="mt-7 space-y-1">
         {STAGES.map((s, i) => {
           const done = i < stage;
           const current = i === stage;

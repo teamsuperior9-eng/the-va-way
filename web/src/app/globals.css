@@ -249,3 +249,35 @@ input[type="range"].brass::-moz-range-thumb {
     transform: scaleX(0.55) skewY(-8deg);
   }
 }
+
+/* "In the rent" section. The pins on the room photo breathe softly (motion-safe only). */
+@media (prefers-reduced-motion: no-preference) {
+  .spot-pulse {
+    animation: spot-pulse 2.4s ease-out infinite;
+  }
+}
+@keyframes spot-pulse {
+  from { transform: scale(1); opacity: 0.7; }
+  to { transform: scale(2.2); opacity: 0; }
+}
+/* The receipt's torn bottom edge. */
+.receipt {
+  --tooth: 14px;
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
+}
+/* The six things: hairlines between cells, no outer side lines. */
+.included-cell {
+  padding-inline: 0;
+}
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  .included-cell { padding-inline: 2rem; }
+  .included-cell:nth-child(2n + 1) { padding-left: 0; }
+  .included-cell:nth-child(2n) { border-left: 1px solid var(--color-line); padding-right: 0; }
+}
+@media (min-width: 1024px) {
+  .included-cell { padding-inline: 2.5rem; }
+  .included-cell:nth-child(3n + 1) { padding-left: 0; }
+  .included-cell:nth-child(3n) { padding-right: 0; }
+  .included-cell:not(:nth-child(3n + 1)) { border-left: 1px solid var(--color-line); }
+}
