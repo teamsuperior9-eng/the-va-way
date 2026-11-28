@@ -5,7 +5,7 @@ import { useState, type CSSProperties } from "react";
 // "Lease your house to us": pick the number of bedrooms and the house fills with doors.
 // Animation tool: CSS transitions only (the .door class). No prices here: rent is offered in writing after a walkthrough.
 
-const MIN = 3, MAX = 7;
+const MIN = 2, MAX = 4;
 
 export default function LandlordEstimator() {
   const [beds, setBeds] = useState(4);
@@ -45,7 +45,7 @@ export default function LandlordEstimator() {
       </div>
       <p className="mt-6 text-lg">
         A {beds}-bedroom house could fit how we run things. We lease the whole house on a written lease, pay one fixed rent each
-        month, and take care of the residents and day-to-day upkeep.
+        month, and manage the house and its day-to-day upkeep.
       </p>
       <p className="mt-2 text-sm text-paper/70">After a walkthrough we put a rent offer in writing. Every house is different, so we don&rsquo;t quote online.</p>
       <a href="#ask" className="mt-6 inline-flex rounded-full bg-sun px-5 py-3 font-semibold text-ink transition hover:bg-paper">

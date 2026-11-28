@@ -7,7 +7,6 @@ import HeroVideo from "@/components/HeroVideo";
 import LandlordEstimator from "@/components/LandlordEstimator";
 import { Reveal } from "@/components/motion";
 import ReferralTracker from "@/components/ReferralTracker";
-import PhotoTour from "@/components/PhotoTour";
 import RoomTags from "@/components/RoomTags";
 import SiteHeader from "@/components/SiteHeader";
 import StepsRail from "@/components/StepsRail";
@@ -18,7 +17,6 @@ import {
   INCLUDED,
   LANDLORD_POINTS,
   NAV,
-  PHOTO_TOUR,
   PROGRAMS,
   SAMPLE_ROOMS,
   WE_ARE,
@@ -27,7 +25,7 @@ import {
 } from "@/content/site";
 
 // Fortwell Living's home page: full-width bands, edge to edge. Each animated piece uses exactly one animation tool:
-// DoorHero, StepsRail: GSAP + ScrollTrigger · RoomTags, PhotoTour, CostCompare, ReferralTracker, Faq, Reveal: Motion
+// DoorHero, StepsRail: GSAP + ScrollTrigger · RoomTags, CostCompare, ReferralTracker, Faq, Reveal: Motion
 // 3D door: React Three Fiber's frame loop · header, landlord doors, logo hover: CSS · hero: a plain looping <video>.
 
 const lowest = Math.min(...SAMPLE_ROOMS.map((r) => r.weekly));
@@ -344,27 +342,6 @@ function Included() {
   );
 }
 
-function Photos() {
-  return (
-    <section
-      id="photos"
-      className="scroll-mt-28 overflow-hidden pt-24 lg:pt-32"
-    >
-      <div className="wrap">
-        <SectionHead
-          kicker="Inside"
-          title="Walk through a"
-          accent="real house."
-          intro="Every photo is one of our houses, taken by us. What you see is what you move into."
-        />
-      </div>
-      <div className="mt-10">
-        <PhotoTour photos={PHOTO_TOUR} />
-      </div>
-    </section>
-  );
-}
-
 function Compare() {
   const sample =
     SAMPLE_ROOMS.find((r) => r.weekly === lowest) ?? SAMPLE_ROOMS[0];
@@ -644,7 +621,6 @@ export default function Home() {
       <main>
         <Hero />
         <Rooms />
-        <Photos />
         <Compare />
         <Included />
         <StepsRail />

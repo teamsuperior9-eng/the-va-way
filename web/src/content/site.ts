@@ -17,7 +17,6 @@ export const BRAND = {
 
 export const NAV = [
   { href: "#rooms", label: "Rooms" },
-  { href: "#photos", label: "Photos" },
   { href: "#compare", label: "Compare" },
   { href: "#how", label: "How it works" },
   { href: "#partners", label: "Caseworkers" },
@@ -169,8 +168,6 @@ export const LANDLORD_POINTS = [
   { t: "Your house, cared for", d: "Regular inspections, cleaning on a schedule, and the house returned in the condition the lease says." },
 ];
 
-// The photo tour. Put real photos in public/photos/ and set `src` (for example "/photos/maple-room2.jpg").
-// Until a photo is added, its slot shows a labeled placeholder. Never use stock photos here: these must be our houses.
 // The hero's background. Files go in public/hero/: `poster` is a wide still (it shows first, and on big screens it
 // slowly drifts when there is no `large` video); `small` is a vertical video for phones; `large` a wide video for
 // desktops. Leave either video out and the still covers that screen size. Set to null for the plain warm backdrop.
@@ -182,13 +179,5 @@ export const HERO_CLIP: HeroClip | null = {
   large: "/hero/walk-in-shared-room.mp4",
 };
 
+// A photo of a room: shown behind the door at the bottom of the home page.
 export type TourPhoto = { id: string; house: string; space: string; caption: string; src?: string; tall?: boolean };
-export const PHOTO_TOUR: TourPhoto[] = [
-  { id: "maple-front", house: "Maple House", space: "Front of the house", caption: "Street view, porch and parking", tall: true },
-  { id: "maple-room2", house: "Maple House", space: "Bedroom, Room 2", caption: "Bed, dresser, desk, lamp and blackout curtains" },
-  { id: "maple-kitchen", house: "Maple House", space: "Kitchen", caption: "Full shared kitchen with cookware" },
-  { id: "oak-room1", house: "Oak Street House", space: "Bedroom, Room 1", caption: "Private room with its own bathroom", tall: true },
-  { id: "oak-bath", house: "Oak Street House", space: "Bathroom", caption: "Cleaned on a schedule" },
-  { id: "cedar-living", house: "Cedar House", space: "Living room", caption: "Shared space, quiet hours posted" },
-  { id: "cedar-laundry", house: "Cedar House", space: "Laundry", caption: "In-house washer and dryer, no coins", tall: true },
-];

@@ -26,7 +26,7 @@
 }
 
 /* Full-width layout: content runs edge to edge up to a wide 105rem, with a side gutter that grows with the screen.
-   --gutter is the left edge of that content, for strips that scroll past it (photos, steps). */
+   --gutter is the left edge of that content, for strips that scroll past it (the steps). */
 :root {
   --pad: 1.25rem;
   --gutter: max(var(--pad), calc((100vw - 105rem) / 2 + var(--pad)));
