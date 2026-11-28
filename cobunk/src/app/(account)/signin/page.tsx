@@ -159,6 +159,12 @@ export default function SignInPage() {
         <button className="btn pri" type="submit" disabled={busy}>
           {busy ? "One moment…" : mode === "create" ? "Create account" : mode === "reset" ? "Send the link" : "Sign in"}
         </button>
+        {mode === "create" ? (
+          <p className="faint text-[12.5px]">
+            By creating an account, you agree to CoBunk&apos;s <a href="/terms" target="_blank" rel="noreferrer" className="underline">Terms of Service</a> and{" "}
+            <a href="/privacy" target="_blank" rel="noreferrer" className="underline">Privacy Policy</a>.
+          </p>
+        ) : null}
       </form>
 
       <div className="flex flex-wrap justify-between gap-x-2 text-[13.5px]">
