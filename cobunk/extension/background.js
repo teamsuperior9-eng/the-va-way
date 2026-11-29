@@ -250,6 +250,7 @@ function cleanListing(l) {
     zpid: str(l.zpid, 20), url: url || undefined, address: str(l.address, 120), city: str(l.city, 60), state: str(l.state, 2), zip: str(l.zip, 10),
     rent: nr(l.rent), beds: nr(l.beds), baths: nr(l.baths), sqft: nr(l.sqft), homeType: str(l.homeType, 20),
     forRent: l.forRent !== false, building: l.building === true, who: ['owner', 'manager'].includes(l.who) ? l.who : 'unknown', whoWords: str(l.whoWords, 120), listedByName: str(l.listedByName, 80),
+    photo: Z.photoUrl(l.photo) || undefined,
   };
 }
 async function scriptFor(listing) {
@@ -420,6 +421,7 @@ function cleanCraigslist(l) {
     postId: str(l.postId, 14), url: CL.listingUrl(String(l.url || '')) || undefined, title: str(l.title, 120), address: str(l.address, 120), area: str(l.area, 80),
     city: str(l.city, 60), state: str(l.state, 2), zip: str(l.zip, 10), rent: nr(l.rent), beds: nr(l.beds), baths: nr(l.baths), sqft: nr(l.sqft), homeType: str(l.homeType, 20),
     who: ['owner', 'manager'].includes(l.who) ? l.who : 'unknown', whoWords: str(l.whoWords, 120), poster: str(l.poster, 80),
+    photo: CL.photoUrl(l.photo) || undefined,
   };
 }
 

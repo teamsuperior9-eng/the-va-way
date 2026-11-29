@@ -68,6 +68,8 @@ export type House = {
   status: HouseStatus;
   source: LeadSource;
   listingUrl?: string;
+  /** The listing's main photo (https, from Zillow or Craigslist only: lib/listing-photo.ts). */
+  photo?: string;
   rooms: Room[];
   dealId?: ID;
   managerId?: ID;
@@ -687,6 +689,8 @@ export type FbPost = {
   leadId?: ID;
   draft?: string;
   sample?: boolean; // sample posts link nowhere
+  /** The listing's main photo (https, from Zillow or Craigslist only: lib/listing-photo.ts). */
+  photo?: string;
   /** A listing pasted from any site (Add a listing). url above is the listing's link. No site: a Facebook post. */
   site?: "zillow" | "craigslist" | "facebook" | "hotpads" | "apartments" | "trulia" | "realtor" | "other";
   address?: string;

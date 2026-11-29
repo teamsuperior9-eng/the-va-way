@@ -13,6 +13,7 @@ import { siteSearchOf, craigslistSite, craigslistUrl, areaName } from "./site-se
 import { housePhotos, postFlags, streetArea, topics, writePost } from "./fb-posting";
 import { markZillowMessaged } from "./zillow-helper";
 import { activity } from "./ops";
+import { withPhoto } from "./listing-photo";
 import { dayString } from "../../functions/src/rent";
 import type { ListingRead, PropertyKind } from "../../functions/src/listing-read";
 
@@ -34,6 +35,8 @@ export type CListing = {
   who: "owner" | "manager" | "unknown";
   whoWords?: string;
   poster?: string;
+  /** The listing's main photo (https on images.craigslist.org only). */
+  photo?: string;
 };
 
 export type CEvent =
@@ -83,19 +86,21 @@ export function saveCraigslistListing(s: AppState, l: CListing, now: string): { 
   if (!l.url) return { state: s, outcome: "skipped", detail: "No link to this Craigslist post" };
   const address = craigslistAddress(l);
   const had = findCraigslist(s, l);
-  if (had.leadId) return { state: s, outcome: "already", leadId: had.leadId, detail: `${address} is already in your Leads` };
+  // A house already in Leads gets the listing's photo if it has none yet.
+  if (had.leadId) return { state: withPhoto(s, { leadId: had.leadId, postId: had.postId }, l.photo), outcome: "already", leadId: had.leadId, detail: `${address} is already in your Leads` };
   let state = s;
   let postId = had.postId;
   if (!postId) {
     const money = (n: number) => `$${n.toLocaleString("en-US")}`;
     const text = [l.title, [l.rent && `${money(l.rent)}/mo`, l.beds && `${l.beds} br`, l.baths && `${l.baths} ba`, l.sqft && `${l.sqft.toLocaleString("en-US")} sq ft`, l.area].filter(Boolean).join(" · "), l.whoWords, "Saved from Craigslist with the CoBunk helper."].filter(Boolean).join("\n");
     const r = addPastedListing(s, { text, url: l.url, read: craigslistRead(l), author: ownerName(l, address), where: "Craigslist", title: l.title }, now);
-    if (r.duplicate && r.leadId) return { state: s, outcome: "already", leadId: r.leadId, detail: `${address} is already in your Leads` };
+    if (r.duplicate && r.leadId) return { state: withPhoto(s, { leadId: r.leadId }, l.photo), outcome: "already", leadId: r.leadId, detail: `${address} is already in your Leads` };
     state = r.state;
     postId = r.postId;
   }
   state = savePost(state, postId, { address, ownerName: ownerName(l, address) }, now);
   const leadId = state.posts.find((p) => p.id === postId)?.leadId;
+  state = withPhoto(state, { leadId, postId }, l.photo);
   return { state, outcome: "added", leadId, detail: `${address} added to Leads` };
 }
 

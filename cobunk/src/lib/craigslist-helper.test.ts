@@ -53,6 +53,20 @@ describe("saving Craigslist listings to Leads", () => {
     expect(findCraigslist(first.state, { who: "unknown", url: peach.url })).toEqual({ leadId: first.leadId });
   });
 
+  it("keeps the listing's photo on the house and the post, and fills it in later if it was missing", () => {
+    const pic = "https://images.craigslist.org/00a0a_kQx1_600x450.jpg";
+    const houseOf = (s: AppState, leadId?: string) => s.houses.find((h) => h.id === s.leads.find((l) => l.id === leadId)?.houseId)!;
+    const r = saveCraigslistListing(clean(), { ...peach, photo: pic }, NOW);
+    expect(houseOf(r.state, r.leadId).photo).toBe(pic);
+    expect(r.state.posts.find((p) => p.leadId === r.leadId)?.photo).toBe(pic);
+    const bare = saveCraigslistListing(clean(), peach, NOW);
+    const later = saveCraigslistListing(bare.state, { ...peach, photo: pic }, LATER);
+    expect(later.outcome).toBe("already");
+    expect(houseOf(later.state, bare.leadId).photo).toBe(pic);
+    const bad = saveCraigslistListing(clean(), { ...peach, photo: "https://evil.example/x.jpg" }, NOW);
+    expect(houseOf(bad.state, bad.leadId).photo).toBeUndefined();
+  });
+
   it("files a post with no street address under its title and area, and a company's post under the company", () => {
     const noStreet = { ...peach, address: undefined, poster: undefined, who: "unknown" as const };
     expect(craigslistAddress(noStreet)).toBe("3BR 2BA house near Clear Lake (Clear Lake)");

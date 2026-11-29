@@ -139,6 +139,35 @@
     for (const k of Object.keys(value)) walk(value[k], visit, depth + 1, seen);
   }
 
+  /** A listing photo's link, kept only when it's https on Zillow's photo host (*.zillowstatic.com). */
+  function photoUrl(raw) {
+    if (typeof raw !== 'string' || raw.length > 600) return '';
+    try {
+      const u = new URL(raw.trim());
+      if (u.protocol !== 'https:' || u.username || u.password || u.port) return '';
+      return /^(?:[a-z0-9-]+\.)*zillowstatic\.com$/.test(u.hostname.toLowerCase()) ? u.toString() : '';
+    } catch { return ''; }
+  }
+
+  /** The first good photo link in a photo list: [{ url }] or [{ mixedSources: { jpeg: [{ url, width }] } }]. */
+  function firstPhoto(list) {
+    if (!Array.isArray(list)) return '';
+    for (const p of list.slice(0, 5)) {
+      if (!p || typeof p !== 'object') { const u = photoUrl(p); if (u) return u; continue; }
+      const u = photoUrl(p.url);
+      if (u) return u;
+      const jpeg = p.mixedSources && Array.isArray(p.mixedSources.jpeg) ? p.mixedSources.jpeg : [];
+      for (let i = jpeg.length - 1; i >= 0; i--) { const j = photoUrl(jpeg[i] && jpeg[i].url); if (j) return j; }
+    }
+    return '';
+  }
+
+  /** The main photo of one of Zillow's data objects. */
+  function photoOf(o) {
+    return photoUrl(o.hiResImageLink) || photoUrl(o.imgSrc) || firstPhoto(o.carouselPhotos) || firstPhoto(o.responsivePhotos)
+      || firstPhoto(o.originalPhotos) || photoUrl(o.desktopWebHdpImageLink) || undefined;
+  }
+
   /** One of Zillow's data objects (a home page's property, or a search result) as a CoBunk listing. */
   function fromData(o) {
     if (!o || typeof o !== 'object' || o.zpid == null) return null;
@@ -172,12 +201,13 @@
       forRent: !status || status.includes('RENT'),
       building: o.isBuilding === true,
       who, whoWords: words, listedByName: name,
+      photo: photoOf(o),
     };
   }
 
   /**
    * One home's page (Chapter 3.1: open the listing, scroll to who listed it). The snapshot is what zillow.js reads:
-   * { url, title, nextData, ldJson: [string], text } where text is the page's visible text.
+   * { url, title, nextData, ldJson: [string], text, ogImage } where text is the page's visible text and ogImage its share picture.
    */
   function parseListing(snap) {
     const s = snap || {};
@@ -201,8 +231,11 @@
         if (!l.sqft && o.floorSize) l.sqft = num(o.floorSize.value || o.floorSize);
         if (!l.beds && o.numberOfRooms) l.beds = num(o.numberOfRooms);
         if (!l.homeType && o['@type']) l.homeType = typeFromText(o['@type'] === 'SingleFamilyResidence' ? 'house' : o['@type']);
+        if (!l.photo && o.image) l.photo = photoUrl(typeof o.image === 'string' ? o.image : o.image.url) || firstPhoto(Array.isArray(o.image) ? o.image : []) || undefined;
       });
     }
+    // The page's share picture, last.
+    if (!l.photo) l.photo = photoUrl(s.ogImage) || undefined;
     const n = numbersFromText(s.text);
     l.rent = l.rent || n.rent;
     l.beds = l.beds || n.beds;
@@ -325,7 +358,7 @@
   const { paceProblem, paceAfter, leftToday } = C.pacer(CAPS, 'Zillow');
 
   root.CoBunkZillowRules = {
-    norm, detectBlock, isCaptchaPage, isPrivatePath, pageKind, zpidOf, listingUrl, whoListed, numbersFromText, splitAddress,
+    norm, detectBlock, isCaptchaPage, isPrivatePath, pageKind, zpidOf, listingUrl, photoUrl, whoListed, numbersFromText, splitAddress,
     parseListing, parseSearch, courseMisses, fillScript, isOpenerLabel, isSendLabel, isSafeOpener, contactField, isSentConfirmation,
     jobProblem, paceProblem, paceAfter, leftToday, CAPS,
   };

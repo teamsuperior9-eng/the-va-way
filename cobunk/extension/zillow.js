@@ -51,6 +51,7 @@
       nextData: nd ? nd.textContent : '',
       ldJson: [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent).slice(0, 8),
       text: pageText().slice(0, 60000),
+      ogImage: (document.querySelector('meta[property="og:image"]') || {}).content || '',
       cards: [...document.querySelectorAll('article[data-testid="property-card"], article[data-test="property-card"]')].slice(0, 120).map((a) => ({
         id: a.id,
         href: (a.querySelector('a[href*="/homedetails/"], a[href*="_zpid"], a[href]') || {}).href || '',

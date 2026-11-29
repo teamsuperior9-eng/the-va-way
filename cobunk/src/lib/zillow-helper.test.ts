@@ -38,6 +38,23 @@ describe("saving Zillow listings to Leads", () => {
     expect(findZillow(first.state, { who: "unknown", url: birch.url })).toEqual({ leadId: first.leadId });
   });
 
+  it("keeps the listing's photo on the house and the post, and fills it in later if it was missing", () => {
+    const pic = "https://photos.zillowstatic.com/fp/8a1b2c3d-cc_ft_1536.jpg";
+    const r = saveZillowListing(clean(), { ...birch, photo: pic }, NOW);
+    const houseOf = (s: AppState, leadId?: string) => s.houses.find((h) => h.id === s.leads.find((l) => l.id === leadId)?.houseId)!;
+    expect(houseOf(r.state, r.leadId).photo).toBe(pic);
+    expect(r.state.posts.find((p) => p.leadId === r.leadId)?.photo).toBe(pic);
+    const bare = saveZillowListing(clean(), birch, NOW);
+    expect(houseOf(bare.state, bare.leadId).photo).toBeUndefined();
+    const later = saveZillowListing(bare.state, { ...birch, photo: pic }, LATER);
+    expect(later.outcome).toBe("already");
+    expect(houseOf(later.state, bare.leadId).photo).toBe(pic);
+    const other = "https://photos.zillowstatic.com/fp/ffff-cc_ft_1536.jpg";
+    expect(houseOf(saveZillowListing(later.state, { ...birch, photo: other }, LATER).state, bare.leadId).photo).toBe(pic);
+    const bad = saveZillowListing(clean(), { ...birch, photo: "https://evil.example/x.jpg" }, NOW);
+    expect(houseOf(bad.state, bad.leadId).photo).toBeUndefined();
+  });
+
   it("names a property manager, and skips a home with no address", () => {
     const r = saveZillowListing(clean(), { ...birch, who: "manager", whoWords: "Listed by Bayou City Leasing LLC", listedByName: "Bayou City Leasing LLC" }, NOW);
     expect(r.state.people.find((p) => p.id === r.state.leads.find((l) => l.id === r.leadId)?.personId)?.name).toBe("Bayou City Leasing LLC");

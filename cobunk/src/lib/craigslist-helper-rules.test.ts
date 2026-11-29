@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { OUTSIDE_SCRIPT } from "./craigslist-helper";
 
-type Listing = { postId?: string; url?: string; title?: string; address?: string; area?: string; city?: string; state?: string; zip?: string; rent?: number; beds?: number; baths?: number; sqft?: number; homeType?: string; who: string; whoWords?: string; poster?: string };
+type Listing = { postId?: string; url?: string; title?: string; address?: string; area?: string; city?: string; state?: string; zip?: string; rent?: number; beds?: number; baths?: number; sqft?: number; homeType?: string; who: string; whoWords?: string; poster?: string; photo?: string };
 type Rules = {
   fillScript: (template: string, vars: Record<string, string | undefined>) => { text: string; missing: string[] };
   detectBlock: (text: string, title?: string) => string | null;
@@ -14,6 +14,7 @@ type Rules = {
   pageKind: (url: string) => string;
   postStep: (url: string, text?: string) => string;
   listingUrl: (href: string) => string | null;
+  photoUrl: (raw: unknown) => string;
   whoListed: (contactName: string, body: string) => { who: string; words: string };
   parseListing: (snap: unknown) => Listing;
   courseMisses: (l: Listing, f?: unknown) => string[];
@@ -91,6 +92,18 @@ describe("reading a Craigslist listing", () => {
       city: "Houston", state: "TX", zip: "77062", rent: 1795, beds: 3, baths: 2, sqft: 1811, homeType: "House", who: "owner", poster: "Dana",
     });
     expect(R.courseMisses(l)).toEqual([]);
+  });
+
+  it("reads the listing's main photo, and only from Craigslist's photo host", () => {
+    const pic = "https://images.craigslist.org/00a0a_kQx1_600x450.jpg";
+    const withImage = (image: unknown) => [JSON.stringify({ ...JSON.parse(ld), image })];
+    expect(R.parseListing({ ...snap, ldJson: withImage([pic, "https://images.craigslist.org/00b0b_x_600x450.jpg"]) }).photo).toBe(pic);
+    expect(R.parseListing({ ...snap, ldJson: withImage(pic) }).photo).toBe(pic);
+    expect(R.parseListing({ ...snap, ldJson: withImage({ url: pic }) }).photo).toBe(pic);
+    expect(R.parseListing({ ...snap, ogImage: pic }).photo).toBe(pic);
+    expect(R.parseListing({ ...snap, ldJson: withImage("http://images.craigslist.org/x.jpg"), ogImage: "https://evil.example/images.craigslist.org/x.jpg" }).photo).toBeUndefined();
+    expect(R.parseListing(snap).photo).toBeUndefined();
+    expect(R.photoUrl("https://images.craigslist.org.evil.example/x.jpg")).toBe("");
   });
 
   it("says a company posted it from the contact name or the post's words", () => {

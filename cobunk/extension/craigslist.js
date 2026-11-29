@@ -78,6 +78,7 @@
       replyHref: (q('button.reply-button') || { getAttribute: () => '' }).getAttribute('data-href') || '',
       mapAddress: ((q('.mapaddress') || {}).innerText || '').trim(),
       ldJson: [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent).slice(0, 6),
+      ogImage: (q('meta[property="og:image"]') || {}).content || '',
     };
   }
 

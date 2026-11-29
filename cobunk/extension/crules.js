@@ -115,7 +115,7 @@
 
   /**
    * One listing. The snapshot is what craigslist.js reads: { url, title, titleText, area, price, attrs: [string],
-   * body, contactName, replyHref, ldJson: [string], mapAddress }.
+   * body, contactName, replyHref, ldJson: [string], mapAddress, ogImage }.
    */
   function parseListing(snap) {
     const s = snap || {};
@@ -152,7 +152,28 @@
       who: w.who,
       whoWords: w.words,
       poster: String(s.contactName || '').trim() || undefined,
+      photo: firstPhoto(ld.image) || photoUrl(s.ogImage) || undefined,
     };
+  }
+
+  /** A listing photo's link, kept only when it's https on Craigslist's photo host (images.craigslist.org). */
+  function photoUrl(raw) {
+    if (typeof raw !== 'string' || raw.length > 600) return '';
+    try {
+      const u = new URL(raw.trim());
+      if (u.protocol !== 'https:' || u.username || u.password || u.port) return '';
+      return u.hostname.toLowerCase() === 'images.craigslist.org' ? u.toString() : '';
+    } catch { return ''; }
+  }
+
+  /** The first good photo in schema.org's image: a link, a list of links, or { url } objects. */
+  function firstPhoto(image) {
+    const list = Array.isArray(image) ? image.slice(0, 5) : [image];
+    for (const p of list) {
+      const u = photoUrl(p && typeof p === 'object' ? p.url || p.contentUrl : p);
+      if (u) return u;
+    }
+    return '';
   }
 
   /** How a listing misses the book's search (Chapter 3.1): a house, 3 bedrooms, over 1,100 sq ft, under the rent limit, an owner. */
@@ -279,7 +300,7 @@
   const { paceProblem, paceAfter, leftToday } = C.pacer(CAPS, 'Craigslist');
 
   root.CoBunkCraigslistRules = {
-    norm, fillScript, detectBlock, isPrivate, isCraigslist, pageKind, postStep, listingUrl, whoListed, parseListing, courseMisses, ownerFirstName,
+    norm, fillScript, detectBlock, isPrivate, isCraigslist, pageKind, postStep, listingUrl, photoUrl, whoListed, parseListing, courseMisses, ownerFirstName,
     withMessage, postFields, bathOption, mayPress, jobProblem, postStart, paceProblem, paceAfter, leftToday, CAPS, TITLE_MAX,
   };
 })(globalThis);

@@ -9,6 +9,7 @@ import { addPastedListing, savePost, updatePost } from "./ops-grow";
 import { logListingMessage } from "./ops-contact";
 import { startFollowUps } from "./follow-ups";
 import { siteSearchOf } from "./site-search";
+import { withPhoto } from "./listing-photo";
 import { BOOK_SCRIPTS } from "./book-scripts-data";
 import { dayString } from "../../functions/src/rent";
 import type { ListingRead, PropertyKind } from "../../functions/src/listing-read";
@@ -32,6 +33,8 @@ export type ZListing = {
   who: "owner" | "manager" | "unknown";
   whoWords?: string;
   listedByName?: string;
+  /** The listing's main photo (https on *.zillowstatic.com only). */
+  photo?: string;
 };
 
 export type ZEvent =
@@ -104,17 +107,19 @@ export function saveZillowListing(s: AppState, l: ZListing, now: string): { stat
   if (!l.address?.trim()) return { state: s, outcome: "skipped", detail: "Zillow doesn't show this home's address" };
   if (l.forRent === false) return { state: s, outcome: "skipped", detail: `${l.address} is not for rent` };
   const had = findZillow(s, l);
-  if (had.leadId) return { state: s, outcome: "already", leadId: had.leadId, detail: `${l.address} is already in your Leads` };
+  // A home already in Leads gets the listing's photo if it has none yet.
+  if (had.leadId) return { state: withPhoto(s, { leadId: had.leadId, postId: had.postId }, l.photo), outcome: "already", leadId: had.leadId, detail: `${l.address} is already in your Leads` };
   let state = s;
   let postId = had.postId;
   if (!postId) {
     const r = addPastedListing(s, { text: summary(l), url: l.url, read: zillowRead(l), author: ownerName(l), where: "Zillow" }, now);
-    if (r.duplicate && r.leadId) return { state: s, outcome: "already", leadId: r.leadId, detail: `${l.address} is already in your Leads` };
+    if (r.duplicate && r.leadId) return { state: withPhoto(s, { leadId: r.leadId }, l.photo), outcome: "already", leadId: r.leadId, detail: `${l.address} is already in your Leads` };
     state = r.state;
     postId = r.postId;
   }
   state = savePost(state, postId, { address: l.address.trim(), ownerName: ownerName(l) }, now);
   const leadId = state.posts.find((p) => p.id === postId)?.leadId;
+  state = withPhoto(state, { leadId, postId }, l.photo);
   return { state, outcome: "added", leadId, detail: `${l.address} added to Leads` };
 }
 

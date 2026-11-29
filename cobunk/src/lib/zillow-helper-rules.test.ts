@@ -4,13 +4,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { BOOK_SCRIPTS } from "./book-scripts-data";
 
-type Listing = { zpid?: string; url?: string; address?: string; city?: string; state?: string; zip?: string; rent?: number; beds?: number; baths?: number; sqft?: number; homeType?: string; forRent?: boolean; building?: boolean; who: string; whoWords?: string; listedByName?: string };
+type Listing = { zpid?: string; url?: string; address?: string; city?: string; state?: string; zip?: string; rent?: number; beds?: number; baths?: number; sqft?: number; homeType?: string; forRent?: boolean; building?: boolean; who: string; whoWords?: string; listedByName?: string; photo?: string };
 type Rules = {
   detectBlock: (text: string, title?: string) => string | null;
   isCaptchaPage: (url: string, hasBox?: boolean) => boolean;
   isPrivatePath: (url: string) => boolean;
   pageKind: (url: string) => string;
   listingUrl: (href: string) => string | null;
+  photoUrl: (raw: unknown) => string;
   whoListed: (text: string) => { who: string; words: string; name?: string };
   parseListing: (snap: unknown) => Listing | null;
   parseSearch: (snap: unknown) => Listing[];
@@ -98,6 +99,21 @@ describe("reading Zillow pages", () => {
     const l = R.parseListing({ url: HOME, title: "1234 Birch Ln, Houston, TX 77008 | Zillow", nextData: "", ldJson: [JSON.stringify({ "@type": "SingleFamilyResidence", address: { streetAddress: "1234 Birch Ln", addressLocality: "Houston", addressRegion: "TX", postalCode: "77008" }, floorSize: { value: "1,420" } })], text: "$1,850/mo\n3 bds | 2 ba | 1,420 sqft\nListed by management company\nAsk a question" })!;
     expect(l).toMatchObject({ address: "1234 Birch Ln", city: "Houston", rent: 1850, beds: 3, baths: 2, sqft: 1420, who: "manager" });
     expect(R.courseMisses(l)).toEqual(["Listed by a property manager, not the owner"]);
+  });
+
+  it("reads the listing's main photo, and only from Zillow's photo host", () => {
+    const pic = "https://photos.zillowstatic.com/fp/8a1b2c3d-cc_ft_1536.jpg";
+    const withPhotos = (extra: object) => JSON.stringify({ props: { pageProps: { componentProps: { gdpClientCache: JSON.stringify({ q: { property: { ...property, ...extra } } }) } } } });
+    const read = (nextData: string, more: object = {}) => R.parseListing({ url: HOME, title: "", nextData, ldJson: [], text: homeText, ...more })!.photo;
+    expect(read(withPhotos({ hiResImageLink: pic }))).toBe(pic);
+    expect(read(withPhotos({ responsivePhotos: [{ mixedSources: { jpeg: [{ url: "https://photos.zillowstatic.com/fp/a-cc_ft_384.jpg", width: 384 }, { url: pic, width: 1536 }] } }] }))).toBe(pic);
+    expect(read(withPhotos({ carouselPhotos: [{ url: pic }] }))).toBe(pic);
+    expect(read(homeNext, { ogImage: pic })).toBe(pic);
+    expect(read(withPhotos({ hiResImageLink: "http://photos.zillowstatic.com/fp/x.jpg", imgSrc: "https://evil.example/zillowstatic.com/x.jpg" }), { ogImage: "https://zillowstatic.com.evil.example/x.jpg" })).toBeUndefined();
+    const search = JSON.stringify({ props: { pageProps: { searchPageState: { cat1: { searchResults: { listResults: [{ zpid: "27846512", detailUrl: HOME, statusType: "FOR_RENT", unformattedPrice: 1850, addressStreet: "1234 Birch Ln", beds: 3, imgSrc: pic }] } } } } } });
+    expect(R.parseSearch({ url: "https://www.zillow.com/houston-tx/rentals/", nextData: search, cards: [] })[0].photo).toBe(pic);
+    expect(R.photoUrl(pic)).toBe(pic);
+    expect(R.photoUrl("javascript:alert(1)")).toBe("");
   });
 
   it("tells a property owner from a property manager", () => {
