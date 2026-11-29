@@ -2,6 +2,8 @@
 
 // Automations & AI sections other than Workflows and To send.
 
+import { AUTO_SCOPE } from "@/lib/auto-scope";
+import { useAutoScope } from "./scope";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -117,7 +119,10 @@ export function HomeView({ go }: { go: Go }) {
 // ---------- Campaigns ----------
 
 export function CampaignsView() {
-  const { state } = useStore();
+  const { state: all } = useStore();
+  const scope = useAutoScope();
+  // In a stage, only the campaigns to that stage's audience.
+  const state = scope ? { ...all, campaigns: all.campaigns.filter((c) => c.audience === AUTO_SCOPE[scope].campaign) } : all;
   return (
     <>
       <Head title="Campaigns">Email sequences and one-time emails to an audience. Texts to owners stay one at a time.</Head>

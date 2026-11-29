@@ -7,6 +7,8 @@
 //   Sent                 what went, who sent it (the automation, the AI, or a person)
 //   Didn't send          what failed, with why: try again, or make it a draft
 
+import { toSendInScope } from "@/lib/auto-scope";
+import { useAutoScope } from "./scope";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -56,9 +58,10 @@ function Flow({ counts, show, onShow }: { counts: Record<Stage, number>; show: S
 
 export function ToSendView() {
   const { state } = useStore();
+  const scope = useAutoScope();
   const toast = useToast();
   const [show, setShow] = useState<Stage>("waiting");
-  const by = (k: Stage) => state.toSend.filter((t) => (k === "sent" ? t.status === "sent" || t.status === "skipped" : t.status === k));
+  const by = (k: Stage) => state.toSend.filter((t) => toSendInScope(state, scope, t) && (k === "sent" ? t.status === "sent" || t.status === "skipped" : t.status === k));
   const counts = { waiting: by("waiting").length, queued: by("queued").length, sent: by("sent").length, failed: by("failed").length };
   const list = show === "sent" ? by("sent").slice(0, 30) : by(show);
   const empty: Record<Stage, string> = {
