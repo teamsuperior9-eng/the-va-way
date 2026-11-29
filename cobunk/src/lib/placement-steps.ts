@@ -2,6 +2,7 @@
 
 import type { AppState, Bed, House, Person, Placement, RentPlanKind } from "./types";
 import { has, type FlowStep, type Need } from "./flow";
+import { withBook } from "./book-checks";
 
 export type PlacementCtx = { p: Placement; person: Person; s: AppState; house?: House; bed?: Bed; caseworker?: Person };
 
@@ -79,7 +80,7 @@ export function bedName(house?: House, bed?: Bed) {
   return `${house.address} · ${room?.name ?? ""}, bed ${bed.label}`;
 }
 
-export const PLACEMENT_STEPS: FlowStep<PlacementCtx>[] = [
+export const PLACEMENT_STEPS: FlowStep<PlacementCtx>[] = withBook("placement", [
   {
     key: "inquiry",
     title: "Inquiry",
@@ -160,7 +161,7 @@ export const PLACEMENT_STEPS: FlowStep<PlacementCtx>[] = [
       yes(p.checks.walkthrough, "Room walk-through photos"),
     ],
   },
-];
+]);
 
 export const SOURCE_APPLICANT: Record<Placement["source"], string> = {
   referral: "Referral",

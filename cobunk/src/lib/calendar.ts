@@ -2,8 +2,12 @@
 // move-ins, rent due dates and bills. Nothing is entered twice.
 
 import type { AppState, CalKind } from "./types";
-import { addDays } from "./ops";
+import { addDays, dayString } from "./ops";
 import { billsFor, dueDates } from "./money";
+import { openingTimelines, type MilestoneKey } from "./opening-timeline";
+
+const ON_CALENDAR: MilestoneKey[] = ["lease_start", "deposits", "arrive", "grand_opening"];
+const CAL_TITLE: Partial<Record<MilestoneKey, string>> = { lease_start: "Lease starts", deposits: "Deposits due", arrive: "Members arrive", grand_opening: "Grand opening" };
 
 export type CalItem = { id: string; date: string; time?: string; title: string; kind: CalKind; href?: string; from: "task" | "event" | "launch" | "move-in" | "rent" | "bill"; done?: boolean; owner?: string };
 
@@ -38,9 +42,13 @@ export function calendarItems(s: AppState, from: string, to: string): CalItem[] 
     if (!inRange(e.date)) continue;
     out.push({ id: e.id, date: e.date, time: e.time, title: e.title, kind: e.kind, href: e.houseId ? `/houses/${e.houseId}` : undefined, from: "event" });
   }
-  for (const l of s.launches) {
-    const h = s.houses.find((x) => x.id === l.houseId);
-    if (l.status === "active" && inRange(l.fields.openDate)) out.push({ id: `open-${l.id}`, date: l.fields.openDate, title: `Open day · ${h?.address ?? "house"}`, kind: "move", href: `/launch/${l.id}`, from: "launch" });
+  // Each house's opening timeline: lease start, deposits due, arrival day and grand opening.
+  // The first landlord rent is a bill below, and each member's move-in has its own line.
+  for (const t of openingTimelines(s, dayString(new Date()))) {
+    for (const m of t.items) {
+      if (!ON_CALENDAR.includes(m.key) || !inRange(m.date)) continue;
+      out.push({ id: `${m.key}-${t.house.id}`, date: m.date!, title: `${CAL_TITLE[m.key]} · ${t.house.address}`, kind: m.key === "deposits" ? "money" : "move", href: `/houses/${t.house.id}`, from: "launch", done: m.done });
+    }
   }
   for (const p of s.placements) {
     if (p.status !== "active" || p.decision !== "approved" || !inRange(p.fields.moveIn)) continue;

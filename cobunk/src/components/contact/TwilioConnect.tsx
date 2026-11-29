@@ -143,7 +143,7 @@ export function TwilioConnect() {
         <div className="rounded-[12px] border border-[var(--line)] p-3 text-[13.5px]">
           <b>The rules CoBunk keeps</b>
           <ul className="mt-1.5 ml-4 flex list-disc flex-col gap-1">
-            <li>A person sends every text, one at a time. No bulk, scheduled or automatic texts.</li>
+            <li>Texts to house owners are sent by a person, one at a time. Automations text only people already working with you who agreed to texts. No bulk or cold texts.</li>
             <li>The first text to a number names your company and says “Reply STOP to opt out.”</li>
             <li>STOP, STOPALL, UNSUBSCRIBE, CANCEL, END or QUIT stops all texts to that number until they text START.</li>
             <li>Texts and calls only 8am to 9pm where the owner is. If CoBunk can&apos;t tell their time zone, it waits until it&apos;s 8am to 9pm in every US zone.</li>

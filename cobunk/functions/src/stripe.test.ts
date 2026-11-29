@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { accountDoc, allowedOrigin, checkoutParams, formBody, newAccountParams, rentCheckout, verifySignature } from "./stripe";
+import { accountDoc, allowedOrigin, checkoutParams, formBody, newAccountParams, payLinkCheckout, payLinkParams, rentCheckout, verifySignature } from "./stripe";
 
 describe("talking to Stripe", () => {
   it("sends nested settings the way Stripe reads them", () => {
@@ -74,5 +74,19 @@ describe("Stripe's webhook", () => {
     expect(rentCheckout(ev({ ...meta, kind: "other" }))).toBeNull();
     expect(rentCheckout(ev({ ...meta, orgId: "org/../x" }))).toBeNull();
     expect(rentCheckout({ data: { object: { object: "payment_intent" } } })).toBeNull();
+  });
+
+  it("makes a pay link checkout from the saved link, and reads it back", () => {
+    const token = "Pa3dEfGhJkLmNpQrStUvWxYz23456789";
+    const p = payLinkParams({ kind: "deposit", amount: 300, orgName: "Sunrise", houseAddress: "77 Oak Ct", payerName: "Dee", meta: { orgId: "org", token }, returnTo: "https://app.cobunk.com" });
+    expect(p).toMatchObject({ mode: "payment", metadata: { orgId: "org", token, kind: "deposit" } });
+    expect((p.line_items as { price_data: { unit_amount: number; product_data: { name: string } } }[])[0].price_data).toMatchObject({ unit_amount: 30000, product_data: { name: "Deposit for 77 Oak Ct" } });
+    expect(p.success_url).toBe(`https://app.cobunk.com/pay/${token}?paid={CHECKOUT_SESSION_ID}`);
+    const ev = (meta: Record<string, string>, extra: Record<string, unknown> = {}) => ({ account: "acct_1", data: { object: { object: "checkout.session", id: "cs_2", payment_status: "paid", metadata: meta, ...extra } } });
+    expect(payLinkCheckout(ev({ orgId: "org", token, kind: "hold" }))).toEqual({ orgId: "org", token, kind: "hold", session: "cs_2", connected: "acct_1", paid: true });
+    expect(payLinkCheckout(ev({ orgId: "org", token, kind: "rent" }))).toBeNull();
+    expect(payLinkCheckout(ev({ orgId: "org", token: "short", kind: "deposit" }))).toBeNull();
+    expect(payLinkCheckout(ev({ orgId: "a/b", token, kind: "deposit" }))).toBeNull();
+    expect(rentCheckout(ev({ orgId: "org", token, kind: "deposit" }))).toBeNull();
   });
 });

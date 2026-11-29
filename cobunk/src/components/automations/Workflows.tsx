@@ -10,7 +10,7 @@ import { useAccount } from "@/lib/cloud/auth";
 import { uid } from "@/lib/ops";
 import type { Workflow, WorkflowStep } from "@/lib/workflow-types";
 import {
-  BUILT_INS, CORE_AUTOMATIONS, RUN_LABEL, TEMPLATES, builtInId, automationSettings, checkWorkflow, describeTrigger, findStep, flowStats, insertStep, newStep, removeStep, testRun, updateStep,
+  BUILT_INS, CORE_AUTOMATIONS, flatSteps, RUN_LABEL, TEMPLATES, builtInId, automationSettings, checkWorkflow, describeStep, describeTrigger, findStep, flowStats, insertStep, newStep, removeStep, testRun, updateStep,
   type Place, type TestLine, type TestOptions,
 } from "@/lib/workflows";
 import { addWorkflow, duplicateWorkflow, exitRun, publishWorkflow, removeWorkflow, saveWorkflowDraft, setBuiltIn, setWorkflowStatus, type WorkflowDraft } from "@/lib/ops-automations";
@@ -76,7 +76,7 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
     <>
       <div>
         <h2>Workflows</h2>
-        <p className="muted mt-0.5 max-w-[70ch] text-[13.5px]">Everything that happens on its own, step by step: your own workflows and the built-in ones. Drafts wait for a person; nothing is sent by itself.</p>
+        <p className="muted mt-0.5 max-w-[70ch] text-[13.5px]">Everything that happens on its own, step by step: your own workflows and the built-in ones. Send steps go by themselves to people already working with you; everything else waits in To send for a person.</p>
       </div>
       <div className="grid gap-3 xl:grid-cols-[250px_minmax(0,1fr)]">
         <div className="flex flex-col gap-1.5">
@@ -129,7 +129,7 @@ function BuiltInPreview({ k, onOn }: { k: string; onOn: () => void }) {
       <div className="card flex flex-wrap items-center gap-2">
         <div className="mr-auto min-w-0">
           <div className="flex flex-wrap items-center gap-2"><h3>{b.name}</h3><span className="chip">Off</span><span className="chip b">Built in</span></div>
-          <p className="muted mt-1 max-w-[70ch] text-[13px]">{b.description} Every message is a draft in To send that a person reads and sends. Texts only go to people who agreed to texts.</p>
+          <p className="muted mt-1 max-w-[70ch] text-[13px]">{b.description} {flatSteps(steps).some((x) => x.type.startsWith("send_")) ? "Messages go by themselves to people already working with you; anyone new gets a draft in To send." : "Every message is a draft in To send that a person reads and sends."} Texts only go to people who agreed to texts.</p>
         </div>
         <button className="btn sm pri" onClick={onOn}>Turn on</button>
       </div>
@@ -246,7 +246,7 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
       {!adding && step ? (
         confirm === "step" ? (
           <div className="card flex flex-wrap items-center gap-2">
-            <p className="mr-auto text-[13.5px]">Remove “{step.title || step.type}”{step.yes || step.no ? " and both of its paths" : ""}?</p>
+            <p className="mr-auto text-[13.5px]">Remove “{describeStep(step, state).title}”{step.yes || step.no ? " and both of its paths" : ""}?</p>
             <button className="btn sm" onClick={() => setConfirm(null)}>Keep it</button>
             <button className="btn sm danger" onClick={() => { change({ steps: removeStep(d.steps, step.id) }); setSel("trigger"); setConfirm(null); }}>Remove</button>
           </div>

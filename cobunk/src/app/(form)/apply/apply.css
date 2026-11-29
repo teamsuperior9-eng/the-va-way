@@ -1,0 +1,15 @@
+/* The Member Application page: the website form's look (form.css), plus its sections and yes/no answers. */
+.wf.wf-apply { padding: 20px 16px 32px; }
+.wf .ap-prop { display: grid; gap: 4px; padding: 12px 14px; border: 1.5px solid var(--wf-line); border-radius: var(--wf-radius); background: var(--wf-field); font-size: 15px; }
+.wf .ap-prop b { font-weight: 700; }
+.wf .ap-sec { display: flex; flex-direction: column; gap: 14px; padding-top: 6px; border-top: 1.5px solid var(--wf-line); }
+.wf .ap-sec h2 { font-size: 17px; margin: 10px 0 0; font-weight: 800; }
+.wf .ap-note { margin: 0; font-size: 14px; color: var(--wf-muted); }
+.wf .ap-yn { display: flex; gap: 8px; }
+.wf .ap-yn label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 1.5px solid var(--wf-line); border-radius: var(--wf-radius); background: var(--wf-field); cursor: pointer; font-weight: 600; }
+.wf .ap-yn input { width: 18px; height: 18px; margin: 0; accent-color: var(--wf-accent); }
+.wf .ap-yn label:has(input:checked) { border-color: var(--wf-accent); box-shadow: inset 0 0 0 1px var(--wf-accent); }
+.wf .ap-yn label:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--wf-accent) 45%, transparent); outline-offset: 2px; }
+.wf input[type="date"] { width: 100%; font: inherit; color: var(--wf-ink); background: var(--wf-field); border: 1.5px solid var(--wf-line); border-radius: var(--wf-radius); padding: 11px 13px; min-height: 48px; }
+.wf .ap-ack { margin: 0; font-size: 15px; }
+.wf .ap-who { padding: 12px 14px; border: 1.5px dashed var(--wf-line); border-radius: var(--wf-radius); display: flex; flex-direction: column; gap: 12px; }

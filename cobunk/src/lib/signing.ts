@@ -11,7 +11,7 @@
 // open team app to see a signature marks the document signed.
 
 import type { AppState, Doc } from "./types";
-import type { DocBrand, DocField, SignerRole } from "./esign-types";
+import type { DocBrand, DocField, SignerDevices, SignerRole } from "./esign-types";
 import { mergeSigners, statusFromSigners } from "./esign";
 import { DOC_TEMPLATES } from "./run-data";
 import { setDocStatus } from "./ops-run";
@@ -59,6 +59,8 @@ export type SignRequest = {
   brand?: DocBrand;
   roles?: SignerRole[];
   pdfLetterhead?: boolean;
+  /** A written document without the letterhead on page 1. */
+  noLetterhead?: boolean;
   expiresAt?: string;
   /** What the signer filled in, how they signed and their drawn signature (a PNG data URL). */
   values?: Record<string, string>;
@@ -66,6 +68,8 @@ export type SignRequest = {
   signature?: string;
   declinedAt?: string;
   declineReason?: string;
+  /** Written by the server only (noteSigningDevice): the browser and IP address of each step. */
+  devices?: SignerDevices;
 };
 
 /** A long random key for the link: 32 letters and digits. */

@@ -16,15 +16,18 @@ import { useResend } from "@/lib/resend-store";
 import { useTwilio } from "@/lib/contact";
 import { useStripeAccount } from "@/lib/stripe";
 import { loadPublicForm } from "@/lib/web-form-store";
-import { checklist } from "../../../functions/src/mail-model";
+import { checklist, setupRecords, setupStage } from "../../../functions/src/mail-model";
 import { TEXT_DAY_LIMIT, prettyPhone } from "../../../functions/src/sms";
 import { AI_DAY_LIMIT } from "../../../functions/src/ai";
 import { ResendSettings } from "@/components/ResendSettings";
 import { TwilioConnect } from "@/components/contact/TwilioConnect";
 import { StripeConnect } from "@/components/StripeConnect";
 import { WebFormSettings } from "@/components/WebFormSettings";
+import { FbPageConnect } from "@/components/fb/FbPageConnect";
+import { useFbPage } from "@/lib/fb-page";
+import { postingOf } from "@/lib/fb-posting";
 
-type Workspace = "email" | "twilio" | "stripe" | "webform";
+type Workspace = "email" | "twilio" | "stripe" | "webform" | "facebook";
 type Tone = "on" | "check" | "warn" | "off" | "soon" | "built";
 type Group = "talk" | "leads" | "money" | "calendar";
 
@@ -56,6 +59,7 @@ const WORKSPACE_TITLE: Record<Workspace, string> = {
   twilio: "Texts and calls (Twilio)",
   stripe: "Rent online (Stripe)",
   webform: "Website contact form",
+  facebook: "your Facebook Page",
 };
 
 const BADGE: Record<Tone, string> = {
@@ -112,6 +116,7 @@ export function IntegrationsHub() {
   const resend = useResend();
   const twilio = useTwilio();
   const stripe = useStripeAccount();
+  const fbPage = useFbPage();
   const [form, setForm] = useState<{ enabled: boolean } | null | undefined>(undefined);
   const [open, setOpen] = useState<Workspace | null>(null);
   const [consoleOpen, setConsoleOpen] = useState(false);
@@ -136,7 +141,7 @@ export function IntegrationsHub() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const section = q.get("section") as Workspace | null;
-    const pick: Workspace | null = q.get("stripe") ? "stripe" : section && section in WORKSPACE_TITLE ? section : null;
+    const pick: Workspace | null = q.get("stripe") ? "stripe" : q.get("facebook") ? "facebook" : section && section in WORKSPACE_TITLE ? section : null;
     if (!pick) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setOpen(pick);
@@ -150,6 +155,7 @@ export function IntegrationsHub() {
   const sender = resend.boxes.find((b) => b.kind === "identity" && b.isDefault) ?? resend.boxes.find((b) => b.kind === "identity");
   const route = resend.boxes.find((b) => b.kind === "receiving");
   const finderOn = state.settings.finder.filter((f) => f.on).length;
+  const fbGroups = postingOf(state).groups.filter((g) => g.on).length;
 
   const conns: Conn[] = useMemo(() => {
     const st = resend.status;
@@ -162,17 +168,21 @@ export function IntegrationsHub() {
     const a = stripe.account;
     const pay: Pick<Conn, "tone" | "label"> = a === undefined ? { tone: "check", label: "Checking" } : !a ? { tone: "off", label: "Not set up" } : !a.ready ? { tone: "warn", label: "Incomplete" } : { tone: "on", label: a.test ? "Test mode" : "Active" };
     const web: Pick<Conn, "tone" | "label"> = form === undefined ? { tone: "check", label: "Checking" } : form?.enabled ? { tone: "on", label: "Active" } : form ? { tone: "warn", label: "Off" } : { tone: "off", label: "Not set up" };
-    const domain = st?.domains.find((d) => d.status === "verified") ?? st?.domains[0];
+    // The one-step setup's domain when there is one; otherwise the first verified domain.
+    const domain = (st?.setup && st.domains.find((d) => d.name === st.setup!.domain)) ?? st?.domains.find((d) => d.status === "verified") ?? st?.domains[0];
+    const stage = setupStage(st);
+    const left = st ? setupRecords(st).filter((r) => r.status !== "verified").length : 0;
+    const setupFact = st?.setup ? (stage === "ready" ? "Ready" : `${left} DNS record${left === 1 ? "" : "s"} to add`) : st?.connected ? "Choose your domain" : `${stepsDone} of ${steps.length} steps`;
     return [
       {
-        key: "email", name: "Email", short: "Email", tag: "Resend", group: "talk", ...email, workspace: "email",
+        key: "email", name: "Email", short: "Email", tag: "Resend", group: "talk", ...(st?.setup && stage !== "ready" ? { tone: "warn" as const, label: "Action req." } : email), workspace: "email",
         does: "Send and receive from your own domain: inbox replies, compose, invites and reminders. Zillow alerts that reach your receiving address become leads.",
-        facts: [["Domain", domain ? `${domain.name} · ${domain.status === "verified" ? "verified" : domain.status.replace(/_/g, " ")}` : "Not added"], ["Sends as", sender?.address ?? "Not set"], ["Setup", `${stepsDone} of ${steps.length} steps`]],
+        facts: [["Domain", domain ? `${domain.name} · ${domain.status === "verified" ? "verified" : domain.status.replace(/_/g, " ")}` : "Not added"], ["Sends as", sender?.address ?? "Not set"], ["Setup", setupFact]],
         logo: { text: "Re", bg: "#ffffff", fg: "#111" },
       },
       {
         key: "twilio", name: "Texts and calls", short: "Twilio", tag: "Twilio", group: "talk", ...text, workspace: "twilio",
-        does: "Text and call house owners from your company's own number. A person sends every text, one at a time, 8 AM to 9 PM their time. STOP is always honored.",
+        does: "Text and call from your company's own number. A person texts house owners, one at a time; automations text applicants and members who agreed to texts. 8 AM to 9 PM their time. STOP is always honored.",
         facts: [["Number", tw?.phone ? prettyPhone(tw.phone) : "Not picked"], ["Account", tw?.accountEnd ? `…${tw.accountEnd}` : tw?.connected ? (tw.test ? "Test mode" : "Connected") : "Not connected"], ["Texts today", `${twilio.counts.texts ?? 0} of ${TEXT_DAY_LIMIT}`]],
         logo: { text: "Tw", bg: "#f22f46", fg: "#fff" },
       },
@@ -193,6 +203,19 @@ export function IntegrationsHub() {
         does: "Searches Marketplace rentals and local groups in its own window, a few times an hour. It drafts; you send every message and press every Join yourself.",
         facts: [["Searches on", `${finderOn} of ${state.settings.finder.length}`], ["Messages", "You send each one"], ["Groups", "You press Join"]],
         logo: { text: "f", bg: "#1877f2", fg: "#fff" }, href: "/leads/find", cta: "Set up searches",
+      },
+      {
+        key: "facebook", name: "Facebook Page", short: "FB Page", tag: "Meta", group: "leads", workspace: "facebook",
+        ...(fbPage.status === undefined ? { tone: "check" as const, label: "Checking" } : fbPage.status.connected ? { tone: "on" as const, label: fbPage.status.test ? "Sample Page" : "Active" } : fbPage.status.choose?.length ? { tone: "warn" as const, label: "Pick a Page" } : { tone: "off" as const, label: "Not set up" }),
+        does: "Post open rooms, a new house or your waitlist on your company's business Page. CoBunk writes it from your real rooms and checks the wording; it posts only when someone presses Post.",
+        facts: [["Page", fbPage.status?.pageName ?? "Not connected"], ["Posts", "When you press Post"], ["Wording check", "Fair housing, every post"]],
+        logo: { text: "f", bg: "#1877f2", fg: "#fff" },
+      },
+      {
+        key: "fbpost", name: "Facebook groups & Marketplace", short: "FB groups", tag: "Browser extension", group: "leads", tone: fbGroups ? "on" : "off", label: fbGroups ? "Active" : "No groups",
+        does: "The CoBunk helper opens each group or Marketplace's rental form in its own window and fills in the post. You read it and press Post or Publish. Slow pace, daily caps, quiet hours, and it stops on any Facebook warning.",
+        facts: [["Groups", `${fbGroups} on the list`], ["Posts", "You press Post"], ["Listings", "You press Publish"]],
+        logo: { text: "f", bg: "#0b4fa8", fg: "#fff" }, href: "/rooms/facebook", cta: "Post on Facebook",
       },
       {
         key: "zillow", name: "Zillow by email", short: "Zillow", tag: "Email alerts", group: "leads", tone: receiving ? "on" : st?.connected ? "warn" : "off", label: receiving ? "Active" : st?.connected ? "Needs receiving" : "Needs email",
@@ -223,7 +246,7 @@ export function IntegrationsHub() {
       { key: "lob", name: "Lob", short: "Lob", tag: "Mail", group: "money", tone: "soon", label: "Coming soon", does: "Postcards and letters to house owners.", facts: [], logo: { text: "L", bg: "#0b2229", fg: "#fff" } },
       { key: "gcal", name: "Google Calendar", short: "Calendar", tag: "Two-way sync", group: "calendar", tone: "soon", label: "Coming soon", does: "Tours, move-ins and inspections on your Google Calendar, both ways.", facts: [], logo: { text: "31", bg: "#fff", fg: "#1a73e8" } },
     ];
-  }, [resend.status, twilio.status, twilio.counts.texts, stripe.account, form, sending, receiving, sender, route, steps, stepsDone, finderOn, state.settings.finder.length]);
+  }, [resend.status, twilio.status, twilio.counts.texts, stripe.account, form, sending, receiving, sender, route, steps, stepsDone, finderOn, state.settings.finder.length, fbPage.status, fbGroups]);
 
   const openWorkspace = (w: Workspace) => {
     setOpen((cur) => (cur === w ? null : w));
@@ -363,7 +386,7 @@ export function IntegrationsHub() {
             <p className="muted mt-1 text-[13px]">Changes here are saved to your company&apos;s live connection.</p>
             {notice && open === "stripe" ? <p role="status" className="mt-3 rounded-[12px] border border-[#c9dcf3] bg-[var(--blue-l)] px-3 py-2 text-[13px] font-semibold text-[var(--blue-ink)]">{notice}</p> : null}
           </div>
-          {open === "email" ? <ResendSettings /> : open === "twilio" ? <TwilioConnect /> : open === "stripe" ? <StripeConnect /> : <WebFormSettings />}
+          {open === "email" ? <ResendSettings /> : open === "twilio" ? <TwilioConnect /> : open === "stripe" ? <StripeConnect /> : open === "facebook" ? <FbPageConnect /> : <WebFormSettings />}
         </section>
       ) : null}
 
@@ -380,7 +403,7 @@ export function IntegrationsHub() {
           </section>
         );
       })}
-      <p className="faint text-[12.5px]">Texts to house owners are always sent by a person, one at a time. CoBunk never makes AI phone calls and never sends cold texts.</p>
+      <p className="faint text-[12.5px]">Texts to house owners are always sent by a person, one at a time. CoBunk never sends cold texts.</p>
     </div>
   );
 }

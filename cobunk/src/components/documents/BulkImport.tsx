@@ -77,7 +77,7 @@ export function BulkImport({ onClose }: { onClose: (msg?: string) => void }) {
     const clean = cleanImport(await f.text(), r.kind!);
     if (clean.text.trim().length < 20) throw new Error("No text found in it.");
     const flags = wordingFlags(clean.text, checkAd).length;
-    act((s, now) => addSource(s, { ...base, body: clean.text }, now).state);
+    act((s, now) => addSource(s, { ...base, body: clean.text, starter: true }, now).state);
     return { state: "imported", flags, why: clean.cut ? "Very long: only the first 60,000 characters were kept." : undefined };
   };
 

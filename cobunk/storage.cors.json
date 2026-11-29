@@ -5,7 +5,9 @@
       "https://www.cobunk.com",
       "https://cobunk-app.web.app",
       "https://cobunk-app.firebaseapp.com",
-      "http://localhost:3100"
+      "http://localhost:3100",
+      "capacitor://localhost",
+      "https://localhost"
     ],
     "method": ["GET"],
     "maxAgeSeconds": 3600

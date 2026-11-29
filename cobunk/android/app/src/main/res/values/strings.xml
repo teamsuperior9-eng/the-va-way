@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CoBunk</string>
+    <string name="title_activity_main">CoBunk</string>
+    <string name="package_name">com.cobunk.member</string>
+    <string name="custom_url_scheme">com.cobunk.member</string>
+</resources>

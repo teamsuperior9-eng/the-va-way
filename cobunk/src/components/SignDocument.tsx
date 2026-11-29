@@ -13,7 +13,7 @@ function when(iso: string) {
  * One document to read and sign, or its signed copy. Used by the private signing link (/sign/…)
  * and inside the member app. `viewer` = "team" shows it without counting as opened.
  */
-export function SignDocument({ token, viewer = "signer", compact = false }: { token: string; viewer?: "signer" | "team"; compact?: boolean }) {
+export function SignDocument({ token, viewer = "signer", compact = false, copy, next }: { token: string; viewer?: "signer" | "team"; compact?: boolean; copy?: string; next?: React.ReactNode }) {
   const [req, setReq] = useState<SignRequest | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -50,7 +50,7 @@ export function SignDocument({ token, viewer = "signer", compact = false }: { to
   }
 
   // Documents with fields (and uploaded PDFs) have their own signing page.
-  if (req.fields) return <EsignSign req={req} viewer={viewer} />;
+  if (req.fields) return <EsignSign req={req} viewer={viewer} copy={copy} next={next} />;
 
   const problem = signatureProblem(name, agreed);
   const sign = async () => {

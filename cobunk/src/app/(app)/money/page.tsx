@@ -8,6 +8,7 @@ import { BILL_KIND, METHOD_LABEL, addMonths, billsFor, download, monthCsv, month
 import { addBill, logReminder, recordPayment, removeBill, setBillPaid, settleDeposit } from "@/lib/ops-run";
 import type { Bill, Deposit, PayMethod } from "@/lib/types";
 import { Empty, NumberField, Stat, TextField, fmtDate, money, useToast } from "@/components/ui";
+import { CleaningFees } from "@/components/cleaning/CleaningFees";
 
 type View = "rent" | "bills" | "profit" | "deposits";
 type Filter = "all" | "late" | "unpaid";
@@ -91,6 +92,7 @@ export default function MoneyPage() {
             ) : <div className="p-5"><Empty title="Nothing here">No rent rows match this filter for {monthLabel(ym)}.</Empty></div>}
             <p className="faint px-4 py-3 text-[12.5px]">Record each payment as it arrives. Rent members pay online through your Stripe account records itself (<Link className="underline" href="/settings/integrations">Stripe</Link>). Late fee: {money(state.settings.money.lateFee)} after a {state.settings.money.graceDays}-day grace period (<Link className="underline" href="/money/plans">change</Link>).</p>
           </section>
+          <CleaningFees ym={ym} />
         </div>
       ) : null}
 
@@ -126,7 +128,7 @@ function RentLine({ r, onPay, onRemind }: { r: RentRow; onPay: () => void; onRem
       <td className="text-[13.5px]"><Link className="underline-offset-2 hover:underline" href={`/houses/${r.house.id}`}>{r.house.address}</Link> · {r.bed}</td>
       <td className="font-semibold">{money(r.amount)}</td>
       <td className="text-[13.5px]">{fmtDate(r.due)}</td>
-      <td className="hidden text-[13px] lg:table-cell">{a?.payer === "agency" && !r.payments.length ? "Agency pays" : paidBy}</td>
+      <td className="hidden text-[13px] lg:table-cell">{a?.payer === "agency" && !r.payments.length ? "Agency pays" : !r.payments.length && a?.payBy ? METHOD_LABEL[a.payBy] : paidBy}{a?.payNote ? <span className="faint block text-[12px]">{a.payNote}</span> : null}</td>
       <td>{statusChip(r)}</td>
       <td className="whitespace-nowrap text-right">
         {r.status !== "paid" ? (
@@ -144,7 +146,7 @@ function PaymentForm({ row, rows, onPick, onDone }: { row: RentRow; rows: RentRo
   const { act } = useStore();
   const [amount, setAmount] = useState(row.amount - row.paid);
   const [on, setOn] = useState(dayString(new Date()));
-  const [method, setMethod] = useState<PayMethod>(row.account?.payer === "agency" ? "agency" : row.account?.payer === "padsplit" ? "padsplit" : "cash");
+  const [method, setMethod] = useState<PayMethod>(row.account?.payer === "agency" ? "agency" : row.account?.payer === "padsplit" ? "padsplit" : row.account?.payBy ?? "cash");
   const who = row.person?.name ?? (row.house.channel === "padsplit" ? "PadSplit" : "Rent");
   return (
     <section className="card flex flex-col gap-4 border-[var(--acc)]" aria-label="Record a payment">

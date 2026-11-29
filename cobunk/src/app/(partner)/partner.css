@@ -1,0 +1,56 @@
+/* The partner portal. It shares the member app's look (member.css: cards, the night-sky hero,
+   the floating bottom menu, motion); these are the pieces only caseworkers see: the road to a
+   bed, the client tracker and the big Refer button. Every animation ends where the element sits. */
+
+.pp-road { animation: ppRoad 1.6s linear infinite; }
+.pp-flag { transform-box: fill-box; transform-origin: left center; animation: ppFlag 2.4s ease-in-out infinite; }
+.pp-sign { transform-box: fill-box; transform-origin: 50% 0; animation: ppSwing 3.2s ease-in-out infinite; }
+@keyframes ppRoad { to { stroke-dashoffset: -24; } }
+@keyframes ppFlag { 0%, 100% { transform: skewY(0); } 50% { transform: skewY(-8deg) scaleX(0.92); } }
+@keyframes ppSwing { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+
+/* the client tracker: six steps on a line that fills to where they are */
+.pp-track { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); }
+.pp-track-line { position: absolute; top: 15px; left: calc(100% / 12); right: calc(100% / 12); height: 4px; border-radius: 99px; background: #e6eeea; overflow: hidden; }
+.pp-track-line > i { position: absolute; inset: 0; border-radius: 99px; background: linear-gradient(90deg, #13a674, #4fd1a1); transform-origin: left; animation: mpFill 1s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: 150ms; }
+.pp-track.sm .pp-track-line { top: 10px; height: 3px; }
+.pp-node { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; min-width: 0; }
+.pp-dot {
+  position: relative; z-index: 1; display: flex; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 99px;
+  background: #fff; color: #9aa9ac; border: 2px solid #e1e8e5; transition: background 0.3s ease, border-color 0.3s ease;
+}
+.pp-track.sm .pp-dot { width: 24px; height: 24px; }
+.pp-dot.done { background: linear-gradient(180deg, #13a674, #0b7a55); border-color: #0b7a55; color: #fff; box-shadow: 0 6px 14px -8px rgba(11, 122, 85, 0.9); }
+.pp-dot.now { border-color: #13a674; color: var(--acc-ink); box-shadow: 0 0 0 4px rgba(79, 209, 161, 0.25); }
+.pp-dot.now::after { content: ""; position: absolute; inset: -6px; border-radius: 99px; border: 2px solid rgba(19, 166, 116, 0.45); animation: mpPing 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; }
+.pp-dot.stopped { background: var(--red-l); border-color: #f2b8b5; color: #9b1c1c; }
+.pp-node b { font-size: 10.5px; line-height: 1.2; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
+.pp-node b.on { color: var(--ink); font-weight: 800; }
+@media (max-width: 420px) { .pp-node b { font-size: 9.5px; letter-spacing: -0.01em; max-width: 100%; } .pp-node b.on { font-weight: 700; } }
+
+/* the vertical tracker on a client's page */
+.pp-vstep { position: relative; display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding-bottom: 18px; }
+.pp-vstep::before { content: ""; position: absolute; left: 16px; top: 34px; bottom: 0; width: 2px; background: #e6eeea; }
+.pp-vstep.done::before { background: linear-gradient(180deg, #13a674, #4fd1a1); }
+.pp-vstep:last-child { padding-bottom: 0; }
+.pp-vstep:last-child::before { display: none; }
+
+/* the big round Refer button in the bottom menu */
+.pp-refer {
+  display: flex; width: 48px; height: 48px; margin: -18px auto 0; align-items: center; justify-content: center; border-radius: 18px; color: #fff;
+  background: linear-gradient(180deg, #13a674, #0b7a55); box-shadow: 0 3px 0 #075a3e, 0 12px 22px -10px rgba(11, 122, 85, 0.85), 0 0 0 4px #fff;
+}
+.mp-nav a[aria-current="page"] .pp-refer { background: linear-gradient(180deg, #1c3a3f, #0f2a31); box-shadow: 0 3px 0 #071a1f, 0 12px 22px -10px rgba(11, 34, 41, 0.85), 0 0 0 4px #fff; }
+
+/* referral form tiles */
+.pp-choice { border-radius: 16px; border: 1.5px solid var(--line); background: #fff; padding: 10px 12px; font-size: 13.5px; font-weight: 700; text-align: left; }
+.pp-choice[aria-pressed="true"] { border-color: #13a674; background: var(--mint); color: var(--acc-ink); box-shadow: 0 0 0 3px rgba(79, 209, 161, 0.2); }
+.pp-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.pp-field input, .pp-field select, .pp-field textarea {
+  width: 100%; min-height: 46px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; padding: 10px 12px; font-size: 15px; font-weight: 500; color: var(--ink);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.pp-field textarea { min-height: 96px; resize: vertical; }
+.pp-field input:focus, .pp-field select:focus, .pp-field textarea:focus { outline: none; border-color: #13a674; box-shadow: 0 0 0 3px rgba(79, 209, 161, 0.25); }
+
+

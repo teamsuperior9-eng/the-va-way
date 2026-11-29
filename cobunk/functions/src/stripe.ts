@@ -108,7 +108,12 @@ export function allowedOrigin(origin: unknown, allowed: string): string | null {
 export function checkoutParams(input: {
   orgName: string; houseAddress: string; parts: { due: string; amount: number }[]; partsText: string;
   meta: { orgId: string; personId: string; accountId: string }; email?: string; returnTo: string;
+  /** Paid from the iPhone / Android app: Stripe ends on /back-to-app, which hands the member back to the app. */
+  app?: boolean;
 }): Record<string, Param> {
+  const rent = (paid: string) => input.app
+    ? `${input.returnTo}/back-to-app?to=${encodeURIComponent("/my/rent")}&paid=${paid}`
+    : `${input.returnTo}/my/rent?paid=${paid}`;
   return {
     mode: "payment",
     line_items: input.parts.map((p) => ({
@@ -120,12 +125,47 @@ export function checkoutParams(input: {
       },
     })),
     customer_email: input.email,
-    success_url: `${input.returnTo}/my/rent?paid={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${input.returnTo}/my/rent?paid=cancelled`,
+    success_url: rent("{CHECKOUT_SESSION_ID}"),
+    cancel_url: rent("cancelled"),
     client_reference_id: input.meta.personId,
     metadata: { ...input.meta, parts: input.partsText, kind: "rent" },
     payment_intent_data: { description: `Rent, ${input.orgName}`, metadata: { ...input.meta, kind: "rent" } },
   };
+}
+
+// ---------- a hold payment or deposit, from a pay link (no account needed) ----------
+
+export type PayLinkKind = "hold" | "deposit";
+const KIND_NAME: Record<PayLinkKind, string> = { hold: "Hold payment", deposit: "Deposit" };
+
+/** Stripe Checkout for one pay link, made on the company's own account. Amount in dollars. */
+export function payLinkParams(input: {
+  kind: PayLinkKind; amount: number; orgName: string; houseAddress: string; payerName: string;
+  meta: { orgId: string; token: string }; returnTo: string;
+}): Record<string, Param> {
+  const name = `${KIND_NAME[input.kind]} for ${input.houseAddress || input.orgName}`;
+  return {
+    mode: "payment",
+    line_items: [{
+      quantity: 1,
+      price_data: { currency: "usd", unit_amount: Math.round(input.amount * 100), product_data: { name, description: `For ${input.payerName}, ${input.orgName}` } },
+    }],
+    success_url: `${input.returnTo}/pay/${input.meta.token}?paid={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${input.returnTo}/pay/${input.meta.token}?paid=cancelled`,
+    metadata: { orgId: input.meta.orgId, token: input.meta.token, kind: input.kind },
+    payment_intent_data: { description: `${name}, ${input.orgName}`, metadata: { orgId: input.meta.orgId, token: input.meta.token, kind: input.kind } },
+  };
+}
+
+export type PayLinkCheckout = { orgId: string; token: string; kind: PayLinkKind; session: string; connected?: string; paid: boolean };
+
+/** The pay link a Checkout Session event is about, or null if it isn't one. */
+export function payLinkCheckout(event: { account?: string; data?: { object?: Record<string, unknown> } }): PayLinkCheckout | null {
+  const s = event.data?.object ?? {};
+  const m = (s.metadata ?? {}) as Record<string, string>;
+  if (s.object !== "checkout.session" || (m.kind !== "hold" && m.kind !== "deposit") || !m.orgId || !m.token) return null;
+  if (m.orgId.includes("/") || !/^[A-Za-z0-9]{32,64}$/.test(m.token)) return null;
+  return { orgId: m.orgId, token: m.token, kind: m.kind, session: String(s.id ?? ""), connected: event.account, paid: s.payment_status === "paid" };
 }
 
 // ---------- webhooks ----------

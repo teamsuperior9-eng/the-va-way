@@ -5,6 +5,7 @@ import { activity, addDays, dayString, task, uid, updateHouse } from "./ops";
 import { LAUNCH_STEPS, launchCtx, roomPrice } from "./launch-steps";
 import { defaultAd } from "./listing";
 import { logSafety, openTurnover } from "./ops-run";
+import { noteSkip } from "./step-skips";
 
 export function updateLaunch(s: AppState, id: string, fn: (l: Launch) => Launch, now: string): AppState {
   return { ...s, launches: s.launches.map((l) => (l.id === id ? { ...fn(l), savedAt: now } : l)) };
@@ -59,9 +60,10 @@ export function missingForLaunch(s: AppState, id: string): string[] {
 
 const bedsMap = (h: House, fn: (b: Bed) => Bed): House => ({ ...h, rooms: h.rooms.map((r) => ({ ...r, beds: r.beds.map(fn) })) });
 
-export function completeLaunchStep(s: AppState, id: string, now: string): { state: AppState; missing: string[] } {
+export function completeLaunchStep(s: AppState, id: string, now: string, skipReason?: string): { state: AppState; missing: string[] } {
   const missing = missingForLaunch(s, id);
-  if (missing.length) return { state: s, missing };
+  // Unfinished items hold the step unless the person said why they're skipping them (step-skips.ts).
+  if (missing.length && !skipReason?.trim()) return { state: s, missing };
   const l = s.launches.find((x) => x.id === id)!;
   const c = launchCtx(s, l)!;
   const h = c.h;
@@ -80,6 +82,7 @@ export function completeLaunchStep(s: AppState, id: string, now: string): { stat
     openedAt: last ? now : x.openedAt,
   }), now);
   state = activity(state, { at: now, kind: "step", text: `Launch: ${def.title} done for ${h.address}.`, ...links });
+  if (missing.length) state = noteSkip(state, { flow: "launch", id, step: l.step, title: def.title, where: h.address, reason: skipReason!, missing, links }, now);
 
   switch (def.key) {
     case "rules":

@@ -11,7 +11,14 @@ import type { Deal, House, Person } from "@/lib/types";
 import { BuyCalc, LeaseCalc } from "@/components/DealCalc";
 import { Icon } from "@/components/Icon";
 import { useRailScroll } from "@/components/Guided";
+import { DocsFor } from "@/components/documents/DocStatus";
 import { ago, Choice, dueLabel, Empty, money, NumberField, PersonLink, TextField, useToast } from "@/components/ui";
+import { CallButton } from "@/components/calls/ScriptPanel";
+import { ResearchLine } from "@/components/plan/Research";
+import { BookChecks } from "@/components/steps/BookChecks";
+import { useSkipAsk } from "@/components/steps/SkipDialog";
+import { bookChecks } from "@/lib/book-checks";
+import { jumpSkips, skipAhead } from "@/lib/step-tracker";
 
 const SRC_LABEL = { record: "From records", needed: "You add", calculated: "Worked out" } as const;
 
@@ -22,6 +29,7 @@ export default function DealWorkspace() {
   const toast = useToast();
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
+  const skip = useSkipAsk();
 
   const d = state.deals.find((x) => x.id === id);
   const h = d && state.houses.find((x) => x.id === d.houseId);
@@ -44,7 +52,7 @@ export default function DealWorkspace() {
   const patch = (fn: (x: Deal) => Deal) => act((s, now) => updateDeal(s, d.id, fn, now));
   const setField = (k: string, v: string) => patch((x) => ({ ...x, fields: { ...x.fields, [k]: v } }));
 
-  function finish() {
+  async function finish() {
     setTried(true);
     if (revisiting) {
       // Changes are already saved; go back to where the deal really is.
@@ -53,14 +61,22 @@ export default function DealWorkspace() {
       setTried(false);
       return;
     }
+    // Unfinished items: "Skip it? Why?" The skip and the reason are saved on the deal.
+    let reason: string | undefined;
+    if (missing.length) {
+      const r = await skip.ask({ steps: [{ title: stepTitle(stepIdx, d), missing: missing.map((n) => n.label) }] });
+      if (!r) return;
+      reason = r;
+    }
     let miss: string[] = [];
     act((s, now) => {
-      const r = completeStep(s, d!.id, now);
+      const r = completeStep(s, d!.id, now, reason);
       miss = r.missing;
       return r.state;
     });
     if (miss.length) return toast.show(`Still needed: ${miss.join(", ")}.`);
     setTried(false);
+    if (reason) return toast.show(`${stepTitle(stepIdx, d)} skipped. It's on Today until it's done.`);
     toast.show(stepIdx === DEAL_STEPS.length - 1 ? "Signed. The house is launching and the house manager has their tasks." : `${step.title} done. Next: ${stepTitle(stepIdx + 1, d)}.`);
   }
 
@@ -84,12 +100,14 @@ export default function DealWorkspace() {
           <div className="muted mt-1 text-sm">
             Owner <PersonLink p={p} /> · {h.bedrooms} bedrooms · <Link className="underline" href={`/houses/${h.id}`}>House record</Link>
           </div>
+          <div className="mt-2"><ResearchLine h={h} /></div>
         </div>
         <div className="flex flex-col items-end gap-2">
           <span className="faint flex items-center gap-2 text-[12.5px]" aria-live="polite">
             <span className="win lit" style={{ width: 9 }} aria-hidden="true" /> {savedAt ? `Saved ${ago(d.savedAt)}` : `Last saved ${ago(d.savedAt)}`}
           </span>
           <div className="flex gap-2">
+            <CallButton person={p} ctx={{ dealId: d.id, houseId: h.id }} label={`Call ${p.name.split(" ")[0]}`} onSaved={toast.show} />
             {!signed && !lost ? <button className="btn sm ghost danger" onClick={close}>Close deal</button> : null}
             <button className="btn sm" onClick={() => { toast.show("Saved. It's on Today under Pick up where you left off."); setTimeout(() => router.push("/today"), 700); }}>
               Save &amp; finish later
@@ -107,7 +125,13 @@ export default function DealWorkspace() {
             <li key={s.key}>
               <button
                 className={`flex w-full items-center gap-3 rounded-[16px] border p-3 text-left transition ${cur ? "border-[var(--acc)] bg-white shadow-[0_8px_20px_-12px_rgba(11,122,85,.6)]" : "border-[var(--line)] bg-white/60 hover:bg-white"}`}
-                onClick={() => act((st, now) => goToStep(st, d.id, i, now))}
+                onClick={async () => {
+                  // Jumping ahead past unfinished steps asks why, and logs a skip for each.
+                  const passed = jumpSkips(state, "deal", d.id, i);
+                  if (!passed.length) return act((st, now) => goToStep(st, d.id, i, now));
+                  const why = await skip.ask({ steps: passed });
+                  if (why) act((st, now) => skipAhead(st, "deal", d.id, i, why, now));
+                }}
                 disabled={lost}
                 aria-current={cur ? "step" : undefined}
               >
@@ -135,6 +159,12 @@ export default function DealWorkspace() {
               <p className="muted mt-1 max-w-[70ch] text-[15px]">{step.what}</p>
             </div>
             <StepForm d={d} h={h} p={p} setField={setField} patch={patch} />
+            <BookChecks
+              checks={bookChecks("deal", step.key, { d, h, p })}
+              values={d.checks}
+              onChange={(k, v) => patch((x) => ({ ...x, checks: { ...(x.checks ?? {}), [k]: v } }))}
+              skipped={[...(d.skips ?? [])].reverse().find((k) => k.step === stepIdx)}
+            />
           </section>
 
           <aside className="flex flex-col gap-4">
@@ -192,6 +222,7 @@ export default function DealWorkspace() {
         </div>
       )}
 
+      <DocsFor dealId={d.id} />
       <section className="card grid gap-5 md:grid-cols-2">
         <div className="flex flex-col gap-3">
           <h3>Notes</h3>
@@ -210,6 +241,7 @@ export default function DealWorkspace() {
         </div>
       </section>
       {toast.node}
+      {skip.node}
     </div>
   );
 }

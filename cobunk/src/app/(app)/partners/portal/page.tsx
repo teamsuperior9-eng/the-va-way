@@ -1,68 +1,78 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
 import { useAccount } from "@/lib/cloud/auth";
-import { addApplicant } from "@/lib/ops-fill";
-import { buildPartnerPage, referralApplicant } from "@/lib/partner";
 import { useToast } from "@/components/ui";
-import { PartnerPortal } from "@/components/PartnerPortal";
 import { CaseworkerAccess, useCaseworkers } from "@/components/CaseworkerAccess";
 
-/** Who can use the partner portal, and a preview of it as any caseworker. */
+const AS_KEY = "cobunk:sample-partner";
+
+const SEES = [
+  ["Home", "What needs them (documents to sign, payments, notices, what a client is missing), getting started, their clients and your open beds."],
+  ["Refer a client", "A short referral, or the full Member Application filled in with their client. Both land on your waitlist."],
+  ["Open beds", "City and street (never a house number), price, open now or the date, and each house's tour video."],
+  ["Clients", "Each client they referred on a six-step tracker: referred, application, documents, screening, agreement and deposit, moved in. Plus what's still missing."],
+  ["Payments", "Hold and deposit pay links for their clients, to pay by card."],
+  ["Documents", "Documents you send them to sign, and whether their clients have signed theirs."],
+  ["Messages", "A conversation with you. Their messages land in the Message center."],
+  ["Notices", "When a client they placed has notice to move out, with the date."],
+];
+
+/** Who can use the partner portal, and a way in to see it as any caseworker. */
 export default function PortalPage() {
-  const { state, act } = useStore();
+  const { state } = useStore();
   const acc = useAccount();
   const toast = useToast();
   const links = useCaseworkers();
-  const caseworkers = state.people.filter((p) => p.roles.includes("caseworker"));
-  const [cwId, setCwId] = useState(caseworkers[0]?.id ?? "");
-  const page = cwId ? buildPartnerPage(state, cwId) : null;
+  const caseworkers = state.people.filter((p) => p.roles.includes("caseworker")).sort((a, b) => a.name.localeCompare(b.name));
+  const open = (id: string) => localStorage.setItem(AS_KEY, id);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
       <section className="card flex flex-col gap-3">
         <div>
           <h3>Caseworkers with the portal</h3>
           <p className="muted text-[13.5px]">
-            Caseworkers sign in at {typeof window === "undefined" ? "/signin" : `${window.location.origin}/signin`} and see your open beds (city and street, never a house number), a short referral form and where each of their referrals stands. They never see members, payments or your records. Referrals land on your waitlist.
+            Caseworkers sign in at {typeof window === "undefined" ? "/signin" : `${window.location.origin}/signin`} on their phone or computer. They see only their own clients and your open beds: never your members, rent or records.
+            {acc ? " Invite each one by email below." : " With accounts on, you invite caseworkers by email and they sign in themselves."}
           </p>
         </div>
         {caseworkers.length ? (
           <ul className="flex flex-col divide-y divide-[var(--line)]">
-            {caseworkers.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
-                <div className="min-w-0 sm:min-w-[180px]"><Link className="font-semibold underline-offset-2 hover:underline" href={`/people/${p.id}`}>{p.name}</Link>{p.company ? <span className="muted block text-[12.5px]">{p.company}</span> : null}</div>
-                <div className="min-w-0 flex-1">{acc ? <CaseworkerAccess person={p} links={links} onDone={toast.show} /> : <button className="btn sm max-w-full !whitespace-normal" onClick={() => setCwId(p.id)}>Preview as {p.name}</button>}</div>
-              </li>
-            ))}
+            {caseworkers.map((p) => {
+              const clients = state.placements.filter((pl) => pl.caseworkerId === p.id).length;
+              return (
+                <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
+                  <div className="min-w-0 sm:min-w-[200px]">
+                    <Link className="font-semibold underline-offset-2 hover:underline" href={`/people/${p.id}`}>{p.name}</Link>
+                    <span className="muted block text-[12.5px]">{[p.company, `${clients} ${clients === 1 ? "client" : "clients"}`].filter(Boolean).join(" · ")}</span>
+                  </div>
+                  <div className="min-w-0 flex-1">{acc ? <CaseworkerAccess person={p} links={links} onDone={toast.show} /> : null}</div>
+                  <a className="btn sm" href={`/partner?as=${encodeURIComponent(p.id)}`} onClick={() => open(p.id)}>{acc ? "Preview their portal" : "Open their portal"}</a>
+                </li>
+              );
+            })}
           </ul>
-        ) : <p className="muted text-[14px]">No caseworkers yet. Add one in <Link className="underline" href="/partners">Partners</Link> (a person with the Caseworker role).</p>}
-        {!acc ? <p className="faint text-[12.5px]">Sample mode: with accounts on, you invite caseworkers by email and they sign in themselves. Below, you can send a referral as them.</p> : null}
+        ) : <p className="muted text-[14px]">No caseworkers yet. Add one in <Link className="underline" href="/partners">Partners</Link> (a contact with the Caseworker role).</p>}
+        <p className="faint text-[12.5px]">{acc ? "In the preview, a referral or message you send goes into your records, as if they sent it." : "This copy runs on the sample company: a referral or message sent in their portal goes into the sample records."}</p>
       </section>
 
-      {page ? (
-        <>
-          <div className="flex flex-wrap items-center gap-3 text-[13.5px]">
-            <span className="chip y">Preview</span>
-            <span className="flex-1">What {page.name} sees.{acc ? " A referral sent here goes on your waitlist, as if they sent it." : ""}</span>
-            <label className="field max-w-full !flex-row items-center gap-2">
-              Preview as
-              <select className="select min-w-0 !w-auto max-w-full" value={cwId} onChange={(e) => setCwId(e.target.value)}>
-                {caseworkers.map((c) => <option key={c.id} value={c.id}>{c.name}{c.company ? ` · ${c.company}` : ""}</option>)}
-              </select>
-            </label>
-          </div>
-          <PartnerPortal
-            page={page}
-            onSend={async (f) => {
-              act((s, now) => addApplicant(s, referralApplicant(f, cwId), now).state);
-              toast.show("Referral added to your waitlist.");
-            }}
-          />
-        </>
-      ) : null}
+      <aside className="flex flex-col gap-4">
+        <section className="card flex flex-col gap-2">
+          <h3>What they see</h3>
+          {SEES.map(([t, d]) => (
+            <div key={t} className="border-b border-[#f0f2f1] py-2 text-[14px] last:border-0">
+              <b>{t}</b>
+              <div className="muted text-[13px]">{d}</div>
+            </div>
+          ))}
+        </section>
+        <section className="card flex flex-col gap-2">
+          <h3>On their phone</h3>
+          <p className="muted text-[13.5px]">The portal works in any phone browser. Share › Add to Home Screen opens it like an app.</p>
+        </section>
+      </aside>
       {toast.node}
     </div>
   );

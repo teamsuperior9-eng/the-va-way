@@ -3,6 +3,8 @@ import {
   WEBHOOK_EVENTS, baseAddress, checklist, findMailbox, friendlyResend, isRootDomain, messageIdsIn, nextStatus, normalizeMessageId, okResendKey, okSigningSecret,
   receivingName, receivingRecords, replyHeaders, replySubject, replyToFor, retryDelay, sendingRecords, suspicious, tagged, threadTokenOf, toDomain, verifyTokenIn,
   webhookEndpoint, webhookPlan, composeProblem, forwardSubject, newThreadId, quoteOf, replyRecipients, splitAddresses, type MailboxDoc,
+  cleanDomain, dnsHostOf, hostIn, okLocalPart, receivingChoice, registrableDomain, resendMx, setupDomains, setupRecords, setupStage,
+  type MailDomain, type MailSetup, type MailStatusDoc,
 } from "./mail-model";
 
 const box = (x: Partial<MailboxDoc>): MailboxDoc => ({ id: "mb-1", kind: "identity", address: "ana@sunrise.test", domain: "sunrise.test", createdAt: "2026-11-28T00:00:00.000Z", ...x });
@@ -172,5 +174,80 @@ describe("writing email: Compose, Reply, Reply all, Forward", () => {
     expect(composeProblem({ ...c, mode: "forward", text: "" })).toBeNull();
     expect(composeProblem(c, ["nope"])).toBe("Not an email address: nope");
     expect(composeProblem({ ...c, to: Array.from({ length: 11 }, (_, i) => `p${i}@x.test`) })).toBe("Send to 10 people at most.");
+  });
+});
+
+describe("the one-step setup", () => {
+  const dom = (name: string, status: string, extra: Partial<MailDomain> = {}): MailDomain => ({
+    id: `d-${name}`, name, status, sending: "enabled", receiving: "disabled",
+    records: [
+      { record: "DKIM", name: "resend._domainkey", type: "TXT", value: "p=abc", status },
+      { record: "SPF", name: "send", type: "MX", value: "feedback-smtp.us-east-1.amazonses.com", priority: 10, status },
+    ],
+    ...extra,
+  });
+  const recv = (name: string, status: string): MailDomain => ({ id: `d-${name}`, name, status, sending: "disabled", receiving: "enabled", records: [{ record: "Receiving", name: "", type: "MX", value: "receive.forge.rmta.net", priority: 10, status }] });
+  const st = (domains: MailDomain[], setup?: MailSetup): MailStatusDoc => ({ connected: true, domains, ...(setup ? { setup } : {}) });
+  const base: MailSetup = { domain: "sunrise.com", address: "team@sunrise.com", name: "Sunrise", receiving: "same", at: "2026-11-28T00:00:00.000Z" };
+
+  it("reads a domain however it's typed", () => {
+    expect(cleanDomain("https://www.Sunrise.com/contact")).toBe("sunrise.com");
+    expect(cleanDomain("ana@sunrise.com")).toBe("sunrise.com");
+    expect(cleanDomain(" mail.sunrise.co.uk. ")).toBe("mail.sunrise.co.uk");
+    expect(cleanDomain("abc.resend.app")).toBeNull();
+    expect(cleanDomain("not a domain")).toBeNull();
+    expect(cleanDomain(42)).toBeNull();
+    expect(registrableDomain("reply.mail.sunrise.co.uk")).toBe("sunrise.co.uk");
+    expect(registrableDomain("reply.sunrise.com")).toBe("sunrise.com");
+  });
+
+  it("takes a plain sending name only", () => {
+    expect(okLocalPart("team")).toBe(true);
+    expect(okLocalPart("leasing.office")).toBe(true);
+    expect(okLocalPart("a..b")).toBe(false);
+    expect(okLocalPart("ana@x")).toBe(false);
+    expect(okLocalPart(".team")).toBe(false);
+  });
+
+  it("never takes over a domain's own email", () => {
+    expect(receivingChoice({ alreadyReceives: true, otherMx: true })).toBe("same");
+    expect(receivingChoice({ alreadyReceives: false, otherMx: true })).toBe("subdomain");
+    expect(receivingChoice({ alreadyReceives: false, otherMx: false })).toBe("same");
+    expect(resendMx("receive.forge.rmta.net")).toBe(true);
+    expect(resendMx("inbound-smtp.us-east-1.amazonaws.com")).toBe(true);
+    expect(resendMx("aspmx.l.google.com")).toBe(false);
+  });
+
+  it("names the DNS provider from the name servers", () => {
+    expect(dnsHostOf(["ana.ns.cloudflare.com."])?.name).toBe("Cloudflare");
+    expect(dnsHostOf(["ns-cloud-e1.googledomains.com"])?.name).toBe("Google Cloud DNS");
+    expect(dnsHostOf(["ns51.domaincontrol.com"])?.name).toBe("GoDaddy");
+    expect(dnsHostOf(["ns1.unknown-host.net"])).toBeNull();
+    expect(dnsHostOf([])).toBeNull();
+  });
+
+  it("writes each record's host the way a DNS provider wants it", () => {
+    expect(hostIn("send", "sunrise.com", "sunrise.com")).toBe("send");
+    expect(hostIn("", "sunrise.com", "sunrise.com")).toBe("@");
+    expect(hostIn("", "reply.sunrise.com", "sunrise.com")).toBe("reply");
+    expect(hostIn("send", "reply.sunrise.com", "sunrise.com")).toBe("send.reply");
+    expect(hostIn("send.reply", "reply.sunrise.com", "sunrise.com")).toBe("send.reply");
+    expect(hostIn("reply", "reply.sunrise.com", "sunrise.com")).toBe("reply");
+    expect(hostIn("resend._domainkey.sunrise.com", "sunrise.com", "sunrise.com")).toBe("resend._domainkey");
+  });
+
+  it("lists the records left, and is ready when every setup domain is verified", () => {
+    expect(setupStage(null)).toBe("connect");
+    expect(setupStage(st([dom("sunrise.com", "verified")]))).toBe("choose");
+    const same = st([{ ...dom("sunrise.com", "pending"), receiving: "enabled", records: [...dom("sunrise.com", "pending").records, ...recv("sunrise.com", "pending").records] }, dom("other.com", "pending")], base);
+    expect(setupRecords(same).map((r) => `${r.purpose}:${r.host}`)).toEqual(["sending:resend._domainkey", "sending:send", "receiving:@"]);
+    expect(setupStage(same)).toBe("dns");
+    const sub = st([dom("sunrise.com", "verified"), recv("reply.sunrise.com", "pending")], { ...base, receiving: "subdomain", receivingDomain: "reply.sunrise.com" });
+    expect(setupRecords(sub).map((r) => `${r.purpose}:${r.host}`)).toEqual(["sending:resend._domainkey", "sending:send", "receiving:reply"]);
+    expect(setupDomains(sub).map((d) => d.name)).toEqual(["sunrise.com", "reply.sunrise.com"]);
+    expect(setupStage(sub)).toBe("dns");
+    expect(setupStage(st([dom("sunrise.com", "verified"), recv("reply.sunrise.com", "verified")], sub.setup))).toBe("ready");
+    // No receiving: only the sending domain counts.
+    expect(setupStage(st([dom("sunrise.com", "verified")], { ...base, receiving: "none" }))).toBe("ready");
   });
 });

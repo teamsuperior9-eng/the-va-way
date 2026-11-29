@@ -7,7 +7,7 @@ import { fromSaved } from "./migrate";
 import { startFollowUps } from "./follow-ups";
 import { logMessage } from "./ops-run";
 import {
-  OWNER_DAY_CAP, TEMPLATES, checkWorkflow, describeStep, draftFlags, eventsFor, fill, factsFor, flatSteps, fromTemplate, insertStep, newEvents,
+  OWNER_DAY_CAP, TEMPLATES, checkWorkflow, describeStep, draftFlags, eventsFor, extraFields, fill, factsFor, flatSteps, fromTemplate, insertStep, newEvents,
   newStep, nextStepId, removeStep, runId, testRun, tickWorkflows, waitEnd, workflowsDue,
 } from "./workflows";
 import { addWorkflow, editToSend, exitRun, markToSendSent, publishWorkflow, saveWorkflowDraft, sendProblem, sendToSendSample, setAutomationsPaused, setWorkflowStatus, skipToSend } from "./ops-automations";
@@ -43,7 +43,7 @@ describe("saving and sample data", () => {
   it("saves workflows, their runs and To send like every other list", () => {
     expect(LISTS).toEqual(expect.arrayContaining(["workflows", "workflowRuns", "toSend"]));
     const s = seed();
-    expect(s.workflows.filter((w) => w.status === "live").map((w) => w.name)).toEqual(["Owner follow-up after the first message", "Not now: check back in 60 days", "Rent reminder"]);
+    expect(s.workflows.filter((w) => w.status === "live").map((w) => w.name)).toEqual(["Owner follow-up after the first message", "Not now: check back in 60 days", "Rent reminder", "Landlord rent reminder"]);
     expect(s.workflows.filter((w) => w.status === "draft")).toHaveLength(2);
     expect(s.toSend.filter((t) => t.status === "waiting")).toHaveLength(1);
   });
@@ -209,11 +209,21 @@ describe("runs", () => {
     expect(exitRun(s, s.workflowRuns[0].id, SENT).workflowRuns[0]).toMatchObject({ status: "exited", why: "Taken out by a person." });
   });
 
-  it("rent reminders start for members with rent due in 3 days", () => {
+  it("rent reminders start for members whose rent is due soon", () => {
     const s = seed();
     const ev = eventsFor(s, { kind: "rent_due_soon" }, "2026-11-28T15:00:00.000Z");
     expect(ev.length).toBeGreaterThan(0);
     expect(ev.every((e) => e.key.startsWith("due:") && e.subject.personId)).toBe(true);
+  });
+
+  it("the rent reminder goes out the number of days before that Money › Plans sets, and fills in how each member pays", () => {
+    const base = seed();
+    const five = eventsFor(base, { kind: "rent_due_soon" }, "2026-11-28T15:00:00.000Z")[0];
+    const acc = base.accounts.find((a) => a.id === five.subject.accountId)!;
+    const s = { ...base, settings: { ...base.settings, money: { ...base.settings.money, remindDays: 7 } }, accounts: base.accounts.map((a) => (a.id === acc.id ? { ...a, payBy: "cashapp" as const } : a)) };
+    const seven = eventsFor(s, { kind: "rent_due_soon" }, "2026-11-28T15:00:00.000Z").find((e) => e.subject.accountId === acc.id)!;
+    expect(new Date(five.at).getTime() - new Date(seven.at).getTime()).toBe(2 * 86400000);
+    expect(extraFields(s, seven.subject, "2026-11-28T15:00:00.000Z").pay_via).toBe("Cash App");
   });
 });
 

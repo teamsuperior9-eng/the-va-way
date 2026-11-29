@@ -3,6 +3,7 @@
 import type { AppState, Deal, House, Launch } from "./types";
 import { has, type FlowStep, type Need } from "./flow";
 import { checkAd, SHOTS } from "./listing";
+import { withBook } from "./book-checks";
 
 export type LaunchCtx = { l: Launch; h: House; deal?: Deal; s: AppState };
 
@@ -21,7 +22,7 @@ export function roomPrice(c: LaunchCtx) {
   return beds[0]?.price ?? c.deal?.lease.pricePerPerson ?? 0;
 }
 
-export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = [
+export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = withBook("launch", [
   {
     key: "lease",
     title: "Lease & permission",
@@ -140,7 +141,7 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = [
       ];
     },
   },
-];
+]);
 
 export function launchCtx(s: AppState, l: Launch): LaunchCtx | null {
   const h = s.houses.find((x) => x.id === l.houseId);

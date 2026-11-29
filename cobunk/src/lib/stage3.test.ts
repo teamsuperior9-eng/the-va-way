@@ -8,6 +8,10 @@ import { completePlacementStep, updatePlacement } from "./ops-fill";
 import { firstPayment } from "./placement-steps";
 import { safetyCell, threads, unreadCount } from "./run-data";
 import { fromSaved } from "./migrate";
+import { PLACEMENT_BOOK } from "./book-checks";
+
+// The operating manual's checks on every placement step, all ticked (book-checks.test.ts covers them).
+const PLACEMENT_DONE = Object.fromEntries(Object.values(PLACEMENT_BOOK).flat().map((c) => [c.key, true]));
 
 const NOW = "2026-11-27T18:00:00.000Z";
 const TODAY = "2026-11-27";
@@ -103,7 +107,7 @@ describe("loans", () => {
 describe("move-in, turnover and deposits", () => {
   it("starts rent, holds the deposit and files the agreement when someone moves in", () => {
     let s = seed();
-    s = updatePlacement(s, "pl-derrick", (p) => ({ ...p, checks: { ...p.checks, agreement: true, deposit: true } }), NOW);
+    s = updatePlacement(s, "pl-derrick", (p) => ({ ...p, checks: { ...p.checks, ...PLACEMENT_DONE, agreement: true, deposit: true } }), NOW);
     s = completePlacementStep(s, "pl-derrick", NOW).state;
     expect(s.docs.some((d) => d.placementId === "pl-derrick" && d.status === "signed")).toBe(true);
     s = updatePlacement(s, "pl-derrick", (p) => ({ ...p, checks: { ...p.checks, keys: true, walkthrough: true } }), NOW);

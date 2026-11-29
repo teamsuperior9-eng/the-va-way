@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "CoBunk Facebook helper",
+  "version": "1.0.0",
+  "description": "Fills in your CoBunk room posts in your Facebook groups and your Marketplace rental listings, in its own window. You read it and press Post or Publish yourself.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "tabs", "scripting"],
+  "host_permissions": ["https://www.facebook.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://app.cobunk.com/*", "https://cobunk.com/*", "https://cobunk-app.web.app/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

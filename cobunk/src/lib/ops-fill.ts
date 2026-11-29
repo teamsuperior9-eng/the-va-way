@@ -5,6 +5,7 @@ import type { Agency, AgencyCall, AppState, ApplicantSource, Bed, House, Person,
 import { activity, addDays, dayString, task, uid, updateHouse, updatePerson } from "./ops";
 import { PLACEMENT_STEPS, bedName, placementCtx } from "./placement-steps";
 import { addDoc, startMembership } from "./ops-run";
+import { noteSkip } from "./step-skips";
 
 const norm = (s?: string) => (s ?? "").toLowerCase().trim();
 const digits = (s?: string) => (s ?? "").replace(/\D/g, "");
@@ -100,9 +101,10 @@ export function missingForPlacement(s: AppState, id: string): string[] {
   return def ? def.needs(c).filter((n) => !n.ok).map((n) => n.label) : [];
 }
 
-export function completePlacementStep(s: AppState, id: string, now: string): { state: AppState; missing: string[] } {
+export function completePlacementStep(s: AppState, id: string, now: string, skipReason?: string): { state: AppState; missing: string[] } {
   const missing = missingForPlacement(s, id);
-  if (missing.length) return { state: s, missing };
+  // Unfinished items hold the step unless the person said why they're skipping them (step-skips.ts).
+  if (missing.length && !skipReason?.trim()) return { state: s, missing };
   const p = s.placements.find((x) => x.id === id)!;
   const c = placementCtx(s, p)!;
   const def = PLACEMENT_STEPS[p.step];
@@ -121,6 +123,7 @@ export function completePlacementStep(s: AppState, id: string, now: string): { s
     decision: def.key === "screening" ? "approved" : x.decision,
   }), now);
   state = activity(state, { at: now, kind: "step", text: `Placement: ${def.title} done for ${who.name}.`, ...links });
+  if (missing.length) state = noteSkip(state, { flow: "placement", id, step: p.step, title: def.title, where: who.name, reason: skipReason!, missing, links }, now);
 
   switch (def.key) {
     case "inquiry":
@@ -133,11 +136,11 @@ export function completePlacementStep(s: AppState, id: string, now: string): { s
       state = task(state, { title: `Screen ${who.name} with your written rules`, owner: "Owner", due: addDays(now, 1), ...links, fromWorkflow: wf }, now);
       break;
     case "screening":
-      state = task(state, { title: `Send ${who.name} the membership agreement`, owner: "VA", due: today, ...links, fromWorkflow: wf }, now);
+      state = task(state, { title: `Send ${who.name} the Member Agreement`, owner: "VA", due: today, ...links, fromWorkflow: wf }, now);
       if (c.caseworker) state = activity(state, { at: now, kind: "system", text: `${c.caseworker.name} was told ${who.name} is approved.`, personId: c.caseworker.id, placementId: id });
       break;
     case "agreement":
-      state = addDoc(state, { template: "membership", title: "Membership agreement + house rules", personId: who.id, houseId: p.houseId, placementId: id, status: "signed", sentOn: today, signedOn: today }, now).state;
+      state = addDoc(state, { template: "lp-11", title: "Member Agreement", personId: who.id, houseId: p.houseId, placementId: id, status: "signed", sentOn: today, signedOn: today }, now).state;
       state = task(state, { title: `Move in ${who.name} · ${bedName(c.house, c.bed)}${p.fields.moveInTime ? " at " + p.fields.moveInTime : ""}`, owner: "House manager", due: p.fields.moveIn || today, ...links, fromWorkflow: wf, cal: "move" }, now);
       break;
     case "movein": {

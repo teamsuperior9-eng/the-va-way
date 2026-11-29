@@ -1,7 +1,7 @@
 "use client";
 
 // Automations & AI: one place for workflows, AI drafts, texts and email, and the rules they follow.
-// Nothing is sent to anyone without a person pressing send (lib/workflows.ts).
+// Send steps go by themselves only to people already working with the company; new owners and cold leads get drafts (lib/workflows.ts).
 
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -52,9 +52,9 @@ function windowNow() {
   return h >= 8 && h < 21 ? { open: true, text: "Open until 9 PM" } : { open: false, text: "Opens at 8 AM" };
 }
 
-export function AutomationsHub() {
+export function AutomationsHub({ start }: { start?: SectionKey } = {}) {
   const { state, mode } = useStore();
-  const [section, setSection] = useState<SectionKey>("workflows");
+  const [section, setSection] = useState<SectionKey>(start ?? "workflows");
   const [openWorkflow, setOpenWorkflow] = useState<string | null>(null);
   const resend = useResend();
   const twilio = useTwilio();
@@ -87,7 +87,7 @@ export function AutomationsHub() {
     <div className="flex flex-col gap-4">
       <section className="dusk rounded-[22px] px-5 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-[13.5px] text-[#bcd2cf]">{state.org.name} · workflows, AI writing, texts and email in one place. Nothing is sent to anyone without a person pressing send.</p>
+          <p className="mr-auto text-[13.5px] text-[#bcd2cf]">{state.org.name} · workflows, AI writing, texts and email in one place. Messages go by themselves only to people already working with you. New owners always get a draft a person sends.</p>
           {set.paused ? <span className="chip y">Paused: nothing is moving</span> : null}
         </div>
         <div className="mt-3 flex flex-wrap gap-1.5">

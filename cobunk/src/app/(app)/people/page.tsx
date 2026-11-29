@@ -6,6 +6,8 @@ import { useStore } from "@/lib/store";
 import type { PersonRole } from "@/lib/types";
 import { Icon } from "@/components/Icon";
 import { ROLE_LABEL } from "@/components/ui";
+import { when } from "@/components/messages/when";
+import { AUTO_MODE_LABEL } from "@/lib/workflows";
 
 const ROLES: ("all" | PersonRole)[] = ["all", "owner_lead", "landlord", "member", "applicant", "caseworker", "team"];
 
@@ -22,6 +24,12 @@ export default function PeoplePage() {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [state.people, role, q]);
 
+  const last = useMemo(() => {
+    const m = new Map<string, { at: string; dir: "in" | "out"; body: string }>();
+    for (const x of state.messages) if (!m.has(x.personId) || m.get(x.personId)!.at < x.at) m.set(x.personId, x);
+    return m;
+  }, [state.messages]);
+  const drafts = (pid: string) => state.toSend.filter((t) => t.personId === pid && (t.status === "waiting" || t.status === "failed")).length;
   const where = (pid: string) => {
     for (const h of state.houses) for (const r of h.rooms) for (const b of r.beds) if (b.memberId === pid) return `${h.address} · ${b.label}`;
     const owned = state.houses.filter((h) => h.ownerId === pid);
@@ -38,14 +46,14 @@ export default function PeoplePage() {
           </button>
         ))}
         <label className="relative ml-auto">
-          <span className="sr-only">Search people</span>
+          <span className="sr-only">Search contacts</span>
           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#7a888c]"><Icon name="search" size={16} /></span>
-          <input className="input !min-h-[38px] !w-[240px] !pl-9" placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input !min-h-[38px] !w-[240px] !pl-9" placeholder="Search contacts" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
       </div>
       <div className="card !p-0 overflow-x-auto">
         <table className="tbl">
-          <thead><tr><th>Name</th><th>Role</th><th>Contact</th><th>House</th></tr></thead>
+          <thead><tr><th>Name</th><th>Role</th><th>Contact</th><th>House</th><th>Conversation</th><th>Automations</th></tr></thead>
           <tbody>
             {rows.map((p) => (
               <tr key={p.id}>
@@ -56,6 +64,11 @@ export default function PeoplePage() {
                 <td><span className="flex flex-wrap gap-1">{p.roles.map((r) => <span key={r} className={`chip ${r === "member" ? "g" : r === "landlord" ? "dark" : r === "caseworker" ? "b" : r === "applicant" ? "y" : ""}`}>{ROLE_LABEL[r]}</span>)}</span></td>
                 <td className="text-[13px]">{p.phone || p.email || <span className="faint">—</span>}{p.textOk ? <span className="chip g ml-2 !py-0 !text-[11px]">OK to text</span> : null}</td>
                 <td className="muted text-[13px]">{where(p.id) || "—"}</td>
+                <td className="text-[13px]">
+                  <Link className="font-semibold underline decoration-[#cfe0d8] underline-offset-4" href={`/inbox?p=${p.id}`}>{last.get(p.id) ? `${last.get(p.id)!.dir === "in" ? "They wrote" : "You wrote"} ${when(last.get(p.id)!.at)}` : "Message"}</Link>
+                  {drafts(p.id) ? <span className="chip y ml-2 !py-0 !text-[11px]">{drafts(p.id)} draft{drafts(p.id) === 1 ? "" : "s"}</span> : null}
+                </td>
+                <td className="text-[12.5px]">{p.autoMode && p.autoMode !== "on" ? <span className="chip y !py-0 !text-[11px]">{AUTO_MODE_LABEL[p.autoMode].label}</span> : <span className="faint">On</span>}</td>
               </tr>
             ))}
           </tbody>

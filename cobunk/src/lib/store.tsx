@@ -23,10 +23,13 @@ import { canEditSettings } from "./cloud/team";
 import { blockedChange, ENDED_NOTE, useBillingAccess } from "./billing-watch";
 import type { Access } from "../../functions/src/plans";
 import { useSignatureIntake } from "./signing-store";
+import { usePayLinkIntake, watchOrgPayLinks } from "./pay-link-store";
+import type { PayLink } from "./pay-links";
 import { useWebInquiryIntake } from "./web-form-store";
+import { useApplicationIntake } from "./application-store";
 import { useInboundEmailIntake } from "./inbound-store";
 import { useFollowUpSweep } from "./follow-up-sweep";
-import { useWorkflowTick } from "./workflow-tick";
+import { useSampleAutoSend, useWorkflowTick } from "./workflow-tick";
 
 const KEY = `cobunk:v1:${ORG_ID}`;
 
@@ -136,13 +139,17 @@ function LocalStore({ children }: { children: React.ReactNode }) {
 
   // Signatures from the sample signing page (/sign/…), saved in this browser.
   useSignatureIntake(state?.org.id ?? null, state, act, !!billing?.writable);
+  usePayLinkIntake(state?.org.id ?? null, state, act, !!billing?.writable);
   // Messages from the sample company's website form (/form/…), saved in this browser.
   useWebInquiryIntake(state?.org.id ?? null, state, act, !!billing?.writable);
+  // Member Applications from the sample company's link (/apply/…), saved in this browser.
+  useApplicationIntake(state?.org.id ?? null, state, act, !!billing?.writable);
   // Sample replies from Settings → Integrations → Owner replies by email, saved in this browser.
   useInboundEmailIntake(state?.org.id ?? null, state, act, !!billing?.writable);
   // Nudges to owners close by themselves when the owner replies or answers (follow-ups.ts).
   useFollowUpSweep(state, act, !!billing?.writable);
   useWorkflowTick(state, act, !!billing?.writable);
+  useSampleAutoSend(state, act, !!billing?.writable);
 
   const reset = useCallback(() => {
     localStorage.removeItem(KEY);
@@ -264,8 +271,11 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
   usePortalSync(orgId, state);
   usePartnerSync(orgId, state);
   useSignatureIntake(orgId, state, act, !!billing?.writable);
+  usePayLinkIntake(orgId, state, act, !!billing?.writable);
   // Messages from the company's website form, the same way as referrals below.
   useWebInquiryIntake(orgId, state, act, !!billing?.writable);
+  // Member Applications from the company's link, the same way.
+  useApplicationIntake(orgId, state, act, !!billing?.writable);
   // Owners' replies forwarded to the company's CoBunk address, onto the lead's thread.
   useInboundEmailIntake(orgId, state, act, !!billing?.writable);
   // Nudges to owners close by themselves when the owner replies or answers (follow-ups.ts).
@@ -316,46 +326,52 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
 function usePortalSync(orgId: string, state: AppState | null) {
   const [ids, setIds] = useState<string[] | null>(null);
   const [saved, setSaved] = useState<Map<string, unknown> | null>(null);
+  // Hold and deposit links show in the member's app too, so they can pay them there.
+  const [links, setLinks] = useState<PayLink[] | null>(null);
 
   useEffect(() => {
     const quiet = (e: Error) => console.warn("Member app sync:", e.message);
     const { db } = firebase();
     const a = watchResidents(db, orgId, ({ residents, invites }) => setIds([...new Set([...residents.map((r) => r.personId), ...invites.map((i) => i.personId)])]), quiet);
     const b = watchPortals(db, orgId, setSaved, quiet);
-    return () => { a(); b(); };
+    const c = watchOrgPayLinks(orgId, setLinks, (e) => { quiet(e); setLinks([]); });
+    return () => { a(); b(); c(); };
   }, [orgId]);
 
   useEffect(() => {
-    if (!state || !ids || !saved) return;
+    if (!state || !ids || !saved || !links) return;
     const t = setTimeout(() => {
-      const writes = portalWrites(state, ids, saved);
+      const writes = portalWrites(state, ids, saved, links);
       if (writes.length) commitWrites(firebase().db, orgId, writes).catch((e) => console.warn("Member app sync:", (e as Error).message));
     }, 700);
     return () => clearTimeout(t);
-  }, [orgId, state, ids, saved]);
+  }, [orgId, state, ids, saved, links]);
 }
 
 /** Keeps each caseworker's partner portal page matching the records, like usePortalSync. */
 function usePartnerSync(orgId: string, state: AppState | null) {
   const [ids, setIds] = useState<string[] | null>(null);
   const [saved, setSaved] = useState<Map<string, unknown> | null>(null);
+  // Hold and deposit pay links for their clients show on their page too.
+  const [links, setLinks] = useState<PayLink[] | null>(null);
 
   useEffect(() => {
     const quiet = (e: Error) => console.warn("Partner portal sync:", e.message);
     const { db } = firebase();
     const a = watchCaseworkers(db, orgId, ({ caseworkers, invites }) => setIds([...new Set([...caseworkers.map((c) => c.personId), ...invites.map((i) => i.personId)])]), quiet);
     const b = watchPartnerPages(db, orgId, setSaved, quiet);
-    return () => { a(); b(); };
+    const c = watchOrgPayLinks(orgId, setLinks, (e) => { quiet(e); setLinks([]); });
+    return () => { a(); b(); c(); };
   }, [orgId]);
 
   useEffect(() => {
-    if (!state || !ids || !saved) return;
+    if (!state || !ids || !saved || !links) return;
     const t = setTimeout(() => {
-      const writes = partnerWrites(state, ids, saved);
+      const writes = partnerWrites(state, ids, saved, links);
       if (writes.length) commitWrites(firebase().db, orgId, writes).catch((e) => console.warn("Partner portal sync:", (e as Error).message));
     }, 700);
     return () => clearTimeout(t);
-  }, [orgId, state, ids, saved]);
+  }, [orgId, state, ids, saved, links]);
 }
 
 export function useStore(): Store {

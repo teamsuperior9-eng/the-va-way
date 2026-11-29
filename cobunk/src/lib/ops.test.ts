@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
 import { addLead, completeStep, logCall, missingForStep, startDeal, totals, updateDeal, updateHouse } from "./ops";
+import { DEAL_BOOK } from "./book-checks";
+
+// The operating manual's checks on every deal step, all ticked (book-checks.test.ts covers them).
+const BOOK_DONE = Object.fromEntries(Object.values(DEAL_BOOK).flat().map((c) => [c.key, true]));
 
 const NOW = "2026-11-26T18:00:00.000Z";
 
@@ -55,6 +59,7 @@ describe("guided deal", () => {
     const started = startDeal(s, "l-aspen", NOW);
     s = started.state;
     const id = started.dealId;
+    s = updateDeal(s, id, (d) => ({ ...d, checks: BOOK_DONE }), NOW);
     expect(s.houses.find((h) => h.id === "aspen")!.status).toBe("deal");
     expect(startDeal(s, "l-aspen", NOW).dealId).toBe(id); // no duplicate deals
 
@@ -107,6 +112,7 @@ describe("guided deal", () => {
   it("runs a buy-mode deal (58 Willow Way) with purchase steps", () => {
     let s = seed();
     const id = "d-willow";
+    s = updateDeal(s, id, (d) => ({ ...d, checks: BOOK_DONE }), NOW);
     s = updateDeal(s, id, (d) => ({ ...d, fields: { ...d.fields, callOutcome: "Interested", openToRooms: "Yes", tourTime: "Monday" } }), NOW);
     s = completeStep(s, id, NOW).state; // call
     expect(missingForStep(s, id)).toEqual([]); // numbers come from the buy inputs

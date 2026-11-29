@@ -10,6 +10,9 @@ import { ago, dueLabel, Empty, HouseLink, LeadChip, ROLE_LABEL, TextField, useTo
 import { MemberAccess, useResidents } from "@/components/MemberAccess";
 import { CaseworkerAccess, useCaseworkers } from "@/components/CaseworkerAccess";
 import { appMembers } from "@/lib/portal";
+import { PersonJourney } from "@/components/automations/PersonJourney";
+import { PersonDocs } from "@/components/documents/PersonDocs";
+import { EndMembership } from "@/components/EndMembership";
 
 export default function PersonRecord() {
   const { id } = useParams<{ id: string }>();
@@ -41,7 +44,8 @@ export default function PersonRecord() {
           <div className="mt-1 flex flex-wrap gap-1">{p.roles.map((r) => <span key={r} className="chip">{ROLE_LABEL[r]}</span>)}{p.company ? <span className="chip b">{p.company}</span> : null}</div>
           <p className="faint mt-2 text-[12.5px]">One record for this person, whatever their role. Every house, deal, task and note about them shows here.</p>
         </div>
-        {p.phone ? <a className="btn pri" href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>Call {p.phone}</a> : null}
+        <Link className="btn pri" href={`/inbox?p=${p.id}`}>Message</Link>
+        {p.phone ? <a className="btn" href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>Call {p.phone}</a> : null}
       </section>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -53,7 +57,7 @@ export default function PersonRecord() {
             <TextField label="Agency or company" value={p.company ?? ""} onChange={(v) => set({ company: v })} />
             <label className="check md:col-span-2">
               <input type="checkbox" checked={p.textOk} onChange={(e) => set({ textOk: e.target.checked })} />
-              <span><b>OK to text.</b> Only check this if they said yes. CoBunk never sends texts to people who haven&apos;t.</span>
+              <span><b>OK to text.</b> Only check this if they said yes. CoBunk never texts people who haven&apos;t, by hand or by an automation.</span>
             </label>
             <label className="field md:col-span-2">About them<textarea className="textarea" value={p.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} /></label>
           </section>
@@ -70,6 +74,8 @@ export default function PersonRecord() {
               {!owns.length && !lives.length && !matched.length && !manages.length && !leads.length && !deals.length ? <li className="faint">Not linked to a house yet.</li> : null}
             </ul>
           </section>
+
+          <EndMembership p={p} />
         </div>
 
         <div className="flex flex-col gap-5">
@@ -87,6 +93,8 @@ export default function PersonRecord() {
               <CaseworkerAccess person={p} links={partnerLinks} onDone={toast.show} />
             </section>
           ) : null}
+          <PersonJourney p={p} />
+          <PersonDocs p={p} />
           <section className="card flex flex-col gap-3">
             <h3>Tasks</h3>
             {tasks.length ? (

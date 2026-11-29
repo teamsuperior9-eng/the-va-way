@@ -3,14 +3,15 @@ import { seed } from "./seed";
 import { checkAd } from "./listing";
 import {
   BLANK, auditTrail, bindingValue, brandOf, readinessWarnings, cleanImport, fillTokens, importKind, layoutFor, newField, pageCount, placeField, planSend, readiness, recipientProblem,
-  reminderDue, sendBody, signedText, signingProblems, stageOf, tabOrder, tokensIn, valuesToSave, wordingFlags,
+  reminderDue, sendBody, signedText, signingProblems, stageOf, tabOrder, valuesToSave, wordingFlags,
 } from "./esign";
-import { DEFAULT_DOC_SETTINGS, type DocSource } from "./esign-types";
+import { DEFAULT_DOC_SETTINGS } from "./esign-types";
 import { addField, addSource, alignFields, duplicateSource, initialsEveryPage, moveRole, recordSend, removeRole, removeSource, updateField, voidDoc } from "./ops-docs";
 import { setProfile } from "./company-profile";
 import { applySignatures, fingerprint, toSignFor, type SignRequest } from "./signing";
-import { BUILT_INS, builtInBody } from "./esign-library";
-import { fromSaved } from "./migrate";
+import { BUILT_INS } from "./esign-library";
+import { builtInNew } from "./library";
+import type { AppState } from "./types";
 
 const NOW = "2026-11-27T15:00:00.000Z";
 const T1 = "A".repeat(32);
@@ -22,16 +23,22 @@ function member(s: ReturnType<typeof seed>) {
   return { p, houseId: a.houseId };
 }
 
-async function sentPermission() {
-  const s = seed();
-  const src = s.docSources.find((x) => x.id === "src-permission")!;
-  const landlord = s.people.find((p) => p.id === "p-gloria")!;
-  const ctx = { recipients: [{ role: "landlord" as const, personId: landlord.id, name: landlord.name, email: landlord.email }, { role: "company" as const, name: "Alex Owner" }], houseId: "pine" };
+/** One of the original documents, saved to the company's library the way Documents does it. */
+function fromLibrary(s: AppState, key: string) {
+  const r = addSource(s, builtInNew(s, BUILT_INS.find((t) => t.key === key)!, "https://app.x/form/o"), NOW);
+  return { state: r.state, src: r.state.docSources.find((x) => x.id === r.id)! };
+}
+
+/** Sends the Room Inventory Form (the member, then the company). */
+async function sentInventory() {
+  const { state: s, src } = fromLibrary(seed(), "lp-40");
+  const tanya = s.people.find((p) => p.id === "p-tanya")!;
+  const ctx = { recipients: [{ role: "member" as const, personId: tanya.id, name: tanya.name, email: tanya.email }, { role: "company" as const, name: "Alex Owner" }], houseId: "elm" };
   const plan = { docId: "doc-x", source: src, ctx, tokens: [T1, T2], fields: src.fields, settings: { ...DEFAULT_DOC_SETTINGS, expireDays: 10 } };
   const body = sendBody(s, src, ctx, "2026-11-27");
   const hash = await fingerprint(signedText(body, plan.fields, 1));
   const p = planSend(s, { ...plan, hash }, NOW);
-  return { s: recordSend(s, p), p };
+  return { s: recordSend(s, p), p, src };
 }
 
 describe("pages", () => {
@@ -81,14 +88,13 @@ describe("the company profile", () => {
     expect(sendBody(s, src, { recipients: [] }, "2026-11-27")).toBe("Between Pine Street Homes LLC (Pine Street Homes) of 9 Birch Ln, Columbia, SC 29201. Call (803) 555-0100. Signed by Dana Reyes, Managing member.");
   });
   it("copies the letterhead and the signers onto the document and every link when sent", async () => {
-    const s = withProfile();
-    const src = s.docSources.find((x) => x.id === "src-permission")!;
-    const ctx = { recipients: [{ role: "landlord" as const, name: "Gloria T." }, { role: "company" as const, name: "Dana Reyes" }] };
+    const { state: s, src } = fromLibrary(withProfile(), "lp-40");
+    const ctx = { recipients: [{ role: "member" as const, name: "Tanya R." }, { role: "company" as const, name: "Dana Reyes" }] };
     const p = planSend(s, { docId: "d1", source: src, ctx, tokens: [T1, T2], fields: src.fields, settings: DEFAULT_DOC_SETTINGS, hash: "0".repeat(64) }, NOW);
     expect(p.doc.esign?.brand).toEqual(brandOf(s));
     expect(p.doc.esign?.brand?.logo?.dataUrl).toMatch(/^data:image\/png/);
-    expect(p.doc.esign?.roles).toEqual(["landlord", "company"]);
-    for (const r of p.requests) expect(r).toMatchObject({ brand: { legalName: "Pine Street Homes LLC", accent: "#1f4d3a" }, roles: ["landlord", "company"] });
+    expect(p.doc.esign?.roles).toEqual(["member", "company"]);
+    for (const r of p.requests) expect(r).toMatchObject({ brand: { legalName: "Pine Street Homes LLC", accent: "#1f4d3a" }, roles: ["member", "company"] });
   });
 });
 
@@ -106,35 +112,24 @@ describe("source documents", () => {
   });
 
   it("start from a template with a name, signature and date for each signer", () => {
-    const s = seed();
-    const r = addSource(s, { title: "Company lease", body: builtInBody(s, "lease"), template: "lease", starter: true }, NOW);
-    const src = r.state.docSources.find((x) => x.id === r.id)!;
-    expect(src.roles).toEqual(["landlord", "company"]);
-    expect(src.fields.filter((f) => f.type === "signature").map((f) => f.role)).toEqual(["landlord", "company"]);
+    const { src } = fromLibrary(seed(), "lp-40");
+    expect(src.title).toBe("Room Inventory Form");
+    expect(src.roles).toEqual(["member", "company"]);
+    expect(src.fields.filter((f) => f.type === "signature").map((f) => f.role)).toEqual(["member", "company"]);
+    expect(src.fields.filter((f) => f.type === "date_signed").map((f) => f.role)).toEqual(["member", "company"]);
     expect(readiness(src)).toEqual([]);
   });
 
   it("change signing order, drop a signer with their fields, and duplicate", () => {
-    const s = seed();
-    const moved = moveRole(s, "src-permission", "company", -1, NOW);
-    expect(moved.docSources.find((x) => x.id === "src-permission")!.roles).toEqual(["company", "landlord"]);
-    const dropped = removeRole(s, "src-permission", "company", NOW).docSources.find((x) => x.id === "src-permission")!;
+    const { state: s, src } = fromLibrary(seed(), "lp-40");
+    const moved = moveRole(s, src.id, "company", -1, NOW);
+    expect(moved.docSources.find((x) => x.id === src.id)!.roles).toEqual(["company", "member"]);
+    const dropped = removeRole(s, src.id, "company", NOW).docSources.find((x) => x.id === src.id)!;
     expect(dropped.fields.some((f) => f.role === "company")).toBe(false);
-    const d = duplicateSource(s, "src-rules", NOW);
+    const d = duplicateSource(s, src.id, NOW);
     const copy = d.state.docSources.find((x) => x.id === d.id)!;
-    expect(copy.title).toBe("House rules acknowledgment (copy)");
-    expect(copy.fields.map((f) => f.id)).not.toContain("fr-1");
-  });
-
-  it("include the built-in starter documents with their lawyer chip and signers", () => {
-    const app = BUILT_INS.find((b) => b.key === "member-application")!;
-    expect(app.roles).toEqual(["member"]);
-    expect(BUILT_INS.find((b) => b.key === "parking-license")).toMatchObject({ status: "lawyer", roles: ["member", "company"] });
-    expect(BUILT_INS.find((b) => b.key === "house-info-sheet")!.roles).toEqual([]);
-    const s = seed();
-    const body = builtInBody(s, "member-application", { applicationLink: "https://cobunk.com/form/x" });
-    expect(body).toContain(s.org.name);
-    expect(tokensIn(body)).toEqual(["room_price"]);
+    expect(copy.title).toBe("Room Inventory Form (copy)");
+    expect(copy.fields.map((f) => f.id)).not.toContain(src.fields[0].id);
   });
 });
 
@@ -182,36 +177,42 @@ describe("importing the company's own templates", () => {
 
 describe("sending and signing", () => {
   it("makes one link per signer, in order, with the fields and the last day", async () => {
-    const { s, p } = await sentPermission();
+    const { s, p, src } = await sentInventory();
     expect(p.requests).toHaveLength(2);
     expect(p.requests[1].after).toBe(T1);
     expect(p.requests[0].after).toBeUndefined();
     expect(p.requests[0].expiresAt).toBe("2026-12-07T23:59:59.000Z");
-    expect(p.requests[0].fields).toHaveLength(8);
-    expect(p.doc.personId).toBe("p-gloria");
+    expect(p.requests[0].fields).toHaveLength(src.fields.length);
+    expect(p.doc.personId).toBe("p-tanya");
     expect(stageOf(s.docs[0], "2026-11-27")).toBe("sent");
     expect(stageOf(s.docs[0], "2026-12-08")).toBe("expired");
     expect(recipientProblem(["landlord", "company"], [{ role: "landlord", name: "Gloria T." }])).toBe("Choose who signs as your company.");
   });
 
   it("checks what a signer filled in, and saves typed initials", () => {
-    const src = seed().docSources.find((x) => x.id === "src-parking")!;
+    const { state: s, src } = fromLibrary(seed(), "lp-31");
+    const id = (label: string) => src.fields.find((f) => f.label === label)!.id;
     const a = { name: "Ana Diaz", values: {}, method: "typed" as const, agreed: false };
-    const problems = signingProblems(src.fields, "member", a, true);
-    expect(problems).toEqual(["Fill in “Member name”.", "Choose one for “Do you have a vehicle?”.", "Tick the box to agree to sign electronically."]);
-    const ok = { ...a, agreed: true, values: { "fk-1": "Ana Diaz", "fk-3": "Yes", "fk-2": "555" } };
-    expect(signingProblems(src.fields, "member", ok, true)).toEqual(["Check the phone number in “Phone”."]);
-    const rules = seed().docSources.find((x) => x.id === "src-rules")!;
-    expect(valuesToSave(rules.fields, "member", { name: "Ana María Diaz", values: { "fr-1": "yes", "fr-4": "Ana María Diaz" }, method: "typed", agreed: true })).toEqual({ "fr-1": "yes", "fr-4": "Ana María Diaz", "fr-5": "AMD" });
+    expect(signingProblems(src.fields, "member", a, true)).toEqual(["Fill in “Full Name”.", "Fill in “Name”.", "Fill in “Member name”.", "Tick the box to agree to sign electronically."]);
+    const ok = { ...a, agreed: true, values: { [id("Full Name")]: "Ana Diaz", [id("Name")]: "Sam Diaz", [id("Member name")]: "Ana Diaz", [id("Phone Number")]: "555" } };
+    expect(signingProblems(src.fields, "member", ok, true)).toEqual(["Check the phone number in “Phone Number”."]);
+    let n = 0;
+    const withInitials = initialsEveryPage(s, src.id, "member", NOW, () => `i${++n}`).docSources.find((x) => x.id === src.id)!;
+    const where = id("Where are you currently living?");
+    const saved = valuesToSave(withInitials.fields, "member", { name: "Ana María Diaz", values: { [where]: "With family" }, method: "typed", agreed: true });
+    expect(saved[where]).toBe("With family");
+    expect(n).toBeGreaterThan(0);
+    for (let i = 1; i <= n; i++) expect(saved[`i${i}`]).toBe("AMD");
   });
 
   it("copies each signature onto the document, and completes it when everyone has signed", async () => {
-    const { s, p } = await sentPermission();
+    const { s, p, src } = await sentInventory();
     const r1: SignRequest = { ...p.requests[0], openedAt: "2026-11-27T16:00:00.000Z" };
     let state = applySignatures(s, [r1], NOW);
     expect(state.docs[0].status).toBe("opened");
     expect(applySignatures(state, [r1], NOW)).toBe(state);
-    const signed1: SignRequest = { ...r1, signedAt: "2026-11-27T16:05:00.000Z", signedName: "Gloria T.", method: "typed", values: { "fp-4": "Gloria T." } };
+    const roomNumber = src.fields.find((f) => f.label === "Room Number/Name")!.id;
+    const signed1: SignRequest = { ...r1, signedAt: "2026-11-27T16:05:00.000Z", signedName: "Tanya R.", method: "typed", values: { [roomNumber]: "3B" } };
     state = applySignatures(state, [signed1], NOW);
     expect(stageOf(state.docs[0], "2026-11-27")).toBe("waiting_for_others");
     const signed2: SignRequest = { ...p.requests[1], signedAt: "2026-11-27T17:00:00.000Z", signedName: "Alex Owner", method: "drawn", signature: "data:image/png;base64,AAAA" };
@@ -221,11 +222,11 @@ describe("sending and signing", () => {
     expect(d.esign!.signers[1].signature).toBe("data:image/png;base64,AAAA");
     expect(state.activities[0].id).toBe("a-sign-doc-x");
     const trail = auditTrail(d).map((x) => x.what);
-    expect(trail).toEqual(["Created", "Sent for signing", "Opened (landlord / owner)", "Signed (landlord / owner, typed signature)", "Signed (your company, drawn signature)", "Completed: everyone signed"]);
+    expect(trail).toEqual(["Created", "Sent for signing", "Opened (member)", "Signed (member, typed signature)", "Signed (your company, drawn signature)", "Completed: everyone signed"]);
   });
 
   it("marks a declined document, and voids one that isn't finished", async () => {
-    const { s, p } = await sentPermission();
+    const { s, p } = await sentInventory();
     const declined = applySignatures(s, [{ ...p.requests[0], declinedAt: "2026-11-27T16:00:00.000Z", declineReason: "Wrong address" }], NOW);
     expect(declined.docs[0].status).toBe("declined");
     const voided = voidDoc(s, "doc-x", NOW);
@@ -234,28 +235,19 @@ describe("sending and signing", () => {
   });
 
   it("shows a member their documents to sign in the member app", async () => {
-    const s = seed();
+    const { state: s, src } = fromLibrary(seed(), "lp-31");
     const { p } = member(s);
-    const src: DocSource = s.docSources.find((x) => x.id === "src-rules")!;
     const plan = planSend(s, { docId: "doc-m", source: src, ctx: { recipients: [{ role: "member", personId: p.id, name: p.name }] }, tokens: [T1], hash: "a".repeat(64), fields: src.fields, settings: DEFAULT_DOC_SETTINGS }, NOW);
     const list = toSignFor(recordSend(s, plan), p.id);
     expect(list).toContainEqual({ token: T1, title: src.title, sentOn: "2026-11-27" });
   });
 
   it("knows when a reminder is due by the settings", async () => {
-    const { s } = await sentPermission();
+    const { s } = await sentInventory();
     const d = s.docs[0];
     expect(reminderDue(d, DEFAULT_DOC_SETTINGS, "2026-11-28")).toBe(false);
     expect(reminderDue(d, DEFAULT_DOC_SETTINGS, "2026-11-29")).toBe(true);
     expect(reminderDue({ ...d, remindedOn: "2026-11-29", esign: { ...d.esign!, reminders: 3 } }, DEFAULT_DOC_SETTINGS, "2026-12-05")).toBe(false);
-  });
-});
-
-describe("saved data", () => {
-  it("gets the sample source documents if it was saved before they existed", () => {
-    const old = { ...seed() } as Record<string, unknown>;
-    delete old.docSources;
-    expect(fromSaved(old)!.docSources.length).toBeGreaterThan(0);
   });
 });
 
@@ -291,12 +283,8 @@ describe("lining up fields", () => {
   });
 });
 
-describe("the sample documents", () => {
+describe("the original documents", () => {
   it("place their fields on the layout's lines, off the text", () => {
-    for (const src of seed().docSources) expect(readinessWarnings(src)).toEqual([]);
-  });
-  it("have a signed sample whose fingerprint matches its text, so its signed PDF can be made", async () => {
-    const d = seed().docs.find((x) => x.id === "doc-rules-signed")!;
-    expect(await fingerprint(signedText(d.body!, d.esign!.fields, d.esign!.pages))).toBe(d.hash);
+    for (const t of BUILT_INS.filter((b) => b.roles.length && !b.pdfOnly)) expect(readinessWarnings(fromLibrary(seed(), t.key).src), t.key).toEqual([]);
   });
 });

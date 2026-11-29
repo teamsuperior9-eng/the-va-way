@@ -9,6 +9,11 @@
 //
 // Merge fields look like {first_name}. MERGE_FIELDS lists them; fillSnippet swaps them in.
 
+import { LP_FILES } from "./launch-pack-data";
+
+/** The Launch Pack's "Script to Cancel a Member Agreement", word for word. */
+const CANCEL_NOTICE = LP_FILES.find((f) => f.id === "12")!.pieces![0];
+
 /** script: words for a call, a voicemail, a tour or a DM. Nothing sends it. */
 export type SnippetChannel = "email" | "text" | "script";
 /** pack: the Launch Pack (launch-pack.ts). */
@@ -40,8 +45,14 @@ export const MERGE_FIELDS: Record<string, string> = {
   due_date: "The date it's due",
   late_fee: "Your late fee",
   pay_link: "The link to pay in the member app",
+  pay_via: "How the member pays: their own way (Cash App, Venmo…) or your rent link",
   open_date: "The house's opening date",
   phone: "Your company's phone number",
+  chores: "The member's chores on the chore chart this week",
+  clean_day: "The day this month's monthly cleaning is due by",
+  house_lead: "The house lead's name",
+  house_lead_phone: "The house lead's phone number",
+  cleaning_fee: "The monthly cleaning supply fee",
 };
 
 const fill = (text: string, values: Record<string, string | undefined>) =>
@@ -126,6 +137,61 @@ A few reminders to keep the house comfortable for all of us:
 Thanks for looking after the house and each other.
 {company}`,
   },
+  // ---------- cleaning (Chapter 6.3, cleaning.ts) ----------
+  {
+    key: "chores-week", group: "members", channel: "email", title: "This week's chores", when: "Each Monday, from the chore chart",
+    subject: "Your chores this week",
+    body: `Hi {first_name},
+
+Your turn on the chore chart this week: {chores}.
+
+The chart is on the fridge and in the member app. Each week the tasks move to the next person, so everyone takes a turn. The house gets cleaned every Saturday.
+
+Thanks for doing your part,
+{company}`,
+  },
+  {
+    key: "chores-week-text", group: "members", channel: "text", title: "This week's chores (text)", when: "Each Monday, from the chore chart",
+    body: `Hi {first_name}, it's {company}. Your turn on the chore chart this week: {chores}. The chart is in the member app too. Thanks!`,
+  },
+  {
+    key: "monthly-clean", group: "members", channel: "email", title: "Monthly cleaning reminder", when: "A few days before the monthly cleaning",
+    subject: "Monthly cleaning by {clean_day}",
+    body: `Hi {first_name},
+
+Once a month the whole house gets stripped and washed. This month that's by {clean_day}.
+
+Please strip your bed and leave your white sheets and towels in the laundry, so everything can go in the washer together.
+
+Thank you,
+{company}`,
+  },
+  {
+    key: "monthly-clean-text", group: "members", channel: "text", title: "Monthly cleaning reminder (text)", when: "A few days before the monthly cleaning",
+    body: `Hi {first_name}, it's {company}. The monthly cleaning at {house_address} is by {clean_day}. Please strip your bed and leave your white sheets and towels in the laundry. Thanks!`,
+  },
+  {
+    key: "house-lead-ask", group: "members", channel: "email", title: "Ask a member to be the house lead", when: "Choosing a house lead",
+    subject: "Would you be the house lead?",
+    body: `Hi {first_name},
+
+Would you be the house lead at {house_address}? The house lead keeps an eye on the shared spaces, checks that the chores on the chore chart get done each week, and tells us when something needs attention. You don't clean for everyone; you help it stay in order.
+
+The house lead gets a small discount as a thank-you. Reply and let us know, and we'll go over the details.
+
+{sender_name}, {company}`,
+  },
+  {
+    key: "house-lead-intro", group: "members", channel: "email", title: "Meet your house lead", when: "A house lead is chosen",
+    subject: "Your house lead at {house_address}",
+    body: `Hi {first_name},
+
+{house_lead} is now the house lead at {house_address}. They check that the chores on the chore chart get done and that the shared spaces stay in order. Questions about chores or the shared spaces? Reach them at {house_lead_phone}.
+
+For repairs and anything else, you can still reach us here or in the member app.
+
+{company}`,
+  },
   {
     key: "roommate-friction", group: "members", channel: "email", title: "Working through a roommate issue", when: "A member raises a conflict",
     subject: "Thanks for telling us",
@@ -160,6 +226,37 @@ Thank you,
 Attached is a written notice about your membership at {house_address}, with the date it ends and the reason. Please read it carefully.
 
 If you have questions, or believe something in it is wrong, reply or call {phone}. We'll also go over move-out, the room inspection and your deposit before your last day.
+
+{sender_name}, {company}`,
+  },
+  // The Launch Pack's cancellation notice says it "can also be sent to caseworkers": the same words, as the caseworker's copy.
+  {
+    key: "ending-membership-caseworker", group: "partners", channel: "email", title: "Copy of the notice for the caseworker", when: "The same day, if a caseworker placed the member",
+    subject: CANCEL_NOTICE.subject ?? "", body: CANCEL_NOTICE.body,
+  },
+  {
+    key: "member-application", group: "leads", channel: "email", title: "Your Member Application", when: "Right after a lead passes the three questions",
+    subject: "Your Member Application from {company}",
+    body: `Hi {first_name},
+
+Here's the Member Application for {house_address}: {application_link}
+
+It takes a few minutes on your phone, and everyone answers the same questions. If you'd like help filling it in, reply or call {phone}.
+
+{sender_name}, {company}`,
+  },
+  {
+    key: "member-application-text", group: "leads", channel: "text", title: "Member Application link (text)", when: "Right after a lead passes the three questions",
+    body: `Hi {first_name}, here's the Member Application for {house_address}: {application_link} It takes a few minutes on your phone. Questions? Call {phone}.`,
+  },
+  {
+    key: "member-application-caseworker", group: "partners", channel: "email", title: "Member Application for your client", when: "A caseworker has a client for a room",
+    subject: "Member Application for your client",
+    body: `Hi {first_name},
+
+Here's our Member Application: {application_link}
+
+You can fill it in with your client, or send them the link. Everyone answers the same questions. If you have any questions, reply or call {phone}.
 
 {sender_name}, {company}`,
   },
@@ -319,121 +416,5 @@ Good for anyone on a short work assignment or a rotating schedule: move-in ready
 Apply: {application_link}
 
 Everyone is welcome to apply. We follow fair housing laws.`,
-  },
-];
-
-// ---------- documents ----------
-
-export type StarterDoc = {
-  key: string;
-  group: "members" | "landlords";
-  title: string;
-  what: string;
-  status: "ready" | "lawyer";
-  signs: "one" | "both" | "none";
-  body: string;
-};
-
-const BLANK = "__________";
-
-export const STARTER_DOCS: StarterDoc[] = [
-  {
-    key: "member-application", group: "members", title: "Room application", status: "ready", signs: "one",
-    what: "The same questions for every applicant: contact details, move-in date, income to cover the fee, references and consent to the checks you run.",
-    body: `ROOM APPLICATION · {company}
-
-Every applicant answers the same questions and is reviewed by the same written standards.
-
-1. About you
-Full legal name: ${BLANK}
-Phone: ${BLANK}   Email: ${BLANK}
-Current address: ${BLANK}
-Date you'd like to move in: ${BLANK}
-
-2. Paying the membership fee
-Monthly fee for this room: {room_price}
-Monthly income from all sources (any lawful source counts, including benefits and housing assistance): ${BLANK}
-Source(s) of income: ${BLANK}
-
-3. Where you've lived
-Current or most recent housing provider and phone: ${BLANK}
-How long you lived there: ${BLANK}
-Previous housing provider and phone: ${BLANK}
-
-4. References
-Two people who know you and aren't related to you, with phone numbers:
-1. ${BLANK}
-2. ${BLANK}
-
-5. Emergency contact
-Name, relationship and phone: ${BLANK}
-
-6. Consent
-I agree that {company} may verify the information above and run the checks listed in its written screening standards, which I was given before applying. I understand the decision is based on those standards, and that I may ask for the reason if I'm not approved.
-
-I need a reasonable accommodation in this process (optional; you don't need to explain why): ${BLANK}
-
-Signature: ${BLANK}   Date: ${BLANK}`,
-  },
-  {
-    key: "ending-notice", group: "members", title: "Notice that a membership will end", status: "lawyer", signs: "none",
-    what: "Written notice to a member with the end date, the reason and the next steps. Notice periods and allowed reasons depend on your state.",
-    body: `NOTICE THAT YOUR MEMBERSHIP WILL END
-
-Date of this notice: ${BLANK}
-To: ${BLANK}
-Home: {house_address}
-
-{company} is giving you written notice that your membership agreement for the home above ends on ${BLANK} (your last day in the home).
-
-Reason (if your agreement or state law requires one): ${BLANK}
-
-Before your last day:
-1. Schedule your move-out inspection by calling {phone}.
-2. Remove your belongings and return all keys.
-3. Give us a forwarding address for your deposit and any itemized charges, which we'll send within the time your state requires.
-
-If you believe this notice is wrong, contact us at {phone}. Nothing in this notice waives any right you have under the law.
-
-For {company}: ${BLANK}   Title: ${BLANK}`,
-  },
-  {
-    key: "parking-license", group: "members", title: "Parking or storage space agreement", status: "lawyer", signs: "both",
-    what: "Rents a parking spot or storage space separately from the room, month to month.",
-    body: `PARKING OR STORAGE SPACE AGREEMENT
-
-Between {company} ("we") and ${BLANK} ("you").
-
-1. The space. You may use ${BLANK} (describe the spot or storage area) at {house_address}.
-2. Fee. ${BLANK} per month, due with your membership fee. This agreement is separate from your membership agreement.
-3. Term. Month to month. Either of us may end it with ${BLANK} days' written notice. It also ends when your membership ends.
-4. Use. Vehicle: make, model, color and plate: ${BLANK}. Keep the vehicle registered, insured and running. No repairs, fluids or stored items outside the vehicle. Storage: no flammable, perishable or illegal items.
-5. Our responsibility. We aren't responsible for theft or damage to anything in the space unless caused by our negligence.
-6. Removal. A vehicle or items left after this agreement ends may be removed only as your state and city allow, after the notice they require.
-
-Your signature: ${BLANK}   Date: ${BLANK}
-For {company}: ${BLANK}   Date: ${BLANK}`,
-  },
-  {
-    key: "house-info-sheet", group: "members", title: "House info sheet", status: "ready", signs: "none",
-    what: "One page for tours and move-in day: what's included, the price, how to apply and the main house rules. Hand it out or text it.",
-    body: `{company} · {house_address}
-
-THE ROOM
-Monthly fee: {room_price}, month to month
-Included: furnished room (bed, desk, dresser, linens), utilities, Wi-Fi, cleaning of shared areas
-
-THE HOUSE
-Shared kitchen, bathrooms and living space
-Quiet hours, guest and chore rules are posted in the house and given to you before you sign
-
-HOW TO APPLY
-1. Tour the house (in person or by video).
-2. Apply here: {application_link}. Everyone answers the same questions.
-3. Once approved, sign your agreement, pay the first fee and deposit, and pick your move-in day.
-
-Animals: pets aren't allowed in this house. Service and assistance animals are always welcome.
-Questions? Call or text {phone}.
-We follow fair housing laws. Everyone is welcome to apply.`,
   },
 ];

@@ -45,6 +45,9 @@ export type LpTemplate = {
 export const lpKey = (id: string) => `lp-${id}`;
 export const lpFileOfKey = (key: string | undefined) => (key?.startsWith("lp-") ? LAUNCH_PACK.find((f) => lpKey(f.id) === key) : undefined);
 
+/** The names the business uses for these documents, where the course file is named differently. */
+const TITLES: Record<string, string> = { "31": "Member Application" };
+
 /** "1 Member Agreement" → "Member Agreement": the course counts how many of each it gives you. */
 const cleanTitle = (t: string) => t.replace(/^1\s+(?=[A-Z])/, "").trim();
 
@@ -57,7 +60,7 @@ export function lpTemplates(): LpTemplate[] {
       const pdfOnly = !f.text?.trim();
       const roles = pdfOnly ? PDF_ROLES[f.id] ?? [] : f.kind === "guide" || CSV.has(f.id) ? [] : rolesOf(lpMarkup(f));
       return {
-        key: lpKey(f.id), file: f, title: cleanTitle(f.title), category: f.kind === "guide" ? "other" : "members",
+        key: lpKey(f.id), file: f, title: TITLES[f.id] ?? cleanTitle(f.title), category: f.kind === "guide" ? "other" : "members",
         roles, filler: COMPANY_FILLS.has(f.id) ? "company" : roles[0] ?? "member", pdfOnly,
         ...(LP_NOTES[f.id] ? { note: LP_NOTES[f.id] } : {}), checkWording: LP_CHECK_WORDING.has(f.id),
       };
@@ -424,13 +427,16 @@ function blankType(label: string, line: string): FieldType {
  * on each of her blanks and a tick box on each of her boxes. A blank's signer is whoever its line
  * names ("Tenant’s Signature", "Landlord’s Name"), or the one who fills the document in.
  */
-export function lpFields(body: string, t: Pick<LpTemplate, "roles" | "filler">, id: () => string): DocField[] {
+export function lpFields(body: string, t: Pick<LpTemplate, "roles" | "filler"> & { ownerSigns?: boolean }, id: () => string): DocField[] {
   if (!t.roles.length) return [];
   const l = layoutFor(body, t.roles);
   const out = starterFields(body, t.roles, 0, () => id());
   const signed = new Set(out.filter((f) => f.type === "signature").map((f) => f.role));
   const roleOf = (text: string): SignerRole | undefined => {
-    const r: SignerRole | undefined = /tenant|member/i.test(text) ? "member" : /landlord|host|manager|company/i.test(text) ? "company" : undefined;
+    // In her documents the landlord is the operator; in CoBunk's own (ownerSigns) it's the house's owner.
+    const r: SignerRole | undefined = /tenant|member/i.test(text) ? "member"
+      : t.ownerSigns && /landlord|owner/i.test(text) ? "landlord"
+      : /landlord|host|manager|company/i.test(text) ? "company" : undefined;
     return r && t.roles.includes(r) ? r : undefined;
   };
   const pct = (x: number, y: number, w: number, h: number) => ({ x: round(toPctX(x)), y: round(toPctY(y)), w: round(toPctX(w)), h: round(toPctY(h)) });

@@ -11,7 +11,9 @@ import { monthOf, monthSummary } from "@/lib/money";
 import { safetyDue, unreadCount } from "@/lib/run-data";
 import type { TaskOwner } from "@/lib/types";
 import { Icon } from "@/components/Icon";
-import { ago, dueLabel, Empty, LeadChip, money, Stat, Windows } from "@/components/ui";
+import { StepTracker } from "@/components/steps/StepTracker";
+import { ago, dueLabel, Empty, fmtDate, LeadChip, money, Stat, Windows } from "@/components/ui";
+import { cleaningDue } from "@/lib/cleaning";
 
 const OWNERS: ("Everyone" | TaskOwner)[] = ["Everyone", "Owner", "VA", "House manager", "Bookkeeper"];
 
@@ -42,11 +44,13 @@ export default function TodayPage() {
   const safety = safetyDue(state, today);
   const signing = state.docs.filter((d) => d.status === "sent" || d.status === "opened").length;
   const repairs = state.repairs.filter((r) => r.status === "new").length;
+  const cleaning = cleaningDue(state, today);
   const needs = [
     { n: unread, href: "/inbox", text: `${unread} unread ${unread === 1 ? "message" : "messages"}`, tone: "y" },
     { n: ms.lateCount, href: "/money", text: `${ms.latePeople} late on rent · ${money(ms.lateAmount)}`, tone: "r" },
     { n: safety.length, href: "/upkeep/safety", text: `Safety checks due at ${safety.length} ${safety.length === 1 ? "house" : "houses"}`, tone: "y" },
     { n: repairs, href: "/upkeep", text: `${repairs} new repair ${repairs === 1 ? "request" : "requests"}`, tone: "y" },
+    { n: cleaning.length, href: cleaning.length === 1 ? `/houses/${cleaning[0].h.id}` : "/houses", text: cleaning.length === 1 ? `Monthly cleaning ${cleaning[0].state === "overdue" ? "overdue" : `due ${fmtDate(cleaning[0].due)}`} at ${cleaning[0].h.address}` : `Monthly cleaning due at ${cleaning.length} houses`, tone: cleaning.some((x) => x.state === "overdue") ? "r" : "y" },
     { n: signing, href: "/documents", text: `${signing} ${signing === 1 ? "document" : "documents"} waiting on a signature`, tone: "b" },
   ].filter((x) => x.n);
   const hour = new Date().getHours();
@@ -99,6 +103,8 @@ export default function TodayPage() {
           <Empty title="Nothing left half-done">When you stop in the middle of a deal, a launch or a placement, it waits here.</Empty>
         )}
       </section>
+
+      <StepTracker today={today} />
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <section className="card flex flex-col gap-3">

@@ -1,8 +1,11 @@
 // Automations & AI: workflows, the runs going through them, and the drafts they leave for a person
 // to send. Saved like every other list (orgs/{orgId}/workflows, workflowRuns, toSend).
 //
-// A workflow never sends a text or an email by itself. Its "draft" steps put a message in the
-// To send list; a person reads it, edits it if needed, and presses send.
+// "Draft" steps put a message in the To send list; a person reads it, edits it if needed, and
+// presses send. "Send" steps (send_email, send_document) go out by themselves, but only by email,
+// only to people already in a process with the company (applicants, members, caseworkers, and
+// landlords with a deal), and only when the fair housing check finds nothing. Anything else
+// becomes a draft for a person. Texts are never sent by themselves.
 
 import type { ID, ISO, LeadStatus, TaskOwner } from "./types";
 
@@ -31,10 +34,22 @@ export type TriggerKind =
   | "tour_done"
   | "partner_added"
   | "member_30_days"
-  | "house_opening_soon";
+  | "house_opening_soon"
+  | "applicant_approved"
+  | "applicant_declined"
+  | "doc_signed"
+  | "doc_declined"
+  | "house_opened"
+  | "move_out"
+  | "rent_paid"
+  | "doc_unsigned"
+  | "landlord_rent_due"
+  | "chores_week"
+  | "monthly_clean_soon";
 
 export type OwnerAnswer = "interested" | "not_now" | "not_interested";
-export type Trigger = { kind: TriggerKind; source?: SourceKey; answer?: OwnerAnswer };
+/** `template`: doc_signed and doc_declined only for this document (its library key or template id). */
+export type Trigger = { kind: TriggerKind; source?: SourceKey; answer?: OwnerAnswer; template?: string };
 
 /** Goals end a run early. "opted_out" (they said stop) is always on. */
 export type GoalKind = "replied" | "interested" | "opted_out";
@@ -47,16 +62,22 @@ export type StepType =
   | "if_else"
   | "draft_text"
   | "draft_email"
+  | "send_text"
+  | "send_email"
+  | "send_document"
   | "notify"
   | "task"
   | "update_lead"
   | "end";
 
 export type WaitUnit = "minutes" | "hours" | "days";
-export type WaitForEvent = "reply" | "interested";
-export type CheckKind = "text_ok" | "has_email" | "source" | "lead_status" | "beds_empty" | "rent_unpaid";
-/** Who a draft is for: the person the run is about, every partner (caseworkers), or everyone on the waitlist. */
-export type DraftAudience = "subject" | "partners" | "waitlist";
+export type WaitForEvent = "reply" | "interested" | "signed";
+export type CheckKind = "text_ok" | "has_email" | "source" | "lead_status" | "beds_empty" | "rent_unpaid" | "doc_signed" | "has_caseworker";
+/**
+ * Who a message is for: the person the run is about, every partner (caseworkers), everyone on the
+ * waitlist, or the caseworker who referred the person the run is about.
+ */
+export type DraftAudience = "subject" | "partners" | "waitlist" | "caseworker";
 /** A date on the record a wait can count from. */
 export type DateField = "move_in" | "open_date";
 export type LeadMove = "standby" | "interested" | "not_interested" | "call_back";
@@ -90,6 +111,8 @@ export type StepConfig = {
   /** The CoBunk starter message it started from (starter-library.ts SNIPPETS). */
   snippet?: string;
   audience?: DraftAudience;
+  // send_document: the document (a library key or a template id) and the email that carries its link
+  doc?: string;
   // notify: a task on Today for the team
   message?: string;
   who?: TaskOwner;
@@ -137,7 +160,8 @@ export type Workflow = {
 export type RunStatus = "active" | "waiting" | "held" | "done" | "exited" | "failed";
 
 /** Who or what a run is about. */
-export type RunSubject = { personId?: ID; leadId?: ID; houseId?: ID; dealId?: ID; placementId?: ID; accountId?: ID; repairId?: ID; bedId?: ID };
+/** `billId` + `month` (yyyy-mm): the bill a run is about, for "Rent to a landlord is due soon". */
+export type RunSubject = { personId?: ID; leadId?: ID; houseId?: ID; dealId?: ID; placementId?: ID; accountId?: ID; repairId?: ID; bedId?: ID; docId?: ID; billId?: ID; month?: string };
 
 export type WorkflowRun = {
   /** `${workflowId}~${event key}`: the same thing never starts the same workflow twice. */
@@ -165,7 +189,10 @@ export type WorkflowRun = {
 
 export type ToSendFlag = { text: string; why: string; fix: string };
 
-/** A message a workflow drafted. A person sends it, or skips it. */
+/**
+ * A message a workflow drafted (a person sends it, or skips it), or one a "send" step queued
+ * (`auto`): the server sends it from the company's own mailbox and marks it sent or failed.
+ */
 export type ToSend = {
   /** `${runId}~${stepId}` */
   id: ID;
@@ -183,7 +210,25 @@ export type ToSend = {
   flags?: ToSendFlag[];
   /** It went to email because they haven't agreed to texts. */
   instead?: boolean;
-  status: "waiting" | "sent" | "skipped";
+  /** Sent by the server, not a person ("queued" until it goes). */
+  auto?: boolean;
+  /** The document this email carries the signing link for. */
+  docId?: ID;
+  /** The template (starter or Launch Pack message) it was written from, for the no-double check. */
+  template?: string;
+  /** send_document: the document to send (a library key or a template id). The server makes it. */
+  doc?: string;
+  dealId?: ID;
+  placementId?: ID;
+  /** An AI answer to an email: the conversation it answers, so it goes as a reply. */
+  threadId?: ID;
+  /** The message an AI answer is for. */
+  replyTo?: ID;
+  /** When the server took it to send (it won't take it again for 10 minutes). */
+  claimedAt?: ISO;
+  status: "waiting" | "queued" | "sent" | "skipped" | "failed";
+  /** Why it failed, or why a send step left it for a person instead. */
+  note?: string;
   createdAt: ISO;
   doneAt?: ISO;
 };
@@ -199,6 +244,21 @@ export type AutomationSettings = {
   neverUse: string;
   /** Filled into CoBunk's messages: phone, application_link, pay_link, tour_link. */
   details?: Partial<Record<DetailKey, string>>;
+  /** How the AI sounds in drafts and replies. */
+  personality?: Personality;
+  emoji?: EmojiLevel;
+  /** Anything else about the voice, in the company's words ("say y'all", "never say 'per my last'"). */
+  voiceNotes?: string;
+  /** The AI answers routine questions by itself for people already working with the company. On unless turned off. */
+  aiReplies?: boolean;
+  /** Per message template (its key): whether automations may send it by themselves. Missing means "auto". */
+  templates?: Record<string, TemplateMode>;
 };
+
+/** auto: automations send it by themselves where they can. draft: always a draft for a person. manual: automations never send it; your team sends it by hand. */
+export type TemplateMode = "auto" | "draft" | "manual";
+
+export type Personality = "professional" | "warm" | "casual" | "brief";
+export type EmojiLevel = "none" | "some" | "lots";
 
 export type DetailKey = "phone" | "application_link" | "pay_link" | "tour_link";

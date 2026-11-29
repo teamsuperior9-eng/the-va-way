@@ -269,14 +269,22 @@ export function rentReminder(s: AppState, r: RentRow) {
   const owed = r.amount - r.paid;
   const fee = s.settings.money.lateFee;
   const when = day(r.due).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `Hi ${first}, this is ${s.org.name}. Your rent of $${owed.toLocaleString()} for ${r.house.address} was due ${when}. ${r.status === "late" && fee ? `A $${fee} late fee applies under your agreement. ` : ""}You can pay the usual way, or reply if you need to set up a payment plan. Thank you!`;
+  return `Hi ${first}, this is ${s.org.name}. Your rent of $${owed.toLocaleString()} for ${r.house.address} was due ${when}. ${r.status === "late" && fee ? `A $${fee} late fee applies under your agreement. ` : ""}You can pay ${r.account?.payBy ? `by ${METHOD_LABEL[r.account.payBy]}` : "the usual way"}, or reply if you need to set up a payment plan. Thank you!`;
 }
 
 export function todayString() {
   return dayString(new Date());
 }
 
-export const METHOD_LABEL: Record<PayMethod, string> = { card: "Card", bank: "Bank transfer", autopay: "Autopay", cash: "Cash", money_order: "Money order", check: "Check", agency: "Agency", padsplit: "PadSplit payout", other: "Other" };
+export const METHOD_LABEL: Record<PayMethod, string> = { card: "Card", bank: "Bank transfer", autopay: "Autopay", cash: "Cash", square: "Square (card reader)", cashapp: "Cash App", venmo: "Venmo", zelle: "Zelle", paypal: "PayPal", money_order: "Money order", check: "Check", agency: "Agency", padsplit: "PadSplit payout", other: "Other" };
+
+/** Ways a member can choose to pay you (the rest are how a payment happened to arrive). */
+export const MEMBER_METHODS: PayMethod[] = ["cash", "cashapp", "venmo", "zelle", "paypal", "square", "card", "bank", "check", "money_order"];
+
+/** Days before the due date that the rent reminder goes out. */
+export const remindDays = (s: { settings: { money: { remindDays?: number } } }) => Math.max(1, Math.min(14, Math.round(s.settings.money.remindDays ?? 5)));
+/** How many days before your rent to a landlord is due the Landlord rent reminder comes (5 when unset). */
+export const landlordDays = (s: { settings: { money: { landlordDays?: number } } }) => Math.max(1, Math.min(14, Math.round(s.settings.money.landlordDays ?? 5)));
 
 /** Saves a text file (CSV) the browser made, on this computer. */
 export function download(name: string, text: string) {

@@ -70,7 +70,7 @@ function Leads() {
     setSource("all");
     if (!result) return;
     setSel(result.leadId);
-    const bits = [result.reused.person && "this owner was already in People", result.reused.house && "this house was already a lead"].filter(Boolean);
+    const bits = [result.reused.person && "this owner was already in Contacts", result.reused.house && "this house was already a lead"].filter(Boolean);
     toast.show(bits.length ? `Saved. No duplicate: ${bits.join(" and ")}.` : "Lead saved. It's ready to call.");
   }
 

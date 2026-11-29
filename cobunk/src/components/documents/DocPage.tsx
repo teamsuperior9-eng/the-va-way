@@ -6,15 +6,15 @@
 // the company's letterhead; later pages a small running header; every page a footer. Uploaded PDF
 // pages show the page image as it is. Field positions are percentages of the page.
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { DocBrand, DocField, FieldType } from "@/lib/esign-types";
 import { FIELD_META, ROLE_COLOR } from "@/lib/esign-types";
-import { FOOTER_Y, LETTERHEAD_H, LETTERHEAD_TOP, MARGIN, CONTENT_W, PAGE_H, PAGE_W, RUNNING_Y, baselines, type LaidPage } from "@/lib/doc-layout";
+import { FOOTER_Y, LETTERHEAD_H, LETTERHEAD_TOP, MARGIN, CONTENT_W, PAGE_H, PAGE_W, RUNNING_Y, baselines, type LaidPage, type Run } from "@/lib/doc-layout";
 import type { Profile } from "@/lib/company-profile";
 import { Letterhead } from "@/components/Letterhead";
 
 /** What goes around the text: the company's letterhead and header, and the page's footer. */
-export type Chrome = { brand: DocBrand; title: string; n: number; total: number };
+export type Chrome = { brand: DocBrand; title: string; n: number; total: number; noLetterhead?: boolean };
 export type PageBg =
   | { kind: "text"; page: LaidPage | null; chrome: Chrome }
   | { kind: "pdf"; src: string; aspect: number; chrome?: Chrome; letterhead?: boolean };
@@ -69,7 +69,7 @@ function PageChrome({ c }: { c: Chrome }) {
   const b = c.brand;
   return (
     <>
-      {c.n === 1 ? <ScaledLetterhead brand={b} /> : (
+      {c.n === 1 && c.noLetterhead ? null : c.n === 1 ? <ScaledLetterhead brand={b} /> : (
         <div className="pointer-events-none absolute flex items-center" style={{ left: cq(MARGIN), width: cq(CONTENT_W), top: cq(RUNNING_Y - 14), height: cq(18), gap: cq(6), borderBottom: `${cq(0.6)} solid ${b.accent}55`, fontFamily: FONT }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- the company's logo, a small data URL */}
           {b.logo ? <img src={b.logo.dataUrl} alt="" style={{ height: cq(13), width: "auto", maxWidth: cq(90), objectFit: "contain" }} /> : null}
@@ -84,7 +84,7 @@ function PageChrome({ c }: { c: Chrome }) {
   );
 }
 
-function LaidText({ page, accent }: { page: LaidPage; accent: string }) {
+function LaidText({ page, accent, onLine }: { page: LaidPage; accent: string; onLine?: (line: number) => void }) {
   return (
     <div className="pointer-events-none absolute inset-0" style={{ fontFamily: FONT, fontKerning: "none", color: INK }} data-bg="1">
       {page.rules.map((r, i) => r.kind === "box" ? (
@@ -97,7 +97,12 @@ function LaidText({ page, accent }: { page: LaidPage; accent: string }) {
         }} />
       ))}
       {page.runs.map((r, i) => (
-        <span key={i} className="absolute whitespace-pre" style={{
+        <span
+          key={i}
+          className={`absolute whitespace-pre ${onLine && r.line !== undefined ? "pointer-events-auto cursor-text rounded-[2px] hover:bg-[#e7f6ef] hover:outline hover:outline-1 hover:outline-[#9fd8c2]" : ""}`}
+          title={onLine && r.line !== undefined ? "Click to change this text" : undefined}
+          onClick={onLine && r.line !== undefined ? (e) => { e.stopPropagation(); onLine(r.line!); } : undefined}
+          style={{
           left: cq(r.x), top: cq(r.y - r.size * 0.8465), fontSize: cq(r.size), lineHeight: 1,
           fontWeight: r.bold ? 700 : 400, letterSpacing: r.tracking ? cq(r.tracking) : undefined,
           color: r.accent ? accent : r.grey ? "#5d6c70" : INK,
@@ -115,7 +120,64 @@ type EditProps = {
   onSelect?: (id: string | null, add?: boolean) => void;
   onPlace?: (type: FieldType, x: number, y: number) => void;
   onMove?: (id: string, at: { x?: number; y?: number; w?: number; h?: number }) => void;
+  onRemove?: (id: string) => void;
+  /** Written pages: the text of a line, and saving it changed (clicking the text opens it here). */
+  text?: { lineOf: (line: number) => string; onSave: (line: number, text: string) => void };
 };
+
+/** The box around the runs set from one line of the text, on this page (points). */
+function lineBox(runs: Run[], line: number) {
+  const mine = runs.filter((r) => r.line === line);
+  if (!mine.length) return null;
+  const top = Math.min(...mine.map((r) => r.y - r.size));
+  const bottom = Math.max(...mine.map((r) => r.y + r.size * 0.35));
+  const center = mine.some((r) => r.center);
+  return { left: center ? MARGIN : Math.min(...mine.map((r) => r.x)), top, height: bottom - top, size: mine[mine.length - 1].size, center, bold: mine.every((r) => r.bold) };
+}
+
+/** Changing one line of the text right on the page: Enter saves, Shift+Enter starts a new paragraph, Esc puts it back. */
+function LineEditor({ box, value, onSave, onCancel }: { box: NonNullable<ReturnType<typeof lineBox>>; value: string; onSave: (v: string) => void; onCancel: () => void }) {
+  const [v, setV] = useState(value);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+  // Grows with the text.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [v]);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (save && v !== value) onSave(v); else onCancel();
+  };
+  return (
+    <div className="absolute z-[6]" style={{ left: cq(box.left - 4), top: cq(box.top - 4), width: cq(MARGIN + CONTENT_W - box.left + 8) }} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      <textarea
+        ref={ref}
+        aria-label="Change this text"
+        className="block w-full resize-none overflow-hidden rounded-[4px] border-2 border-[var(--acc)] bg-white px-[3px] py-[2px] text-[#111b1f] shadow-[0_6px_18px_-8px_rgba(16,40,46,0.45)] outline-none"
+        style={{ fontFamily: FONT, fontSize: cq(box.size), lineHeight: 1.45, fontWeight: box.bold ? 700 : 400, textAlign: box.center ? "center" : "left", minHeight: cq(box.height + 8) }}
+        value={v}
+        rows={1}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={() => finish(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+          else if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); finish(true); }
+        }}
+      />
+      <p className="mt-1 inline-block rounded-[4px] bg-white/95 px-1.5 py-0.5 text-[11px] text-[#5d6c70] shadow-sm">Enter saves · Shift+Enter starts a new paragraph · Esc leaves it as it was</p>
+    </div>
+  );
+}
 
 type Guides = { x?: number; y?: number };
 const SNAP_X = 0.9;
@@ -159,6 +221,9 @@ export function DocPage({ n, bg, fields, mode, renderField, edit, label }: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: string; kind: "move" | "size"; sx: number; sy: number; f: DocField; at: Partial<DocField>; guides: Guides } | null>(null);
+  const [line, setLine] = useState<number | null>(null);
+  // A click on a field focuses it too: that focus mustn't undo a shift-click's "add to the selection".
+  const byPointer = useRef(false);
   const aspect = bg.kind === "pdf" ? bg.aspect : PAGE_W / PAGE_H;
   const chrome = bg.chrome;
 
@@ -178,6 +243,8 @@ export function DocPage({ n, bg, fields, mode, renderField, edit, label }: {
   const start = (e: React.PointerEvent, f: DocField, kind: "move" | "size") => {
     if (mode !== "edit" || !edit) return;
     e.stopPropagation();
+    byPointer.current = true;
+    setTimeout(() => { byPointer.current = false; }, 0);
     if (e.shiftKey) { edit.onSelect?.(f.id, true); return; }
     if (!edit.selected?.includes(f.id) || kind === "size") edit.onSelect?.(f.id);
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -236,10 +303,17 @@ export function DocPage({ n, bg, fields, mode, renderField, edit, label }: {
         </>
       ) : (
         <>
-          {bg.page ? <LaidText page={bg.page} accent={bg.chrome.brand.accent} /> : null}
+          {bg.page ? <LaidText page={bg.page} accent={bg.chrome.brand.accent} onLine={mode === "edit" && edit?.text && !edit.armed ? setLine : undefined} /> : null}
           <PageChrome c={bg.chrome} />
         </>
       )}
+      {line !== null && bg.kind === "text" && bg.page && edit?.text ? (() => {
+        const b = lineBox(bg.page.runs, line);
+        if (!b) return null;
+        const raw = edit.text.lineOf(line);
+        const head = raw.match(/^\s*#{1,3}\s+/)?.[0] ?? "";
+        return <LineEditor key={line} box={b} value={raw.slice(head.length)} onCancel={() => setLine(null)} onSave={(v) => { setLine(null); edit.text!.onSave(line, head && v.trim() ? head + v : v); }} />;
+      })() : null}
       {drag?.guides.x !== undefined ? <div className="pointer-events-none absolute inset-y-0 z-[4] w-px bg-[#e5484d]" style={{ left: `${drag.guides.x}%` }} /> : null}
       {drag?.guides.y !== undefined ? <div className="pointer-events-none absolute inset-x-0 z-[4] h-px bg-[#e5484d]" style={{ top: `${drag.guides.y}%` }} /> : null}
       {fields.map((f0) => {
@@ -247,12 +321,21 @@ export function DocPage({ n, bg, fields, mode, renderField, edit, label }: {
         const color = ROLE_COLOR[f.role];
         const sel = !!edit?.selected?.includes(f.id);
         return (
+          <Fragment key={f.id}>
           <div
-            key={f.id}
-            className={`absolute ${mode === "edit" ? "cursor-move touch-none select-none" : ""}`}
+            data-field={f.id}
+            className={`absolute ${mode === "edit" ? "cursor-move touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--acc)] focus-visible:ring-offset-1" : ""}`}
             style={{ left: `${f.x}%`, top: `${f.y}%`, width: `${f.w}%`, height: `${f.h}%`, fontSize: fieldFont(f, aspect), zIndex: sel ? 3 : 2, fontFamily: FONT }}
             onPointerDown={(e) => start(e, f0, "move")}
             onClick={(e) => e.stopPropagation()}
+            {...(mode === "edit" && edit ? {
+              tabIndex: 0,
+              role: "button",
+              "aria-pressed": sel,
+              "aria-label": `${f.label}${f.required ? ", required" : ""}: ${FIELD_META[f.type].label.toLowerCase()} field. Arrow keys move it, Delete removes it.`,
+              onFocus: () => { if (byPointer.current) { byPointer.current = false; return; } if (!sel) edit.onSelect?.(f.id); },
+              onKeyDown: (e: React.KeyboardEvent) => { if ((e.key === "Enter" || e.key === " ") && !sel) { e.preventDefault(); edit.onSelect?.(f.id); } },
+            } : {})}
           >
             {mode === "edit" ? (
               <div
@@ -266,13 +349,27 @@ export function DocPage({ n, bg, fields, mode, renderField, edit, label }: {
             ) : renderField?.(f)}
             {mode === "edit" && sel && edit?.selected?.length === 1 ? (
               <span
-                aria-label={`Resize ${f.label}`}
-                className="absolute -bottom-[0.6cqw] -right-[0.6cqw] h-[1.6cqw] min-h-[10px] w-[1.6cqw] min-w-[10px] cursor-nwse-resize rounded-full border-2 border-white"
-                style={{ background: color }}
+                aria-hidden
+                title="Drag to resize"
+                className="absolute -bottom-[12px] -right-[12px] flex h-[24px] w-[24px] cursor-nwse-resize touch-none items-center justify-center"
                 onPointerDown={(e) => start(e, f0, "size")}
-              />
+              >
+                <span className="pointer-events-none h-[12px] w-[12px] rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.15)]" style={{ background: color }} />
+              </span>
             ) : null}
           </div>
+          {mode === "edit" && sel && edit?.onRemove ? (
+            <button
+              type="button"
+              aria-label={`Remove ${f.label}`}
+              title="Remove this field (Delete)"
+              className="absolute z-[5] flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-white bg-[#b42318] text-[13px] font-bold leading-none text-white shadow-[0_1px_3px_rgba(0,0,0,0.3)] hover:bg-[#8f1c13]"
+              style={{ left: `calc(${Math.min(f.x + f.w, 100)}% - 13px)`, top: `max(0px, calc(${f.y}% - 11px))` }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); edit.onRemove?.(f.id); }}
+            >×</button>
+          ) : null}
+          </Fragment>
         );
       })}
     </div>

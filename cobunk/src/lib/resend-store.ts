@@ -21,7 +21,7 @@ import { SAMPLE_DOMAIN, SAMPLE_ROUTE, sampleBoxes, sampleMail, sampleReply, samp
 import type { AppState } from "./types";
 import type { InboundEmailDoc } from "../../functions/src/inbound";
 import {
-  okResendKey, receivingName, snippetOf, type ComposeMode, type EmailMessageDoc, type EmailThreadDoc, type MailboxDoc, type MailFolder, type MailStatusDoc,
+  cleanDomain, okLocalPart, okResendKey, receivingName, snippetOf, type ComposeMode, type DnsRecord, type EmailMessageDoc, type EmailThreadDoc, type MailboxDoc, type MailFolder, type MailStatusDoc,
 } from "../../functions/src/mail-model";
 
 const KEY = "cobunk:resend:sample";
@@ -83,11 +83,40 @@ async function call<O>(name: string, data: Record<string, unknown>): Promise<O> 
 
 const rid = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
 
-export type SetupAction = { action: "refresh" } | { action: "receive"; domainId: string } | { action: "receivingDomain"; domainId: string; sub: string } | { action: "webhook" };
+/** The one-step setup: the company's domain, the name before @, and the name people see. */
+export type AutoSetup = { domain: string; local?: string; name?: string };
+export type SetupResult = { ready?: boolean; problem?: string | null };
+export type SetupAction = ({ action: "auto" } & AutoSetup) | { action: "check" } | { action: "refresh" } | { action: "receive"; domainId: string } | { action: "receivingDomain"; domainId: string; sub: string } | { action: "webhook" };
 export type MailboxAction =
   | { action: "add"; kind: "identity"; address: string; name: string }
   | { action: "add"; kind: "receiving"; address: string }
   | { action: "remove" | "default" | "test"; id: string };
+
+/**
+ * Sample mode's one-step setup: the domain goes in with its records waiting, and the sending
+ * address becomes the default. Nothing is looked up or sent.
+ */
+function sampleAuto(v: Local, a: AutoSetup, now: string): Local {
+  const domain = cleanDomain(a.domain) ?? SAMPLE_DOMAIN;
+  const local = a.local && okLocalPart(a.local) ? a.local.trim().toLowerCase() : "team";
+  const name = (a.name ?? "").trim() || "Sunrise Homes";
+  const address = `${local}@${domain}`;
+  const pending = (r: DnsRecord): DnsRecord => ({ ...r, status: "not_started" });
+  const have = v.status.domains.find((d) => d.name === domain);
+  const records: DnsRecord[] = [
+    { record: "DKIM", name: "resend._domainkey", type: "TXT", value: "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQ-Sample", ttl: "Auto" },
+    { record: "SPF", name: "send", type: "MX", value: "feedback-smtp.us-east-1.amazonses.com", priority: 10, ttl: "Auto" },
+    { record: "SPF", name: "send", type: "TXT", value: "v=spf1 include:amazonses.com ~all", ttl: "Auto" },
+    { record: "Receiving", name: "", type: "MX", value: "inbound-smtp.us-east-1.amazonaws.com", priority: 10, ttl: "Auto" },
+  ].map(pending);
+  const domains = have ? v.status.domains : [...v.status.domains, { id: `sample-${domain}`, name: domain, status: "not_started", region: "us-east-1", sending: "enabled" as const, receiving: "enabled" as const, records }];
+  const exists = v.boxes.find((b) => b.kind === "identity" && b.address === address);
+  const boxes: MailboxDoc[] = [
+    ...v.boxes.map((b) => (b.kind === "identity" ? { ...b, isDefault: b.address === address, ...(b.address === address ? { name } : {}) } : b)),
+    ...(exists ? [] : [{ id: `mb-sample-${rid().slice(0, 8)}`, kind: "identity" as const, address, name, domain, isDefault: true, createdAt: now, sample: true }]),
+  ];
+  return { ...v, boxes, status: { ...v.status, domains, checkedAt: now, setup: { domain, address, name, receiving: "same", at: now } } };
+}
 
 /** The company's Resend connection and mailboxes, for Settings and the Inbox. */
 export function useResend() {
@@ -107,14 +136,19 @@ export function useResend() {
     return () => { a(); b(); };
   }, [local, orgId]);
 
-  const connect = useCallback(async (apiKey: string): Promise<{ problem?: string | null }> => {
+  const connect = useCallback(async (apiKey: string, auto?: AutoSetup): Promise<SetupResult> => {
     if (local) {
       // Sample mode never keeps a key, Sample or not.
       if (!okResendKey(apiKey)) throw new Error("That doesn't look like a Resend API key. It starts with re_.");
-      update(state, (v) => ({ ...v, status: sampleStatus(new Date().toISOString()), boxes: v.boxes.length ? v.boxes : sampleBoxes(new Date().toISOString()) }));
-      return {};
+      if (auto && !cleanDomain(auto.domain)) throw new Error("Type your company's domain, like yourcompany.com.");
+      const now = new Date().toISOString();
+      update(state, (v) => {
+        const base = { ...v, status: sampleStatus(now), boxes: v.boxes.length ? v.boxes : sampleBoxes(now) };
+        return auto ? sampleAuto(base, auto, now) : base;
+      });
+      return { ready: false, problem: null };
     }
-    return call("connectResend", { orgId, apiKey });
+    return call("connectResend", { orgId, apiKey, ...(auto ?? {}) });
   }, [local, orgId, state]);
 
   const disconnect = useCallback(async () => {
@@ -122,9 +156,19 @@ export function useResend() {
     await call("disconnectResend", { orgId });
   }, [local, orgId, state]);
 
-  const setup = useCallback(async (a: SetupAction) => {
+  const setup = useCallback(async (a: SetupAction): Promise<SetupResult> => {
     if (local) {
-      return update(state, (v) => {
+      if (a.action === "auto" && !cleanDomain(a.domain)) throw new Error("Type your company's domain, like yourcompany.com.");
+      let out: SetupResult = {};
+      update(state, (v) => {
+        const now = new Date().toISOString();
+        if (a.action === "auto") return sampleAuto(v, a, now);
+        if (a.action === "check") {
+          // Sample: the records show as found the first time they're checked.
+          const names = [v.status.setup?.domain, v.status.setup?.receivingDomain];
+          out = { ready: true };
+          return { ...v, status: { ...v.status, checkedAt: now, domains: v.status.domains.map((d) => (names.includes(d.name) ? { ...d, status: "verified", records: d.records.map((r) => ({ ...r, status: "verified" })) } : d)) } };
+        }
         const st = { ...v.status, domains: v.status.domains.map((d) => ({ ...d, records: [...d.records] })) };
         if (a.action === "webhook") st.webhook = sampleStatus(new Date().toISOString()).webhook;
         if (a.action === "receive") {
@@ -137,10 +181,11 @@ export function useResend() {
           if (!name) throw new Error(`Type a subdomain such as “mail”, which makes mail.${parent?.name ?? SAMPLE_DOMAIN}.`);
           st.domains.push({ id: `sample-${name}`, name, status: "not_started", sending: "disabled", receiving: "enabled", records: [{ record: "Receiving", name: name.split(".")[0], type: "MX", value: "inbound-smtp.us-east-1.amazonaws.com", priority: 10, ttl: "Auto", status: "not_started" }] });
         }
-        return { ...v, status: { ...st, checkedAt: new Date().toISOString() } };
+        return { ...v, status: { ...st, checkedAt: now } };
       });
+      return out;
     }
-    await call("resendSetup", { orgId, ...a });
+    return call<SetupResult>("resendSetup", { orgId, ...a });
   }, [local, orgId, state]);
 
   const saveMailbox = useCallback(async (a: MailboxAction): Promise<{ warning?: string; sentTo?: string }> => {

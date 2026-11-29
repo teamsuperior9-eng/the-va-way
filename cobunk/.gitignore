@@ -4,3 +4,13 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 .env*.local
+
+# The member app (docs/MEMBER_APP.md): made by `npm run build:mobile`, never committed.
+/mobile/app/
+/mobile/.next/
+/mobile/out/
+/mobile/next-env.d.ts
+# Release signing keys and their passwords stay with the owner.
+/android/keystore.properties
+*.jks
+*.keystore

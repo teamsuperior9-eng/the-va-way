@@ -36,6 +36,10 @@ export interface ResendClient {
   domains(): Promise<MailDomain[]>;
   enableReceiving(domainId: string): Promise<void>;
   createReceivingDomain(name: string, region?: string): Promise<MailDomain>;
+  /** Adds a domain that sends, and receives too when asked (POST /domains). */
+  createDomain(name: string, receiving: boolean, region?: string): Promise<MailDomain>;
+  /** Asks Resend to check the domain's DNS records now (POST /domains/{id}/verify). */
+  verifyDomain(domainId: string): Promise<void>;
   webhooks(): Promise<RawWebhook[]>;
   createWebhook(endpoint: string, events: readonly string[]): Promise<{ id: string; secret: string }>;
   updateWebhook(id: string, endpoint: string, events: readonly string[]): Promise<void>;
@@ -75,6 +79,14 @@ export function liveClient(key: string): ResendClient {
       const d = toDomain(await call(key, "POST", "/domains", { name, ...(region ? { region } : {}), capabilities: { sending: "disabled", receiving: "enabled" } }));
       if (!d) throw new ResendError(500, "application_error", "No domain came back");
       return d;
+    },
+    async createDomain(name, receiving, region) {
+      const d = toDomain(await call(key, "POST", "/domains", { name, ...(region ? { region } : {}), capabilities: { sending: "enabled", receiving: receiving ? "enabled" : "disabled" } }));
+      if (!d) throw new ResendError(500, "application_error", "No domain came back");
+      return d;
+    },
+    async verifyDomain(id) {
+      await call(key, "POST", `/domains/${encodeURIComponent(id)}/verify`);
     },
     async webhooks() {
       return (await call<List<RawWebhook>>(key, "GET", "/webhooks?limit=100")).data ?? [];

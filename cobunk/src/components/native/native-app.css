@@ -1,0 +1,16 @@
+/* The iPhone / Android app only (NativeAppShell sets html[data-native-app]): keep the screens clear of
+   the notch and the status bar. The member screens pad themselves (MemberShell, member.css), so this
+   is for the app's other pages: the front door (AppGate) and the pay and signing pages. */
+html[data-native-app] body:not(:has(nav[aria-label="Member app"])) {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+html[data-native-app] body {
+  -webkit-tap-highlight-color: transparent;
+}
+/* No text selection on taps of buttons and tabs, as in other phone apps. Text you read stays selectable. */
+html[data-native-app] button,
+html[data-native-app] nav a {
+  -webkit-user-select: none;
+  user-select: none;
+}

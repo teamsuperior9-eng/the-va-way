@@ -14,6 +14,13 @@ import { CheckRow, NeedsPanel, NotesHistory, StepRail, TaskBox } from "@/compone
 import { Icon } from "@/components/Icon";
 import { ProofList } from "@/components/Files";
 import { ago, Empty, fmtDate, PersonLink, TextField, useToast, Windows } from "@/components/ui";
+import { CallButton } from "@/components/calls/ScriptPanel";
+import { BookChecks } from "@/components/steps/BookChecks";
+import { OpeningTimeline } from "@/components/OpeningTimeline";
+import { TourVideoCard } from "@/components/plan/TourVideo";
+import { useSkipAsk } from "@/components/steps/SkipDialog";
+import { bookChecks } from "@/lib/book-checks";
+import { jumpSkips, skipAhead } from "@/lib/step-tracker";
 
 export default function LaunchWorkspace() {
   const { id } = useParams<{ id: string }>();
@@ -21,6 +28,7 @@ export default function LaunchWorkspace() {
   const router = useRouter();
   const toast = useToast();
   const [tried, setTried] = useState(false);
+  const skip = useSkipAsk();
 
   const l = state.launches.find((x) => x.id === id);
   const c = l && launchCtx(state, l);
@@ -40,7 +48,7 @@ export default function LaunchWorkspace() {
 
   const patch = (fn: (x: Launch) => Launch) => act((s, now) => updateLaunch(s, l.id, fn, now));
 
-  function finish() {
+  async function finish() {
     setTried(true);
     if (revisiting) {
       const all = l!.completed.length >= N;
@@ -48,14 +56,22 @@ export default function LaunchWorkspace() {
       setTried(false);
       return;
     }
+    // Unfinished items: "Skip it? Why?" The skip and the reason are saved on the launch.
+    let reason: string | undefined;
+    if (missing.length) {
+      const r = await skip.ask({ steps: [{ title: step.title, missing: missing.map((n) => n.label) }] });
+      if (!r) return;
+      reason = r;
+    }
     let miss: string[] = [];
     act((s, now) => {
-      const r = completeLaunchStep(s, l!.id, now);
+      const r = completeLaunchStep(s, l!.id, now, reason);
       miss = r.missing;
       return r.state;
     });
     if (miss.length) return toast.show(`Still needed: ${miss.join(", ")}.`);
     setTried(false);
+    if (reason) return toast.show(`${step.title} skipped. It's on Today until it's done.`);
     toast.show(stepIdx === N - 1 ? "Beds are open. They're on the Room board and in the caseworker portal." : `${step.title} done. Next: ${LAUNCH_STEPS[stepIdx + 1].title}.`);
   }
 
@@ -77,9 +93,12 @@ export default function LaunchWorkspace() {
           <span className="faint flex items-center gap-2 text-[12.5px]" aria-live="polite">
             <span className="win lit" style={{ width: 9 }} aria-hidden="true" /> Saved {ago(l.savedAt)}
           </span>
-          <button className="btn sm" onClick={() => { toast.show("Saved. It's on Today under Pick up where you left off."); setTimeout(() => router.push("/today"), 700); }}>
-            Save &amp; finish later
-          </button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <CallButton person={state.people.find((x) => x.id === h.ownerId)} ctx={{ launchId: l.id, houseId: h.id }} label="Call the landlord" onSaved={toast.show} />
+            <button className="btn sm" onClick={() => { toast.show("Saved. It's on Today under Pick up where you left off."); setTimeout(() => router.push("/today"), 700); }}>
+              Save &amp; finish later
+            </button>
+          </div>
         </div>
       </section>
 
@@ -87,7 +106,17 @@ export default function LaunchWorkspace() {
         {LAUNCH_STEPS.map((s, i) => <span key={s.key} className="flex-1 rounded-full" style={{ background: l.completed.includes(i) ? "var(--gold)" : i === stepIdx && !opened ? "#4fd1a1" : "var(--line)" }} />)}
       </div>
 
-      <StepRail steps={LAUNCH_STEPS} completed={l.completed} current={opened ? -1 : stepIdx} onPick={(i) => act((s, now) => goToLaunchStep(s, l.id, i, now))} label="Launch steps" cols="2xl:grid-cols-8" />
+      <StepRail steps={LAUNCH_STEPS} completed={l.completed} current={opened ? -1 : stepIdx} onPick={async (i) => {
+        // Jumping ahead past unfinished steps asks why, and logs a skip for each.
+        const passed = jumpSkips(state, "launch", l.id, i);
+        if (!passed.length) return act((s, now) => goToLaunchStep(s, l.id, i, now));
+        const why = await skip.ask({ steps: passed });
+        if (why) act((s, now) => skipAhead(s, "launch", l.id, i, why, now));
+      }} label="Launch steps" cols="2xl:grid-cols-8" />
+
+      <OpeningTimeline house={h} />
+
+      <TourVideoCard h={h} />
 
       {opened ? (
         <Opened c={c} />
@@ -100,6 +129,12 @@ export default function LaunchWorkspace() {
               <p className="muted mt-1 max-w-[70ch] text-[15px]">{step.what}</p>
             </div>
             <StepForm c={c} patch={patch} />
+            <BookChecks
+              checks={bookChecks("launch", step.key, c)}
+              values={l.checks}
+              onChange={(k, v) => patch((x) => ({ ...x, checks: { ...x.checks, [k]: v } }))}
+              skipped={[...(l.skips ?? [])].reverse().find((k) => k.step === stepIdx)}
+            />
           </section>
 
           <aside className="flex flex-col gap-4">
@@ -116,6 +151,7 @@ export default function LaunchWorkspace() {
 
       <NotesHistory log={log} savedText="Saved on the launch and the house." onSave={(text) => act((s, now) => addNote(s, text, { houseId: h.id }, now))} />
       {toast.node}
+      {skip.node}
     </div>
   );
 }

@@ -12,9 +12,17 @@ import type { ApplicantSource, Placement, ScreenResult } from "@/lib/types";
 import { CheckRow, NeedsPanel, NotesHistory, StepRail, TaskBox } from "@/components/Guided";
 import { Icon } from "@/components/Icon";
 import { ProofList } from "@/components/Files";
+import { DocsFor } from "@/components/documents/DocStatus";
 import { EmailButton } from "@/components/Email";
+import { PayLinks } from "@/components/PayLinks";
+import { ApplicationAnswers } from "@/components/ApplicationAnswers";
 import { callName, caseworkerUpdate, incomeReminder } from "@/lib/mail-text";
 import { ago, Empty, money, PersonLink, TextField, useToast } from "@/components/ui";
+import { CallButton } from "@/components/calls/ScriptPanel";
+import { BookChecks } from "@/components/steps/BookChecks";
+import { useSkipAsk } from "@/components/steps/SkipDialog";
+import { bookChecks } from "@/lib/book-checks";
+import { jumpSkips, skipAhead } from "@/lib/step-tracker";
 
 export default function PlacementWorkspace() {
   const { id } = useParams<{ id: string }>();
@@ -22,6 +30,7 @@ export default function PlacementWorkspace() {
   const router = useRouter();
   const toast = useToast();
   const [tried, setTried] = useState(false);
+  const skip = useSkipAsk();
 
   const p = state.placements.find((x) => x.id === id);
   const c = p && placementCtx(state, p);
@@ -40,21 +49,29 @@ export default function PlacementWorkspace() {
   const log = state.activities.filter((a) => a.placementId === p.id || a.personId === person.id);
   const patch = (fn: (x: Placement) => Placement) => act((s, now) => updatePlacement(s, p.id, fn, now));
 
-  function finish() {
+  async function finish() {
     setTried(true);
     if (revisiting) {
       act((s, now) => goToPlacementStep(s, p!.id, firstOpen(p!.completed, N), now));
       setTried(false);
       return;
     }
+    // Unfinished items: "Skip it? Why?" The skip and the reason are saved on the placement.
+    let reason: string | undefined;
+    if (missing.length) {
+      const r = await skip.ask({ steps: [{ title: step.title, missing: missing.map((n) => n.label) }] });
+      if (!r) return;
+      reason = r;
+    }
     let miss: string[] = [];
     act((s, now) => {
-      const r = completePlacementStep(s, p!.id, now);
+      const r = completePlacementStep(s, p!.id, now, reason);
       miss = r.missing;
       return r.state;
     });
     if (miss.length) return toast.show(`Still needed: ${miss.join(", ")}.`);
     setTried(false);
+    if (reason) return toast.show(`${step.title} skipped. It's on Today until it's done.`);
     toast.show(stepIdx === N - 1 ? `${person.name} moved in. Their window is lit on the Room board.` : `${step.title} done. Next: ${PLACEMENT_STEPS[stepIdx + 1].title}.`);
   }
 
@@ -80,14 +97,21 @@ export default function PlacementWorkspace() {
         <div className="flex flex-col items-end gap-2">
           <span className="faint flex items-center gap-2 text-[12.5px]" aria-live="polite"><span className="win lit" style={{ width: 9 }} aria-hidden="true" /> Saved {ago(p.savedAt)}</span>
           <div className="flex flex-wrap justify-end gap-2">
-            {person.phone ? <a className="btn sm" href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}><Icon name="phone" size={14} /> Call</a> : null}
+            <CallButton person={person} ctx={{ placementId: p.id, houseId: p.houseId }} label={`Call ${person.name.split(" ")[0]}`} onSaved={toast.show} />
+            {c.caseworker ? <CallButton person={c.caseworker} ctx={{ placementId: p.id, houseId: p.houseId }} label="Call their caseworker" onSaved={toast.show} /> : null}
             {!closed ? <button className="btn sm ghost danger" onClick={() => { if (confirm(`Mark ${person.name} as withdrawn from the waitlist?`)) act((s, now) => withdrawPlacement(s, p.id, now)); }}>They withdrew</button> : null}
             <button className="btn sm" onClick={() => { toast.show("Saved. It's on Today under Pick up where you left off."); setTimeout(() => router.push("/today"), 700); }}>Save &amp; finish later</button>
           </div>
         </div>
       </section>
 
-      <StepRail steps={PLACEMENT_STEPS} completed={p.completed} current={closed ? -1 : stepIdx} onPick={(i) => act((s, now) => goToPlacementStep(s, p.id, i, now))} disabled={closed} label="Placement steps" cols="lg:grid-cols-6" />
+      <StepRail steps={PLACEMENT_STEPS} completed={p.completed} current={closed ? -1 : stepIdx} onPick={async (i) => {
+        // Jumping ahead past unfinished steps asks why, and logs a skip for each.
+        const passed = jumpSkips(state, "placement", p.id, i);
+        if (!passed.length) return act((s, now) => goToPlacementStep(s, p.id, i, now));
+        const why = await skip.ask({ steps: passed });
+        if (why) act((s, now) => skipAhead(s, "placement", p.id, i, why, now));
+      }} disabled={closed} label="Placement steps" cols="lg:grid-cols-6" />
 
       {closed ? (
         <Closed c={c} />
@@ -100,6 +124,12 @@ export default function PlacementWorkspace() {
               <p className="muted mt-1 max-w-[70ch] text-[15px]">{step.what}</p>
             </div>
             <StepForm c={c} patch={patch} />
+            <BookChecks
+              checks={bookChecks("placement", step.key, c)}
+              values={p.checks}
+              onChange={(k, v) => patch((x) => ({ ...x, checks: { ...x.checks, [k]: v } }))}
+              skipped={[...(p.skips ?? [])].reverse().find((k) => k.step === stepIdx)}
+            />
           </section>
           <aside className="flex flex-col gap-4">
             <NeedsPanel needs={needs} tried={tried} automatic={step.automatic} link={step.link ? { href: step.link.href(c), label: step.link.label } : undefined}>
@@ -113,8 +143,10 @@ export default function PlacementWorkspace() {
         </div>
       )}
 
+      <DocsFor placementId={p.id} />
       <NotesHistory log={log} savedText="Saved on their record." onSave={(text) => act((s, now) => addNote(s, text, { personId: person.id }, now))} />
       {toast.node}
+      {skip.node}
     </div>
   );
 }
@@ -166,6 +198,7 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
           {check("applied", "Application filled in", "Same questions for everyone: contact details, move-in date, income, and an emergency contact.")}
           {check("rulesRead", "Read the house rules", "The rules every member signs.")}
         </ul>
+        <ApplicationAnswers p={p} />
         <TextField label="Move-in date" type="date" value={p.fields.moveIn ?? ""} onChange={(v) => setField("moveIn", v)} />
         <Link href="/launch/rules" className="text-[13.5px] font-bold text-[var(--acc-ink)]">See the house rules →</Link>
       </div>
@@ -225,10 +258,13 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
           <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">First payment</b>{firstPaymentText(price, plan || "monthly", p.fields.moveIn, c.house)}</div>
           <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">Deposit</b>{money(state.settings.deposit)}, held in the separate deposit account</div>
         </div>
-        <ul className="grid gap-2 md:grid-cols-2">
+        <ul className="grid gap-2 md:grid-cols-3">
+          {check("hold", "Hold payment received", "Ticks by itself when they pay the link below.")}
           {check("agreement", "Membership agreement and house rules signed")}
-          {check("deposit", "Deposit paid")}
+          {check("deposit", "Deposit paid", "Ticks by itself when they pay the link below.")}
         </ul>
+        <PayLinks c={c} onSaid={toast.show} />
+        {toast.node}
         <p className="faint text-[12.5px]">At move-in, CoBunk starts their rent schedule in Money, holds the deposit apart and files the signed agreement in Documents. Once you connect Stripe, they can pay rent online from the member app. Send the membership agreement for e-signing from Documents: they can sign it in the member app.</p>
       </div>
     );
@@ -340,7 +376,7 @@ function Closed({ c }: { c: PlacementCtx }) {
   return (
     <section className="card flex flex-col gap-3">
       <h3>{p.status === "declined" ? "Not approved" : "Withdrew from the waitlist"}</h3>
-      {p.declineRule ? <p className="text-[14px]">Based on the written rule: <b>&ldquo;{p.declineRule}&rdquo;</b>. Send the notice with this reason.</p> : <p className="muted text-[14px]">Their record stays in People. Add them again any time.</p>}
+      {p.declineRule ? <p className="text-[14px]">Based on the written rule: <b>&ldquo;{p.declineRule}&rdquo;</b>. Send the notice with this reason.</p> : <p className="muted text-[14px]">Their record stays in Contacts. Add them again any time.</p>}
       <Link className="btn self-start" href="/placements">Back to the waitlist</Link>
     </section>
   );

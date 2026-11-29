@@ -4,7 +4,8 @@
 // With neither, CoBunk runs on the sample company saved in this browser, as before.
 
 import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import { connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
+import { connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth, type Auth } from "firebase/auth";
+import { isNativeApp } from "../native-app";
 import {
   connectFirestoreEmulator,
   initializeFirestore,
@@ -32,12 +33,23 @@ export const usingEmulator = emulator;
 
 let cached: { app: FirebaseApp; auth: Auth; db: Firestore; storage: FirebaseStorage; functions: Functions } | null = null;
 
+/** The app's sign-in: kept on the phone (IndexedDB) until the member signs out. */
+function nativeAuth(app: FirebaseApp): Auth {
+  try {
+    return initializeAuth(app, { persistence: indexedDBLocalPersistence });
+  } catch {
+    return getAuth(app); // already started
+  }
+}
+
 /** Firebase, started on first use in the browser. */
 export function firebase() {
   if (cached) return cached;
   if (!cloudEnabled) throw new Error("Accounts are not turned on in this build.");
   const app = getApps()[0] ?? initializeApp(config);
-  const auth = getAuth(app);
+  // In the iPhone / Android app the sign-in is kept in the app's own storage, and Google's pop-up
+  // helpers (which can't run inside an app) are left out. The website keeps Firebase's defaults.
+  const auth = isNativeApp() ? nativeAuth(app) : getAuth(app);
   const db = initializeFirestore(app, {
     ignoreUndefinedProperties: true,
     // Works offline and across tabs; the emulator starts empty each time, so keep it in memory there.

@@ -12,7 +12,7 @@ import { DocPage, type PageBg } from "./DocPage";
 import { usePdfPages } from "./pdf-view";
 
 export type PdfSource = { key: string; load: () => Promise<ArrayBuffer> };
-export type PageLook = { brand: DocBrand; title: string; roles?: SignerRole[]; pdfLetterhead?: boolean };
+export type PageLook = { brand: DocBrand; title: string; roles?: SignerRole[]; pdfLetterhead?: boolean; noLetterhead?: boolean };
 
 /** The pages to show: the laid-out text plus blank ones, or the PDF's pages once drawn, each with
  *  the company's letterhead (page 1), running header and footer. */
@@ -20,7 +20,7 @@ export function usePageBgs(body: string, total: number, pdf: PdfSource | null | 
   const text = layoutFor(body, look.roles ?? [], look.brand.legalName).pages;
   const { pages, error } = usePdfPages(pdf?.key ?? null, pdf?.load ?? (async () => new ArrayBuffer(0)));
   const n = pdf ? pages?.length ?? 0 : Math.max(total, text.length);
-  const chrome = (i: number) => ({ brand: look.brand, title: look.title, n: i + 1, total: n });
+  const chrome = (i: number) => ({ brand: look.brand, title: look.title, n: i + 1, total: n, ...(look.noLetterhead ? { noLetterhead: true } : {}) });
   const bgs: PageBg[] | null = pdf
     ? pages?.map((p, i) => ({ kind: "pdf" as const, src: p.src, aspect: p.aspect, chrome: chrome(i), letterhead: !!look.pdfLetterhead })) ?? null
     : Array.from({ length: n }, (_, i) => ({ kind: "text" as const, page: text[i] ?? null, chrome: chrome(i) }));

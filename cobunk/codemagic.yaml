@@ -1,0 +1,169 @@
+# The CoBunk member app on Codemagic's hosted machines (docs/MEMBER_APP.md). Same approach as Cycle Leads'
+# Cleaner app. Nothing here runs by itself: there is no triggering section, so a person starts a workflow by
+# hand in Codemagic (pick the branch and the workflow).
+#
+# Codemagic reads codemagic.yaml from the repository root. This repository keeps CoBunk in cobunk/, so either
+# copy this file to the root, or in Codemagic choose "codemagic.yaml" → path cobunk/codemagic.yaml.
+#
+#   ios-simulator      unsigned iPhone-simulator app + screenshots. No Apple account needed. Proves the iOS
+#                      project builds on a Mac (Windows can't build iPhone apps).
+#   android-debug      a debug APK for testers (Firebase App Distribution), no signing key needed.
+#   android-release    the signed Play Store bundle (.aab). Needs the upload key in Codemagic (see below).
+#   ios-release        signed and uploaded to TestFlight. Needs the Apple Developer account (see below).
+#
+# Before the release workflows can run (owner, in Codemagic → Teams → Integrations / Code signing):
+#   - Android: upload the upload keystore as "cobunk_upload_key" (Code signing identities → Android keystores).
+#   - iOS: add an App Store Connect API key integration named "CoBunk App Store Connect", and let Codemagic
+#     fetch or create the distribution certificate and the App Store profile for com.cobunk.member.
+#   - Both: GoogleService-Info.plist / google-services.json come from Firebase once the apps are registered
+#     there; commit them (they're public settings) or add them as the base64 variables below.
+
+definitions:
+  app: &app
+    working_directory: cobunk
+    environment: &env
+      node: lts
+    cache:
+      cache_paths:
+        - ~/.npm
+        - ~/.gradle/caches
+
+  scripts:
+    - &install
+      name: Install
+      script: npm ci --no-audit --no-fund
+    - &firebase_files
+      name: Firebase settings for the phone apps (if given as variables)
+      script: |
+        if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > android/app/google-services.json; fi
+        if [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ]; then echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 --decode > ios/App/App/GoogleService-Info.plist; fi
+    - &build_web
+      name: Build the member screens (live Firebase project, .env.production)
+      script: npm run build:mobile
+
+workflows:
+  ios-simulator:
+    <<: *app
+    name: iOS member app (simulator build)
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      <<: *env
+      xcode: latest
+    scripts:
+      - *install
+      - *firebase_files
+      - *build_web
+      - name: Copy into the iOS project
+        script: npx cap sync ios
+      - name: Build for the iPhone simulator (unsigned)
+        script: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Run in a simulator and take screenshots
+        ignore_failure: true
+        script: |
+          DEV=$(xcrun simctl list devices available -j | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const all=Object.entries(j.devices).filter(([k])=>/iOS/.test(k)).flatMap(([,v])=>v);const d=all.find(x=>/iPhone 1[6-9]|iPhone 2/.test(x.name))||all.find(x=>/iPhone/.test(x.name));console.log(d.udid)})")
+          xcrun simctl boot "$DEV"
+          xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl install "$DEV" build/ios/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$DEV" com.cobunk.member
+          mkdir -p screenshots
+          sleep 20; xcrun simctl io "$DEV" screenshot screenshots/ios-launch-20s.png
+          xcrun simctl spawn "$DEV" log show --last 2m --predicate 'process == "App"' --style compact > screenshots/app-log.txt || true
+      - name: Package the simulator app
+        script: |
+          cd build/ios/Build/Products/Debug-iphonesimulator
+          zip -qry "$CM_BUILD_DIR/cobunk/CoBunk-iOS-simulator.zip" App.app
+    artifacts:
+      - CoBunk-iOS-simulator.zip
+      - screenshots/*
+
+  android-debug:
+    <<: *app
+    name: Android member app (debug APK)
+    instance_type: linux_x2
+    max_build_duration: 40
+    environment:
+      <<: *env
+      java: 21
+    scripts:
+      - *install
+      - *firebase_files
+      - *build_web
+      - name: Copy into the Android project
+        script: npx cap sync android
+      - name: Build the debug APK
+        script: cd android && ./gradlew assembleDebug -PcbVersionCode=$BUILD_NUMBER -PcbVersionName=1.0.$BUILD_NUMBER
+    artifacts:
+      - android/app/build/outputs/apk/debug/*.apk
+
+  android-release:
+    <<: *app
+    name: Android member app (Play Store bundle)
+    instance_type: linux_x2
+    max_build_duration: 40
+    environment:
+      <<: *env
+      java: 21
+      android_signing:
+        - cobunk_upload_key
+    scripts:
+      - *install
+      - *firebase_files
+      - *build_web
+      - name: Copy into the Android project
+        script: npx cap sync android
+      - name: Signing settings from Codemagic's keystore
+        script: |
+          cat > android/keystore.properties <<EOF
+          storeFile=$CM_KEYSTORE_PATH
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          keyPassword=$CM_KEY_PASSWORD
+          EOF
+      - name: Build the signed bundle
+        script: cd android && ./gradlew bundleRelease -PcbVersionCode=$BUILD_NUMBER -PcbVersionName=1.0.$BUILD_NUMBER
+    artifacts:
+      - android/app/build/outputs/bundle/release/*.aab
+    # Upload to Play Console's internal test track once a service account is set up (owner):
+    # publishing:
+    #   google_play:
+    #     credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+    #     track: internal
+
+  ios-release:
+    <<: *app
+    name: iOS member app (TestFlight)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: CoBunk App Store Connect
+    environment:
+      <<: *env
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.cobunk.member
+    scripts:
+      - *install
+      - *firebase_files
+      - *build_web
+      - name: Copy into the iOS project
+        script: npx cap sync ios
+      - name: Use the signing profiles
+        script: xcode-project use-profiles
+      - name: Build number
+        script: agvtool new-version -all $BUILD_NUMBER
+        working_directory: cobunk/ios/App
+      - name: Build the signed app
+        script: xcode-project build-ipa --project ios/App/App.xcodeproj --scheme App
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

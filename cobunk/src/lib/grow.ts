@@ -1,10 +1,10 @@
-// Stage 4 read helpers and math: campaigns, the Grow plan, the Facebook finder and the
-// homeowner & ADU path. Changes live in ops-grow.ts.
+// Stage 4 read helpers and math: campaigns, the Grow plan and the Facebook finder.
+// Changes live in ops-grow.ts.
 
 import type { AppState, Audience, Campaign, CampaignStep, Enrollment, FbPost, GrowInputs, House, Person } from "./types";
 import { bedsOf } from "./ops";
 import { monthOf, monthSummary } from "./money";
-import { leaseDeal, monthlyPayment } from "./deal-math";
+import { leaseDeal } from "./deal-math";
 import { readListingText } from "../../functions/src/listing-read";
 
 // ---------- campaigns ----------
@@ -205,25 +205,3 @@ export const POST_STATUS: Record<FbPost["status"], { text: string; tone: string 
   saved: { text: "In your leads", tone: "g" },
   skipped: { text: "Skipped", tone: "" },
 };
-
-// ---------- homeowner & ADU ----------
-
-export const ADU_TYPES: { key: string; label: string; cost: number }[] = [
-  { key: "garage", label: "Garage conversion", cost: 65000 },
-  { key: "basement", label: "Basement suite", cost: 48000 },
-  { key: "cottage", label: "Backyard cottage", cost: 160000 },
-];
-
-/** Renting rooms in the home you live in: rough monthly costs are utilities share, supplies and an insurance rider. */
-export function homeRooms(rooms: number, price: number) {
-  const income = rooms * price;
-  const costs = rooms * 140 + 120;
-  return { income, costs, net: income - costs, year: (income - costs) * 12 };
-}
-
-/** An ADU or converted space, paid for in cash or with a 15-year home equity line at 8.5%. */
-export function aduPlan(rooms: number, price: number, cost: number) {
-  const net = rooms * price - rooms * 120;
-  const loan = monthlyPayment(cost, 8.5, 15);
-  return { net, paybackMonths: net > 0 ? Math.ceil(cost / net) : null, loan, afterLoan: net - loan };
-}

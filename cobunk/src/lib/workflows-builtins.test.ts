@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
 import type { AppState } from "./types";
 import { SNIPPETS } from "./starter-library";
-import { BUILT_INS, builtInId, checkWorkflow, draftFlags, eventsFor, factsFor, fill, flatSteps, tickWorkflows, untilEnd, unfilled } from "./workflows";
+import { BUILT_INS, autoBlock, automationSettings, builtInId, checkWorkflow, sentByHand, draftFlags, eventsFor, factsFor, fill, flatSteps, inProcess, isMessage, tickWorkflows, untilEnd, unfilled } from "./workflows";
+import { docChoice } from "./auto-docs";
 import { sendProblem, setBuiltIn, updateAutomationSettings } from "./ops-automations";
 
 const NOW = "2026-12-01T15:00:00.000Z"; // a Tuesday
@@ -43,14 +44,14 @@ function happenings(s: AppState): AppState {
 describe("CoBunk's built-in workflows", () => {
   it("use only CoBunk starter messages, word for word, on the right channel", () => {
     for (const b of BUILT_INS) {
-      const drafts = flatSteps(b.steps((n) => n)).filter((x) => x.type === "draft_text" || x.type === "draft_email");
-      expect(drafts.length, b.key).toBeGreaterThan(0);
-      for (const x of drafts) {
+      const steps = flatSteps(b.steps((n) => n));
+      expect(steps.some((x) => isMessage(x.type) || x.type === "send_document" || x.type === "task"), b.key).toBe(true);
+      for (const x of steps.filter((y) => isMessage(y.type) && y.config.snippet)) {
         const sn = SNIPPETS.find((k) => k.key === x.config.snippet);
         expect(sn, `${b.key}: ${x.config.snippet}`).toBeDefined();
         expect(x.config.body).toBe(sn!.body);
         expect(x.config.subject).toBe(sn!.subject);
-        expect(x.type).toBe(sn!.channel === "text" ? "draft_text" : "draft_email");
+        expect(x.type.endsWith("_text"), `${b.key} ${x.id}`).toBe(sn!.channel === "text");
       }
     }
   });
@@ -76,17 +77,19 @@ describe("CoBunk's built-in workflows", () => {
     }
   });
 
-  it("have no step that sends: every message is a draft, and they can't tell anyone off goal 'they say stop'", () => {
+  it("send only what's safe to send: a decline and a partner intro are written by a person, every document is one that's signed online, and 'they say stop' is always on", () => {
+    const s = fresh();
     for (const b of BUILT_INS) {
       const steps = flatSteps(b.steps((n) => n));
-      expect(steps.every((x) => ["wait", "wait_until", "wait_for", "if_else", "draft_text", "draft_email", "task", "notify", "end"].includes(x.type))).toBe(true);
+      if (b.key === "applicant-declined" || b.key === "partner-nurture") expect(steps.some((x) => x.type.startsWith("send_")), b.key).toBe(false);
+      for (const x of steps.filter((y) => y.type === "send_document")) { const d = docChoice(s, x.config.doc); expect(d && d.roles.length > 0 && !d.pdf, `${b.key} ${x.config.doc}`).toBe(true); }
       expect(b.goals.find((g) => g.kind === "opted_out")?.on).toBe(true);
     }
   });
 
   it("start off; turning one on publishes it, and off pauses it", () => {
     const s = seed();
-    expect(s.workflows.filter((w) => w.builtIn).map((w) => [w.id, w.status])).toEqual([[builtInId("rent-reminder"), "live"]]);
+    expect(s.workflows.filter((w) => w.builtIn).map((w) => [w.id, w.status])).toEqual([[builtInId("rent-reminder"), "live"], [builtInId("landlord-rent"), "live"]]);
     let x = turnOn(fresh(), ["partner-nurture"]);
     const w = x.workflows.find((y) => y.id === builtInId("partner-nurture"))!;
     expect(w).toMatchObject({ status: "live", builtIn: "partner-nurture", liveSince: NOW, published: { n: 1 } });
@@ -102,13 +105,21 @@ describe("CoBunk's built-in workflows", () => {
     expect(s.toSend.filter((t) => ["p-alvarez", "p-ortiz", "p-shah"].includes(t.personId) && t.workflowId === builtInId("partner-nurture"))).toEqual([]);
   });
 
-  it("never send anything by themselves: 40 days of everything happening, and every message is waiting in To send", () => {
+  it("send by themselves only to people already working with the company: 40 days of everything happening", () => {
     const start = happenings(turnOn(fresh()));
     const before = start.messages.length;
     const s = tickFor(start, NOW, 40);
+    // Nothing is sent from here: queued sends go out from the server (or are marked sent for Sample companies).
     expect(s.messages.length).toBe(before);
     expect(s.toSend.length).toBeGreaterThan(5);
-    expect(s.toSend.every((t) => t.status === "waiting")).toBe(true);
+    const end = at(NOW, 40);
+    for (const t of s.toSend) {
+      const p = s.people.find((y) => y.id === t.personId)!;
+      expect(t.status, `${t.subject ?? t.body.slice(0, 30)} for ${p.name}`).toBe(t.auto ? "queued" : "waiting");
+      if (t.auto) expect(inProcess(s, p, end), p.name).toBe(true);
+    }
+    // A new partner isn't in a process yet: everything for them waits for a person.
+    expect(s.toSend.filter((t) => t.personId === "p-new-cw").every((t) => !t.auto)).toBe(true);
     for (const t of s.toSend.filter((x) => x.channel === "text")) {
       const p = s.people.find((y) => y.id === t.personId)!;
       expect(p.textOk && !p.textOptOut, p.name).toBe(true);
@@ -158,5 +169,49 @@ describe("CoBunk's built-in workflows", () => {
     const s = happenings(fresh());
     expect(eventsFor(s, { kind: "tour_booked" }, NOW).map((e) => e.key)).toEqual(["tour:e-tour"]);
     expect(eventsFor(s, { kind: "tour_done" }, at(NOW, 2)).map((e) => e.key)).toEqual(["toured:e-tour"]);
+  });
+
+  it("follow each person's switch, and never send what the team just sent by hand", () => {
+    const tanya = (s: AppState, patch: Partial<AppState["people"][number]>): AppState => ({ ...s, people: s.people.map((p) => (p.id === "p-tanya" ? { ...p, ...patch } : p)) });
+    // A live workflow that sends one starter message by itself when a move-in date is set.
+    const trigger = { kind: "move_in_set" as const };
+    const goals = [{ kind: "opted_out" as const, on: true }];
+    const steps = [{ id: "s1", type: "send_email" as const, config: { snippet: "move-in-confirm", subject: "See you soon, {first_name}", body: "Hi {first_name}, see you soon." } }];
+    const flow = (s: AppState): AppState => ({ ...s, workflows: [{ id: "wf-mi", orgId: s.org.id, name: "Move-in note", status: "live", trigger, goals, steps, published: { n: 1, at: NOW, trigger, goals, steps }, liveSince: NOW, createdAt: NOW, updatedAt: NOW }] });
+    const run = (s: AppState) => tickFor(happenings(flow(s)), NOW, 1);
+    const moveIn = (s: AppState) => run(s).toSend.filter((t) => t.workflowId === "wf-mi" && t.personId === "p-tanya");
+
+    // All on: the move-in confirmation goes by itself.
+    expect(moveIn(fresh())).toEqual([expect.objectContaining({ status: "queued", auto: true, template: "move-in-confirm" })]);
+    // Drafts only: it waits for a person, and says why.
+    expect(moveIn(tanya(fresh(), { autoMode: "drafts" }))).toEqual([expect.objectContaining({ status: "waiting", note: "Tanya is set to drafts only, so a person sends this one." })]);
+    // Off: nothing at all, and the run says so.
+    const off = run(tanya(fresh(), { autoMode: "off" }));
+    expect(off.toSend.filter((t) => t.personId === "p-tanya")).toEqual([]);
+    expect(off.workflowRuns.find((r) => r.workflowId === "wf-mi")!.log.some((e) => /automations are off for Tanya R\./.test(e.text))).toBe(true);
+
+    // The team sent the same template by hand yesterday: the automation skips it.
+    const s = fresh();
+    const sent = { ...s, messages: [...s.messages, { id: "m-hand", orgId: s.org.id, personId: "p-tanya", channel: "email" as const, dir: "out" as const, at: at(NOW, -1), subject: "Move-in", body: "See you Thursday", template: "move-in-confirm", read: true, via: "sent" as const }] };
+    expect(sentByHand(sent, "p-tanya", "email", NOW, { template: "move-in-confirm" })?.at).toBe(at(NOW, -1));
+    expect(sentByHand(sent, "p-tanya", "email", at(NOW, 15), { template: "move-in-confirm" })).toBeUndefined();
+    expect(sentByHand(sent, "p-tanya", "text", NOW, { template: "move-in-confirm" })).toBeUndefined();
+    const after = run(sent);
+    expect(after.toSend.filter((t) => t.personId === "p-tanya")).toEqual([]);
+    expect(after.workflowRuns.find((r) => r.workflowId === "wf-mi")!.log.some((e) => /already got it from your team/.test(e.text))).toBe(true);
+
+    const p = fresh().people.find((x) => x.id === "p-tanya")!;
+    expect(autoBlock({ ...p, autoMode: "no_texts" }, "email")).toBeNull();
+    expect(autoBlock({ ...p, autoMode: "no_texts" }, "text")).toMatch(/texts are off/);
+
+    // The template's own switch: always a draft, or by hand only.
+    const tpl = (s: AppState, mode: "draft" | "manual"): AppState => ({ ...s, settings: { ...s.settings, automations: { ...automationSettings(s), templates: { "move-in-confirm": mode } } } });
+    expect(moveIn(tpl(fresh(), "draft"))).toEqual([expect.objectContaining({ status: "waiting", note: expect.stringMatching(/always be a draft/) })]);
+    const manual = run(tpl(fresh(), "manual"));
+    expect(manual.toSend.filter((t) => t.workflowId === "wf-mi")).toEqual([]);
+    expect(manual.workflowRuns.find((r) => r.workflowId === "wf-mi")!.log.some((e) => /by hand only/.test(e.text))).toBe(true);
+    // A draft a person sent from To send counts as sent by hand.
+    const viaDraft = { ...fresh(), toSend: [{ id: "ts-x", orgId: "o", personId: "p-tanya", channel: "email" as const, body: "Hi", template: "move-in-confirm", status: "sent" as const, createdAt: at(NOW, -2), doneAt: at(NOW, -2), flags: [] }] };
+    expect(sentByHand(viaDraft, "p-tanya", "email", NOW, { template: "move-in-confirm" })?.at).toBe(at(NOW, -2));
   });
 });

@@ -151,6 +151,55 @@ describe("connecting the company's Resend account", () => {
   });
 });
 
+type SetupStatus = { setup?: { domain: string; address: string; name: string; receiving: string; receivingDomain?: string; dnsHost?: { name: string } }; domains: { name: string; status: string; sending: string; receiving: string }[]; problem?: string; webhook?: { state: string } };
+type Box = { kind: string; address: string; name?: string; isDefault?: boolean; verifyToken?: string };
+
+// Its own Resend account, so the domain it adds isn't there for the tests after it.
+const FRESH = "re_emulator_good_onestep00";
+describe("the one-step setup", () => {
+  it("adds a domain with no email of its own, receiving on it, and makes the sending address the default", async () => {
+    expect((await call("connectResend", owner.token, { orgId: ORG, apiKey: FRESH, domain: "not a domain" })).error?.status).toBe("INVALID_ARGUMENT");
+    const r = await call("connectResend", owner.token, { orgId: ORG, apiKey: FRESH, domain: "https://www.sunrise-new.test/", local: "Leasing", name: "Sunrise Homes" });
+    expect(r.result).toMatchObject({ connected: true, ready: true, webhook: "on", problem: null });
+    const st = (await read("orgs", ORG, "mail", "status")) as SetupStatus;
+    expect(st.setup).toMatchObject({ domain: "sunrise-new.test", address: "leasing@sunrise-new.test", name: "Sunrise Homes", receiving: "same" });
+    expect(st.domains.find((d) => d.name === "sunrise-new.test")).toMatchObject({ sending: "enabled", receiving: "enabled", status: "verified" });
+    const boxes = (await all("orgs", ORG, "mailboxes")) as Box[];
+    expect(boxes).toEqual([expect.objectContaining({ kind: "identity", address: "leasing@sunrise-new.test", name: "Sunrise Homes", isDefault: true })]);
+    // A refresh keeps the setup; setting up again changes nothing twice.
+    await call("resendSetup", owner.token, { orgId: ORG, action: "refresh" });
+    expect(((await read("orgs", ORG, "mail", "status")) as SetupStatus).setup?.domain).toBe("sunrise-new.test");
+    expect((await call("resendSetup", owner.token, { orgId: ORG, action: "auto", domain: "sunrise-new.test", local: "leasing" })).result?.ok).toBe(true);
+    expect(((await all("orgs", ORG, "mailboxes")) as Box[]).filter((b) => b.kind === "identity")).toHaveLength(1);
+    expect((await fake(FRESH))?.sent ?? []).toEqual([]);
+  });
+
+  it("keeps a domain's own email: replies come in at reply.<domain>, and the DNS records wait to be checked", async () => {
+    const SLOW = "re_emulator_slowdns_0000000";
+    expect((await call("resendSetup", va.token, { orgId: ORG, action: "auto", domain: "acme-workspace.test" })).error?.status).toBe("PERMISSION_DENIED");
+    const r = await call("connectResend", owner.token, { orgId: ORG, apiKey: SLOW, domain: "acme-workspace-cloudflare.test" });
+    expect(r.result).toMatchObject({ connected: true, ready: false, problem: null });
+    const st = (await read("orgs", ORG, "mail", "status")) as SetupStatus;
+    expect(st.setup).toMatchObject({ address: "team@acme-workspace-cloudflare.test", name: "Sunrise Homes", receiving: "subdomain", receivingDomain: "reply.acme-workspace-cloudflare.test", dnsHost: { name: "Cloudflare" } });
+    expect(st.domains.find((d) => d.name === "acme-workspace-cloudflare.test")).toMatchObject({ receiving: "disabled", status: "pending" });
+    expect(st.domains.find((d) => d.name === "reply.acme-workspace-cloudflare.test")).toMatchObject({ receiving: "enabled", sending: "disabled" });
+    const boxes = (await all("orgs", ORG, "mailboxes")) as Box[];
+    expect(boxes.map((b) => `${b.kind}:${b.address}`).sort()).toEqual(["identity:team@acme-workspace-cloudflare.test", "receiving:replies@reply.acme-workspace-cloudflare.test"]);
+    expect(boxes.find((b) => b.kind === "receiving")?.verifyToken).toMatch(/^CB-VERIFY-/);
+    expect((await call("resendSetup", owner.token, { orgId: ORG, action: "check" })).result).toMatchObject({ ok: true, ready: false });
+  });
+
+  it("says so plainly when the Resend plan has no room for the receiving subdomain", async () => {
+    const r = await call("connectResend", owner.token, { orgId: ORG2, apiKey: LIMIT_KEY, domain: "dawn-workspace.test" });
+    expect(r.result).toMatchObject({ connected: true, ready: true });
+    expect(String(r.result?.problem)).toMatch(/no room for a second domain/);
+    const st = (await read("orgs", ORG2, "mail", "status")) as SetupStatus;
+    expect(st.setup).toMatchObject({ domain: "dawn-workspace.test", receiving: "none" });
+    expect(st.setup?.receivingDomain).toBeUndefined();
+    expect(((await all("orgs", ORG2, "mailboxes")) as Box[]).map((b) => b.kind)).toEqual(["identity"]);
+  });
+});
+
 describe("mailboxes", () => {
   it("adds sending and receiving addresses, verifies a route by its test email", async () => {
     await call("connectResend", owner.token, { orgId: ORG, apiKey: KEY });

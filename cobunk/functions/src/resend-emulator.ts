@@ -5,6 +5,8 @@
 //   a key with "sendonly"  a sending-only key (401 restricted_api_key)
 //   a key with "limit"     adding a domain hits the plan's domain limit (403). The real wording of
 //                          that error isn't on Resend's errors page; this one is assumed.
+//   a key with "slowdns"   a new domain's records stay pending when it's checked
+// A new domain starts with its records not started; checking it (verifyDomain) marks them verified.
 // A webhook's signing secret is worked out from its endpoint, so the emulator test can sign events.
 
 import { createHash } from "node:crypto";
@@ -57,6 +59,27 @@ export function emulatorClient(key: string): ResendClient {
       s.domains.push(d);
       await save(s);
       return d;
+    },
+    async createDomain(name, recv, region) {
+      check();
+      const s = await load();
+      if (key.includes("limit") && s.domains.length >= 2) throw new ResendError(403, "validation_error", "You have reached the maximum number of domains on your plan. Upgrade to add more.");
+      if (s.domains.some((d) => d.name === name)) throw new ResendError(403, "validation_error", `The ${name} domain has been registered already.`);
+      const records = RECORDS.map((r) => ({ ...r, status: "not_started" }));
+      const d: MailDomain = { id: `d-emu-${s.domains.length + 1}`, name, status: "not_started", region: region ?? "us-east-1", sending: "enabled", receiving: recv ? "enabled" : "disabled", records: recv ? [...records, { ...receiving(""), status: "not_started" }] : records };
+      s.domains.push(d);
+      await save(s);
+      return d;
+    },
+    async verifyDomain(id) {
+      check();
+      const s = await load();
+      const d = s.domains.find((x) => x.id === id);
+      if (!d) throw new ResendError(404, "not_found", "Domain not found");
+      const st = key.includes("slowdns") ? "pending" : "verified";
+      d.status = st;
+      d.records = d.records.map((r) => ({ ...r, status: st }));
+      await save(s);
     },
     async webhooks() { check(); return (await load()).webhooks; },
     async createWebhook(endpoint, events) {

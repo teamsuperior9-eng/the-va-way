@@ -3,6 +3,7 @@
 
 import type { BuyInputs, LeaseInputs } from "./deal-math";
 import type { CompanyProfile } from "./company-profile";
+import type { FbPosting } from "./fb-posting";
 import type { AutomationSettings, ToSend, Workflow, WorkflowRun } from "./workflow-types";
 import type { DocEsign, DocSettings, DocSource } from "./esign-types";
 
@@ -31,8 +32,18 @@ export type Person = {
   textOptOut?: boolean;
   /** Owners: where they get mail, from public records (Leads › Find leads, Look up the owner). */
   mailingAddress?: string;
+  /**
+   * What automations may do for this person. on (default): Send steps and AI answers go by
+   * themselves. drafts: nothing goes by itself, everything waits in To send. no_texts: texts wait,
+   * emails go. off: automations skip them (no messages, no drafts); the team writes to them by hand.
+   */
+  autoMode?: AutoMode;
+  /** Members: written notice that their membership ends, newest last (membership-end.ts). */
+  notices?: EndNotice[];
   createdAt: ISO;
 };
+
+export type AutoMode = "on" | "drafts" | "no_texts" | "off";
 
 /** setup = the house is still launching, so the bed isn't open yet. */
 export type BedStatus = "filled" | "open" | "turnover" | "setup";
@@ -69,8 +80,14 @@ export type House = {
   zip?: string;
   /** The rental listing it came from (leads added by an earlier listing search). */
   listing?: { rentcastId: string; listedOn?: string; daysOnMarket?: number; contactKind?: "agent" | "office"; office?: string; sample?: boolean; /** No agent, office or broker was named on the listing and it isn't on the MLS. */ noAgent?: boolean };
+  /** Run homes: each month's rhythm (book-checks.ts RHYTHM), by yyyy-mm: what's done, and what was skipped and why. */
+  rhythm?: Record<string, { done?: Record<string, ISO>; skipped?: Record<string, { at: ISO; reason: string }> }>;
+  /** Cleaning (Chapter 6.3): the chore chart, supply fee, house lead and monthly list (cleaning.ts). */
+  cleaning?: import("./cleaning").HouseCleaning;
   /** Who owns it, from public records (saved by an earlier owner lookup). */
   ownerRecord?: { names: string[]; type?: "Individual" | "Organization"; mailing?: string; occupied?: boolean; checkedOn: string; sample?: boolean; /** The person record for the owner, when it isn't the lead's contact (an agent listed it). */ personId?: ID };
+  /** Plan & fund (house-plan.ts): market research, the tour video, furnishing, add-ons and funding. */
+  plan?: import("./house-plan").HousePlan;
   createdAt: ISO;
 };
 
@@ -118,7 +135,14 @@ export type Deal = {
   createdAt: ISO;
   savedAt: ISO;
   signedAt?: ISO;
+  /** The operating manual's checks for each step (book-checks.ts), ticked as they're done. */
+  checks?: Record<string, boolean>;
+  /** Steps moved past with items unfinished, and why. */
+  skips?: StepSkip[];
 };
+
+/** A step someone moved past with items still unfinished: which step, when, why, and what was left. */
+export type StepSkip = { step: number; at: ISO; reason: string; missing: string[] };
 
 /** text, email: sent from CoBunk or logged. listing-message: a message copied to paste into a listing site. */
 export type ActivityKind = "call" | "note" | "step" | "system" | "text" | "email" | "listing-message";
@@ -181,6 +205,8 @@ export type Launch = {
   createdAt: ISO;
   savedAt: ISO;
   openedAt?: ISO;
+  /** Steps moved past with items unfinished, and why. */
+  skips?: StepSkip[];
 };
 
 export type ApplicantSource = "referral" | "facebook" | "website" | "walk_in" | "other";
@@ -208,9 +234,35 @@ export type Placement = {
   createdAt: ISO;
   savedAt: ISO;
   movedInAt?: ISO;
+  /** The Member Application, as filled in through the company's link (member-application.ts). */
+  application?: PlacementApplication;
+  /** Steps moved past with items unfinished, and why. */
+  skips?: StepSkip[];
 };
 
-export type AgencyKind = "government" | "nonprofit" | "health" | "faith" | "jobs";
+/** A Member Application that came in through the link. Filler: a caseworker who filled it in for their client. */
+export type PlacementApplication = { id: ID; at: ISO; answers: import("../../functions/src/member-application").ApplicationAnswers; propertyName: string; propertyAddress: string; caseworker: import("../../functions/src/member-application").Filler | null };
+
+/** Written notice that a membership ends (membership-end.ts). by: who gave it. */
+export type EndNotice = {
+  id: ID;
+  houseId: ID;
+  bedId?: ID;
+  by: "member" | "company";
+  reason: string;
+  /** The day the notice was given. */
+  givenOn: string;
+  /** Days of notice it gave. */
+  days: number;
+  moveOutOn: string;
+  createdAt: ISO;
+  /** The move-out was started (the bed's turnover, the end of rent, the deposit deadline). */
+  movedOutAt?: ISO;
+  /** Taken back before the move-out. */
+  cancelledAt?: ISO;
+};
+
+export type AgencyKind ="government" | "nonprofit" | "health" | "faith" | "jobs";
 export type AgencyCall = "not_called" | "call_back" | "voicemail" | "talked" | "meeting" | "partner" | "not_now";
 
 /** A referral partner: an agency whose caseworkers send residents. */
@@ -258,21 +310,31 @@ export type Settings = {
   siteSearch?: SiteSearch;
   /** What members see in the member app. */
   memberApp: MemberAppSettings;
+  /** Ending a membership: days of notice from the Member Agreement. */
+  notice?: NoticeSettings;
   /** Automations & AI: pause everything, and how the AI writes drafts. */
   automations?: AutomationSettings;
   /** Documents › Settings: link expiry, reminders and how people sign (defaults in esign-types.ts). */
   docs?: DocSettings;
   /** Settings › Business setup: logo, names, address and contact details every document and message pulls from (company-profile.ts). */
   profile?: CompanyProfile;
+  /** Fill rooms › Post on Facebook: the company's groups, the posts and listings that went up, the pace (fb-posting.ts). */
+  fbPosting?: FbPosting;
+  /** Listing templates per platform (listing-templates.ts). Post on Facebook reads the Marketplace and groups ones. */
+  listingTemplates?: Partial<Record<import("./listing-templates").ListingPlatform, import("./listing-templates").ListingTemplate>>;
+  /** Money › Funding & goals: the quit-your-9-5 numbers (house-plan.ts). */
+  quit?: import("./house-plan").QuitInputs;
 };
 
 export type MemberAppSettings = { payHow: string };
+/** Ending a membership: the days of written notice your Member Agreement gives. Unset until you fill it in. */
+export type NoticeSettings = { days?: number };
 
 // ---------- Stage 3: run homes ----------
 
 export type RentPlanKind = "weekly" | "biweekly" | "monthly";
 export type Payer = "member" | "agency" | "payee" | "padsplit";
-export type PayMethod = "card" | "bank" | "autopay" | "cash" | "money_order" | "check" | "agency" | "padsplit" | "other";
+export type PayMethod = "card" | "bank" | "autopay" | "cash" | "square" | "cashapp" | "venmo" | "zelle" | "paypal" | "money_order" | "check" | "agency" | "padsplit" | "other";
 
 /**
  * Who pays rent for a bed and on what schedule. Weekly and every-two-weeks plans fall on a
@@ -294,6 +356,9 @@ export type RentAccount = {
   payer: Payer;
   agencyId?: ID;
   autopay: boolean;
+  /** How this member likes to pay (filled into rent emails), and a note for you, e.g. "Pays cash: meet at the ATM on the 1st". */
+  payBy?: PayMethod;
+  payNote?: string;
   createdAt: ISO;
 };
 
@@ -487,7 +552,8 @@ export type FileRecord = {
   check?: string;
 };
 
-export type Channel = "email" | "text" | "call" | "voicemail";
+/** app: sent by the member from the member app. */
+export type Channel = "email" | "text" | "call" | "voicemail" | "app";
 export type Message = {
   id: ID;
   orgId: ID;
@@ -500,6 +566,8 @@ export type Message = {
   houseId?: ID;
   dealId?: ID;
   placementId?: ID;
+  /** Sent from a template (a starter or Launch Pack message): its key, so an automation won't send the same one again. */
+  template?: string;
   read: boolean;
   /** Outbound: CoBunk sent it ("sent"), or you sent it yourself after CoBunk copied it. Inbound: you logged it, or it came in to the company's Twilio number ("received"). */
   via: "copied" | "logged" | "sent" | "received";
@@ -515,7 +583,8 @@ export type Message = {
   fromEmail?: string;
 };
 
-export type MoneySettings = { graceDays: number; lateFee: number; returnedFee: number };
+/** remindDays: how many days before rent is due the reminder goes out (5 when unset). landlordDays: the same for your rent to the landlord. */
+export type MoneySettings = { graceDays: number; lateFee: number; returnedFee: number; remindDays?: number; landlordDays?: number };
 
 export type AppState = {
   version: 4;

@@ -1,27 +1,32 @@
 "use client";
 
 // Documents › View: a sent document as it stands — each signer's progress, the pages with what's
-// been filled in, the audit trail and its fingerprint. Completed uploaded PDFs also get a signed
-// copy with an audit certificate page, made in the team's app (useSignedPdfs) and kept with the
-// company's files.
+// been filled in, the audit trail and its fingerprint. Completed documents also get a signed copy
+// with an audit certificate page, kept with the company's files and emailed to each signer. With
+// accounts on, the server does that the moment the last person signs (functions/src/esign.ts);
+// an open team app only steps in if the server hasn't after a few minutes (useSignedPdfs).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { fileUrl, saveFile } from "@/lib/files";
 import { storagePath } from "@/lib/attach";
 import { uid } from "@/lib/ops";
-import { auditTrail, brandOf, layoutFor, plainBrand, signedText, stageOf, STAGE_LABEL } from "@/lib/esign";
-import { renderTextPdf, sha256Bytes, stampSignedPdf } from "@/lib/esign-pdf";
-import { fingerprint } from "@/lib/signing";
-import { ROLE_COLOR, ROLE_LABEL } from "@/lib/esign-types";
-import { recordSignedPdf } from "@/lib/ops-docs";
+import Link from "next/link";
+import { brandOf, stageOf, STAGE_LABEL } from "@/lib/esign";
+import { signingPdfPath } from "@/lib/esign-pdf";
+import { completedAt, pdfDue, signedName, signedPdf } from "@/lib/esign-copy";
+import { newToken } from "@/lib/signing";
+import { recordCopies, recordSignedPdf, setCopyKey } from "@/lib/ops-docs";
+import { copiesDue, copyLink, copyMessage, copyRecipients } from "@/lib/doc-flow";
+import { useMail } from "@/lib/mail";
 import { dayString } from "@/lib/ops";
 import type { AppState, Doc } from "@/lib/types";
 import { Modal } from "./Modal";
 import { PagesView, usePageBgs } from "./DocPages";
 import { PAGE_PRINT_CSS } from "./DocPage";
+import { AuditTimeline, DocTrack } from "./DocStatus";
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+const origin = () => (typeof window === "undefined" ? "" : window.location.origin);
 
 const PRINT_CSS = `@media print {
   body * { visibility: hidden !important; }
@@ -33,53 +38,99 @@ ${PAGE_PRINT_CSS}`;
 /** Makes the signed PDF once everyone has signed (an uploaded PDF stamped, or a written document
  *  drawn page by page with its letterhead), then saves it with the files. */
 async function makeSignedPdf(state: AppState, d: Doc, mode: "local" | "cloud") {
-  const e = d.esign!;
-  const brand = e.brand ?? plainBrand(state.org.name);
-  const base = {
-    id: d.id, title: d.title, orgName: brand.legalName, fields: e.fields, signers: e.signers, events: e.events,
-    sentAt: e.events[0]?.at ?? d.createdAt, brand,
-  };
-  let out: Uint8Array;
-  if (e.pdf) {
-    const buf = new Uint8Array(await (await fetch(await fileUrl(mode, e.pdf.path))).arrayBuffer());
-    if ((await sha256Bytes(buf)) !== e.pdf.sha) throw new Error("The PDF that was sent no longer matches its fingerprint.");
-    out = await stampSignedPdf(buf, { ...base, sha: e.pdf.sha, pdfName: e.pdf.name, letterhead: !!e.pdfLetterhead });
-  } else {
-    const body = d.body ?? "";
-    if ((await fingerprint(signedText(body, e.fields, e.pages))) !== d.hash) throw new Error("The document's text no longer matches its fingerprint.");
-    const roles = e.roles ?? e.signers.map((x) => x.role);
-    const pages = await renderTextPdf(layoutFor(body, roles, brand.legalName), brand, d.title, e.pages);
-    out = await stampSignedPdf(pages, { ...base, sha: d.hash!, written: true });
-  }
-  const sha = await sha256Bytes(out);
+  const { bytes: out, sha } = await signedPdf(state, d, async (path) => new Uint8Array(await (await fetch(await fileUrl(mode, path))).arrayBuffer()));
   const id = uid("file");
-  const name = `${d.title} (signed).pdf`;
+  const name = signedName(d);
   const path = storagePath(state.org.id, "team", id, name);
   const blob = new Blob([out as BlobPart], { type: "application/pdf" });
   await saveFile(mode, path, blob);
-  return { upload: { id, name, kind: "Signed", path, type: "application/pdf", size: blob.size, access: "team" as const, houseId: d.houseId, personId: d.personId }, sha };
+  // The signers' copy: readable with its long random key, which goes in their copy link.
+  const copyKey = await saveSignersCopy(state.org.id, blob, mode).catch(() => undefined);
+  return { upload: { id, name, kind: "Signed", path, type: "application/pdf", size: blob.size, access: "team" as const, houseId: d.houseId, personId: d.personId }, sha, copyKey };
 }
 
-/** While Documents is open: makes the signed copy of each fully signed uploaded PDF, once. */
+/** Saves a copy of the signed PDF where the signers' copy links can open it (signingFiles/…, like a sent PDF). */
+async function saveSignersCopy(orgId: string, blob: Blob, mode: "local" | "cloud"): Promise<string> {
+  const key = newToken();
+  await saveFile(mode, signingPdfPath(orgId, key), blob);
+  return key;
+}
+
+/** Emails each signer the link to their signed copy, and notes it on the document. Once. */
+export function useSendCopies() {
+  const { state, act, mode } = useStore();
+  const mail = useMail();
+  return async (d: Doc) => {
+    const e = d.esign;
+    if (!e?.signedFile || e.copies) return;
+    let key = e.signedFile.copyKey;
+    if (!key) {
+      // Signed before copies were emailed: make the signers' copy from the saved PDF first.
+      const blob = await (await fetch(await fileUrl(mode, e.signedFile.path))).blob();
+      key = await saveSignersCopy(state.org.id, new Blob([blob], { type: "application/pdf" }), mode);
+      const k = key;
+      act((s) => setCopyKey(s, d.id, k));
+    }
+    const to = copyRecipients(state, d);
+    // Marked first, so another open team app doesn't email them too.
+    act((s, now) => recordCopies(s, d.id, to.map((x) => x.signer.name), now));
+    for (const r of to) {
+      const p = state.people.find((x) => x.id === r.personId);
+      if (!p) continue;
+      const m = copyMessage(state, d, r.signer.name, copyLink(origin(), r.signer.token, key));
+      await mail.email(p, m.subject, m.text, { houseId: d.houseId, dealId: d.dealId, placementId: d.placementId }).catch((err: Error) => console.warn("Signed copy:", err.message));
+    }
+  };
+}
+
+/** How long the team app leaves a signed document to the server before doing it itself. */
+const SERVER_FIRST_MS = 4 * 60_000;
+const savedAt = (d: Doc) => d.esign?.events.filter((x) => /^Signed PDF saved/.test(x.what)).map((x) => x.at).pop() ?? "";
+const waited = (at: string, now: number) => !at || now - Date.parse(at) > SERVER_FIRST_MS;
+
+/** While Documents is open: makes the signed copy of each fully signed document and emails it, once.
+ *  With accounts on that's the server's job, so only what it hasn't done after a few minutes. */
 export function useSignedPdfs() {
   const { state, act, mode, billing } = useStore();
   const started = useRef(new Set<string>());
+  const sendCopies = useSendCopies();
+  const copying = useRef(new Set<string>());
   const [failed, setFailed] = useState<Record<string, string>>({});
-  const due = state.docs.filter((d) => d.esign && !d.esign.voidedAt && d.status === "signed" && !d.esign.signedFile && (d.esign.pdf || d.hash));
-  const key = due.map((d) => d.id).join(",");
+  const [now, setNow] = useState(() => Date.now());
+  const ours = (at: string) => mode === "local" || waited(at, now);
+  const due = state.docs.filter(pdfDue);
+  const key = due.filter((d) => ours(completedAt(d))).map((d) => d.id).join(",");
+  const waiting = mode === "cloud" && (due.length > 0 || state.docs.some(copiesDue));
   const writable = !!billing?.writable;
   useEffect(() => {
-    if (!writable) return;
+    if (!waiting) return;
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, [waiting]);
+  useEffect(() => {
+    if (!writable || !key) return;
     for (const d of state.docs.filter((x) => key.split(",").includes(x.id))) {
       if (started.current.has(d.id)) continue;
       started.current.add(d.id);
       makeSignedPdf(state, d, mode)
-        .then(({ upload, sha }) => act((s, now) => recordSignedPdf(s, d.id, upload, sha, now)))
+        .then(({ upload, sha, copyKey }) => act((s, now) => recordSignedPdf(s, d.id, upload, sha, now, copyKey)))
         .catch((e: Error) => setFailed((f) => ({ ...f, [d.id]: e.message || "The signed PDF couldn't be made." })));
     }
     // Runs when the list of documents waiting for a signed copy changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, writable]);
+  // Once the signed PDF and the signers' copy are saved: each signer gets theirs by email.
+  const copiesKey = state.docs.filter((d) => copiesDue(d) && ours(savedAt(d))).map((d) => d.id).join(",");
+  useEffect(() => {
+    if (!writable || !copiesKey) return;
+    for (const d of state.docs.filter((x) => copiesKey.split(",").includes(x.id))) {
+      if (copying.current.has(d.id)) continue;
+      copying.current.add(d.id);
+      sendCopies(d).catch((e: Error) => console.warn("Signed copies:", e.message));
+    }
+    // Runs when the list of documents due their copies changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [copiesKey, writable]);
   const retry = (id: string) => { started.current.delete(id); setFailed(({ [id]: _, ...rest }) => { void _; return rest; }); };
   return { failed, retry };
 }
@@ -92,9 +143,8 @@ export function DocViewer({ doc, onClose, failed, onRetry }: { doc: Doc; onClose
   const stage = stageOf(d, today);
   const pdfPath = e?.pdf?.path;
   const pdf = useMemo(() => (pdfPath ? { key: `${mode}:${pdfPath}`, load: async () => (await fetch(await fileUrl(mode, pdfPath))).arrayBuffer() } : null), [pdfPath, mode]);
-  const { bgs, error } = usePageBgs(d.body ?? "", e?.pages ?? 1, pdf, { brand: e?.brand ?? brandOf(state), title: d.title, roles: e ? e.roles ?? e.signers.map((x) => x.role) : [], pdfLetterhead: e?.pdfLetterhead });
+  const { bgs, error } = usePageBgs(d.body ?? "", e?.pages ?? 1, pdf, { brand: e?.brand ?? brandOf(state), title: d.title, roles: e ? e.roles ?? e.signers.map((x) => x.role) : [], pdfLetterhead: e?.pdfLetterhead, noLetterhead: e?.noLetterhead });
   const [downloading, setDownloading] = useState(false);
-  const trail = auditTrail(d);
 
   const download = async () => {
     if (!e?.signedFile) return;
@@ -126,18 +176,9 @@ export function DocViewer({ doc, onClose, failed, onRetry }: { doc: Doc; onClose
       </div>
       {failed ? <p role="alert" className="text-[13px] font-semibold text-[#b42318] print:hidden">{failed}</p> : null}
 
-      {e ? (
-        <ol className="grid gap-2 sm:grid-cols-2 print:hidden">
-          {e.signers.map((sg) => (
-            <li key={sg.id} className="flex items-start gap-2 rounded-[12px] border border-[var(--line)] p-2.5 text-[13.5px]">
-              <span className="mt-1 h-3 w-3 flex-none rounded-full" style={{ background: ROLE_COLOR[sg.role] }} />
-              <span className="min-w-0 flex-1"><b>{e.inOrder ? `${sg.order}. ` : ""}{sg.name}</b> <span className="muted">· {ROLE_LABEL[sg.role]}</span>
-                <span className="muted block text-[12.5px]">{sg.signedAt ? `Signed ${when(sg.signedAt)}` : sg.declinedAt ? `Declined ${when(sg.declinedAt)}${sg.declineReason ? `: “${sg.declineReason}”` : ""}` : sg.openedAt ? `Opened ${when(sg.openedAt)}, not signed` : "Not opened yet"}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      ) : null}
+      <div className="print:hidden"><DocTrack d={d} /></div>
+      {e && stage === "completed" && e.signedFile && !e.copies ? <CopiesButton d={d} /> : null}
+      <Link className="faint self-start text-[12.5px] font-semibold underline print:hidden" href={`/documents/${d.id}`}>Open its own page</Link>
 
       <div className="esign-print flex flex-col gap-5">
         {e ? (
@@ -147,16 +188,21 @@ export function DocViewer({ doc, onClose, failed, onRetry }: { doc: Doc; onClose
         ) : (
           <section className="whitespace-pre-wrap rounded-[12px] border border-[var(--line)] p-4 text-[14px] leading-[1.6]">{d.body ?? "This document was sent on paper. Its signed copy is with the house's files."}</section>
         )}
-        <section className="flex flex-col gap-2 print:break-before-page" aria-label="Audit trail">
-          <h3>Audit trail</h3>
-          <table className="tbl text-[13px]">
-            <thead><tr><th>When</th><th>What</th><th>Who</th></tr></thead>
-            <tbody>{trail.map((t, i) => <tr key={i}><td className="whitespace-nowrap">{when(t.at)}</td><td>{t.what}</td><td>{t.who ?? ""}</td></tr>)}</tbody>
-          </table>
-          {d.hash ? <p className="faint break-all text-[11.5px]">Document fingerprint (SHA-256): {d.hash}{e?.pdf ? ` · original PDF: ${e.pdf.sha}` : ""}{e?.signedFile ? ` · signed PDF: ${e.signedFile.sha}` : ""}</p> : null}
-          <p className="faint text-[12px]">Signers&apos; times are the signing server&apos;s clock. Each signer agreed to sign electronically.</p>
-        </section>
+        <div className="print:break-before-page"><AuditTimeline d={d} /></div>
       </div>
     </Modal>
+  );
+}
+
+/** Emails the signed copies by hand: a document signed before copies went out by themselves. */
+export function CopiesButton({ d }: { d: Doc }) {
+  const send = useSendCopies();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-2 print:hidden">
+      <button className="btn sm pri" disabled={busy} onClick={async () => { setBusy(true); setError(null); try { await send(d); } catch (e) { setError((e as Error).message || "That didn't send. Try again."); } finally { setBusy(false); } }}>{busy ? "Sending…" : "Email everyone their signed copy"}</button>
+      {error ? <span role="alert" className="text-[13px] font-semibold text-[#b42318]">{error}</span> : null}
+    </div>
   );
 }

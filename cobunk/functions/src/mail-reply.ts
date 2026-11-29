@@ -1,7 +1,7 @@
 // Writing email from CoBunk, like Cycle Leads' composer: a new email (Compose), Reply, Reply all and
 // Forward, sent from the company's own mailbox through its own Resend key when a person presses
 // Send (mail-model.ts has the whole picture). Exported from index.ts.
-// Nothing here runs on its own: no automatic emails, no schedule, at most MAIL_LIMITS.to people per press.
+// A person presses Send, or an automation sends one email to one person (sendAutomatic, from automations.ts).
 //
 // The server builds everything that matters from what it stored: In-Reply-To and References (the
 // Message-ID of the email being answered), the quoted earlier email, the subject of a reply, and
@@ -24,6 +24,8 @@ type Rec = Record<string, unknown>;
 const okRequest = (x: unknown): x is string => typeof x === "string" && /^[A-Za-z0-9-]{8,64}$/.test(x);
 
 type Send = {
+  /** An automation sending, not a person: who it's from, for the record. */
+  system?: string;
   orgId: unknown; uid: string | undefined; mode: ComposeMode; threadId?: unknown; mailboxId?: unknown; requestId: unknown;
   text: unknown; subject?: unknown; to?: unknown; cc?: unknown; bcc?: unknown;
 };
@@ -31,7 +33,7 @@ type Send = {
 const list = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string").slice(0, 50) : typeof x === "string" ? [x] : []);
 
 async function sendOne(s: Send): Promise<{ id: string; threadId: string; status: string; emailId?: string }> {
-  const me = await member(s.orgId, s.uid);
+  const me = s.system ? { name: s.system, email: "", uid: "automation" } : await member(s.orgId, s.uid);
   const org = s.orgId as string;
   if (!COMPOSE_MODES.includes(s.mode)) throw new HttpsError("invalid-argument", "Reply, reply all, forward or a new email?");
   if (!okRequest(s.requestId)) throw new HttpsError("invalid-argument", "Try again.");
@@ -123,6 +125,14 @@ async function sendOne(s: Send): Promise<{ id: string; threadId: string; status:
   }
   logger.info("Email sent", { orgId: org, threadId, mode: s.mode });
   return { id: outRef.id, threadId, status: "sending", emailId };
+}
+
+/**
+ * An email an automation sends from the company's default mailbox: a new conversation, or a reply
+ * in `threadId`. `key` makes a retry send once. Throws an HttpsError with the reason when it can't go.
+ */
+export function sendAutomatic(orgId: string, e: { key: string; to: string; subject: string; text: string; threadId?: string; by: string }) {
+  return sendOne({ system: e.by, orgId, uid: undefined, mode: e.threadId ? "reply" : "new", threadId: e.threadId, requestId: e.key, text: e.text, subject: e.subject, to: [e.to] });
 }
 
 /** A new email, a reply, a reply to everyone, or a forward. */

@@ -4,7 +4,7 @@
 import type { AppState, Bill, Deposit, Doc, FileRecord, House, Loan, Message, Payment, PayMethod, Person, Policy, RentAccount, Repair, SafetyLog, Task, Turnover, Vendor } from "./types";
 import { dueDates } from "./money";
 import { planAmount } from "./placement-steps";
-import { signedRulesDoc } from "./seed-docs";
+import { sampleCleaning } from "./cleaning";
 
 type Base = Pick<AppState, "people" | "houses" | "org">;
 type Run = Pick<AppState, "accounts" | "payments" | "bills" | "deposits" | "loans" | "repairs" | "vendors" | "turnovers" | "safety" | "policies" | "incidents" | "docs" | "files" | "messages"> & { tasks: Task[] };
@@ -148,17 +148,20 @@ export function runSeed(base: Base): Run {
   for (const p of people) if (p.roles.includes("member")) p.rentersInsurance = k++ % 5 < 3;
   const andre = people.find((p) => p.id === "p-elm-1b");
   if (andre) andre.textOk = true;
+  // Cleaning at Elm (Chapter 6.3): the chore chart, the supply fee and Calvin as house lead.
+  house("elm").cleaning = sampleCleaning();
+  const calvin = people.find((p) => p.id === "p-elm-2a");
+  if (calvin && !calvin.phone) calvin.phone = "(555) 015-2210";
 
   // ---------- documents and files ----------
   const docs: Doc[] = [
     { id: "doc-cedar-app", orgId: org, template: "application", title: "Business rental application", personId: "p-paul", houseId: "cedar", dealId: "d-cedar", status: "opened", sentOn: "2026-11-24", createdAt: at("2026-11-24") },
-    { id: "doc-derrick", orgId: org, template: "membership", title: "Membership agreement + house rules", personId: "p-derrick", houseId: "pine", placementId: "pl-derrick", status: "sent", sentOn: "2026-11-25", createdAt: at("2026-11-25") },
+    { id: "doc-derrick", orgId: org, template: "lp-11", title: "Member Agreement", personId: "p-derrick", houseId: "pine", placementId: "pl-derrick", status: "sent", sentOn: "2026-11-25", createdAt: at("2026-11-25") },
     { id: "doc-tanya-consent", orgId: org, template: "consent", title: "Background check consent", personId: "p-tanya", placementId: "pl-tanya", status: "signed", sentOn: "2026-11-23", signedOn: "2026-11-23", createdAt: at("2026-11-23") },
     { id: "doc-pine-lease", orgId: org, template: "lease", title: "Company lease", personId: "p-gloria", houseId: "pine", dealId: "d-pine", status: "signed_both", sentOn: "2026-11-12", signedOn: "2026-11-14", createdAt: at("2026-11-12") },
     { id: "doc-pine-perm", orgId: org, template: "permission", title: "Permission to rent by the room", personId: "p-gloria", houseId: "pine", dealId: "d-pine", status: "signed", sentOn: "2026-11-12", signedOn: "2026-11-14", createdAt: at("2026-11-12") },
     { id: "doc-elm-lease", orgId: org, template: "lease", title: "Company lease", personId: "p-harold", houseId: "elm", status: "signed_both", sentOn: "2025-09-08", signedOn: "2025-09-10", createdAt: at("2025-09-08") },
   ];
-  if (andre) docs.splice(2, 0, signedRulesDoc(org, andre, "elm"));
   const fileSet: [string, string[]][] = [
     ["pine", ["Company lease (signed)", "Permission to rent by the room (signed)", "Insurance certificate · RR-20817", "City occupancy rules"]],
     ["elm", ["Company lease (signed)", "Move-in photos · 8 beds", "Move-out inspection · bed 4B", "Smoke alarm test log", "Utility account setup"]],

@@ -8,6 +8,7 @@ import { addApplicant } from "@/lib/ops-fill";
 import { PLACEMENT_STEPS, SOURCE_APPLICANT, bedName, placementLabel } from "@/lib/placement-steps";
 import type { ApplicantSource, Placement } from "@/lib/types";
 import { ago, Empty, fmtDate, TextField, useToast } from "@/components/ui";
+import { ApplicationLink } from "@/components/ApplicationLink";
 
 type F = "all" | "new" | "docs" | "screening" | "approved" | "closed";
 const FILTERS: { key: F; label: string; test: (p: Placement) => boolean }[] = [
@@ -42,6 +43,9 @@ export default function WaitlistPage() {
       </div>
 
       {adding ? <AddApplicant onDone={() => setAdding(false)} /> : null}
+
+      <ApplicationLink />
+
 
       <nav className="flex flex-wrap gap-2" aria-label="Filter applicants">
         {FILTERS.map((x) => {

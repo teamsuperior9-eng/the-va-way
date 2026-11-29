@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { addDays, dayString, updateHouse } from "@/lib/ops";
-import { WEEKDAY, WEEKDAY_SHORT, daysBetween, dueDates, lateRows, nextDue, rentRows } from "@/lib/money";
-import { changePlan } from "@/lib/ops-run";
+import { MEMBER_METHODS, METHOD_LABEL, WEEKDAY, WEEKDAY_SHORT, daysBetween, dueDates, landlordDays, lateRows, nextDue, remindDays, rentRows } from "@/lib/money";
+import { changePlan, updateAccount } from "@/lib/ops-run";
 import { updateSettings } from "@/lib/ops-fill";
 import { DEFAULT_DUE, RENT_PLAN_LABEL, planAmount } from "@/lib/placement-steps";
-import type { RentAccount, RentPlanKind } from "@/lib/types";
+import type { PayMethod, RentAccount, RentPlanKind } from "@/lib/types";
 import { NumberField, Stat, fmtDate, money, useToast } from "@/components/ui";
 
 const PLANS: RentPlanKind[] = ["weekly", "biweekly", "monthly"];
@@ -44,7 +44,9 @@ export default function RentPlans() {
         <PlanBuilder onSaved={toast.show} />
         <section className="card flex flex-col gap-3">
           <h3>Rules for every plan</h3>
-          <NumberField label="Grace period" suffix="days" value={state.settings.money.graceDays} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, graceDays: Math.max(0, Math.min(10, Math.round(n))) } })))} hint="Rent counts as late after this. Reminders: the day before and the day it's due." />
+          <NumberField label="Grace period" suffix="days" value={state.settings.money.graceDays} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, graceDays: Math.max(0, Math.min(10, Math.round(n))) } })))} hint="Rent counts as late after this." />
+          <NumberField label="Rent reminder" suffix="days before" value={remindDays(state)} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, remindDays: Math.max(1, Math.min(14, Math.round(n))) } })))} hint="When the Rent reminder workflow emails each member. 5 to 7 days gives them time to plan." />
+          <NumberField label="Landlord rent reminder" suffix="days before" value={landlordDays(state)} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, landlordDays: Math.max(1, Math.min(14, Math.round(n))) } })))} hint="When the Landlord rent reminder puts a task on Today to pay each landlord's rent in full, before it's due. Turn it on in Automations." />
           <NumberField label="Late fee" prefix="$" value={state.settings.money.lateFee} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, lateFee: Math.max(0, n) } })))} hint="Many states cap late fees. Check yours before you set it." />
           <NumberField label="Returned payment fee" prefix="$" value={state.settings.money.returnedFee} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, returnedFee: Math.max(0, n) } })))} />
           <div className="rounded-[14px] bg-[#f4f8f6] p-3 text-[13.5px]"><b className="block">First payment: pro-rated</b>From move-in day to the first regular due date, so nobody pays twice.</div>
@@ -59,7 +61,7 @@ export default function RentPlans() {
         </div>
         <div className="overflow-x-auto">
           <table className="tbl">
-            <thead><tr><th>Member</th><th>Room</th><th>Plan</th><th>Amount</th><th>Next due</th><th>Status</th></tr></thead>
+            <thead><tr><th>Member</th><th>Room</th><th>Plan</th><th>Amount</th><th>Next due</th><th>Pays by</th><th>Status</th></tr></thead>
             <tbody>
               {people.sort((a, b) => (a.plan === "monthly" ? 1 : 0) - (b.plan === "monthly" ? 1 : 0) || (nextDue(a, today)[0] ?? "").localeCompare(nextDue(b, today)[0] ?? "")).map((a) => (
                 <MemberPlan key={a.id} a={a} late={late.find((r) => r.account?.id === a.id)?.due} onChange={(plan) => {
@@ -79,7 +81,8 @@ export default function RentPlans() {
 }
 
 function MemberPlan({ a, late, onChange }: { a: RentAccount; late?: string; onChange: (p: RentPlanKind) => void }) {
-  const { state } = useStore();
+  const { state, act } = useStore();
+  const [note, setNote] = useState(a.payNote ?? "");
   const today = dayString(new Date());
   const p = state.people.find((x) => x.id === a.personId);
   const h = state.houses.find((x) => x.id === a.houseId);
@@ -97,6 +100,13 @@ function MemberPlan({ a, late, onChange }: { a: RentAccount; late?: string; onCh
       </td>
       <td className="font-semibold">{money(a.amount)}</td>
       <td className="text-[13.5px]">{next ? fmtDate(next, { weekday: "short", month: "short", day: "numeric" }) : "—"}</td>
+      <td className="min-w-[190px]">
+        <select className="input !min-h-[34px] !py-1 text-[13px]" value={a.payBy ?? ""} onChange={(e) => act((s) => updateAccount(s, a.id, { payBy: (e.target.value || undefined) as PayMethod | undefined }))} aria-label={`How ${p?.name ?? "this member"} pays`}>
+          <option value="">Not set</option>
+          {MEMBER_METHODS.map((k) => <option key={k} value={k}>{METHOD_LABEL[k]}</option>)}
+        </select>
+        <input className="input mt-1 !min-h-[32px] !py-1 text-[12.5px]" placeholder="Note, e.g. pays cash: ATM on the 1st" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => { if (note.trim() !== (a.payNote ?? "")) act((s) => updateAccount(s, a.id, { payNote: note.trim() || undefined })); }} aria-label={`Payment note for ${p?.name ?? "this member"}`} />
+      </td>
       <td>{status}</td>
     </tr>
   );

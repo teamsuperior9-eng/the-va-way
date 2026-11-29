@@ -66,7 +66,7 @@ export const LP_NOTES: Record<string, string> = {
   "32": "Check the wording before you use it: it has a blanket criminal-record ban, turns down support animals, describes residents by veteran status, and makes VA claims. Rewrite those parts first.",
   "34-1": "Its sample rows look like real people. Clear them before you use it.",
   "39-1": "Have a lawyer check the towing terms for your state.",
-  "42-2": "A list of VA offices from the course. Don't say or suggest your homes are approved by, or part of, the VA.",
+  "42-2": "A list of VA medical foster home offices. Don't say or suggest your homes are approved by, or part of, the VA.",
   "43": "Every applicant gets the same written screening. Don't decide by gut feel.",
   "46": "Write to an owner once, and stop if they say no.",
   "47": "Have a lawyer review it. The landlord letter still names the author's organization: put yours in.",
@@ -107,7 +107,11 @@ export const LP_BRACKETS: Record<string, string> = {
   "rent amount": "rent_amount",
   "move-in date": "move_in_date",
   "application link": "application_link",
+  "cashapp/venmo/link": "pay_via",
+  "insert payment method": "pay_via",
+  "insert payment details or link": "pay_via",
   "link to application": "application_link",
+  "insert google drive or dropbox link here": "tour_link",
 };
 
 /** Swaps the [placeholders] CoBunk knows for values; the rest stay in brackets. */

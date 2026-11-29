@@ -11,6 +11,7 @@ import { httpsCallable } from "firebase/functions";
 import { useAccount } from "./cloud/auth";
 import { firebase } from "./cloud/firebase";
 import { useStore } from "./store";
+import { appOrigin, isNativeApp } from "./native-app";
 
 /** What the app shows about a company's Stripe account (see functions/src/stripe.ts). */
 export type StripeStatus = {
@@ -98,7 +99,8 @@ export function sampleOnline(): StripeStatus | null {
 /** A member pays online (accounts mode): returns where to go, Stripe Checkout or back to Rent. */
 export async function startRentPayment(orgId: string, today: string): Promise<{ url: string; test?: boolean; amount: number }> {
   try {
-    const r = await httpsCallable<{ orgId: string; origin: string; today: string }, { url: string; test?: boolean; amount: number }>(firebase().functions, "payRent")({ orgId, origin: window.location.origin, today });
+    // From the iPhone / Android app: the public address, and Stripe hands the member back to the app.
+    const r = await httpsCallable<{ orgId: string; origin: string; today: string; app: boolean }, { url: string; test?: boolean; amount: number }>(firebase().functions, "payRent")({ orgId, origin: appOrigin(), today, app: isNativeApp() });
     return r.data;
   } catch (e) {
     throw new Error(friendly(e));

@@ -66,7 +66,10 @@ export function textWidth(text: string, size: number, bold = false, tracking = 0
 
 // ---------- the laid-out page ----------
 
-export type Run = { x: number; y: number; w: number; text: string; size: number; bold?: boolean; accent?: boolean; grey?: boolean; tracking?: number; center?: boolean };
+/** `line`: the line of the text (0-based, after "
+" becomes "
+") a run was set from, so the editor can open it. */
+export type Run = { x: number; y: number; w: number; text: string; size: number; bold?: boolean; accent?: boolean; grey?: boolean; tracking?: number; center?: boolean; line?: number };
 /** A line drawn on the page: a blank to write on, the title rule, or a signature line. */
 export type Rule = { x: number; y: number; w: number; kind: "blank" | "accent" | "sign" | "table" | "box" };
 export type LaidPage = { runs: Run[]; rules: Rule[] };
@@ -81,11 +84,11 @@ export type Layout = { pages: LaidPage[]; slots: Slot[]; parties: Party[] };
 
 type Token = { kind: "word"; text: string; bold: boolean } | { kind: "blank" } | { kind: "box" };
 type Block =
-  | { k: "title"; text: string }
-  | { k: "heading"; text: string }
-  | { k: "para"; text: string; marker?: string }
-  | { k: "grid"; rows: { label: string; value: string }[] }
-  | { k: "table"; rows: string[][] }
+  | { k: "title"; text: string; line: number }
+  | { k: "heading"; text: string; line: number }
+  | { k: "para"; text: string; marker?: string; line: number }
+  | { k: "grid"; rows: { label: string; value: string; line: number }[] }
+  | { k: "table"; rows: string[][]; lines: number[] }
   | { k: "gap" };
 
 const letters = (s: string) => s.replace(/\{[a-z_]+\}/g, "").replace(/[^A-Za-z]/g, "");
@@ -148,40 +151,40 @@ function parse(body: string): { blocks: Block[]; signoff: string[] } {
     }
     const md = t.match(/^(#{1,3})\s+(.*)$/);
     if (md) {
-      if (md[1] === "#" && !titled) { titled = true; blocks.push({ k: "title", text: md[2] }); } else blocks.push({ k: "heading", text: md[2] });
+      if (md[1] === "#" && !titled) { titled = true; blocks.push({ k: "title", text: md[2], line: i }); } else blocks.push({ k: "heading", text: md[2], line: i });
       continue;
     }
     if (!titled && !blocks.some((b) => b.k !== "gap")) {
-      if (t.length <= 90 && !endsSentence(t) && !BLANK_RE.test(t)) { titled = true; blocks.push({ k: "title", text: t }); continue; }
+      if (t.length <= 90 && !endsSentence(t) && !BLANK_RE.test(t)) { titled = true; blocks.push({ k: "title", text: t, line: i }); continue; }
     }
     titled = true;
     if (t.startsWith("|") && t.endsWith("|")) {
       const cells = t.slice(1, -1).split("|").map((c) => c.trim());
       if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
       const last = blocks[blocks.length - 1];
-      if (last?.k === "table") last.rows.push(cells); else blocks.push({ k: "table", rows: [cells] });
+      if (last?.k === "table") { last.rows.push(cells); last.lines.push(i); } else blocks.push({ k: "table", rows: [cells], lines: [i] });
       continue;
     }
-    if (isCaps(t) && t.length <= 60 && !BLANK_RE.test(t) && !t.includes(":")) { blocks.push({ k: "heading", text: t }); continue; }
+    if (isCaps(t) && t.length <= 60 && !BLANK_RE.test(t) && !t.includes(":")) { blocks.push({ k: "heading", text: t, line: i }); continue; }
     // Clause numbers: "1.", "a.", "a.)", and sub-clauses "i.", "ii.", "1)" (set in one more step).
     const num = t.match(/^(\d{1,2}[.)]|[a-z]{1,2}\.\)|[ivx]{1,4}\.|[a-z][.)])\s+(.*)$/);
     if (num && num[1].match(/^\d/) && num[2].length <= 40 && !endsSentence(num[2]) && !BLANK_RE.test(num[2]) && nextReal(i) && !/^\d{1,2}[.)]\s/.test(nextReal(i))) {
-      blocks.push({ k: "heading", text: t });
+      blocks.push({ k: "heading", text: t, line: i });
       continue;
     }
-    if (num) { blocks.push({ k: "para", text: num[2], marker: num[1] }); continue; }
+    if (num) { blocks.push({ k: "para", text: num[2], marker: num[1], line: i }); continue; }
     const bul = t.match(/^[•\-*]\s+(.*)$/);
-    if (bul) { blocks.push({ k: "para", text: bul[1], marker: "•" }); continue; }
+    if (bul) { blocks.push({ k: "para", text: bul[1], marker: "•", line: i }); continue; }
     const box = t.match(/^\[ \]\s+(.*)$/);
-    if (box) { blocks.push({ k: "para", text: box[1], marker: "[ ]" }); continue; }
+    if (box) { blocks.push({ k: "para", text: box[1], marker: "[ ]", line: i }); continue; }
     const lab = labelLine(t);
     if (lab) {
       const last = blocks[blocks.length - 1];
-      const row = { label: lab[1], value: lab[2] };
+      const row = { label: lab[1], value: lab[2], line: i };
       if (last?.k === "grid") last.rows.push(row); else blocks.push({ k: "grid", rows: [row] });
       continue;
     }
-    blocks.push({ k: "para", text: t });
+    blocks.push({ k: "para", text: t, line: i });
   }
   while (blocks.length && blocks[blocks.length - 1].k === "gap") blocks.pop();
   return { blocks, signoff };
@@ -249,14 +252,14 @@ function drawLine(pg: LaidPage, line: Token[], x: number, y: number, size: numbe
   flush();
 }
 
-function paragraph(p: Pager, text: string, x: number, width: number, marker?: string) {
+function paragraph(p: Pager, text: string, x: number, width: number, marker: string | undefined, src: number) {
   const lines = wrap(tokens(text), width - (marker ? HANG : 0), BODY_PT);
   lines.forEach((line, i) => {
     p.need(LEAD);
     const base = p.y + BODY_PT;
     if (i === 0 && marker === "[ ]") p.page.rules.push(boxAt(x, base));
-    else if (i === 0 && marker) p.page.runs.push({ x, y: base, w: textWidth(marker, BODY_PT), text: marker, size: BODY_PT });
-    drawLine(p.page, line, x + (marker ? HANG : 0), base, BODY_PT);
+    else if (i === 0 && marker) p.page.runs.push({ x, y: base, w: textWidth(marker, BODY_PT), text: marker, size: BODY_PT, line: src });
+    drawLine(p.page, line, x + (marker ? HANG : 0), base, BODY_PT, { line: src });
     p.y += LEAD;
   });
 }
@@ -310,7 +313,7 @@ export function layoutDoc(body: string, opts: LayoutOptions = {}): Layout {
       for (const line of lines) {
         const t = line.map((x) => (x.kind === "word" ? x.text : "")).join(" ");
         const w = textWidth(t, TITLE_PT, true, 1.2);
-        p.page.runs.push({ x: MARGIN + (CONTENT_W - w) / 2, y: p.y + TITLE_PT, w, text: t, size: TITLE_PT, bold: true, tracking: 1.2, center: true });
+        p.page.runs.push({ x: MARGIN + (CONTENT_W - w) / 2, y: p.y + TITLE_PT, w, text: t, size: TITLE_PT, bold: true, tracking: 1.2, center: true, line: b.line });
         p.y += TITLE_PT * 1.35;
       }
       p.page.rules.push({ x: MARGIN + CONTENT_W / 2 - 30, y: p.y + 4, w: 60, kind: "accent" });
@@ -322,7 +325,7 @@ export function layoutDoc(body: string, opts: LayoutOptions = {}): Layout {
       const lines = wrap(tokens(b.text), CONTENT_W, HEAD_PT);
       p.need(lines.length * (HEAD_PT * 1.4) + 4 + keep(next));
       for (const line of lines) {
-        drawLine(p.page, line.map((t) => (t.kind === "word" ? { ...t, bold: true } : t)), MARGIN, p.y + HEAD_PT, HEAD_PT, { accent: true });
+        drawLine(p.page, line.map((t) => (t.kind === "word" ? { ...t, bold: true } : t)), MARGIN, p.y + HEAD_PT, HEAD_PT, { accent: true, line: b.line });
         p.y += HEAD_PT * 1.4;
       }
       p.y += 4;
@@ -330,7 +333,7 @@ export function layoutDoc(body: string, opts: LayoutOptions = {}): Layout {
     }
     if (b.k === "para") {
       const sub = !!b.marker && (/^[ivx]{1,4}\.$/.test(b.marker) || /^\d\)$/.test(b.marker));
-      paragraph(p, b.text, MARGIN + (sub ? HANG : 0), CONTENT_W - (sub ? HANG : 0), b.marker);
+      paragraph(p, b.text, MARGIN + (sub ? HANG : 0), CONTENT_W - (sub ? HANG : 0), b.marker, b.line);
       continue;
     }
     if (b.k === "grid") {
@@ -343,9 +346,9 @@ export function layoutDoc(body: string, opts: LayoutOptions = {}): Layout {
         const n = Math.max(lines.length, labelLines.length);
         p.need(n * LEAD);
         const base = p.y + BODY_PT;
-        labelLines.forEach((l, j) => drawLine(p.page, l, MARGIN, base + j * LEAD, BODY_PT));
+        labelLines.forEach((l, j) => drawLine(p.page, l, MARGIN, base + j * LEAD, BODY_PT, { line: r.line }));
         if (onlyBlank) p.page.rules.push({ x: MARGIN + labelW, y: base + 2, w: valueW, kind: "blank" });
-        else lines.forEach((l, j) => drawLine(p.page, l, MARGIN + labelW, base + j * LEAD, BODY_PT));
+        else lines.forEach((l, j) => drawLine(p.page, l, MARGIN + labelW, base + j * LEAD, BODY_PT, { line: r.line }));
         p.y += n * LEAD;
       }
       continue;
@@ -361,7 +364,7 @@ export function layoutDoc(body: string, opts: LayoutOptions = {}): Layout {
         const h = hOf(k);
         if (k > 0) p.need(h);
         const top = p.y;
-        cells.forEach((lines, c) => lines.forEach((l, j) => drawLine(p.page, k === 0 ? l.map((t) => (t.kind === "word" ? { ...t, bold: true } : t)) : l, MARGIN + c * cw + 4, top + 3 + BODY_PT + j * LEAD, BODY_PT)));
+        cells.forEach((lines, c) => lines.forEach((l, j) => drawLine(p.page, k === 0 ? l.map((t) => (t.kind === "word" ? { ...t, bold: true } : t)) : l, MARGIN + c * cw + 4, top + 3 + BODY_PT + j * LEAD, BODY_PT, { line: b.lines[k] })));
         p.page.rules.push({ x: MARGIN, y: top + h, w: CONTENT_W, kind: "table" });
         p.y = top + h;
       });
