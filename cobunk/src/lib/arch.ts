@@ -98,7 +98,7 @@ export const MODULES: Record<ModuleKey, Module> = {
     tabs: [{ key: "grow", label: "Grow plan", href: "/grow" }],
     plan: ["Your income goal turned into houses and beds", "Startup cash needed per house", "A month-by-month plan from your real numbers"] },
   settings: { key: "settings", area: "settings", label: "Settings", purpose: "Setup guide, business setup, your team, the member app, integrations, alerts and your CoBunk plan", owner: "Owner", buildStage: 2,
-    tabs: [{ key: "guide", label: "Setup guide", href: "/settings" }, { key: "business", label: "Business setup", href: "/settings/business" }, { key: "team", label: "Team", href: "/settings/team" }, { key: "memberapp", label: "Member app", href: "/settings/member-app" }, { key: "alerts", label: "Alerts", href: "/settings/alerts" }, { key: "integrations", label: "Integrations", href: "/settings/integrations" }, { key: "billing", label: "Billing", href: "/settings/billing" }],
+    tabs: [{ key: "guide", label: "Setup guide", href: "/settings" }, { key: "business", label: "Business setup", href: "/settings/business" }, { key: "team", label: "Team", href: "/settings/team" }, { key: "memberapp", label: "Member app", href: "/settings/member-app" }, { key: "alerts", label: "Alerts", href: "/settings/alerts" }, { key: "integrations", label: "Integrations", href: "/settings/integrations" }, { key: "helper", label: "CoBunk helper", href: "/settings/helper" }, { key: "billing", label: "Billing", href: "/settings/billing" }],
     plan: ["Setup guide for new operators", "Business setup checklist", "Stripe, Twilio and email connections", "Alerts and reminders"] },
 };
 

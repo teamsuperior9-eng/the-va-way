@@ -3,7 +3,9 @@
 // Fill rooms › Post on Facebook: what to post today, done in a click each.
 //
 //   Your Page     CoBunk posts it through Meta when you press Post (functions/src/facebook.ts).
-//   Groups        the CoBunk helper fills in the group's post box; you press Post on Facebook.
+//   Groups        with a paired computer (Settings › CoBunk helper), "Approve and post" queues it and the helper
+//                 posts it itself, pressing Post, at its slow pace (functions/src/helper-fn.ts). Without one, the
+//                 helper in this Chrome fills in the group's post box and you press Post on Facebook.
 //   Marketplace   the helper fills in "Property for rent"; you press Publish. CoBunk reminds you to renew it,
 //                 and to mark it rented once the bed fills.
 // Without the helper, CoBunk copies the post and opens the group or Marketplace, and you paste it.
@@ -23,6 +25,9 @@ import {
   type Draft, type FbCaps, type FbGroup, type FbPostKind, type FbWhere, type TodayItem, type Topic,
 } from "@/lib/fb-posting";
 import { FbGroups } from "./FbGroups";
+import { useHelperOffice, waiting } from "@/lib/helper-office";
+import { Dot } from "@/components/helper/HelperSettings";
+import { HelperFacebook } from "@/components/helper/HelperFacebook";
 import { fmtDate, useToast } from "@/components/ui";
 
 const MARKETPLACE_CREATE = "https://www.facebook.com/marketplace/create/rental";
@@ -30,7 +35,7 @@ const MARKETPLACE_SELLING = "https://www.facebook.com/marketplace/you/selling";
 
 /** Jobs the helper is working on, by id, so its answers land on the right row. */
 type Pending = { key: string; where: "group" | "marketplace"; topic: Topic; group?: FbGroup; draft: Draft; photos: number };
-type RowState = { phase: "filling" | "waiting" | "ask" | "link"; note?: string; job?: Pending; publishId?: string };
+type RowState = { phase: "filling" | "waiting" | "ask" | "link" | "queued"; note?: string; job?: Pending; publishId?: string };
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
@@ -85,12 +90,27 @@ export function PostOnFacebook() {
   }, [act, record, toast]);
 
   const { helper, fill, resume, stop } = useFbHelper(onResult);
+  const office = useHelperOffice();
+  // A paired computer posts approved group posts itself.
+  const serverPosts = office.cloud && office.paired;
+  const queuedFor = (groupId?: string) => !!groupId && !!waiting(office.jobs, "post", (j) => j.payload.groupId === groupId);
 
   const startFill = async (key: string, where: "group" | "marketplace", topic: Topic, draft: Draft, group: FbGroup | undefined, withPhotos: boolean) => {
-    const block = fillBlock(state, where, new Date());
+    // The server keeps the pace for posts a paired computer makes; only a stop holds them here.
+    const block = where === "group" && serverPosts && !postingOf(state).halted ? null : fillBlock(state, where, new Date());
     if (block) { toast.show(block.reason); return; }
     const photos = withPhotos && (where === "marketplace" || group?.photos) ? housePhotos(state, draft.houseId ?? topic.houseId).slice(0, where === "group" ? 4 : 6) : [];
     const j: Pending = { key, where, topic, group, draft, photos: photos.length };
+    if (where === "group" && serverPosts && group) {
+      try {
+        await office.queue("post", { url: group.url, groupId: group.id, text: draft.text, photos: photos.map((f) => f.path!).filter(Boolean), topic: topic.kind, houseId: draft.houseId ?? topic.houseId, bedIds: draft.bedIds });
+        setRow(key, { phase: "queued", job: j });
+        toast.show(`Approved. The helper posts it in ${group.name} at its slow pace, and CoBunk records it when it's up.`);
+      } catch (e) {
+        toast.show((e as Error).message);
+      }
+      return;
+    }
     act((s, at) => noteFill(s, at));
     if (!helper.ready) {
       // No helper: copy it and open the place; the person pastes and posts.
@@ -113,8 +133,9 @@ export function PostOnFacebook() {
     fill({ id, kind: where, url: group?.url, text: draft.text, title: where === "marketplace" ? draft.title : undefined, price: draft.price, bathrooms: h?.bathrooms, images });
   };
 
-  const halted = p.halted;
-  const groupBlock = fillBlock(state, "group", now);
+  // Stopped here, or on CoBunk's server (a warning on a paired computer, or Stop in Settings › CoBunk helper).
+  const halted = p.halted ?? (office.cloud && office.state.halt ? { at: office.state.halt.at, reason: office.state.halt.reason } : undefined);
+  const groupBlock = serverPosts && !p.halted ? null : fillBlock(state, "group", now);
   const listBlock = fillBlock(state, "marketplace", now);
 
   return (
@@ -123,11 +144,11 @@ export function PostOnFacebook() {
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-bold text-[#8fb3b0]">Post on Facebook</div>
           <h2 className="mt-1 text-[26px] text-white">{plan.length ? `${plan.length} ${plan.length === 1 ? "thing" : "things"} to post today` : "Nothing to post today"}</h2>
-          <p className="mt-1 max-w-[70ch] text-[14px] text-[#bcd2cf]">Written from your real open rooms and checked for fair housing wording. Nothing goes up until you press Post.</p>
+          <p className="mt-1 max-w-[70ch] text-[14px] text-[#bcd2cf]">Written from your real open rooms and checked for fair housing wording. Nothing goes up until someone on your team presses Post, or Approve and post for the helper to post it.</p>
         </div>
         <ul className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#d7e4e3]" aria-label="Connections">
           <li>{page.status?.connected ? <>Page: {page.status.pageName}</> : <Link className="underline" href="/settings/integrations?section=facebook">Connect your Page</Link>}</li>
-          <li>{helper.ready ? <>Helper ready{helper.version ? ` (v${helper.version})` : ""}</> : <a className="underline" href="#fb-helper">Helper not installed: CoBunk copies and opens</a>}</li>
+          <li>{office.cloud ? <Link href="/settings/helper" className="hp-on-dark"><Dot {...office.dot} /></Link> : helper.ready ? <>Helper ready{helper.version ? ` (v${helper.version})` : ""}</> : <a className="underline" href="#fb-helper">Helper not installed: CoBunk copies and opens</a>}</li>
           <li>Groups today {postedToday(p, "group", now)} of {caps.groupsPerDay} · listings {postedToday(p, "marketplace", now)} of {caps.listingsPerDay}</li>
         </ul>
       </section>
@@ -135,7 +156,12 @@ export function PostOnFacebook() {
       {halted ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[#f3c9c4] bg-[#fdf1ef] p-3.5">
           <div className="min-w-0 flex-1 text-[13.5px]"><b className="text-[#9b2c1f]">Facebook posting is stopped.</b> {halted.reason} ({fmtDate(dayString(new Date(halted.at)))} at {timeOf(halted.at)}). Open Facebook yourself and check the account&apos;s notifications before you go on.</div>
-          <button className="btn sm pri" onClick={() => { act((s) => resumePosting(s)); resume(); toast.show("Resumed. CoBunk keeps the slow pace."); }}>Resume</button>
+          {office.cloud && office.role !== "owner" && office.state.halt ? <span className="faint text-[12.5px]">An owner can resume it.</span> : (
+            <button className="btn sm pri" onClick={async () => {
+              if (office.cloud && office.state.halt) { try { await office.office("resume"); } catch (e) { toast.show((e as Error).message); return; } }
+              act((s) => resumePosting(s)); resume(); toast.show("Resumed. CoBunk keeps the slow pace.");
+            }}>Resume</button>
+          )}
         </div>
       ) : (groupBlock || listBlock) && (groupBlock?.reason === listBlock?.reason) ? (
         <p className="rounded-[12px] border border-[var(--line)] bg-[#f7f9f8] px-3 py-2 text-[13px] font-semibold" role="status">{groupBlock!.reason}</p>
@@ -145,13 +171,14 @@ export function PostOnFacebook() {
         <section className="card flex flex-col gap-1" aria-labelledby="fb-today">
           <div className="flex flex-wrap items-center gap-2">
             <h3 id="fb-today" className="mr-auto">Today</h3>
-            {!halted ? <button className="btn sm ghost" onClick={() => { act((s, at) => haltPosting(s, "Stopped by you", at)); stop(); }}>Stop all Facebook posting</button> : null}
+            {!halted ? <button className="btn sm ghost" onClick={() => { act((s, at) => haltPosting(s, "Stopped by you", at)); stop(); if (office.cloud && office.paired) office.office("stop").catch(() => undefined); }}>Stop all Facebook posting</button> : null}
           </div>
           {plan.length ? (
             <ul className="flex flex-col divide-y divide-[#eef2f0]">
               {plan.map((it) => (
                 <TodayRow key={it.key} it={it} open={openKey === it.key} onToggle={() => setOpenKey((k) => (k === it.key ? null : it.key))} row={rows[it.key]} setRow={(r) => setRow(it.key, r)}
                   block={it.where === "group" ? groupBlock : it.where === "marketplace" && it.action === "list" ? listBlock : null} helperReady={helper.ready}
+                  serverPosts={serverPosts} queued={it.where === "group" && queuedFor(it.group.id)}
                   onFill={startFill} onRecord={record} onToast={toast.show} today={today} page={page} by={by} />
               ))}
             </ul>
@@ -167,6 +194,7 @@ export function PostOnFacebook() {
         </div>
       </div>
 
+      <HelperFacebook onToast={toast.show} />
       <Record today={today} />
       <HelperHelp ready={helper.ready} />
       {toast.node}
@@ -178,8 +206,9 @@ export function PostOnFacebook() {
 
 type PageApi = ReturnType<typeof useFbPage>;
 
-function TodayRow({ it, open, onToggle, row, setRow, block, helperReady, onFill, onRecord, onToast, today, page, by }: {
+function TodayRow({ it, open, onToggle, row, setRow, block, helperReady, serverPosts, queued, onFill, onRecord, onToast, today, page, by }: {
   it: TodayItem; open: boolean; onToggle: () => void; row?: RowState; setRow: (r: RowState | null) => void; block: { reason: string } | null; helperReady: boolean;
+  serverPosts: boolean; queued: boolean;
   onFill: (key: string, where: "group" | "marketplace", topic: Topic, draft: Draft, group: FbGroup | undefined, withPhotos: boolean) => void;
   onRecord: (j: Pending, status: "posted" | "pending", url?: string) => string; onToast: (m: string) => void; today: string; page: PageApi; by?: string;
 }) {
@@ -216,8 +245,11 @@ function TodayRow({ it, open, onToggle, row, setRow, block, helperReady, onFill,
           <div className="text-[14px] font-bold">{title}</div>
           <div className="muted text-[12.5px]">{it.topic.label} · {it.why}</div>
         </div>
-        {!row ? <button className={`btn sm ${open ? "" : "pri"}`} aria-expanded={open} onClick={onToggle}>{open ? "Close" : where === "page" ? "Write & post" : helperReady ? "Fill in on Facebook" : where === "group" ? "Copy & open group" : "Copy & open Marketplace"}</button> : null}
+        {queued && !row ? <span className="chip b">Approved: the helper posts it</span>
+          : !row ? <button className={`btn sm ${open ? "" : "pri"}`} aria-expanded={open} onClick={onToggle}>{open ? "Close" : where === "page" ? "Write & post" : where === "group" && serverPosts ? "Write & approve" : helperReady ? "Fill in on Facebook" : where === "group" ? "Copy & open group" : "Copy & open Marketplace"}</button> : null}
       </div>
+
+      {row?.phase === "queued" ? <p className="rounded-[10px] border border-[#c9dcf3] bg-[var(--blue-l)] px-3 py-2 text-[13px] font-semibold text-[var(--blue-ink)]" role="status">Approved. The helper opens the group in its own window, adds the photos and presses Post, at its slow pace. CoBunk records it when it&apos;s up. Follow it in <Link className="underline" href="/settings/helper">Settings › CoBunk helper</Link>.</p> : null}
 
       {row?.phase === "filling" ? <p className="rounded-[10px] bg-[#f7f9f8] px-3 py-2 text-[13px] font-semibold" role="status">The helper is opening Facebook in its own window and filling it in…</p> : null}
       {row?.phase === "waiting" ? (
@@ -245,7 +277,7 @@ function TodayRow({ it, open, onToggle, row, setRow, block, helperReady, onFill,
       ) : null}
 
       {open && !row ? (
-        <Composer it={it} where={where} group={group} today={today} block={block} helperReady={helperReady} page={page} by={by} onToast={onToast}
+        <Composer it={it} where={where} group={group} today={today} block={block} helperReady={helperReady} serverPosts={serverPosts} page={page} by={by} onToast={onToast}
           onDone={onToggle} onFill={(draft, withPhotos) => { onFill(it.key, where as "group" | "marketplace", it.topic, draft, group, withPhotos); onToggle(); }} />
       ) : null}
     </li>
@@ -254,8 +286,8 @@ function TodayRow({ it, open, onToggle, row, setRow, block, helperReady, onFill,
 
 // ---------- writing one post ----------
 
-function Composer({ it, where, group, today, block, helperReady, page, by, onToast, onDone, onFill, topicOverride }: {
-  it?: TodayItem; where: FbWhere; group?: FbGroup; today: string; block: { reason: string } | null; helperReady: boolean; page: PageApi; by?: string;
+function Composer({ it, where, group, today, block, helperReady, serverPosts = false, page, by, onToast, onDone, onFill, topicOverride }: {
+  it?: TodayItem; where: FbWhere; group?: FbGroup; today: string; block: { reason: string } | null; helperReady: boolean; serverPosts?: boolean; page: PageApi; by?: string;
   onToast: (m: string) => void; onDone: () => void; onFill?: (d: Draft, withPhotos: boolean) => void; topicOverride?: Topic;
 }) {
   const { state, act, mode } = useStore();
@@ -338,12 +370,13 @@ function Composer({ it, where, group, today, block, helperReady, page, by, onToa
             <button className="btn pri" disabled={!!busy || flags.length > 0 || !page.status?.connected} onClick={postOnPage}>{busy === "post" ? "Posting…" : "Post on your Page"}</button>
           ) : (
             <button className="btn pri" disabled={!!busy || flags.length > 0 || !!block} onClick={() => onFill?.(d, withPhotos && photoOk)}>
-              {helperReady ? "Fill in on Facebook" : where === "group" ? "Copy & open the group" : "Copy & open Marketplace"}
+              {where === "group" && serverPosts ? "Approve and post" : helperReady ? "Fill in on Facebook" : where === "group" ? "Copy & open the group" : "Copy & open Marketplace"}
             </button>
           )}
         </span>
       </div>
-      {where !== "page" ? <p className="faint text-[12px]">{helperReady ? `The helper fills it in in its own window. You press ${where === "group" ? "Post" : "Publish"} on Facebook.` : `CoBunk copies it and opens ${where === "group" ? "the group" : "Marketplace's rental form"}. You paste it and press ${where === "group" ? "Post" : "Publish"}.`}</p> : null}
+      {where === "group" && serverPosts ? <p className="faint text-[12px]">The helper posts this for you: it opens the group in its own window, adds the photos and the words, and presses Post. It waits 5 to 10 minutes between actions.</p>
+        : where !== "page" ? <p className="faint text-[12px]">{helperReady ? `The helper fills it in in its own window. You press ${where === "group" ? "Post" : "Publish"} on Facebook.` : `CoBunk copies it and opens ${where === "group" ? "the group" : "Marketplace's rental form"}. You paste it and press ${where === "group" ? "Post" : "Publish"}.`}</p> : null}
     </div>
   );
 }
@@ -445,13 +478,14 @@ function HelperHelp({ ready }: { ready: boolean }) {
     <details id="fb-helper" className="card text-[13.5px]" open={!ready ? undefined : false}>
       <summary className="cursor-pointer font-bold">{ready ? "The CoBunk helper is installed" : "Add the CoBunk helper to Chrome"}</summary>
       <div className="muted mt-2 flex flex-col gap-2">
-        <p>Facebook doesn&apos;t let any app post in groups or list on Marketplace. The CoBunk helper is a small Chrome extension that does the typing: it opens the group or Marketplace&apos;s rental form in its own window and fills in the post and photos. You read it and press Post or Publish yourself.</p>
-        <p>It never presses Post, Publish, Join or Send, never reads your messages, and never sees your password. It fills in one at a time, waits between them, stops for the day at its limit, and stops everything on any Facebook warning.</p>
-        <p>Without it, every row still works: CoBunk copies the post and opens the right page, and you paste it.</p>
+        <p>Facebook doesn&apos;t let any app post in groups or list on Marketplace. The CoBunk helper is a small Chrome extension that does it in a Chrome window of its own.</p>
+        <p><b>Groups, with a paired computer:</b> when you press Approve and post, the helper posts it for you. It opens the group, adds the photos and the words, and presses Post. It goes slowly (5 to 10 minutes between actions, at most 6 an hour, nothing at night), and any Facebook warning stops it on every computer until an owner resumes it. Pair a computer in <Link className="underline" href="/settings/helper">Settings › CoBunk helper</Link>.</p>
+        <p><b>Marketplace, and groups without a paired computer:</b> the helper fills it in and you press Publish or Post yourself.</p>
+        <p>It never reads your messages and never sees your Facebook password. Without the helper, every row still works: CoBunk copies the post and opens the right page, and you paste it.</p>
         <ol className="list-decimal pl-5">
-          <li>Open <b>chrome://extensions</b> and turn on <b>Developer mode</b>.</li>
-          <li>Press <b>Load unpacked</b> and pick the CoBunk helper folder.</li>
-          <li>Reload this page. The top of the page says <b>Helper ready</b>.</li>
+          <li><a className="underline" href="/downloads/cobunk-helper.zip" download>Download the CoBunk helper</a> and unzip it.</li>
+          <li>Open <b>chrome://extensions</b>, turn on <b>Developer mode</b>, press <b>Load unpacked</b> and pick the <b>cobunk-helper</b> folder. Using an older helper? Remove it first.</li>
+          <li>Reload this page. The top of the page says <b>Helper ready</b>, or shows the helper&apos;s dot once a computer is paired.</li>
         </ol>
       </div>
     </details>

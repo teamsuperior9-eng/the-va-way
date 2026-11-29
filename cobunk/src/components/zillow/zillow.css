@@ -40,3 +40,17 @@
 .li-email { display: flex; flex-direction: column; gap: 6px; }
 .li-email[open] > * + * { margin-top: 6px; }
 .li-subj { font-size: 13px; font-weight: 600; margin: 0; }
+
+/* The CoBunk helper's dot and pairing code (Settings › CoBunk helper, Post on Facebook). */
+.hp-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #3e4f54; }
+.hp-dot i { width: 9px; height: 9px; border-radius: 50%; background: #a9b5b9; display: inline-block; }
+.hp-dot.hp-green i { background: #1f9d6b; box-shadow: 0 0 0 3px rgba(31, 157, 107, .18); }
+.hp-dot.hp-amber i { background: #d99a1e; }
+.hp-dot.hp-red i { background: #c0392b; }
+.hp-code { font: 800 28px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; color: var(--ink); }
+.hp-list { display: flex; flex-direction: column; gap: 8px; }
+.hp-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+.hp-item p { margin: 0; }
+.hp-groups { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.hp-quote { white-space: pre-wrap; font-size: 13px; color: #3e4f54; border-left: 3px solid #d6dde0; padding-left: 8px; max-height: 9em; overflow: auto; }
+.hp-on-dark .hp-dot { color: #d7e4e3; }
