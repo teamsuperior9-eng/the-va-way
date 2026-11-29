@@ -1,5 +1,5 @@
 /*
- * CoBunk helper, Zillow part: the pure rules, shared by the background worker, the Zillow page script (zillow.js)
+ * CoBunk helper, Zillow part: the pure rules (on top of common.js), shared by the background worker, the Zillow page script (zillow.js)
  * and the tests (src/lib/zillow-helper-rules.test.ts). A classic script that sets globalThis.CoBunkZillowRules,
  * so it works in a Zillow tab, in the service worker, and when a test imports it.
  *
@@ -9,13 +9,8 @@
 (function (root) {
   'use strict';
 
-  const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const num = (v) => {
-    if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : undefined;
-    const m = String(v || '').replace(/,/g, '').match(/\d+(?:\.\d+)?/);
-    const x = m ? Number(m[0]) : NaN;
-    return Number.isFinite(x) && x > 0 ? x : undefined;
-  };
+  const C = root.CoBunkCommon;
+  const { norm, num, fillScript } = C;
 
   // ---- stopping ------------------------------------------------------------------------------------------------
 
@@ -270,36 +265,7 @@
     return out;
   }
 
-  // ---- the landlord script -------------------------------------------------------------------------------------
-
-  /**
-   * Brandi's placeholders, filled from the listing and the company. The script itself stays word for word: only a
-   * bracketed placeholder (or her "YOUR NAME HERE" style) is swapped, and one with no value is left as it is so the
-   * person sees it before pressing Send.
-   */
-  const PLACEHOLDERS = [
-    [/\[(?:owner['’]?s|landlord['’]?s|homeowner['’]?s) (?:first )?name\]/gi, 'ownerName'],
-    [/\[first name\]/gi, 'ownerName'],
-    [/\[your full name\]|\[your name\]|\byour name here\b|\byour name\b(?= *$)/gim, 'yourName'],
-    [/\[(?:your )?(?:organization|organisation|company|business)(?: name)?\]|\borganization name here\b|\bname of organization\b/gi, 'company'],
-    [/\[your contact info\]|\[your phone\]|\[phone\]/gi, 'contact'],
-    [/\[address or neighborhood\]|\[property address\]|\[address\]/gi, 'address'],
-    [/\[city\/neighborhood\]|\[city\]|\[neighborhood\]/gi, 'city'],
-  ];
-  function fillScript(template, vars) {
-    const v = vars || {};
-    const missing = [];
-    let text = String(template || '');
-    for (const [re, key] of PLACEHOLDERS) {
-      text = text.replace(re, (m) => {
-        const val = String(v[key] || '').trim();
-        if (val) return val;
-        if (!missing.includes(m)) missing.push(m);
-        return m;
-      });
-    }
-    return { text, missing };
-  }
+  // The landlord script: fillScript (common.js) swaps Brandi's placeholders, the script stays word for word.
 
   // ---- Zillow's contact form -----------------------------------------------------------------------------------
 
@@ -356,29 +322,7 @@
     open: { gapMs: 20_000, day: 80, word: 'opened' },
     save: { gapMs: 0, day: 150, word: 'saved' },
   };
-  function paceProblem(pace, now, kind) {
-    const p = pace || {};
-    const cap = CAPS[kind] || CAPS.message;
-    const day = new Date(now).toISOString().slice(0, 10);
-    if (p.halted) return `Stopped: ${p.halted}. Press Resume in CoBunk once Zillow is fine.`;
-    const k = p[kind] || {};
-    if (k.day === day && (k.count || 0) >= cap.day) return `The helper has ${cap.word} ${cap.day} on Zillow today. More tomorrow.`;
-    if (cap.gapMs && k.lastAt && now - k.lastAt < cap.gapMs) return `Wait ${Math.ceil((cap.gapMs - (now - k.lastAt)) / 1000)} more seconds. Going slowly keeps your Zillow account safe.`;
-    return null;
-  }
-  function paceAfter(pace, now, kind, n = 1) {
-    const p = pace || {};
-    const day = new Date(now).toISOString().slice(0, 10);
-    const k = p[kind] || {};
-    return { ...p, [kind]: { day, count: (k.day === day ? k.count || 0 : 0) + n, lastAt: now } };
-  }
-  /** How many more of a kind fit today (a search page can save many at once). */
-  function leftToday(pace, now, kind) {
-    const cap = CAPS[kind] || CAPS.message;
-    const day = new Date(now).toISOString().slice(0, 10);
-    const k = (pace || {})[kind] || {};
-    return Math.max(0, cap.day - (k.day === day ? k.count || 0 : 0));
-  }
+  const { paceProblem, paceAfter, leftToday } = C.pacer(CAPS, 'Zillow');
 
   root.CoBunkZillowRules = {
     norm, detectBlock, isCaptchaPage, isPrivatePath, pageKind, zpidOf, listingUrl, whoListed, numbersFromText, splitAddress,

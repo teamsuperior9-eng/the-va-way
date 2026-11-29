@@ -22,3 +22,7 @@
 .zh-err { color: #b42318; }
 .zh-safe summary { cursor: pointer; font-size: 13.5px; font-weight: 700; }
 .zh-safe ul { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+
+/* Craigslist cards (components/craigslist): the same look, plus the longer script and the spacing under Post on Facebook. */
+.cl-script { white-space: pre-line; max-height: 260px; overflow: auto; }
+.cl-below { margin-top: 18px; }

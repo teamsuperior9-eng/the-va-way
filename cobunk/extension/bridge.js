@@ -23,7 +23,7 @@
       try {
         chrome.runtime.sendMessage({ type: m.type, config: m.config, id: m.id, result: m.result, job: m.job }, (r) => {
           void chrome.runtime.lastError;
-          if (m.type === 'zillow-listen' && r) say({ type: 'zillow-status', version: r.version, zillow: r.zillow });
+          if (m.type === 'zillow-listen' && r) say({ type: 'zillow-status', version: r.version, zillow: r.zillow, craigslist: r.craigslist });
           if (m.type === 'zillow-job' && !r) say({ type: 'result', jobId: m.job && m.job.id, stage: 'fill', outcome: 'failed', detail: 'The helper did not answer. Reload this page.' });
         });
       } catch {
@@ -33,7 +33,7 @@
     }
     if (m.type === 'fill' || m.type === 'resume' || m.type === 'stop') {
       try {
-        chrome.runtime.sendMessage({ type: m.type, job: m.job, site: m.site === 'zillow' ? 'zillow' : undefined }, (r) => {
+        chrome.runtime.sendMessage({ type: m.type, job: m.job, site: m.site === 'zillow' || m.site === 'craigslist' ? m.site : undefined }, (r) => {
           void chrome.runtime.lastError;
           if (m.type !== 'fill') hello();
           else if (!r) say({ type: 'result', jobId: m.job && m.job.id, stage: 'fill', outcome: 'failed', detail: 'The helper did not answer. Reload this page.' });
@@ -47,7 +47,7 @@
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === 'result') say(msg);
     if (msg && msg.type === 'zillow-event' && msg.event) say({ type: 'zillow-event', event: msg.event });
-    if (msg && msg.type === 'status') say({ type: 'zillow-status', version: msg.version, zillow: msg.zillow });
+    if (msg && msg.type === 'status') say({ type: 'zillow-status', version: msg.version, zillow: msg.zillow, craigslist: msg.craigslist });
   });
 
   hello();

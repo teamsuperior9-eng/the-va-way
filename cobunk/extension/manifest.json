@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "CoBunk helper",
-  "version": "1.1.0",
-  "description": "Fills in your CoBunk room posts on Facebook, and saves Zillow rentals to CoBunk Leads and fills in the landlord message. You read it and press Post or Send yourself.",
+  "version": "1.2.0",
+  "description": "Fills in your CoBunk room posts on Facebook and Craigslist, saves Zillow and Craigslist rentals to CoBunk Leads, and fills in the landlord message. You read it and press Post, Publish or Send yourself.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "tabs", "scripting"],
-  "host_permissions": ["https://www.facebook.com/*", "https://www.zillow.com/*"],
+  "host_permissions": ["https://www.facebook.com/*", "https://www.zillow.com/*", "https://*.craigslist.org/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
@@ -16,7 +16,13 @@
     {
       "matches": ["https://www.zillow.com/*"],
       "exclude_matches": ["https://www.zillow.com/inbox/*", "https://www.zillow.com/messages/*", "https://www.zillow.com/myzillow/*", "https://www.zillow.com/user/*", "https://www.zillow.com/account/*", "https://www.zillow.com/rental-manager/*", "https://www.zillow.com/renter-hub/*"],
-      "js": ["zrules.js", "zillow.js"],
+      "js": ["common.js", "zrules.js", "zillow.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://*.craigslist.org/*"],
+      "exclude_matches": ["https://accounts.craigslist.org/*"],
+      "js": ["common.js", "crules.js", "craigslist.js"],
       "run_at": "document_idle"
     }
   ]

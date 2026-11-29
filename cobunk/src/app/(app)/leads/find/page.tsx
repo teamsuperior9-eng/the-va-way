@@ -7,6 +7,7 @@ import { FinderSearches } from "@/components/leads/FinderSearches";
 import { CourseLinks } from "@/components/leads/CourseLinks";
 import { AddListing } from "@/components/leads/AddPost";
 import { ZillowHelper } from "@/components/zillow/ZillowHelper";
+import { CraigslistLeads } from "@/components/craigslist/CraigslistLeads";
 
 const FLOW = ["Search the sites", "Add a listing", "One room pays the rent?", "Private owners only", "Message 20 owners a day"];
 
@@ -28,6 +29,7 @@ export default function FindLeadsPage() {
       </section>
 
       <ZillowHelper />
+      <CraigslistLeads />
 
       <CourseLinks />
 

@@ -1,5 +1,5 @@
 /*
- * CoBunk helper: background worker, for Facebook (below) and Zillow (the section at the end).
+ * CoBunk helper: background worker, for Facebook (below), then Zillow and Craigslist (the sections at the end).
  *
  * CoBunk's page (Fill rooms › Post on Facebook) asks for one job when a person presses "Fill in on Facebook". The
  * job reaches this worker through bridge.js. The worker checks it (rules.js), opens Facebook in the helper's own
@@ -10,7 +10,7 @@
  * warning it stops itself and refuses every job until CoBunk sends Resume (the person presses Resume).
  * It keeps no Facebook password, reads no messages, and never presses Post, Publish, Join, Send or Comment.
  */
-importScripts('rules.js', 'zrules.js');
+importScripts('rules.js', 'common.js', 'zrules.js', 'crules.js');
 
 const R = globalThis.CoBunkFbRules;
 const VERSION = chrome.runtime.getManifest().version;
@@ -99,19 +99,25 @@ async function runJob(job, senderTabId) {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg || !sender.tab) return false;
-  // Zillow tabs may only send the Zillow panel's own messages (z-…); CoBunk's pages (bridge.js) send the rest.
-  const fromZillow = String(sender.tab.url || sender.url || '').startsWith('https://www.zillow.com/');
-  if (fromZillow !== String(msg.type).startsWith('z-')) return false;
+  // Zillow tabs may only send the Zillow panel's messages (z-…), Craigslist tabs only the Craigslist panel's (c-…);
+  // CoBunk's pages (bridge.js) send the rest.
+  const from = String(sender.tab.url || sender.url || '');
+  const fromZillow = from.startsWith('https://www.zillow.com/');
+  const fromCraigslist = CL.isCraigslist(from);
+  if (fromZillow !== String(msg.type).startsWith('z-') || fromCraigslist !== String(msg.type).startsWith('c-')) return false;
   if (fromZillow) return onZillowPanel(msg, sender, reply);
+  if (fromCraigslist) return onCraigslistPanel(msg, sender, reply);
   if (msg.type === 'hello') {
-    get(['pace', 'zpace']).then(({ pace, zpace }) => {
-      reply({ version: VERSION, halted: (pace && pace.halted) || null, busy: !!busy, zillow: zStatus(zpace) });
+    get(['pace', 'zpace', 'cpace']).then(({ pace, zpace, cpace }) => {
+      reply({ version: VERSION, halted: (pace && pace.halted) || null, busy: !!busy, zillow: zStatus(zpace), craigslist: cStatus(cpace) });
       flushOutbox();
     });
     return true;
   }
   if (msg.type === 'resume' && msg.site === 'zillow') { zResume().then(() => reply({ ok: true })); return true; }
   if (msg.type === 'stop' && msg.site === 'zillow') { zHalt('Stopped in CoBunk').then(() => reply({ ok: true })); return true; }
+  if (msg.type === 'resume' && msg.site === 'craigslist') { cResume().then(() => reply({ ok: true })); return true; }
+  if (msg.type === 'stop' && msg.site === 'craigslist') { cHalt('Stopped in CoBunk').then(() => reply({ ok: true })); return true; }
   if (msg.type === 'zillow-listen' || msg.type === 'zillow-ack' || msg.type === 'zillow-job') return onZillowCobunk(msg, sender, reply);
   if (msg.type === 'fill') { runJob(msg.job, sender.tab.id); reply({ accepted: true }); return false; }
   if (msg.type === 'resume') {
@@ -168,7 +174,11 @@ async function zBroadcast() {
   const ids = await listeners();
   const tabs = await chrome.tabs.query({ url: 'https://www.zillow.com/*' }).catch(() => []);
   for (const t of tabs) chrome.tabs.sendMessage(t.id, { type: 'z-state', state: { halted: st.halted, connected: ids.length > 0 } }).catch(() => {});
-  for (const id of ids) chrome.tabs.sendMessage(id, { type: 'status', version: VERSION, zillow: st }).catch(() => {});
+  const { cpace } = await get(['cpace']);
+  const cst = cStatus(cpace);
+  const cl = await chrome.tabs.query({ url: 'https://*.craigslist.org/*' }).catch(() => []);
+  for (const t of cl) chrome.tabs.sendMessage(t.id, { type: 'c-state', state: { halted: cst.halted, connected: ids.length > 0 } }).catch(() => {});
+  for (const id of ids) chrome.tabs.sendMessage(id, { type: 'status', version: VERSION, zillow: st, craigslist: cst }).catch(() => {});
 }
 
 /** Sends one event to CoBunk and waits for its answer. null: no CoBunk tab answered, so it waits in the outbox. */
@@ -283,17 +293,23 @@ function onZillowCobunk(msg, sender, reply) {
         template: okText(c.template, 1500),
         vars: { company: okText(vars.company, 120), yourName: okText(vars.yourName, 120), contact: okText(vars.contact, 200) },
         filters: { minBeds: nr(f.minBeds), minSqft: nr(f.minSqft), maxRent: nr(f.maxRent) },
+        craigslist: { template: okText(c.craigslist && c.craigslist.template, 3000), subject: okText(c.craigslist && c.craigslist.subject, 120) },
       } });
       const ids = await listeners();
       await setListeners([sender.tab.id, ...ids.filter((x) => x !== sender.tab.id)]);
-      const { zpace } = await get(['zpace']);
-      reply({ ok: true, version: VERSION, zillow: zStatus(zpace) });
+      const { zpace, cpace } = await get(['zpace', 'cpace']);
+      reply({ ok: true, version: VERSION, zillow: zStatus(zpace), craigslist: cStatus(cpace) });
       zBroadcast();
       flushOutbox();
     })();
     return true;
   }
-  if (msg.type === 'zillow-job') { runZillowJob(msg.job, sender.tab.id); reply({ accepted: true }); return false; }
+  if (msg.type === 'zillow-job') {
+    if (msg.job && String(msg.job.kind).startsWith('cl-')) runCraigslistJob(msg.job, sender.tab.id);
+    else runZillowJob(msg.job, sender.tab.id);
+    reply({ accepted: true });
+    return false;
+  }
   return false;
 }
 
@@ -343,5 +359,143 @@ async function runZillowJob(job, senderTabId) {
   } finally {
     clearInterval(awake);
     zBusy = null;
+  }
+}
+
+// ---- Craigslist --------------------------------------------------------------------------------------------------
+//
+// The Craigslist panel (craigslist.js) saves a housing listing to Leads and fills in the reply (Chapter 3.2) when the
+// person presses its buttons. CoBunk can ask for two jobs: open a Craigslist page, or fill in a rooms & shares post
+// from a real open room (Chapter 5.5). Saves and replies the person sent go to CoBunk as events, like Zillow's.
+// Its own pace and stop: cpace in storage, the caps in crules.js. It never presses send, publish or the form's continue.
+
+const CL = globalThis.CoBunkCraigslistRules;
+let cBusy = null;
+const cStatus = (cpace) => ({ halted: (cpace && cpace.halted) || null, messagesLeft: CL.leftToday(cpace, Date.now(), 'message'), postsLeft: CL.leftToday(cpace, Date.now(), 'post'), busy: !!cBusy });
+
+async function cHalt(reason) {
+  const { cpace } = await get(['cpace']);
+  await set({ cpace: { ...(cpace || {}), halted: String(reason).slice(0, 200) } });
+  await zBroadcast();
+}
+async function cResume() {
+  const { cpace } = await get(['cpace']);
+  const p = { ...(cpace || {}) };
+  delete p.halted;
+  await set({ cpace: p });
+  await zBroadcast();
+}
+
+/** Only plain listing facts cross to CoBunk. */
+function cleanCraigslist(l) {
+  if (!l || typeof l !== 'object') return null;
+  const str = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined);
+  const nr = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e7 ? v : undefined);
+  return {
+    postId: str(l.postId, 14), url: CL.listingUrl(String(l.url || '')) || undefined, title: str(l.title, 120), address: str(l.address, 120), area: str(l.area, 80),
+    city: str(l.city, 60), state: str(l.state, 2), zip: str(l.zip, 10), rent: nr(l.rent), beds: nr(l.beds), baths: nr(l.baths), sqft: nr(l.sqft), homeType: str(l.homeType, 20),
+    who: ['owner', 'manager'].includes(l.who) ? l.who : 'unknown', whoWords: str(l.whoWords, 120), poster: str(l.poster, 80),
+  };
+}
+
+function onCraigslistPanel(msg, sender, reply) {
+  (async () => {
+    const { cpace, zconfig } = await get(['cpace', 'zconfig']);
+    const now = Date.now();
+    if (msg.type === 'c-hello') return reply({ halted: (cpace && cpace.halted) || null, connected: (await listeners()).length > 0, filters: (zconfig && zconfig.filters) || null });
+    if (msg.type === 'c-block') { if (!(cpace && cpace.halted)) await cHalt(String(msg.detail || 'Craigslist showed a check page')); return reply({ ok: true }); }
+    if (cpace && cpace.halted) return reply({ refused: CL.paceProblem(cpace, now, 'save') });
+    if (msg.type === 'c-save') {
+      const list = (Array.isArray(msg.listings) ? msg.listings : []).map(cleanCraigslist).filter((l) => l && l.url).slice(0, 5);
+      if (!list.length) return reply({ refused: 'CoBunk could not read this listing.' });
+      const slow = CL.paceProblem(cpace, now, 'save');
+      if (slow) return reply({ refused: slow });
+      await set({ cpace: CL.paceAfter(cpace, now, 'save', list.length) });
+      const event = { id: eventId(), site: 'craigslist', kind: 'save', listings: list, at: now };
+      const r = await deliver(event);
+      if (!r) { await queue(event); return reply({ queued: true }); }
+      return reply(r);
+    }
+    if (msg.type === 'c-fill-ask') {
+      const slow = CL.paceProblem(cpace, now, 'message');
+      if (slow) return reply({ refused: slow });
+      const c = zconfig && zconfig.craigslist;
+      if (!c || !c.template) return reply({ refused: 'Open CoBunk once (Leads › Find leads) so the helper has your landlord script.' });
+      const l = cleanCraigslist(msg.listing) || {};
+      const filled = CL.fillScript(c.template, { ...(zconfig.vars || {}), ownerName: CL.ownerFirstName(l.poster), city: l.area || l.city, address: l.address || l.area });
+      await set({ cpace: CL.paceAfter(cpace, now, 'message') });
+      return reply({ text: filled.text, missing: filled.missing, subject: c.subject });
+    }
+    if (msg.type === 'c-messaged') {
+      const listing = cleanCraigslist(msg.listing);
+      if (!listing || !listing.url) return reply({ refused: 'CoBunk could not read this listing.' });
+      const c = (zconfig && zconfig.craigslist) || {};
+      const text = CL.fillScript(c.template || '', { ...((zconfig && zconfig.vars) || {}), ownerName: CL.ownerFirstName(listing.poster), city: listing.area || listing.city, address: listing.address || listing.area }).text;
+      const event = { id: eventId(), site: 'craigslist', kind: 'message', listing, text, at: now };
+      const r = await deliver(event);
+      if (!r) { await queue(event); return reply({ queued: true }); }
+      return reply(r);
+    }
+    return reply(null);
+  })().catch((err) => reply({ refused: `Helper error: ${String((err && err.message) || err).slice(0, 160)}` }));
+  return true;
+}
+
+async function cContentReady(tabId) {
+  for (let i = 0; i < 20; i++) {
+    const r = await chrome.tabs.sendMessage(tabId, { type: 'c-ping' }).catch(() => null);
+    if (r && r.ok) return true;
+    await new Promise((x) => setTimeout(x, 700));
+  }
+  return false;
+}
+
+async function runCraigslistJob(job, senderTabId) {
+  const res = (stage, r) => tell(senderTabId, { type: 'result', jobId: job && job.id, stage, ...r });
+  const problem = CL.jobProblem(job);
+  if (problem) return res('fill', { outcome: 'refused', detail: problem });
+  if (cBusy) return res('fill', { outcome: 'refused', detail: 'The helper is already working on Craigslist. Finish that one first.' });
+  const kind = job.kind === 'cl-open' ? 'open' : 'post';
+  const { cpace } = await get(['cpace']);
+  const slow = CL.paceProblem(cpace, Date.now(), kind);
+  if (slow) return res('fill', { outcome: 'refused', detail: slow });
+  cBusy = job.id;
+  const awake = setInterval(() => { chrome.runtime.getPlatformInfo().catch(() => {}); }, 20_000);
+  try {
+    await set({ cpace: CL.paceAfter(cpace, Date.now(), kind) });
+    const url = kind === 'open' ? job.url : CL.postStart(job.site);
+    const tabId = await helperTab(url);
+    const site = new URL(url).origin + '/';
+    if (kind === 'open') {
+      if (!(await loaded(tabId, 45_000, 'https://')) || !(await cContentReady(tabId))) return res('fill', { outcome: 'failed', detail: 'Craigslist did not load' });
+      return res('fill', { outcome: 'ready', detail: 'Opened on Craigslist' });
+    }
+    // The posting form: one step per page. After each page load, the page script does its part of that step.
+    let lastUrl = '';
+    let filled = false;
+    let photos = false;
+    let told = false;
+    const end = Date.now() + 40 * 60_000;
+    while (Date.now() < end) {
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (!tab) return res('watch', { outcome: 'closed', detail: 'The helper window was closed' });
+      if (tab.status === 'complete' && tab.url && tab.url.startsWith(site) && tab.url !== lastUrl && (await cContentReady(tabId))) {
+        lastUrl = tab.url;
+        const r = (await chrome.tabs.sendMessage(tabId, { type: 'c-step', job: { ...job, skipFill: filled, skipPhotos: photos } }).catch(() => null)) || { outcome: 'yours' };
+        if (r.outcome === 'blocked') { await cHalt(r.detail || 'Craigslist showed a check page'); return res('fill', { outcome: 'blocked', detail: r.detail }); }
+        if (r.outcome === 'failed') return res('fill', r);
+        if (r.step === 'edit' && r.outcome === 'ready') { filled = true; if (!told) { told = true; res('fill', { outcome: 'ready', detail: r.detail }); } }
+        if (r.step === 'images' && r.photos) photos = true;
+        if (r.outcome === 'posted') return res('watch', { outcome: 'posted', detail: 'Published on Craigslist', url: r.url || undefined });
+        if (r.outcome === 'pending') return res('watch', { outcome: 'pending', detail: r.detail });
+      }
+      await new Promise((x) => setTimeout(x, 2000));
+    }
+    return res('watch', { outcome: 'open', detail: 'The post is still waiting for you on Craigslist' });
+  } catch (err) {
+    res('fill', { outcome: 'failed', detail: `Helper error: ${String((err && err.message) || err).slice(0, 160)}` });
+  } finally {
+    clearInterval(awake);
+    cBusy = null;
   }
 }

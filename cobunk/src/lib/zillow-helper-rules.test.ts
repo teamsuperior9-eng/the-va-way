@@ -30,6 +30,8 @@ let R: Rules;
 
 beforeAll(async () => {
   // @ts-expect-error a plain script with no types
+  await import("../../extension/common.js");
+  // @ts-expect-error a plain script with no types
   await import("../../extension/zrules.js");
   R = (globalThis as unknown as { CoBunkZillowRules: Rules }).CoBunkZillowRules;
 });
