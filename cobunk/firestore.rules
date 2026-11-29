@@ -320,6 +320,8 @@ service cloud.firestore {
     // company's name and the houses it's offered for. The owner or VA turns it on from the waitlist.
     // The memberApplication function saves each application to orgs/{orgId}/applications/{id};
     // applicationCounts and applicationIps are its limits: no rule here allows them.
+    // Nor helperCodes, helperKeys or helperRates: the CoBunk helper's code and key hashes and its
+    // limits, read and written only by the helperApi and helperOffice functions.
     match /publicApplications/{orgId} {
       function applicationShape() {
         let d = request.resource.data;
@@ -613,6 +615,24 @@ service cloud.firestore {
       // Connected or not, the Page's name, today's count. Never the Page's token (that is in
       // facebookAccounts/{orgId}, which no rule allows). Only the Facebook functions write these.
       match /facebook/{docId} {
+        allow read: if isMember(orgId);
+        allow write: if false;
+      }
+      // The CoBunk helper (functions/src/helper-fn.ts): paired computers, the pace and the stop,
+      // its jobs, and posts sent from Facebook with "Share to groups". Only the functions write.
+      match /helpers/{id} {
+        allow read: if isMember(orgId);
+        allow write: if false;
+      }
+      match /helper/{docId} {
+        allow read: if isMember(orgId);
+        allow write: if false;
+      }
+      match /helperJobs/{id} {
+        allow read: if isMember(orgId);
+        allow write: if false;
+      }
+      match /helperShares/{id} {
         allow read: if isMember(orgId);
         allow write: if false;
       }

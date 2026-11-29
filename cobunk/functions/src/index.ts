@@ -28,6 +28,7 @@ import { GOOD_STATUSES, access, bedsIn, planOf, planProblem, priceKey, type Bill
 import { FORM_MESSAGES, IP_HOUR_LIMIT, ORG_DAY_LIMIT, dayOf, formProblem, hourOf, ipHashInput, isBot, newInquiry, nextWindowCount, readForm, readInput, tooQuick } from "./webform";
 
 import { memberApplicationHandler } from "./member-application-fn";
+import { helperApiHandler } from "./helper-fn";
 import { memberPush, pushToMember } from "./app-push";
 import { onSchedule } from "firebase-functions/scheduler";
 import { autopayCharge, autopayIntent, autopayParams, cardCheckout, cardSummary, customerParams, declineNote, setupParams, type LastCharge, type MemberPayDoc } from "./member-pay";
@@ -862,6 +863,12 @@ export const webForm = onRequest({ maxInstances: 10, timeoutSeconds: 20, memory:
 // ---------- the Member Application (member-application.ts) ----------
 // cobunk.com/apply/{orgId}: Brandi's Member Application, filled in by an applicant or their caseworker.
 export const memberApplication = onRequest({ maxInstances: 10, timeoutSeconds: 20, memory: "256MiB" }, memberApplicationHandler({ origins, salt: formSalt }));
+
+// ---------- the CoBunk helper (helper-fn.ts) ----------
+//   helperApi      the paired Chrome helper's steps (pair, hello, next, job-check, submit, report, post-action, profile, unpair)
+//   helperOffice   CoBunk's side: pairing codes, computers, stop and resume, run now, queue and approve
+export const helperApi = onRequest({ maxInstances: 10, timeoutSeconds: 60, memory: "512MiB" }, helperApiHandler({ salt: formSalt }));
+export { helperOffice } from "./helper-fn";
 
 // ---------- contacting house owners (outreach.ts) ----------
 //   draftOutreach, summarizeCall   AI drafts and call summaries (Gemini on Vertex AI). The AI never sends anything.
