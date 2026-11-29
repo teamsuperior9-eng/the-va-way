@@ -31,6 +31,18 @@
       }
       return;
     }
+    // The server-driven core (core.js): which CoBunk server to use, pairing with a code from this page, its state.
+    if (m.type === 'core-server' || m.type === 'core-pair' || m.type === 'core-state') {
+      try {
+        chrome.runtime.sendMessage({ type: m.type, url: m.url, code: m.code, name: m.name }, (r) => {
+          void chrome.runtime.lastError;
+          say({ type: 'core', reply: m.type, ...(r || { ok: false, message: 'The helper did not answer. Reload this page.' }) });
+        });
+      } catch {
+        say({ type: 'core', reply: m.type, ok: false, message: 'The helper was updated. Reload this page.' });
+      }
+      return;
+    }
     if (m.type === 'fill' || m.type === 'resume' || m.type === 'stop') {
       try {
         chrome.runtime.sendMessage({ type: m.type, job: m.job, site: ['zillow', 'craigslist', 'linkedin'].includes(m.site) ? m.site : undefined }, (r) => {

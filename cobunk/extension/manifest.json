@@ -1,16 +1,23 @@
 {
   "manifest_version": 3,
   "name": "CoBunk helper",
-  "version": "1.3.0",
-  "description": "Fills in your CoBunk room posts on Facebook and Craigslist, saves Zillow and Craigslist rentals to CoBunk Leads and LinkedIn caseworkers to your Referral network, and fills in the message. You read it and press Post, Publish or Send yourself.",
+  "version": "2.0.0",
+  "description": "Does CoBunk's Facebook work on a paired computer, slowly: posts the room ads your team approved, checks and joins groups, reads comments. Fills in Marketplace and Craigslist for you to publish, and saves Zillow, Craigslist and LinkedIn finds to CoBunk.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "tabs", "scripting"],
-  "host_permissions": ["https://www.facebook.com/*", "https://www.zillow.com/*", "https://*.craigslist.org/*", "https://www.linkedin.com/*"],
+  "permissions": ["storage", "tabs", "scripting", "alarms"],
+  "host_permissions": ["https://www.facebook.com/*", "https://www.zillow.com/*", "https://*.craigslist.org/*", "https://www.linkedin.com/*", "https://us-central1-cobunk-app.cloudfunctions.net/*", "http://127.0.0.1:5101/*", "http://localhost:5101/*"],
+  "action": { "default_popup": "popup.html", "default_title": "CoBunk helper" },
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
       "matches": ["https://app.cobunk.com/*", "https://cobunk.com/*", "https://cobunk-app.web.app/*", "http://localhost/*", "http://127.0.0.1/*"],
       "js": ["bridge.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.facebook.com/*"],
+      "exclude_matches": ["https://www.facebook.com/login*", "https://www.facebook.com/checkpoint/*", "https://www.facebook.com/messages/*", "https://www.facebook.com/settings*", "https://www.facebook.com/marketplace/create/*"],
+      "js": ["arules.js", "postmenu.js"],
       "run_at": "document_idle"
     },
     {

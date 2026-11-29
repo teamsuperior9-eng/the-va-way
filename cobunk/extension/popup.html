@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CoBunk helper</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; color: #14252e; margin: 0; width: 320px; }
+  main { padding: 14px 16px 16px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  p { margin: 6px 0; }
+  .muted { color: #5b6b72; font-size: 13px; }
+  label { display: block; font-weight: 600; font-size: 13px; margin: 10px 0 4px; }
+  input[type=text] { width: 100%; box-sizing: border-box; font: inherit; padding: 7px 9px; border: 1px solid #c9d3d7; border-radius: 8px; }
+  #code { text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
+  button { font: 600 14px system-ui, sans-serif; border-radius: 8px; padding: 7px 12px; border: 1px solid #c9d3d7; background: #fff; cursor: pointer; }
+  button.pri { background: #1d6b55; border-color: #1d6b55; color: #fff; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  .status { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #f1f5f4; font-size: 13px; }
+  .err { background: #fdecea; color: #8a1f11; }
+  .toggle { display: flex; gap: 8px; align-items: center; font-weight: 600; margin: 10px 0 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>CoBunk helper</h1>
+  <section id="unpaired" hidden>
+    <p class="muted">In CoBunk, open Settings › CoBunk helper and press "Pair a computer". Type the code here.</p>
+    <label for="code">Pairing code</label>
+    <input id="code" type="text" autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH" maxlength="9">
+    <label for="name">Name for this computer</label>
+    <input id="name" type="text" autocomplete="off" maxlength="40" placeholder="Front desk laptop">
+    <div class="row"><button id="pair" class="pri" type="button">Pair</button></div>
+  </section>
+  <section id="paired" hidden>
+    <p><b id="device"></b> <span class="muted">for</span> <b id="business"></b></p>
+    <label class="toggle"><input id="running" type="checkbox"> Running</label>
+    <p class="muted">When it's running, the helper works through what CoBunk asks for, slowly, in its own window. Posts the team approved in CoBunk are posted by the helper: it presses Post for those.</p>
+    <div class="row"><button id="now" type="button">Check now</button><button id="unpair" type="button">Unpair</button></div>
+  </section>
+  <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+  <p class="muted" id="version"></p>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>

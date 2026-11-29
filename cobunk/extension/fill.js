@@ -286,5 +286,7 @@
     }
   }
 
-  root.CoBunkFill = { fill, watch };
+  // The page tools, shared with actions.js (the server's jobs). It's injected after this file.
+  const util = { sleep, pause, waitFor, visible, labelOf, clickables, findByLabel, pageText, openDialogs, open, outline, typeInto, setNativeValue, attachPhotos, checkStop, postBlocks, findOwnPostUrl };
+  root.CoBunkFill = { fill, watch, util };
 })(globalThis);

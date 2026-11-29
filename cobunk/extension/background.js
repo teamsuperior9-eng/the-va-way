@@ -1,6 +1,10 @@
 /*
  * CoBunk helper: background worker, for Facebook (below), then Zillow, Craigslist and LinkedIn (the sections at the end).
  *
+ * Since 2.0.0 most Facebook work comes from CoBunk's server instead (core.js, loaded at the end): a paired computer
+ * asks every minute for its next job and runs it in its own window. That includes approved group posts, which the
+ * helper posts itself. The Marketplace fill below stays as it was: the person presses Publish.
+ *
  * CoBunk's page (Fill rooms › Post on Facebook) asks for one job when a person presses "Fill in on Facebook". The
  * job reaches this worker through bridge.js. The worker checks it (rules.js), opens Facebook in the helper's own
  * Chrome window, runs fill.js, and tells CoBunk "ready: press Post". Then it waits for the person to press Post
@@ -10,7 +14,7 @@
  * warning it stops itself and refuses every job until CoBunk sends Resume (the person presses Resume).
  * It keeps no Facebook password, reads no messages, and never presses Post, Publish, Join, Send or Comment.
  */
-importScripts('rules.js', 'common.js', 'zrules.js', 'crules.js', 'lrules.js');
+importScripts('rules.js', 'common.js', 'zrules.js', 'crules.js', 'lrules.js', 'arules.js');
 
 const R = globalThis.CoBunkFbRules;
 const VERSION = chrome.runtime.getManifest().version;
@@ -98,7 +102,17 @@ async function runJob(job, senderTabId) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  // The popup (no tab): the server-driven core's pairing and on/off switch.
+  if (msg && !sender.tab && sender.id === chrome.runtime.id && String(msg.type).startsWith('p-')) return CoBunkCore.onPopup(msg, reply);
   if (!msg || !sender.tab) return false;
+  // Facebook tabs may only send the "CoBunk ▾" menu's messages (m-…) and, in the job window, the job's (a-…).
+  const fromFacebook = String(sender.tab.url || sender.url || '').startsWith('https://www.facebook.com/');
+  if (fromFacebook !== /^[ma]-/.test(String(msg.type))) return false;
+  if (fromFacebook) return CoBunkCore.onFacebookTab(msg, sender, reply);
+  if (String(msg.type).startsWith('core-')) {
+    CoBunkCore.fromCobunkPage(msg, sender.origin || new URL(sender.tab.url).origin).then(reply);
+    return true;
+  }
   // Zillow tabs may only send the Zillow panel's messages (z-…), Craigslist tabs only the Craigslist panel's (c-…),
   // LinkedIn tabs only the LinkedIn panel's (l-…); CoBunk's pages (bridge.js) send the rest.
   const from = String(sender.tab.url || sender.url || '');
@@ -111,8 +125,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (fromCraigslist) return onCraigslistPanel(msg, sender, reply);
   if (fromLinkedIn) return onLinkedInPanel(msg, sender, reply);
   if (msg.type === 'hello') {
-    get(['pace', 'zpace', 'cpace', 'lpace']).then(({ pace, zpace, cpace, lpace }) => {
-      reply({ version: VERSION, halted: (pace && pace.halted) || null, busy: !!busy, zillow: zStatus(zpace), craigslist: cStatus(cpace), linkedin: lStatus(lpace) });
+    Promise.all([get(['pace', 'zpace', 'cpace', 'lpace']), CoBunkCore.coreState()]).then(([{ pace, zpace, cpace, lpace }, core]) => {
+      reply({ version: VERSION, halted: (pace && pace.halted) || null, busy: !!busy, zillow: zStatus(zpace), craigslist: cStatus(cpace), linkedin: lStatus(lpace), core });
       flushOutbox();
     });
     return true;
@@ -634,3 +648,7 @@ async function runLinkedInJob(job, senderTabId) {
     lBusy = null;
   }
 }
+
+// ---- the server-driven core (core.js) ---------------------------------------------------------------------------
+// Loaded last: it uses get, set, VERSION and loaded from above.
+importScripts('core.js');
