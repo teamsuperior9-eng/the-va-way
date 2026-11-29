@@ -39,8 +39,10 @@ export const areaName = (a: Pick<SearchArea, "city" | "state" | "zip">) => (a.ci
 export function areaProblem(a: Pick<SearchArea, "city" | "state" | "zip" | "craigslist" | "facebook">): string | null {
   const zip = a.zip.trim();
   if (zip && !/^\d{5}$/.test(zip)) return "A ZIP is 5 digits.";
-  if (!zip && !a.city.trim()) return "Add a city and state, or a ZIP.";
-  if (a.city.trim() && !/^[A-Za-z]{2}$/.test(a.state.trim())) return "Add the state's two letters, like CA.";
+  // A city and state always: Zillow's link names a ZIP by its city (/riverside-ca-92501/), the form checked
+  // on live Zillow on 2026-11-29. A bare ZIP couldn't be checked there.
+  if (!a.city.trim()) return zip ? "Add the ZIP's city and state too, so Zillow finds it." : "Add a city and state, and a ZIP if you have one.";
+  if (!/^[A-Za-z]{2}$/.test(a.state.trim())) return "Add the state's two letters, like CA.";
   if (a.craigslist?.trim() && !/^[a-z0-9]{2,30}$/i.test(craigslistSite(a.craigslist))) return "Craigslist site: just the word before .craigslist.org, like inlandempire.";
   if (a.facebook?.trim() && !/^[a-z0-9.-]{2,60}$/i.test(facebookPlace(a.facebook))) return "Facebook place: the word after /marketplace/ in a Marketplace link, like sanantonio.";
   return null;

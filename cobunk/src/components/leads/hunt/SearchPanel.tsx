@@ -123,7 +123,7 @@ export function SearchPanel() {
               <span className="hn-dot" aria-hidden="true" />
               <div className="hn-an">
                 <b>{areaName(a)}</b>
-                <span>{a.facebook ? `Facebook: ${a.facebook}` : "Facebook uses your Marketplace location"}</span>
+                <span>{!a.city.trim() ? "Add this ZIP's city and state (Edit) so Zillow finds it" : a.facebook ? `Facebook: ${a.facebook}` : "Facebook uses your Marketplace location"}</span>
               </div>
               <div className="hn-alinks">
                 {siteLinks(a, filters).filter((l) => l.site !== "craigslist").map((l) => l.url

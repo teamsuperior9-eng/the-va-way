@@ -68,9 +68,12 @@ describe("course search links", () => {
 
 describe("saved areas and filters", () => {
   it("checks an area", () => {
-    expect(areaProblem({ city: "", state: "", zip: "" })).toMatch(/city and state, or a ZIP/);
+    expect(areaProblem({ city: "", state: "", zip: "" })).toMatch(/Add a city and state/);
     expect(areaProblem({ city: "Riverside", state: "", zip: "" })).toMatch(/two letters/);
     expect(areaProblem({ city: "", state: "", zip: "9250" })).toMatch(/5 digits/);
+    // A ZIP needs its city and state: Zillow's checked link is /riverside-ca-92501/.
+    expect(areaProblem({ city: "", state: "", zip: "92501" })).toMatch(/ZIP's city and state/);
+    expect(areaProblem({ city: "Riverside", state: "ca", zip: "92501" })).toBeNull();
     expect(areaProblem({ city: "Riverside", state: "ca", zip: "" })).toBeNull();
     expect(areaName({ city: "Riverside", state: "ca", zip: "" })).toBe("Riverside, CA");
     expect(areaName({ city: "", state: "", zip: "92501" })).toBe("ZIP 92501");
@@ -82,6 +85,7 @@ describe("saved areas and filters", () => {
     let s = addSearchArea(s0, { city: "Riverside", state: "ca", zip: "", craigslist: "https://inlandempire.craigslist.org" });
     expect(addSearchArea(s, { city: "riverside", state: "CA", zip: "" })).toBe(s);
     expect(addSearchArea(s, { city: "", state: "", zip: "12" })).toBe(s);
+    expect(addSearchArea(s, { city: "", state: "", zip: "92501" })).toBe(s);
     const a = siteSearchOf(s).areas[0];
     expect(a).toMatchObject({ city: "Riverside", state: "CA", craigslist: "inlandempire" });
     s = updateSearchArea(s, a.id, { ...a, facebook: "riverside" });
