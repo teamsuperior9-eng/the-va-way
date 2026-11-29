@@ -132,8 +132,10 @@ function useSiteSwitch(site: Site, helper: ZillowHelperState) {
     window.postMessage({ source: "cobunk", type: on ? "stop" : "resume", site }, window.location.origin);
     setTimeout(ping, 400);
   };
-  const state = !st.installed ? "Not in this Chrome yet. Add the helper above." : !st.current ? "Needs a reload: press Reload on CoBunk helper in chrome://extensions." : !on ? (st.halted && st.halted !== "Stopped in CoBunk" ? `Stopped: ${st.halted}. Check the site, then turn it back on.` : "Off. Turn it on to save listings and fill in the script.") : "On. It works when you press a button, here or on the listing.";
-  const tone: "" | "warn" | "stop" = !st.installed ? "warn" : !st.current ? "warn" : !on ? "stop" : "";
+  // Zillow's Press & Hold: the helper waits for you to do it on Zillow, then carries on by itself (extension/zrules.js HUMAN_NOTE).
+  const hold = !!st.halted && /^Zillow wants you to press & hold/.test(st.halted);
+  const state = !st.installed ? "Not in this Chrome yet. Add the helper above." : !st.current ? "Needs a reload: press Reload on CoBunk helper in chrome://extensions." : hold && want === null ? st.halted! : !on ? (st.halted && st.halted !== "Stopped in CoBunk" ? `Stopped: ${st.halted}. Check the site, then turn it back on.` : "Off. Turn it on to save listings and fill in the script.") : "On. It works when you press a button, here or on the listing.";
+  const tone: "" | "warn" | "stop" = !st.installed ? "warn" : !st.current ? "warn" : hold && want === null ? "warn" : !on ? "stop" : "";
   return { ...st, on, flip, state, tone };
 }
 

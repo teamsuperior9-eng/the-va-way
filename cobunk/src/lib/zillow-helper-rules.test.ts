@@ -8,6 +8,8 @@ type Listing = { zpid?: string; url?: string; address?: string; city?: string; s
 type Rules = {
   detectBlock: (text: string, title?: string) => string | null;
   isCaptchaPage: (url: string, hasBox?: boolean) => boolean;
+  isHumanCheck: (detail: string) => boolean;
+  HUMAN_NOTE: string;
   isPrivatePath: (url: string) => boolean;
   pageKind: (url: string) => string;
   listingUrl: (href: string) => string | null;
@@ -124,6 +126,14 @@ Facts & features
 Built in 2016` })!.yearBuilt).toBe(2016);
     expect(R.parseListing({ url: HOME, title: "", nextData: homeNext, ldJson: [], text: `${homeText}
 Built in 0` })!.yearBuilt).toBeUndefined();
+  });
+
+  it("tells Zillow's Press & Hold from a hard block", () => {
+    expect(R.isHumanCheck('Zillow showed "Press & Hold to confirm you are a human"')).toBe(true);
+    expect(R.isHumanCheck("Please verify you're a human")).toBe(true);
+    expect(R.isHumanCheck('Zillow showed "Access to this page has been denied"')).toBe(false);
+    expect(R.isHumanCheck("too many requests")).toBe(false);
+    expect(R.HUMAN_NOTE).toBe("Zillow wants you to press & hold. Do it, then carry on.");
   });
 
   it("tells a property owner from a property manager", () => {

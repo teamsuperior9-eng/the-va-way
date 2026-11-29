@@ -8,8 +8,9 @@
  *     You read it and press Send yourself. When Zillow says it went, CoBunk marks the lead messaged (20 in 20).
  *
  * It acts only when you press one of its buttons (or press a button in CoBunk). It never presses Send, never opens
- * your Zillow messages or account pages, and never reads a password box. Any Zillow check or block page ("Press &
- * Hold") stops it until someone presses Resume in CoBunk.
+ * your Zillow messages or account pages, and never reads a password box. Zillow's "Press & Hold" check stops it and
+ * asks you to do the hold yourself; once the page is normal again it carries on by itself. Any other block ("Access
+ * denied", a limit) stops it until someone presses Resume in CoBunk.
  */
 (function () {
   'use strict';
@@ -72,7 +73,7 @@
 
   let host = null;
   let ui = null;
-  let state = { halted: null, connected: false, filters: null };
+  let state = { halted: null, human: false, connected: false, filters: null };
 
   const STYLE = `
     :host { all: initial; }
@@ -137,8 +138,13 @@
     const { body, dot } = ui;
     body.textContent = '';
     dot.className = `dot${state.halted ? ' stop' : state.connected ? '' : ' off'}`;
+    if (state.halted && state.human) {
+      body.append(el('div', 'msg', R.HUMAN_NOTE));
+      watchHuman();
+      return;
+    }
     if (state.halted) {
-      body.append(el('div', 'msg err', `Stopped: ${state.halted}. Press Resume in CoBunk (Leads › Find leads) once Zillow is fine.`));
+      body.append(el('div', 'msg err', `Stopped: ${state.halted}. Press Resume in CoBunk (Leads › What to look for) once Zillow is fine.`));
       return;
     }
     const s = snapshot();
@@ -177,9 +183,21 @@
     if (isPrivate()) { if (host) host.remove(); host = null; return; }
     const stop = checkStop();
     if (stop) { await ask({ type: 'z-block', detail: stop }); }
-    const r = await ask({ type: 'z-hello' });
-    if (r) state = { halted: r.halted || null, connected: !!r.connected, filters: r.filters || null };
+    let r = await ask({ type: 'z-hello' });
+    // The person did the Press & Hold and Zillow is back: carry on.
+    if (!stop && r && r.halted && r.human) { await ask({ type: 'z-clear' }); r = await ask({ type: 'z-hello' }); }
+    if (r) state = { halted: r.halted || null, human: !!r.human, connected: !!r.connected, filters: r.filters || null };
     render();
+  }
+
+  /** While Zillow's Press & Hold is up, looks every 2 seconds for the page to be normal again. Never touches the check. */
+  let humanTimer = null;
+  function watchHuman() {
+    if (humanTimer) return;
+    humanTimer = setInterval(() => {
+      if (!(state.halted && state.human)) { clearInterval(humanTimer); humanTimer = null; return; }
+      if (!checkStop()) { clearInterval(humanTimer); humanTimer = null; refresh(); }
+    }, 2000);
   }
 
   // ---- Save to Leads -------------------------------------------------------------------------------------------

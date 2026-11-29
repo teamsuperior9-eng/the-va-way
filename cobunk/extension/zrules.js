@@ -39,6 +39,15 @@
   /** Zillow's bot check has its own page parts and address. */
   const isCaptchaPage = (url, hasCaptchaBox) => !!hasCaptchaBox || /captcha|perimeterx/i.test(String(url || ''));
 
+  /**
+   * A check only a person can pass ("Press & Hold to confirm you are a human"). The helper never touches it: it stops,
+   * asks the person to do it, and carries on by itself once the page is normal again. Any other block ("Access to this
+   * page has been denied", a limit, a locked account) stays stopped until someone presses Resume in CoBunk.
+   */
+  const HUMAN_CHECKS = [/press (?:&|and) hold/i, /confirm you are\s+a human/i, /verify you(?:'| a)re a human/i, /are you a (?:human|robot)/i];
+  const isHumanCheck = (detail) => HUMAN_CHECKS.some((re) => re.test(String(detail || '')));
+  const HUMAN_NOTE = 'Zillow wants you to press & hold. Do it, then carry on.';
+
   /** Pages the helper never reads or touches: messages, account, sign-in, and the landlord tools. */
   const PRIVATE_PATH = /^\/(?:inbox|messages?|myzillow|user|account|login|signin|sign-in|register|rental-manager|renter-hub|rentals-network\/inbox)(?:\/|$)/i;
   function isPrivatePath(url) {
@@ -372,7 +381,7 @@
   const { paceProblem, paceAfter, leftToday } = C.pacer(CAPS, 'Zillow');
 
   root.CoBunkZillowRules = {
-    norm, detectBlock, isCaptchaPage, isPrivatePath, pageKind, zpidOf, listingUrl, photoUrl, whoListed, numbersFromText, splitAddress,
+    norm, detectBlock, isCaptchaPage, isHumanCheck, HUMAN_NOTE, isPrivatePath, pageKind, zpidOf, listingUrl, photoUrl, whoListed, numbersFromText, splitAddress,
     parseListing, parseSearch, courseMisses, fillScript, isOpenerLabel, isSendLabel, isSafeOpener, contactField, isSentConfirmation,
     jobProblem, paceProblem, paceAfter, leftToday, CAPS,
   };

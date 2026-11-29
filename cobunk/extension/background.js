@@ -165,7 +165,7 @@ const ZILLOW = 'https://www.zillow.com/';
 let zBusy = null;
 const acks = new Map();
 
-const zStatus = (zpace) => ({ halted: (zpace && zpace.halted) || null, messagesLeft: Z.leftToday(zpace, Date.now(), 'message'), busy: !!zBusy });
+const zStatus = (zpace) => ({ halted: (zpace && zpace.halted) || null, human: !!(zpace && zpace.halted && zpace.human), messagesLeft: Z.leftToday(zpace, Date.now(), 'message'), busy: !!zBusy });
 
 async function listeners() {
   const { zlisten } = await chrome.storage.session.get(['zlisten']);
@@ -176,13 +176,17 @@ chrome.tabs.onRemoved.addListener((id) => { listeners().then((ids) => { if (ids.
 
 async function zHalt(reason) {
   const { zpace } = await get(['zpace']);
-  await set({ zpace: { ...(zpace || {}), halted: String(reason).slice(0, 200) } });
+  // A person check (Press & Hold) never replaces a stop already in place: a hard block or a stop from CoBunk stays.
+  const human = Z.isHumanCheck(reason);
+  if (human && zpace && zpace.halted) return zBroadcast();
+  await set({ zpace: { ...(zpace || {}), halted: human ? Z.HUMAN_NOTE : String(reason).slice(0, 200), human } });
   await zBroadcast();
 }
 async function zResume() {
   const { zpace } = await get(['zpace']);
   const p = { ...(zpace || {}) };
   delete p.halted;
+  delete p.human;
   await set({ zpace: p });
   await zBroadcast();
 }
@@ -192,7 +196,7 @@ async function zBroadcast() {
   const st = zStatus(zpace);
   const ids = await listeners();
   const tabs = await chrome.tabs.query({ url: 'https://www.zillow.com/*' }).catch(() => []);
-  for (const t of tabs) chrome.tabs.sendMessage(t.id, { type: 'z-state', state: { halted: st.halted, connected: ids.length > 0 } }).catch(() => {});
+  for (const t of tabs) chrome.tabs.sendMessage(t.id, { type: 'z-state', state: { halted: st.halted, human: st.human, connected: ids.length > 0 } }).catch(() => {});
   const { cpace } = await get(['cpace']);
   const cst = cStatus(cpace);
   const cl = await chrome.tabs.query({ url: 'https://*.craigslist.org/*' }).catch(() => []);
@@ -264,8 +268,10 @@ function onZillowPanel(msg, sender, reply) {
   (async () => {
     const { zpace, zconfig } = await get(['zpace', 'zconfig']);
     const now = Date.now();
-    if (msg.type === 'z-hello') return reply({ halted: (zpace && zpace.halted) || null, connected: (await listeners()).length > 0, filters: (zconfig && zconfig.filters) || null });
-    if (msg.type === 'z-block') { if (!(zpace && zpace.halted)) await zHalt(String(msg.detail || 'Zillow showed a check page')); return reply({ ok: true }); }
+    if (msg.type === 'z-hello') return reply({ halted: (zpace && zpace.halted) || null, human: !!(zpace && zpace.halted && zpace.human), connected: (await listeners()).length > 0, filters: (zconfig && zconfig.filters) || null });
+    if (msg.type === 'z-block') { if (!(zpace && zpace.halted) || (zpace.human && !Z.isHumanCheck(msg.detail))) await zHalt(String(msg.detail || 'Zillow showed a check page')); return reply({ ok: true }); }
+    // The person passed Zillow's Press & Hold and the page is normal again: carry on. Only a person check clears this way.
+    if (msg.type === 'z-clear') { if (zpace && zpace.halted && zpace.human) await zResume(); return reply({ ok: true }); }
     if (zpace && zpace.halted) return reply({ refused: Z.paceProblem(zpace, now, 'save') });
     if (msg.type === 'z-save') {
       const list = (Array.isArray(msg.listings) ? msg.listings : []).map(cleanListing).filter((l) => l && l.address).slice(0, 60);
