@@ -128,9 +128,9 @@ function StorePartner({ mode, children }: { mode: "sample" | "preview"; children
     return (
       <PartnerNote>
         <b className="block text-[var(--ink)]">No caseworkers yet.</b>
-        Add a contact with the Caseworker role in Referral network, then open their portal from there.
+        Add a contact with the Caseworker role in Referral partners, then open their portal from there.
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- back to the team's app on a fresh page */}
-        <a className="btn sm mx-auto mt-4 block w-fit" href="/partners">Open Referral network</a>
+        <a className="btn sm mx-auto mt-4 block w-fit" href="/partners">Open Referral partners</a>
       </PartnerNote>
     );
   }

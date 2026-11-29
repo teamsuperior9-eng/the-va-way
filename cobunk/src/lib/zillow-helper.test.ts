@@ -74,7 +74,7 @@ describe("the landlord message and 20 in 20", () => {
     const c = zillowConfig(clean());
     expect(c.template).toBe("Hi, I run an organization that houses veterans. This property looks perfect for our needs. Are you open to an organization being the leaseholder?");
     expect(c.vars.company).toBe(seed().org.name);
-    expect(c.filters).toMatchObject({ minBeds: 3, minSqft: 1100, maxRent: 2000 });
+    expect(c.filters).toEqual({ minBeds: 3, minSqft: 1100, maxRent: 2000, housesOnly: true, ownersOnly: true });
   });
 
   it("marks the lead messaged, counts it in the 20 on 20 and sets the nudges, once", () => {

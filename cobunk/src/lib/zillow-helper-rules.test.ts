@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { BOOK_SCRIPTS } from "./book-scripts-data";
 
-type Listing = { zpid?: string; url?: string; address?: string; city?: string; state?: string; zip?: string; rent?: number; beds?: number; baths?: number; sqft?: number; homeType?: string; forRent?: boolean; building?: boolean; who: string; whoWords?: string; listedByName?: string; photo?: string };
+type Listing = { zpid?: string; url?: string; address?: string; city?: string; state?: string; zip?: string; rent?: number; beds?: number; baths?: number; sqft?: number; homeType?: string; forRent?: boolean; building?: boolean; who: string; whoWords?: string; listedByName?: string; photo?: string; yearBuilt?: number };
 type Rules = {
   detectBlock: (text: string, title?: string) => string | null;
   isCaptchaPage: (url: string, hasBox?: boolean) => boolean;
@@ -116,6 +116,16 @@ describe("reading Zillow pages", () => {
     expect(R.photoUrl("javascript:alert(1)")).toBe("");
   });
 
+  it("reads the year the house was built", () => {
+    const withYear = JSON.stringify({ props: { pageProps: { componentProps: { gdpClientCache: JSON.stringify({ q: { property: { ...property, yearBuilt: 2018 } } }) } } } });
+    expect(R.parseListing({ url: HOME, title: "", nextData: withYear, ldJson: [], text: homeText })!.yearBuilt).toBe(2018);
+    expect(R.parseListing({ url: HOME, title: "", nextData: homeNext, ldJson: [], text: `${homeText}
+Facts & features
+Built in 2016` })!.yearBuilt).toBe(2016);
+    expect(R.parseListing({ url: HOME, title: "", nextData: homeNext, ldJson: [], text: `${homeText}
+Built in 0` })!.yearBuilt).toBeUndefined();
+  });
+
   it("tells a property owner from a property manager", () => {
     expect(R.whoListed("Listed by property owner")).toMatchObject({ who: "owner" });
     expect(R.whoListed("For Rent by Owner")).toMatchObject({ who: "owner" });
@@ -139,6 +149,10 @@ describe("reading Zillow pages", () => {
     expect(R.courseMisses(all[0])).toContain("An apartment community, not a house");
     expect(R.courseMisses(all[1])).toEqual(expect.arrayContaining(["Apartment, not a house", "1 bedrooms (under 3)"]));
     expect(R.courseMisses({ ...card, rent: 2300 }, { maxRent: 2000 })).toEqual(["$2,300 rent (over $2,000)"]);
+    // "Any home" and "Anyone" in CoBunk's search turn those checks off.
+    expect(R.courseMisses(all[1], { minBeds: 1, minSqft: 500, housesOnly: false })).toEqual([]);
+    expect(R.courseMisses({ ...card, who: "manager" }, { ownersOnly: false })).toEqual([]);
+    expect(R.courseMisses({ ...card, who: "manager" })).toEqual(["Listed by a property manager, not the owner"]);
   });
 });
 

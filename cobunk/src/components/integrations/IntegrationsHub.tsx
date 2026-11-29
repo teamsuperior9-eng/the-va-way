@@ -202,7 +202,7 @@ export function IntegrationsHub() {
         key: "finder", name: "Facebook finder", short: "Facebook", tag: "Browser extension", group: "leads", tone: finderOn ? "on" : "off", label: finderOn ? "Active" : "No searches",
         does: "Searches Marketplace rentals and local groups in its own window, a few times an hour. It drafts; you send every message and press every Join yourself.",
         facts: [["Searches on", `${finderOn} of ${state.settings.finder.length}`], ["Messages", "You send each one"], ["Groups", "You press Join"]],
-        logo: { text: "f", bg: "#1877f2", fg: "#fff" }, href: "/leads/find", cta: "Set up searches",
+        logo: { text: "f", bg: "#1877f2", fg: "#fff" }, href: "/leads/search", cta: "Set up searches",
       },
       {
         key: "facebook", name: "Facebook Page", short: "FB Page", tag: "Meta", group: "leads", workspace: "facebook",

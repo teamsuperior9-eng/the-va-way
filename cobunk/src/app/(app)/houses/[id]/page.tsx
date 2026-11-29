@@ -41,7 +41,7 @@ export default function HouseRecord() {
   const files = state.files.filter((f) => f.houseId === h.id).length;
   const run = [
     { label: "Money", href: "/money", text: hp ? `${money(hp.collected)} collected of ${money(hp.income)} this month · ${money(hp.profit)} profit` : "No rent or bills this month yet" },
-    { label: "Upkeep & safety", href: "/upkeep", text: `${repairs ? `${repairs} open ${repairs === 1 ? "repair" : "repairs"}` : "No open repairs"} · safety checks ${safetyOk ? "up to date" : "due"}${h.lease ? ` · lease ends ${new Date(h.lease.end + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}` },
+    { label: "Repairs & safety", href: "/upkeep", text: `${repairs ? `${repairs} open ${repairs === 1 ? "repair" : "repairs"}` : "No open repairs"} · safety checks ${safetyOk ? "up to date" : "due"}${h.lease ? ` · lease ends ${new Date(h.lease.end + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}` },
     { label: "Documents", href: "/documents", text: `${docs.filter((d) => d.status === "signed" || d.status === "signed_both").length} signed · ${docs.filter((d) => d.status === "sent" || d.status === "opened").length} waiting · ${files} ${files === 1 ? "file" : "files"}` },
   ];
 

@@ -121,7 +121,7 @@ export default function PartnerHome() {
             <div className="min-w-0">
               <b className="block text-[15px]">Keep it on your phone</b>
               <p>Open this page on your phone, then Share › Add to Home Screen. It opens like an app, with your clients and the open beds a tap away.</p>
-              {p.picker && now ? <p>Caseworkers sign in at <span className="po-url">{window.location.origin}/signin</span>. Invite each one from their agency&apos;s card in Referral network.</p> : null}
+              {p.picker && now ? <p>Caseworkers sign in at <span className="po-url">{window.location.origin}/signin</span>. Invite each one from their agency&apos;s card in Referral partners.</p> : null}
             </div>
           </section>
         </div>

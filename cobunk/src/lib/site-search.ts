@@ -71,15 +71,21 @@ export type SiteLink = { site: Site; label: string; url: string | null; notes: s
  * for-sale toggles, off as on Zillow's own rental links.
  */
 export function zillowUrl(a: SearchArea, f: SiteFilters): string {
-  // The whole city when there is one; Zillow takes a ZIP the same way (/78201/rentals/).
-  const where = a.city.trim() ? slug(`${a.city} ${a.state}`) : a.zip.trim();
+  // The ZIP when there is one (the book searches class B ZIP codes, Chapter 2.2), else the whole city.
+  // A bare ZIP in the path (/92501/rentals/) isn't enough: on 2026-11-29 Zillow ignored it and showed the
+  // last place searched (San Antonio). Zillow's own ZIP pages are /{city}-{st}-{zip}/, and usersSearchTerm
+  // is the words in its search box, which it searches when the path doesn't name a place it knows.
+  const zip = a.zip.trim();
+  const city = a.city.trim() ? `${a.city.trim()}, ${a.state.trim().toUpperCase()}` : "";
+  const where = slug([a.city.trim() ? `${a.city} ${a.state}` : "", zip].filter(Boolean).join(" "));
+  const term = [city, zip].filter(Boolean).join(" ");
   const fs: Record<string, unknown> = { fr: { value: true }, fsba: { value: false }, fsbo: { value: false }, nc: { value: false }, cmsn: { value: false }, auc: { value: false }, fore: { value: false } };
   if (n(f.minBeds)) fs.beds = { min: n(f.minBeds) };
   if (n(f.maxRent)) fs.mp = { max: n(f.maxRent) };
   if (n(f.minSqft)) fs.sqft = { min: n(f.minSqft) };
   if (f.housesOnly) for (const k of ["tow", "mf", "con", "land", "apa", "manu", "apco"]) fs[k] = { value: false };
   if (f.ownersOnly) fs.frbo = { value: true };
-  return `https://www.zillow.com/${where}/rentals/?searchQueryState=${encodeURIComponent(JSON.stringify({ filterState: fs }))}`;
+  return `https://www.zillow.com/${where}/rentals/?searchQueryState=${encodeURIComponent(JSON.stringify({ usersSearchTerm: term, filterState: fs }))}`;
 }
 
 /**

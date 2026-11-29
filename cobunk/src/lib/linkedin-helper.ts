@@ -70,7 +70,7 @@ export function saveLinkedInContact(s: AppState, i: { person: LiPerson; agencyId
   const p = i.person;
   if (!p?.name?.trim() || !liKey(p.url)) return { state: s, outcome: "skipped", detail: "CoBunk could not read this person" };
   const had = findLinkedIn(s, p, i.agencyId);
-  if (had) return { state: s, outcome: "already", personId: had.id, detail: `${had.name} is already in your Referral network` };
+  if (had) return { state: s, outcome: "already", personId: had.id, detail: `${had.name} is already in your Referral partners` };
   const a = s.agencies.find((x) => x.id === i.agencyId);
   if (!a) return { state: s, outcome: "skipped", detail: `Pick the place ${p.name} works at on the CoBunk panel, then save again` };
   const r = addCaseworker(s, a.id, { name: p.name.trim(), title: p.title?.trim() }, now);

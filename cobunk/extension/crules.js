@@ -178,14 +178,14 @@
 
   /** How a listing misses the book's search (Chapter 3.1): a house, 3 bedrooms, over 1,100 sq ft, under the rent limit, an owner. */
   function courseMisses(l, f) {
-    const filters = { minBeds: 3, minSqft: 1100, maxRent: 2000, ...(f || {}) };
+    const filters = { minBeds: 3, minSqft: 1100, maxRent: 2000, housesOnly: true, ownersOnly: true, ...(f || {}) };
     const out = [];
     if (!l) return ['Not a listing'];
-    if (l.homeType && l.homeType !== 'House') out.push(`${l.homeType}, not a house`);
+    if (l.homeType && l.homeType !== 'House' && filters.housesOnly !== false) out.push(`${l.homeType}, not a house`);
     if (l.beds && filters.minBeds && l.beds < filters.minBeds) out.push(`${l.beds} bedrooms (under ${filters.minBeds})`);
     if (l.sqft && filters.minSqft && l.sqft < filters.minSqft) out.push(`${l.sqft.toLocaleString('en-US')} sq ft (under ${filters.minSqft.toLocaleString('en-US')})`);
     if (l.rent && filters.maxRent && l.rent > filters.maxRent) out.push(`$${l.rent.toLocaleString('en-US')} rent (over $${filters.maxRent.toLocaleString('en-US')})`);
-    if (l.who === 'manager') out.push('Posted by a company or manager, not the owner');
+    if (l.who === 'manager' && filters.ownersOnly !== false) out.push('Posted by a company or manager, not the owner');
     return out;
   }
 

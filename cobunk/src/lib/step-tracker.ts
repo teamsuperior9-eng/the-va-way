@@ -167,7 +167,7 @@ export function trackerRows(s: AppState, today: string): TrackRow[] {
         if (st === "open" && m === ym && (!next || due < next.due)) next = { label: item.label, due };
       }
     }
-    rows.push({ key: h.id, kind: "House", title: h.address, sub: "Run homes · this month", href: `/houses/${h.id}#this-month`, skipped, overdue, next: next ? next.label : "This month's list is done" });
+    rows.push({ key: h.id, kind: "House", title: h.address, sub: "Run houses · this month", href: `/houses/${h.id}#this-month`, skipped, overdue, next: next ? next.label : "This month's list is done" });
   }
 
   return rows

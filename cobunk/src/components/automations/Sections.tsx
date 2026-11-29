@@ -362,8 +362,8 @@ export function PhoneView({ status }: { status: TwilioStatus | null | undefined 
 // ---------- Lead sources ----------
 
 export const SOURCE_CARDS: { name: string; how: string; keys: SourceKey[]; setup: string }[] = [
-  { name: "Facebook Marketplace and groups", how: "Pasted posts, or found by the finder", keys: ["facebook"], setup: "/leads/find" },
-  { name: "Zillow", how: "Saved-search emails into your inbox, or pasted listings", keys: ["zillow"], setup: "/leads/find" },
+  { name: "Facebook Marketplace and groups", how: "Pasted posts, or found by the finder", keys: ["facebook"], setup: "/leads/search" },
+  { name: "Zillow", how: "Saved-search emails into your inbox, or pasted listings", keys: ["zillow"], setup: "/leads/search" },
   { name: "Craigslist", how: "Pasted listings", keys: ["craigslist"], setup: "/leads/find" },
   { name: "HotPads and other sites", how: "Pasted listings", keys: ["hotpads", "other_site"], setup: "/leads/find" },
   { name: "Website contact form", how: "The form on your own site", keys: ["website"], setup: "/settings/integrations" },

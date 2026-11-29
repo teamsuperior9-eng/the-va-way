@@ -70,6 +70,8 @@ export type House = {
   listingUrl?: string;
   /** The listing's main photo (https, from Zillow or Craigslist only: lib/listing-photo.ts). */
   photo?: string;
+  /** The year the house was built, from its Zillow listing (lib/area-class.ts tells its area's class from it). */
+  yearBuilt?: number;
   rooms: Room[];
   dealId?: ID;
   managerId?: ID;
@@ -312,6 +314,8 @@ export type Settings = {
   finder: FinderSearch[];
   /** Find leads › Course search links: the areas and filters for one-click Zillow, Facebook and Craigslist searches. */
   siteSearch?: SiteSearch;
+  /** Leads › Market check: rooms for rent you found nearby. Until you run houses of your own, the deal check prices a room from them. */
+  marketRooms?: MarketRoom[];
   /** What members see in the member app. */
   memberApp: MemberAppSettings;
   /** Ending a membership: days of notice from the Member Agreement. */
@@ -669,6 +673,8 @@ export type SiteFilters = { minBeds: string; minSqft: string; maxRent: string; h
 /** One area: a city and state, or a ZIP. craigslist: the site's subdomain (inlandempire); facebook: the Marketplace place in its links (sanantonio). */
 export type SearchArea = { id: ID; city: string; state: string; zip: string; craigslist?: string; facebook?: string };
 export type SiteSearch = { filters: SiteFilters; areas: SearchArea[] };
+/** A room for rent seen nearby (Leads › Market check). utilities: the price includes the bills. */
+export type MarketRoom = { id: ID; where: string; price: number; utilities: boolean };
 export type FbPost = {
   id: ID;
   orgId: ID;
@@ -691,6 +697,8 @@ export type FbPost = {
   sample?: boolean; // sample posts link nowhere
   /** The listing's main photo (https, from Zillow or Craigslist only: lib/listing-photo.ts). */
   photo?: string;
+  /** The year the house was built, from its Zillow listing (lib/area-class.ts). */
+  yearBuilt?: number;
   /** A listing pasted from any site (Add a listing). url above is the listing's link. No site: a Facebook post. */
   site?: "zillow" | "craigslist" | "facebook" | "hotpads" | "apartments" | "trulia" | "realtor" | "other";
   address?: string;

@@ -183,6 +183,7 @@
     const baths = num(o.bathrooms) || num(o.baths) || num(info.bathrooms);
     const sqft = num(o.livingArea) || num(o.area) || num(info.livingArea) || num(o.livingAreaValue);
     const rawType = o.homeType || info.homeType;
+    const built = yearOf(o.yearBuilt) || yearOf(o.resoFacts && o.resoFacts.yearBuilt) || yearOf(info.yearBuilt);
     const status = String(o.homeStatus || info.homeStatus || o.statusType || '').toUpperCase();
     if (!address && !beds && !rent) return null;
     const attr = o.attributionInfo || {};
@@ -202,7 +203,14 @@
       building: o.isBuilding === true,
       who, whoWords: words, listedByName: name,
       photo: photoOf(o),
+      ...(built ? { yearBuilt: built } : {}),
     };
+  }
+
+  /** A year a house could have been built in (Zillow's "Built in 2018", its yearBuilt), else undefined. */
+  function yearOf(v) {
+    const y = Math.round(Number(String(v == null ? '' : v).trim()));
+    return Number.isFinite(y) && y >= 1800 && y <= new Date().getFullYear() + 1 ? y : undefined;
   }
 
   /**
@@ -230,6 +238,7 @@
         if (a && a.streetAddress && !l.address) { l.address = a.streetAddress; l.city = l.city || a.addressLocality; l.state = l.state || a.addressRegion; l.zip = l.zip || a.postalCode; }
         if (!l.sqft && o.floorSize) l.sqft = num(o.floorSize.value || o.floorSize);
         if (!l.beds && o.numberOfRooms) l.beds = num(o.numberOfRooms);
+        if (!l.yearBuilt && yearOf(o.yearBuilt)) l.yearBuilt = yearOf(o.yearBuilt);
         if (!l.homeType && o['@type']) l.homeType = typeFromText(o['@type'] === 'SingleFamilyResidence' ? 'house' : o['@type']);
         if (!l.photo && o.image) l.photo = photoUrl(typeof o.image === 'string' ? o.image : o.image.url) || firstPhoto(Array.isArray(o.image) ? o.image : []) || undefined;
       });
@@ -241,6 +250,8 @@
     l.beds = l.beds || n.beds;
     l.baths = l.baths || n.baths;
     l.sqft = l.sqft || n.sqft;
+    // How old the house is tells its area's class (Chapter 2.2): Zillow's facts say "Built in 2018".
+    if (!l.yearBuilt) { const y = yearOf((String(s.text || '').match(/\bBuilt in (\d{4})\b/i) || [])[1]); if (y) l.yearBuilt = y; }
     if (!l.address && s.title) Object.assign(l, Object.fromEntries(Object.entries(splitAddress(String(s.title).split('|')[0].replace(/\s*-\s*Zillow.*$/i, ''))).filter(([, v]) => v)));
     // The listing's own words beat Zillow's flags: they are what the book says to read.
     const w = whoListed(s.text);
@@ -282,19 +293,22 @@
 
   /**
    * How a listing misses the book's search (Chapter 3.1): a house, 3 bedrooms, over 1,100 sq ft, at or under the
-   * rent limit, listed by the property owner. Empty: it makes the cut. Unknowns are not misses.
+   * rent limit, listed by the property owner. Empty: it makes the cut. Unknowns are not misses. CoBunk's search
+   * can turn off "houses only" (housesOnly: false) and "private owners" (ownersOnly: false); a blank limit is no limit.
    */
   function courseMisses(l, f) {
-    const filters = { minBeds: 3, minSqft: 1100, maxRent: 2000, ...(f || {}) };
+    const filters = { minBeds: 3, minSqft: 1100, maxRent: 2000, housesOnly: true, ownersOnly: true, ...(f || {}) };
     const out = [];
     if (!l) return ['Not a listing'];
     if (l.forRent === false) out.push('Not for rent');
-    if (l.building) out.push('An apartment community, not a house');
-    else if (l.homeType && l.homeType !== 'House') out.push(`${l.homeType}, not a house`);
+    if (filters.housesOnly !== false) {
+      if (l.building) out.push('An apartment community, not a house');
+      else if (l.homeType && l.homeType !== 'House') out.push(`${l.homeType}, not a house`);
+    }
     if (l.beds && filters.minBeds && l.beds < filters.minBeds) out.push(`${l.beds} bedrooms (under ${filters.minBeds})`);
     if (l.sqft && filters.minSqft && l.sqft < filters.minSqft) out.push(`${l.sqft.toLocaleString('en-US')} sq ft (under ${filters.minSqft.toLocaleString('en-US')})`);
     if (l.rent && filters.maxRent && l.rent > filters.maxRent) out.push(`$${l.rent.toLocaleString('en-US')} rent (over $${filters.maxRent.toLocaleString('en-US')})`);
-    if (l.who === 'manager') out.push('Listed by a property manager, not the owner');
+    if (l.who === 'manager' && filters.ownersOnly !== false) out.push('Listed by a property manager, not the owner');
     return out;
   }
 

@@ -14,7 +14,13 @@ describe("course search links", () => {
     const fs = state(u).filterState;
     expect(fs).toMatchObject({ fr: { value: true }, beds: { min: 3 }, mp: { max: 2000 }, sqft: { min: 1100 }, frbo: { value: true }, tow: { value: false }, apa: { value: false }, apco: { value: false }, con: { value: false }, mf: { value: false }, manu: { value: false }, land: { value: false } });
     expect(fs.sf).toBeUndefined();
+    expect((state(u) as { usersSearchTerm?: string }).usersSearchTerm).toBe("San Antonio, TX");
+    // A ZIP comes first (the book's class B ZIP codes), named the way Zillow names its ZIP pages.
     expect(zillowUrl(ZIP, COURSE_FILTERS)).toMatch(/^https:\/\/www\.zillow\.com\/78201\/rentals\/\?/);
+    expect((state(zillowUrl(ZIP, COURSE_FILTERS)) as { usersSearchTerm?: string }).usersSearchTerm).toBe("78201");
+    const both = zillowUrl({ id: "a3", city: "Riverside", state: "ca", zip: "92501" }, COURSE_FILTERS);
+    expect(both).toMatch(/^https:\/\/www\.zillow\.com\/riverside-ca-92501\/rentals\/\?/);
+    expect((state(both) as { usersSearchTerm?: string }).usersSearchTerm).toBe("Riverside, CA 92501");
     const loose = state(zillowUrl(SA, { minBeds: "", minSqft: "", maxRent: "$2,500", housesOnly: false, ownersOnly: false })).filterState;
     expect(loose.mp).toEqual({ max: 2500 });
     expect(loose.beds).toBeUndefined();
@@ -39,8 +45,8 @@ describe("course search links", () => {
     expect(site.origin + site.pathname).toBe("https://sanantonio.craigslist.org/search/apa");
     expect(site.searchParams.get("cat")).toBeNull();
     expect(Object.fromEntries(new URL(craigslistUrl({ ...ZIP, craigslist: "sanantonio" }, COURSE_FILTERS)!).searchParams)).toMatchObject({ postal: "78201", search_distance: "10" });
-    // Zillow searches the whole city when the area has one, even with a ZIP.
-    expect(zillowUrl({ ...SA, zip: "78201" }, COURSE_FILTERS)).toMatch(/zillow\.com\/san-antonio-tx\/rentals\//);
+    // Zillow searches the ZIP when the area has one, even with a city.
+    expect(zillowUrl({ ...SA, zip: "78201" }, COURSE_FILTERS)).toMatch(/zillow\.com\/san-antonio-tx-78201\/rentals\//);
   });
 
   it("says what each site can't do in its link", () => {

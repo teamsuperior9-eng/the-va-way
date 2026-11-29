@@ -5,6 +5,7 @@ import type { AppState, Audience, Campaign, CampaignStep, Enrollment, FbPost, Gr
 import { bedsOf } from "./ops";
 import { monthOf, monthSummary } from "./money";
 import { leaseDeal } from "./deal-math";
+import { marketPrice, marketRoomsOf } from "./market";
 import { readListingText } from "../../functions/src/listing-read";
 
 // ---------- campaigns ----------
@@ -181,10 +182,13 @@ export function postCheck(s: AppState, p: Pick<FbPost, "who" | "bedrooms" | "ren
   const bedrooms = running.reduce((a, h) => a + h.bedrooms, 0);
   const perBedroom = bedrooms ? Math.min(2, Math.max(1, runBeds.length / bedrooms)) : 1.5;
   const prices = runBeds.map((b) => b.price).filter((x) => x > 0);
-  const price = prices.length ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length / 25) * 25 : 800;
+  // A bed's price: your own houses first, then what rooms rent for nearby (Market check), then a starting guess.
+  const market = prices.length ? null : marketPrice(marketRoomsOf(s));
+  const price = prices.length ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length / 25) * 25 : market ? market.price : 800;
+  const from = prices.length ? "like your other houses" : market ? "from your Market check" : "a starting guess: add nearby rooms in Market check";
   const beds = Math.max(1, Math.floor(p.bedrooms * perBedroom));
   const r = leaseDeal({ rooms: beds, peoplePerRoom: 1, pricePerPerson: price, vacancyPct: 8, rent: p.rent, utilities: 75 * beds + 150, deposit: 0, furnishing: 0, otherStartup: 0 });
-  const why = `${beds} beds at $${price.toLocaleString()} (like your other houses), after rent, utilities and an empty-bed reserve.`;
+  const why = `${beds} beds at $${price.toLocaleString()} (${from}), after rent, utilities and an empty-bed reserve.`;
   if (r.verdict === "loss") return { tone: "r", label: "Doesn't work", why, profit: r.profit };
   return { tone: r.profit >= 1500 ? "g" : "y", label: r.profit >= 1500 ? "Works" : "Tight", why, profit: r.profit };
 }

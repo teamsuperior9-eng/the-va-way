@@ -10,6 +10,7 @@ import { logListingMessage } from "./ops-contact";
 import { startFollowUps } from "./follow-ups";
 import { siteSearchOf } from "./site-search";
 import { withPhoto } from "./listing-photo";
+import { withYearBuilt } from "./area-class";
 import { BOOK_SCRIPTS } from "./book-scripts-data";
 import { dayString } from "../../functions/src/rent";
 import type { ListingRead, PropertyKind } from "../../functions/src/listing-read";
@@ -35,6 +36,8 @@ export type ZListing = {
   listedByName?: string;
   /** The listing's main photo (https on *.zillowstatic.com only). */
   photo?: string;
+  /** Zillow's "Built in" year (Chapter 2.2: how old the houses are tells the area's class). */
+  yearBuilt?: number;
 };
 
 export type ZEvent =
@@ -56,7 +59,7 @@ export function zillowConfig(s: AppState) {
   return {
     template: LANDLORD_SCRIPT,
     vars: { company: s.org.name, yourName: s.org.ownerName, contact: "" },
-    filters: { minBeds: n(f.minBeds), minSqft: n(f.minSqft), maxRent: n(f.maxRent) },
+    filters: { minBeds: n(f.minBeds), minSqft: n(f.minSqft), maxRent: n(f.maxRent), housesOnly: f.housesOnly, ownersOnly: f.ownersOnly },
   };
 }
 
@@ -105,21 +108,23 @@ export type SaveOutcome = { outcome: "added" | "already" | "skipped"; leadId?: s
 /** Files one Zillow home in Leads, once. A home already there (or with no address on Zillow) is left alone. */
 export function saveZillowListing(s: AppState, l: ZListing, now: string): { state: AppState } & SaveOutcome {
   if (!l.address?.trim()) return { state: s, outcome: "skipped", detail: "Zillow doesn't show this home's address" };
+  // The listing's photo and year built go on the house and the post that don't have them yet.
+  const facts = (st: AppState, at: { leadId?: string; postId?: string }) => withYearBuilt(withPhoto(st, at, l.photo), at, l.yearBuilt);
   if (l.forRent === false) return { state: s, outcome: "skipped", detail: `${l.address} is not for rent` };
   const had = findZillow(s, l);
   // A home already in Leads gets the listing's photo if it has none yet.
-  if (had.leadId) return { state: withPhoto(s, { leadId: had.leadId, postId: had.postId }, l.photo), outcome: "already", leadId: had.leadId, detail: `${l.address} is already in your Leads` };
+  if (had.leadId) return { state: facts(s, { leadId: had.leadId, postId: had.postId }), outcome: "already", leadId: had.leadId, detail: `${l.address} is already in your Leads` };
   let state = s;
   let postId = had.postId;
   if (!postId) {
     const r = addPastedListing(s, { text: summary(l), url: l.url, read: zillowRead(l), author: ownerName(l), where: "Zillow" }, now);
-    if (r.duplicate && r.leadId) return { state: withPhoto(s, { leadId: r.leadId }, l.photo), outcome: "already", leadId: r.leadId, detail: `${l.address} is already in your Leads` };
+    if (r.duplicate && r.leadId) return { state: facts(s, { leadId: r.leadId }), outcome: "already", leadId: r.leadId, detail: `${l.address} is already in your Leads` };
     state = r.state;
     postId = r.postId;
   }
   state = savePost(state, postId, { address: l.address.trim(), ownerName: ownerName(l) }, now);
   const leadId = state.posts.find((p) => p.id === postId)?.leadId;
-  state = withPhoto(state, { leadId, postId }, l.photo);
+  state = facts(state, { leadId, postId });
   return { state, outcome: "added", leadId, detail: `${l.address} added to Leads` };
 }
 
