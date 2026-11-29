@@ -6,6 +6,7 @@ import { useToast } from "@/components/ui";
 import { FinderSearches } from "@/components/leads/FinderSearches";
 import { CourseLinks } from "@/components/leads/CourseLinks";
 import { AddListing } from "@/components/leads/AddPost";
+import { ZillowHelper } from "@/components/zillow/ZillowHelper";
 
 const FLOW = ["Search the sites", "Add a listing", "One room pays the rent?", "Private owners only", "Message 20 owners a day"];
 
@@ -23,8 +24,10 @@ export default function FindLeadsPage() {
             <li key={t} className="flex items-center gap-2"><span className="rounded-full bg-white/[.08] px-3 py-1.5">{t}</span>{i < FLOW.length - 1 ? <span aria-hidden="true" className="text-[#ffd45e]">→</span> : null}</li>
           ))}
         </ol>
-        <p className="text-[13.5px] text-[#bcd2cf]">Everything you add lands in one list in <Link className="underline" href="/leads">Leads</Link>, with where it came from. CoBunk never visits these sites for you, and never calls, texts or messages anyone by itself.</p>
+        <p className="text-[13.5px] text-[#bcd2cf]">Everything you add lands in one list in <Link className="underline" href="/leads">Leads</Link>, with where it came from. CoBunk never visits these sites by itself, and never calls, texts or messages anyone by itself.</p>
       </section>
+
+      <ZillowHelper />
 
       <CourseLinks />
 

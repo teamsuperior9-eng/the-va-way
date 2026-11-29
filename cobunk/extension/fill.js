@@ -20,7 +20,7 @@
   async function waitFor(fn, timeoutMs, everyMs = 400) {
     const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
-      try { const v = fn(); if (v) return v; } catch (_) { /* keep waiting */ }
+      try { const v = fn(); if (v) return v; } catch { /* keep waiting */ }
       await sleep(everyMs);
     }
     return null;
@@ -73,7 +73,7 @@
       const dt = new DataTransfer();
       dt.setData('text/plain', text);
       editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-    } catch (_) { /* fall back below */ }
+    } catch { /* fall back below */ }
     await sleep(800);
     const want = R.norm(R.snippetOf(text));
     if (want && R.norm(editor.innerText).includes(want)) return true;
