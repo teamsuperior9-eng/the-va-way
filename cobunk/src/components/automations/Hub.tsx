@@ -10,6 +10,8 @@ import { useStore } from "@/lib/store";
 import { useResend } from "@/lib/resend-store";
 import { useTwilio } from "@/lib/contact";
 import { automationSettings, problems, sourceOf } from "@/lib/workflows";
+import { dueSends } from "@/lib/grow";
+import { dayString } from "@/lib/ops";
 import { WorkflowsView } from "./Workflows";
 import { ToSendView } from "./ToSendList";
 import { ActivityView, AiView, AudiencesView, CampaignsView, ContentView, HomeView, PhoneView, RulesView, SourcesView, SOURCE_CARDS } from "./Sections";
@@ -66,6 +68,7 @@ export function AutomationsHub({ start, scope }: { start?: SectionKey; scope?: A
   const waiting = state.toSend.filter((t) => t.status === "waiting" && toSendInScope(state, scope, t)).length;
   const edited = state.workflows.filter((w) => (w.status === "draft" || w.edited) && triggerInScope(scope, w.published?.trigger ?? w.trigger)).length;
   const win = windowNow();
+  const due = dueSends(state, dayString(new Date())).filter((d) => !scope || d.c.audience === AUTO_SCOPE[scope].campaign).length;
   const [opened] = useState(() => Date.now());
   const since = new Date(opened - 30 * 86_400_000).toISOString();
   const used = new Set(state.leads.filter((l) => l.createdAt >= since).map((l) => sourceOf(state, l)));
@@ -84,6 +87,7 @@ export function AutomationsHub({ start, scope }: { start?: SectionKey; scope?: A
     tosend: waiting ? { n: waiting } : undefined,
     workflows: edited ? { n: edited, tone: "a" } : undefined,
     activity: held.length ? { n: held.length, tone: "a" } : undefined,
+    campaigns: due ? { n: due } : undefined,
   };
 
   return (

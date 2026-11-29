@@ -13,7 +13,7 @@ import type { EmojiLevel, Personality, SourceKey } from "@/lib/workflow-types";
 import { DEFAULT_EMOJI, DEFAULT_PERSONALITY, EMOJIS, PERSONALITIES, VOICE_NOTES_MAX } from "@/lib/ai-voice";
 import { AI_REPLIES_PER_DAY } from "@/lib/ai-replies";
 import { useOutreach } from "@/lib/contact";
-import { AUDIENCE_LABEL, campaignStats } from "@/lib/grow";
+import { AUDIENCE_LABEL, campaignStats, dueSends } from "@/lib/grow";
 import { companyValues, profileOf, setProfile } from "@/lib/company-profile";
 import { AUDIENCES, DETAILS, OWNER_DAY_CAP, RUN_LABEL, automationSettings, draftFlags, flatSteps, problems, sourceOf } from "@/lib/workflows";
 import { MERGE_FIELDS, SNIPPETS, fieldsIn } from "@/lib/starter-library";
@@ -123,6 +123,7 @@ export function CampaignsView() {
   const scope = useAutoScope();
   // In a stage, only the campaigns to that stage's audience.
   const state = scope ? { ...all, campaigns: all.campaigns.filter((c) => c.audience === AUTO_SCOPE[scope].campaign) } : all;
+  const due = dueSends(all, dayString(new Date())).filter((d) => !scope || d.c.audience === AUTO_SCOPE[scope].campaign).length;
   return (
     <>
       <Head title="Campaigns">Email sequences and one-time emails to an audience. Texts to owners stay one at a time.</Head>
@@ -137,6 +138,7 @@ export function CampaignsView() {
           );
         }) : <p className="muted text-[13.5px]">No campaigns yet.</p>}
       </div>
+      {due ? <p className="text-[13.5px] font-semibold">{due} campaign {due === 1 ? "email is" : "emails are"} due today. Send {due === 1 ? "it" : "them"} from Campaigns.</p> : null}
       <div><Link className="btn sm pri" href="/campaigns">Open Campaigns</Link></div>
     </>
   );

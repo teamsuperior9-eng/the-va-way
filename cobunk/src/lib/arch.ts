@@ -88,6 +88,7 @@ export const MODULES: Record<ModuleKey, Module> = {
   // Every workflow in one place. Not in the menu any more: Leads, Referral network and Applicants each have an Automations & AI tab (lib/auto-scope.ts).
   automations: { key: "automations", area: "grow", label: "Automations & AI", purpose: "Workflows that run on their own, AI drafts and the rules they follow. A person sends every message to an owner", owner: "Owner", buildStage: 4,
     tabs: [{ key: "auto", label: "Automations & AI", href: "/automations" }] },
+  // Not in the menu: Automations & AI › Campaigns (in Leads, Referral network and Applicants) opens it.
   campaigns: { key: "campaigns", area: "grow", label: "Campaigns", purpose: "Email and text sequences to owners, partners and members", owner: "VA", buildStage: 4,
     tabs: [{ key: "camp", label: "Campaigns", href: "/campaigns" }],
     plan: ["Owner and caseworker email sequences with unsubscribe", "No cold auto-texts", "Replies land in the Inbox on the right record"] },
@@ -107,7 +108,7 @@ export const NAV: { label: string; keys: ModuleKey[] }[] = [
   { label: "4 · Launch & fill rooms", keys: ["rooms"] },
   { label: "5 · Run homes", keys: ["house", "money", "upkeep"] },
   { label: "Records", keys: ["documents"] },
-  { label: "Grow", keys: ["campaigns", "scale"] },
+  { label: "Grow", keys: ["scale"] },
   { label: "", keys: ["settings"] },
 ];
 
