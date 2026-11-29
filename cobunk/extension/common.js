@@ -24,6 +24,7 @@
     [/\[your full name\]|\[your name\]|\byour name here\b|\byour name\b(?= *$)/gim, 'yourName'],
     [/\[(?:your )?(?:organization|organisation|company|business)(?: name)?\]|\borganization name here\b|\bname of organization\b/gi, 'company'],
     [/\[your contact info\]|\[your phone\]|\[phone\]/gi, 'contact'],
+    [/\[website or profile\]|\[your website\]|\[website\]/gi, 'website'],
     [/\[address or neighborhood\]|\[property address\]|\[address\]/gi, 'address'],
     [/\[city\/neighborhood\]|\[city\]|\[neighborhood\]/gi, 'city'],
   ];

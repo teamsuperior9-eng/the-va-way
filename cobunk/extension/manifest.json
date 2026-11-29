@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "CoBunk helper",
-  "version": "1.2.0",
-  "description": "Fills in your CoBunk room posts on Facebook and Craigslist, saves Zillow and Craigslist rentals to CoBunk Leads, and fills in the landlord message. You read it and press Post, Publish or Send yourself.",
+  "version": "1.3.0",
+  "description": "Fills in your CoBunk room posts on Facebook and Craigslist, saves Zillow and Craigslist rentals to CoBunk Leads and LinkedIn caseworkers to your Referral network, and fills in the message. You read it and press Post, Publish or Send yourself.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "tabs", "scripting"],
-  "host_permissions": ["https://www.facebook.com/*", "https://www.zillow.com/*", "https://*.craigslist.org/*"],
+  "host_permissions": ["https://www.facebook.com/*", "https://www.zillow.com/*", "https://*.craigslist.org/*", "https://www.linkedin.com/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
@@ -23,6 +23,12 @@
       "matches": ["https://*.craigslist.org/*"],
       "exclude_matches": ["https://accounts.craigslist.org/*"],
       "js": ["common.js", "crules.js", "craigslist.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.linkedin.com/*"],
+      "exclude_matches": ["https://www.linkedin.com/login*", "https://www.linkedin.com/checkpoint/*", "https://www.linkedin.com/authwall*", "https://www.linkedin.com/uas/*", "https://www.linkedin.com/signup*", "https://www.linkedin.com/messaging/*", "https://www.linkedin.com/mynetwork/invitation-manager/*", "https://www.linkedin.com/psettings/*", "https://www.linkedin.com/mypreferences/*", "https://www.linkedin.com/settings/*"],
+      "js": ["common.js", "lrules.js", "linkedin.js"],
       "run_at": "document_idle"
     }
   ]

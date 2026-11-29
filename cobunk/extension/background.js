@@ -1,5 +1,5 @@
 /*
- * CoBunk helper: background worker, for Facebook (below), then Zillow and Craigslist (the sections at the end).
+ * CoBunk helper: background worker, for Facebook (below), then Zillow, Craigslist and LinkedIn (the sections at the end).
  *
  * CoBunk's page (Fill rooms › Post on Facebook) asks for one job when a person presses "Fill in on Facebook". The
  * job reaches this worker through bridge.js. The worker checks it (rules.js), opens Facebook in the helper's own
@@ -10,7 +10,7 @@
  * warning it stops itself and refuses every job until CoBunk sends Resume (the person presses Resume).
  * It keeps no Facebook password, reads no messages, and never presses Post, Publish, Join, Send or Comment.
  */
-importScripts('rules.js', 'common.js', 'zrules.js', 'crules.js');
+importScripts('rules.js', 'common.js', 'zrules.js', 'crules.js', 'lrules.js');
 
 const R = globalThis.CoBunkFbRules;
 const VERSION = chrome.runtime.getManifest().version;
@@ -99,17 +99,20 @@ async function runJob(job, senderTabId) {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg || !sender.tab) return false;
-  // Zillow tabs may only send the Zillow panel's messages (z-…), Craigslist tabs only the Craigslist panel's (c-…);
-  // CoBunk's pages (bridge.js) send the rest.
+  // Zillow tabs may only send the Zillow panel's messages (z-…), Craigslist tabs only the Craigslist panel's (c-…),
+  // LinkedIn tabs only the LinkedIn panel's (l-…); CoBunk's pages (bridge.js) send the rest.
   const from = String(sender.tab.url || sender.url || '');
+  const type = String(msg.type);
   const fromZillow = from.startsWith('https://www.zillow.com/');
   const fromCraigslist = CL.isCraigslist(from);
-  if (fromZillow !== String(msg.type).startsWith('z-') || fromCraigslist !== String(msg.type).startsWith('c-')) return false;
+  const fromLinkedIn = LI.isLinkedIn(from);
+  if (fromZillow !== type.startsWith('z-') || fromCraigslist !== type.startsWith('c-') || fromLinkedIn !== type.startsWith('l-')) return false;
   if (fromZillow) return onZillowPanel(msg, sender, reply);
   if (fromCraigslist) return onCraigslistPanel(msg, sender, reply);
+  if (fromLinkedIn) return onLinkedInPanel(msg, sender, reply);
   if (msg.type === 'hello') {
-    get(['pace', 'zpace', 'cpace']).then(({ pace, zpace, cpace }) => {
-      reply({ version: VERSION, halted: (pace && pace.halted) || null, busy: !!busy, zillow: zStatus(zpace), craigslist: cStatus(cpace) });
+    get(['pace', 'zpace', 'cpace', 'lpace']).then(({ pace, zpace, cpace, lpace }) => {
+      reply({ version: VERSION, halted: (pace && pace.halted) || null, busy: !!busy, zillow: zStatus(zpace), craigslist: cStatus(cpace), linkedin: lStatus(lpace) });
       flushOutbox();
     });
     return true;
@@ -118,6 +121,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.type === 'stop' && msg.site === 'zillow') { zHalt('Stopped in CoBunk').then(() => reply({ ok: true })); return true; }
   if (msg.type === 'resume' && msg.site === 'craigslist') { cResume().then(() => reply({ ok: true })); return true; }
   if (msg.type === 'stop' && msg.site === 'craigslist') { cHalt('Stopped in CoBunk').then(() => reply({ ok: true })); return true; }
+  if (msg.type === 'resume' && msg.site === 'linkedin') { lResume().then(() => reply({ ok: true })); return true; }
+  if (msg.type === 'stop' && msg.site === 'linkedin') { lHalt('Stopped in CoBunk').then(() => reply({ ok: true })); return true; }
   if (msg.type === 'zillow-listen' || msg.type === 'zillow-ack' || msg.type === 'zillow-job') return onZillowCobunk(msg, sender, reply);
   if (msg.type === 'fill') { runJob(msg.job, sender.tab.id); reply({ accepted: true }); return false; }
   if (msg.type === 'resume') {
@@ -178,7 +183,11 @@ async function zBroadcast() {
   const cst = cStatus(cpace);
   const cl = await chrome.tabs.query({ url: 'https://*.craigslist.org/*' }).catch(() => []);
   for (const t of cl) chrome.tabs.sendMessage(t.id, { type: 'c-state', state: { halted: cst.halted, connected: ids.length > 0 } }).catch(() => {});
-  for (const id of ids) chrome.tabs.sendMessage(id, { type: 'status', version: VERSION, zillow: st, craigslist: cst }).catch(() => {});
+  const { lpace } = await get(['lpace']);
+  const lst = lStatus(lpace);
+  const lt = await chrome.tabs.query({ url: 'https://www.linkedin.com/*' }).catch(() => []);
+  for (const t of lt) chrome.tabs.sendMessage(t.id, { type: 'l-state', state: { halted: lst.halted, connected: ids.length > 0 } }).catch(() => {});
+  for (const id of ids) chrome.tabs.sendMessage(id, { type: 'status', version: VERSION, zillow: st, craigslist: cst, linkedin: lst }).catch(() => {});
 }
 
 /** Sends one event to CoBunk and waits for its answer. null: no CoBunk tab answered, so it waits in the outbox. */
@@ -294,11 +303,12 @@ function onZillowCobunk(msg, sender, reply) {
         vars: { company: okText(vars.company, 120), yourName: okText(vars.yourName, 120), contact: okText(vars.contact, 200) },
         filters: { minBeds: nr(f.minBeds), minSqft: nr(f.minSqft), maxRent: nr(f.maxRent) },
         craigslist: { template: okText(c.craigslist && c.craigslist.template, 3000), subject: okText(c.craigslist && c.craigslist.subject, 120) },
+        linkedin: linkedInConfig(c.linkedin),
       } });
       const ids = await listeners();
       await setListeners([sender.tab.id, ...ids.filter((x) => x !== sender.tab.id)]);
-      const { zpace, cpace } = await get(['zpace', 'cpace']);
-      reply({ ok: true, version: VERSION, zillow: zStatus(zpace), craigslist: cStatus(cpace) });
+      const { zpace, cpace, lpace } = await get(['zpace', 'cpace', 'lpace']);
+      reply({ ok: true, version: VERSION, zillow: zStatus(zpace), craigslist: cStatus(cpace), linkedin: lStatus(lpace) });
       zBroadcast();
       flushOutbox();
     })();
@@ -306,6 +316,7 @@ function onZillowCobunk(msg, sender, reply) {
   }
   if (msg.type === 'zillow-job') {
     if (msg.job && String(msg.job.kind).startsWith('cl-')) runCraigslistJob(msg.job, sender.tab.id);
+    else if (msg.job && String(msg.job.kind).startsWith('li-')) runLinkedInJob(msg.job, sender.tab.id);
     else runZillowJob(msg.job, sender.tab.id);
     reply({ accepted: true });
     return false;
@@ -497,5 +508,129 @@ async function runCraigslistJob(job, senderTabId) {
   } finally {
     clearInterval(awake);
     cBusy = null;
+  }
+}
+
+// ---- LinkedIn ----------------------------------------------------------------------------------------------------
+//
+// CoBunk's Referral network asks for one job: open a LinkedIn people search (or a profile) in the helper's window,
+// for one place (Chapter 4.4). The LinkedIn panel (linkedin.js) saves the person you click to that place, and fills
+// Email 1 into a message box you opened (Chapter 4.6). Saves and "I sent it" go to CoBunk as events, like Zillow's.
+// Its own pace and stop: lpace in storage, the caps in lrules.js. It never presses Send, Connect or Follow.
+
+const LI = globalThis.CoBunkLinkedInRules;
+let lBusy = null;
+const lStatus = (lpace) => ({ halted: (lpace && lpace.halted) || null, messagesLeft: LI.leftToday(lpace, Date.now(), 'message'), savesLeft: LI.leftToday(lpace, Date.now(), 'save'), searchesLeft: LI.leftToday(lpace, Date.now(), 'open'), busy: !!lBusy });
+
+async function lHalt(reason) {
+  const { lpace } = await get(['lpace']);
+  await set({ lpace: { ...(lpace || {}), halted: String(reason).slice(0, 200) } });
+  await zBroadcast();
+}
+async function lResume() {
+  const { lpace } = await get(['lpace']);
+  const p = { ...(lpace || {}) };
+  delete p.halted;
+  await set({ lpace: p });
+  await zBroadcast();
+}
+
+/** Only what the person clicked, and only these facts, cross to CoBunk. */
+function cleanPerson(p) {
+  if (!p || typeof p !== 'object') return null;
+  const str = (v, n) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, n) : undefined);
+  const url = LI.profileUrl(String(p.url || ''));
+  const name = str(p.name, 100);
+  if (!url || !name) return null;
+  return { url, name, firstName: str(p.firstName, 30), title: str(p.title, 120), workplace: str(p.workplace, 120), headline: str(p.headline, 200), location: str(p.location, 80) };
+}
+const okPlace = (places, id) => (typeof id === 'string' && (places || []).some((x) => x.id === id) ? id : undefined);
+
+/** Email 1, the company's details for its brackets, and the places in the Referral network (for "save to"). */
+function linkedInConfig(l) {
+  const x = l && typeof l === 'object' ? l : {};
+  const okText = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  const v = x.vars || {};
+  const places = (Array.isArray(x.places) ? x.places : [])
+    .filter((p) => p && typeof p.id === 'string' && p.id.length <= 60 && typeof p.name === 'string' && p.name.trim())
+    .slice(0, 300).map((p) => ({ id: p.id, name: p.name.slice(0, 120) }));
+  return { template: okText(x.template, 3000), subject: okText(x.subject, 160), vars: { city: okText(v.city, 80), contact: okText(v.contact, 80), website: okText(v.website, 200) }, places };
+}
+
+function onLinkedInPanel(msg, sender, reply) {
+  (async () => {
+    const { lpace, zconfig } = await get(['lpace', 'zconfig']);
+    const li = (zconfig && zconfig.linkedin) || {};
+    const places = Array.isArray(li.places) ? li.places : [];
+    const vars = { ...((zconfig && zconfig.vars) || {}), ...(li.vars || {}) };
+    const now = Date.now();
+    if (msg.type === 'l-hello') {
+      const { lplace } = await chrome.storage.session.get(['lplace']);
+      const { tabId } = await get(['tabId']);
+      return reply({ halted: (lpace && lpace.halted) || null, connected: (await listeners()).length > 0, places, place: okPlace(places, lplace) || null, helper: sender.tab.id === tabId });
+    }
+    if (msg.type === 'l-place') { await chrome.storage.session.set({ lplace: okPlace(places, msg.agencyId) || null }); return reply({ ok: true }); }
+    if (msg.type === 'l-block') { if (!(lpace && lpace.halted)) await lHalt(String(msg.detail || 'LinkedIn showed a warning')); return reply({ ok: true }); }
+    if (lpace && lpace.halted) return reply({ refused: LI.paceProblem(lpace, now, 'save') });
+    if (msg.type === 'l-save') {
+      const person = cleanPerson(msg.person);
+      if (!person) return reply({ refused: 'CoBunk could not read this person.' });
+      const slow = LI.paceProblem(lpace, now, 'save');
+      if (slow) return reply({ refused: slow });
+      await set({ lpace: LI.paceAfter(lpace, now, 'save') });
+      const agencyId = okPlace(places, msg.agencyId) || (LI.matchPlace(places, person.workplace) || {}).id;
+      const event = { id: eventId(), site: 'linkedin', kind: 'save', person, agencyId, at: now };
+      const r = await deliver(event);
+      if (!r) { await queue(event); return reply({ queued: true }); }
+      return reply(r);
+    }
+    if (msg.type === 'l-note-ask') {
+      const slow = LI.paceProblem(lpace, now, 'message');
+      if (slow) return reply({ refused: slow });
+      if (!li.template) return reply({ refused: 'Open CoBunk once (Referral network) so the helper has Email 1.' });
+      const filled = LI.fillEmail1(li.template, cleanPerson(msg.person) || {}, vars);
+      await set({ lpace: LI.paceAfter(lpace, now, 'message') });
+      return reply({ text: filled.text, missing: filled.missing, subject: li.subject });
+    }
+    if (msg.type === 'l-sent') {
+      const person = cleanPerson(msg.person);
+      if (!person) return reply({ refused: 'CoBunk could not read this person.' });
+      const agencyId = okPlace(places, msg.agencyId) || (LI.matchPlace(places, person.workplace) || {}).id;
+      const text = LI.fillEmail1(li.template || '', person, vars).text;
+      const event = { id: eventId(), site: 'linkedin', kind: 'message', person, agencyId, text, at: now };
+      const r = await deliver(event);
+      if (!r) { await queue(event); return reply({ queued: true }); }
+      return reply(r);
+    }
+    return reply(null);
+  })().catch((err) => reply({ refused: `Helper error: ${String((err && err.message) || err).slice(0, 160)}` }));
+  return true;
+}
+
+async function runLinkedInJob(job, senderTabId) {
+  const res = (stage, r) => tell(senderTabId, { type: 'result', jobId: job && job.id, stage, ...r });
+  const problem = LI.jobProblem(job);
+  if (problem) return res('fill', { outcome: 'refused', detail: problem });
+  if (lBusy) return res('fill', { outcome: 'refused', detail: 'The helper is already opening LinkedIn. Wait a moment.' });
+  const { lpace, zconfig } = await get(['lpace', 'zconfig']);
+  const slow = LI.paceProblem(lpace, Date.now(), 'open');
+  if (slow) return res('fill', { outcome: 'refused', detail: slow });
+  lBusy = job.id;
+  try {
+    await set({ lpace: LI.paceAfter(lpace, Date.now(), 'open') });
+    const places = (zconfig && zconfig.linkedin && zconfig.linkedin.places) || [];
+    await chrome.storage.session.set({ lplace: okPlace(places, job.agencyId) || null });
+    const tabId = await helperTab(job.url);
+    if (!(await loaded(tabId, 45_000, 'https://www.linkedin.com/'))) return res('fill', { outcome: 'failed', detail: 'LinkedIn did not load' });
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab && LI.pageKind(tab.url || '') === 'signin') {
+      await lHalt('LinkedIn asked you to sign in');
+      return res('fill', { outcome: 'blocked', detail: 'LinkedIn asked you to sign in. Sign in yourself in that window, then press Resume.' });
+    }
+    return res('fill', { outcome: 'ready', detail: 'Opened on LinkedIn. Press "Save to CoBunk" on the people you want.' });
+  } catch (err) {
+    res('fill', { outcome: 'failed', detail: `Helper error: ${String((err && err.message) || err).slice(0, 160)}` });
+  } finally {
+    lBusy = null;
   }
 }

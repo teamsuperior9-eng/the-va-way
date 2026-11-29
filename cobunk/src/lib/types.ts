@@ -25,6 +25,8 @@ export type Person = {
   company?: string; // agency or employer
   agencyId?: ID; // caseworkers: the referral partner they work for
   title?: string; // e.g. "VA", "House manager"
+  /** Caseworkers: their LinkedIn profile, saved with the CoBunk helper (linkedin-helper.ts). */
+  linkedin?: string;
   notes?: string;
   rentersInsurance?: boolean; // members: optional, never required
   unsubscribed?: boolean; // asked for no more campaign email

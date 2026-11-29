@@ -8,6 +8,7 @@ import { PLACEMENT_STEPS } from "@/lib/placement-steps";
 import type { Agency, AgencyKind, Placement } from "@/lib/types";
 import { Icon } from "@/components/Icon";
 import { ago, PersonLink, useToast } from "@/components/ui";
+import { LinkedInFinder } from "@/components/linkedin/LinkedInFinder";
 import { AgencyMark, bedsSoon, Drawer, Faces, faceColor, initials, KIND, KIND_ORDER, LIST, LIST_ORDER, PATH, PathDots, pathStep } from "@/components/partners/kit";
 
 type View = { t: "agency"; id: string } | { t: "add" } | { t: "announce" };
@@ -283,6 +284,8 @@ function AgencyView({ a, placements }: { a: Agency; placements: Placement[] }) {
           <button className="btn sm" disabled={!cw.name.trim()}><Icon name="plus" size={13} strokeWidth={2.4} /> Add caseworker</button>
         </form>
       </div>
+
+      <LinkedInFinder a={a} />
 
       <div className="pp-dv-sec">
         <h4>Referrals <span>{placements.length}</span></h4>

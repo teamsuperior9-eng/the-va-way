@@ -26,3 +26,17 @@
 /* Craigslist cards (components/craigslist): the same look, plus the longer script and the spacing under Post on Facebook. */
 .cl-script { white-space: pre-line; max-height: 260px; overflow: auto; }
 .cl-below { margin-top: 18px; }
+
+/* Referral network › an agency › Find them on LinkedIn (components/linkedin/LinkedInFinder.tsx). */
+.li-find { display: flex; flex-direction: column; gap: 8px; }
+.li-qs { display: flex; flex-wrap: wrap; gap: 6px; }
+.li-saved { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.li-saved li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.li-saved a { margin-left: auto; font-size: 12.5px; font-weight: 600; }
+.li-warn { color: #8a5a00; }
+.li-warn code { font-size: 12px; background: #eef2f0; padding: 1px 4px; border-radius: 4px; }
+.li-stop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-radius: 10px; padding: 9px 11px; background: var(--red-l); border: 1px solid #f3c9c4; color: #8a2a1f; font-weight: 600; font-size: 13px; }
+.li-email summary { cursor: pointer; font-size: 13.5px; font-weight: 700; }
+.li-email { display: flex; flex-direction: column; gap: 6px; }
+.li-email[open] > * + * { margin-top: 6px; }
+.li-subj { font-size: 13px; font-weight: 600; margin: 0; }
