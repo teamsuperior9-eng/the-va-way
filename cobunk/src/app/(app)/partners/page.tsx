@@ -9,6 +9,8 @@ import type { Agency, AgencyKind, Placement } from "@/lib/types";
 import { Icon } from "@/components/Icon";
 import { ago, PersonLink, useToast } from "@/components/ui";
 import { LinkedInFinder } from "@/components/linkedin/LinkedInFinder";
+import { CaseworkerAccess, useCaseworkers } from "@/components/CaseworkerAccess";
+import { useAccount } from "@/lib/cloud/auth";
 import { AgencyMark, bedsSoon, Drawer, Faces, faceColor, initials, KIND, KIND_ORDER, LIST, LIST_ORDER, PATH, PathDots, pathStep } from "@/components/partners/kit";
 
 type View = { t: "agency"; id: string } | { t: "add" } | { t: "announce" };
@@ -139,7 +141,7 @@ export default function PartnersPage() {
       </section>
 
       <Drawer open={open} onClose={close} label={view?.t === "add" ? "Add agency" : view?.t === "announce" ? "New beds announcement" : sel?.name ?? "Agency"}>
-        {view?.t === "agency" && sel ? <AgencyView a={sel} placements={refs(sel.id)} /> : null}
+        {view?.t === "agency" && sel ? <AgencyView a={sel} placements={refs(sel.id)} onToast={toast.show} /> : null}
         {view?.t === "add" ? <AddAgency onDone={(id) => { setView({ t: "agency", id }); toast.show("Agency added."); }} /> : null}
         {view?.t === "announce" ? <Announce beds={beds} onCopy={toast.show} /> : null}
       </Drawer>
@@ -224,8 +226,10 @@ function Network({ agencies, counts, beds, onPick }: { agencies: Agency[]; count
 
 const PLACEMENT_LABEL: Partial<Record<Placement["status"], string>> = { moved_in: "Moved in", declined: "Declined", withdrawn: "Withdrawn" };
 
-function AgencyView({ a, placements }: { a: Agency; placements: Placement[] }) {
+function AgencyView({ a, placements, onToast }: { a: Agency; placements: Placement[]; onToast: (m: string) => void }) {
   const { state, act } = useStore();
+  const acc = useAccount();
+  const links = useCaseworkers();
   const [cw, setCw] = useState({ name: "", title: "", email: "", phone: "" });
   const people = state.people.filter((p) => p.roles.includes("caseworker") && p.agencyId === a.id);
   const k = KIND[a.kind];
@@ -267,12 +271,17 @@ function AgencyView({ a, placements }: { a: Agency; placements: Placement[] }) {
 
       <div className="pp-dv-sec">
         <h4>Caseworkers <span>{people.length}</span></h4>
+        <p className="pp-dv-note">Each one can have the partner portal: they refer clients and follow them to move-in, and see only their own clients and your open beds.</p>
         {people.length ? (
           <ul className="pp-cws">
             {people.map((p) => (
               <li key={p.id}>
                 <span className="pp-face lg" style={{ background: faceColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>
                 <span><PersonLink p={p} /><span className="pp-dv-note">{[p.title, p.email].filter(Boolean).join(" · ") || "No email yet"}</span></span>
+                <span className="pp-cw-portal">
+                  {acc ? <CaseworkerAccess person={p} links={links} onDone={onToast} /> : null}
+                  <a className="btn sm" href={`/partner?as=${encodeURIComponent(p.id)}`} onClick={() => localStorage.setItem("cobunk:sample-partner", p.id)}>{acc ? "Preview their portal" : "Open their portal"}</a>
+                </span>
               </li>
             ))}
           </ul>
@@ -311,10 +320,17 @@ function AgencyView({ a, placements }: { a: Agency; placements: Placement[] }) {
 function AddAgency({ onDone }: { onDone: (id: string) => void }) {
   const { act } = useStore();
   const [v, setV] = useState({ name: "", area: "", kind: "government" as AgencyKind, contactRole: "", phone: "" });
+  // The person you'll network with there. Saved as a caseworker at the agency, so they show on its card and in Contacts.
+  const [cw, setCw] = useState({ name: "", email: "", phone: "" });
   const save = () => {
     if (!v.name.trim()) return;
     let id = "";
-    act((s, now) => { const r = addAgency(s, { ...v, name: v.name.trim(), area: v.area || undefined, phone: v.phone || undefined, contactRole: v.contactRole || "Front desk" }, now); id = r.agencyId; return r.state; });
+    act((s, now) => {
+      const r = addAgency(s, { ...v, name: v.name.trim(), area: v.area || undefined, phone: v.phone || undefined, contactRole: v.contactRole.trim() || "Front desk" }, now);
+      id = r.agencyId;
+      if (!cw.name.trim()) return r.state;
+      return addCaseworker(r.state, r.agencyId, { name: cw.name.trim(), title: v.contactRole.trim() || undefined, email: cw.email || undefined, phone: cw.phone || undefined }, now).state;
+    });
     onDone(id);
   };
   return (
@@ -336,8 +352,14 @@ function AddAgency({ onDone }: { onDone: (id: string) => void }) {
       <div className="pp-dv-sec pp-fields">
         <label>Agency name<input className="pp-line-in" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} required autoFocus /></label>
         <label>Area<input className="pp-line-in" value={v.area} onChange={(e) => setV({ ...v, area: e.target.value })} placeholder="Riverside" /></label>
-        <label>Who you talk to<input className="pp-line-in" value={v.contactRole} onChange={(e) => setV({ ...v, contactRole: e.target.value })} placeholder="Housing coordinator" /></label>
         <label>Main phone<input className="pp-line-in" type="tel" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} /></label>
+      </div>
+      <div className="pp-dv-sec pp-fields">
+        <h4>Person you talk to</h4>
+        <label>Name<input className="pp-line-in" value={cw.name} onChange={(e) => setCw({ ...cw, name: e.target.value })} placeholder="Lindsey Brown" autoComplete="off" /></label>
+        <label>Title<input className="pp-line-in" value={v.contactRole} onChange={(e) => setV({ ...v, contactRole: e.target.value })} placeholder="Discharge planner" /></label>
+        <label>Email<input className="pp-line-in" type="email" value={cw.email} onChange={(e) => setCw({ ...cw, email: e.target.value })} autoComplete="off" /></label>
+        <label>Direct phone<input className="pp-line-in" type="tel" value={cw.phone} onChange={(e) => setCw({ ...cw, phone: e.target.value })} autoComplete="off" /></label>
       </div>
       <button className="btn pri" disabled={!v.name.trim()}>Save agency</button>
     </form>

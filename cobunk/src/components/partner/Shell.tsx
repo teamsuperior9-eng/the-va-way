@@ -98,7 +98,7 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
                 {p.picker.people.map((x) => <option key={x.id} value={x.id} className="text-black">{x.name}{x.company ? ` · ${x.company}` : ""}</option>)}
               </select>
             </label>
-            <a href="/partners/portal" className="font-bold text-white underline">Back to CoBunk</a>
+            <a href="/partners" className="font-bold text-white underline">Back to CoBunk</a>
           </div>
         </div>
       ) : null}
