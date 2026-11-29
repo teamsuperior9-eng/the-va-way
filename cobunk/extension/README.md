@@ -84,6 +84,12 @@ From 2.0.0 on, a paired helper reloads itself within a minute when the files in 
 2. Find **CoBunk helper** and press its **Reload** button (the round arrow).
 3. Reload any open CoBunk, Facebook, Zillow, Craigslist and LinkedIn tabs.
 
+## Changing the helper
+
+After changing anything in this folder, run `npm run pack:helper` in `cobunk/`. It rebuilds the download,
+`public/downloads/cobunk-helper.zip` (Settings › CoBunk helper › Download). `src/lib/zip.test.ts` fails if the
+download is out of date.
+
 If a page says "Helper needs a reload", that's this step. A computer whose helper is too old for a job is given only the jobs it can do.
 
 ## Files

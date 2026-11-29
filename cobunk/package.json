@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "build:mobile": "node scripts/build-mobile.mjs",
+    "pack:helper": "node scripts/pack-helper.mjs",
     "mobile:sync": "node scripts/build-mobile.mjs && cap sync",
     "mobile:icons": "node scripts/make-app-icons.mjs",
     "test": "vitest run",

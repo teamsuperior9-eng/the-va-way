@@ -87,3 +87,14 @@ export function makeZip(files: { path: string; bytes: Uint8Array }[], when = new
 
 /** The files of the helper's folder that go in the download: its code, pages and manifest. */
 export const HELPER_FILE = /^[a-z][a-z0-9-]*\.(?:js|json|html|md|png)$/;
+
+/** Where `npm run pack:helper` writes the download (served as /downloads/cobunk-helper.zip), and the fixed
+ *  date its entries carry, so the same folder always makes the same zip (the tests check it's up to date). */
+export const HELPER_ZIP = "public/downloads/cobunk-helper.zip";
+export const HELPER_ZIP_DATE = new Date(2026, 0, 1);
+
+/** The helper's download from its folder's files (name → bytes), in name order, under "cobunk-helper/". */
+export function helperZip(files: { name: string; bytes: Uint8Array }[]): Uint8Array {
+  const keep = files.filter((f) => HELPER_FILE.test(f.name)).sort((a, b) => a.name.localeCompare(b.name));
+  return makeZip(keep.map((f) => ({ path: `cobunk-helper/${f.name}`, bytes: f.bytes })), HELPER_ZIP_DATE);
+}

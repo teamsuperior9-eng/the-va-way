@@ -1,8 +1,8 @@
 // The CoBunk helper download: a plain zip any unzip tool reads, with every file of the helper's folder.
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { HELPER_FILE, crc32, makeZip } from "./zip";
+import { HELPER_FILE, HELPER_ZIP, crc32, helperZip, makeZip } from "./zip";
 
 /** Reads a stored zip back: names and contents, checked against each entry's CRC. */
 function unzip(z: Uint8Array) {
@@ -42,5 +42,12 @@ describe("the zip", () => {
   it("takes every file the helper's manifest needs", () => {
     const names = readdirSync(path.join(__dirname, "../../extension")).filter((n) => HELPER_FILE.test(n));
     for (const need of ["manifest.json", "background.js", "core.js", "actions.js", "arules.js", "postmenu.js", "popup.html", "popup.js", "bridge.js", "fill.js", "rules.js"]) expect(names).toContain(need);
+  });
+
+  it("the download in public/ matches the helper's folder (run `npm run pack:helper` after changing it)", () => {
+    const dir = path.join(__dirname, "../../extension");
+    const files = readdirSync(dir).map((name) => ({ name, bytes: new Uint8Array(readFileSync(path.join(dir, name))) }));
+    const shipped = new Uint8Array(readFileSync(path.join(__dirname, "../..", HELPER_ZIP)));
+    expect(unzip(shipped)).toEqual(unzip(helperZip(files)));
   });
 });
