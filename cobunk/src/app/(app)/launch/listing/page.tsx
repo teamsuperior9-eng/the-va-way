@@ -28,7 +28,7 @@ function Listing() {
   const [id, setId] = useState(params.get("launch") ?? launches.find((l) => l.status === "active")?.id ?? launches[0]?.id ?? "");
   const [shot, setShot] = useState(0);
   const l = launches.find((x) => x.id === id);
-  if (!l) return <Empty title="No house to list yet">Listings are made during a launch. <Link className="underline" href="/launch">Go to House launches</Link></Empty>;
+  if (!l) return <Empty title="No house to list yet">Listings are made during a launch. <Link className="underline" href="/launch">Go to Launch steps</Link></Empty>;
   const h = state.houses.find((x) => x.id === l.houseId);
   const done = shotsDone(l);
   const cur = SHOTS[shot];

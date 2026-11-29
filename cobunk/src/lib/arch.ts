@@ -1,10 +1,10 @@
 // CoBunk information architecture: one source for the sidebar, module tabs and placeholder pages.
-// Mirrors the approved mockups (System map): 6 business stages, 17 modules.
+// Mirrors the approved mockups (System map): 5 business stages, 17 modules.
 
 /** Build stages that are live. Modules with a higher buildStage show their plan instead. */
 export const LIVE_STAGE = 4;
 
-export type StageKey = "find" | "members" | "applicants" | "launch" | "fill" | "run";
+export type StageKey = "find" | "members" | "applicants" | "fill" | "run";
 export type AreaKey = StageKey | "work" | "records" | "grow" | "settings";
 export type Role = "Everyone" | "Owner" | "VA" | "House manager" | "Bookkeeper";
 
@@ -12,9 +12,8 @@ export const STAGES: { key: StageKey; n: string; label: string; href: string }[]
   { key: "find", n: "1", label: "Find houses", href: "/leads" },
   { key: "members", n: "2", label: "Find members", href: "/partners" },
   { key: "applicants", n: "3", label: "Waitlist & applicants", href: "/placements" },
-  { key: "launch", n: "4", label: "Launch houses", href: "/launch" },
-  { key: "fill", n: "5", label: "Fill rooms", href: "/rooms" },
-  { key: "run", n: "6", label: "Run homes", href: "/houses" },
+  { key: "fill", n: "4", label: "Launch & fill rooms", href: "/rooms" },
+  { key: "run", n: "5", label: "Run homes", href: "/houses" },
 ];
 
 export const AREA_LABEL: Partial<Record<AreaKey, string>> = {
@@ -31,7 +30,6 @@ export type ModuleKey =
   | "leads" | "deal"
   | "partners"
   | "placement"
-  | "launch"
   | "rooms"
   | "house" | "money" | "upkeep"
   | "people" | "documents"
@@ -61,14 +59,12 @@ export const MODULES: Record<ModuleKey, Module> = {
     plan: ["Every task the guided steps create, by date", "Tours, move-ins, inspections and renewals", "Filter by person: owner, VA, house manager"] },
   leads: { key: "leads", area: "find", label: "Leads", purpose: "Owners and houses from every source in one list", owner: "VA", next: "deal", buildStage: 1,
     tabs: [{ key: "hunt", label: "Leads", href: "/leads" }, { key: "find", label: "Find leads", href: "/leads/find" }, { key: "market", label: "Market check", href: "/leads/market" }, { key: "auto", label: "Automations & AI", href: "/leads/automations" }] },
-  deal: { key: "deal", area: "find", label: "Deals", purpose: "One guided workspace per house, from first call to signed lease", owner: "Owner", next: "launch", buildStage: 1,
+  deal: { key: "deal", area: "find", label: "Deals", purpose: "One guided workspace per house, from first call to signed lease", owner: "Owner", next: "rooms", buildStage: 1,
     tabs: [{ key: "pipeline", label: "Pipeline", href: "/deals" }, { key: "analyze", label: "Analyze a deal", href: "/deals/analyze" }] },
-  launch: { key: "launch", area: "launch", label: "House launches", purpose: "Guided setup from signed lease to open beds", owner: "House manager", next: "placement", buildStage: 2,
-    tabs: [{ key: "launchflow", label: "Launch steps", href: "/launch" }],
-    plan: ["8 guided steps: lease, city rules & insurance, utilities, furnishing, safety, house rules poster, photos & listing, open beds", "Starts on its own when a deal's lease is signed", "Opening beds sends them to the caseworker portal and your listing"] },
-  rooms: { key: "rooms", area: "fill", label: "Room board", purpose: "Every bed in every house: filled, open or turning over", owner: "Owner", next: "placement", buildStage: 2,
-    tabs: [{ key: "board", label: "Room board", href: "/rooms" }, { key: "facebook", label: "Post on Facebook", href: "/rooms/facebook" }],
-    plan: ["Every bed as a window: lit when filled, pulsing when open", "Drag a matched applicant onto an open bed", "Turnover and late-rent flags on each bed"] },
+  // House launches and the room board in one: launch each house, then fill its beds.
+  rooms: { key: "rooms", area: "fill", label: "Open beds", purpose: "Launch each house from signed lease to open beds, then fill every bed", owner: "Owner", next: "house", buildStage: 2,
+    tabs: [{ key: "board", label: "Room board", href: "/rooms" }, { key: "launchflow", label: "Launch steps", href: "/launch" }, { key: "facebook", label: "Post on Facebook", href: "/rooms/facebook" }],
+    plan: ["8 guided launch steps: lease, city rules & insurance, utilities, furnishing, safety, house rules poster, photos & listing, open beds", "Every bed as a window: lit when filled, pulsing when open", "Turnover and late-rent flags on each bed"] },
   placement: { key: "placement", area: "applicants", label: "Applicants", purpose: "Guided steps from inquiry to move-in, the same rules for everyone", owner: "VA", next: "house", buildStage: 2,
     tabs: [{ key: "waitlist", label: "Waitlist", href: "/placements" }, { key: "screen", label: "Screening rules", href: "/placements/rules" }, { key: "auto", label: "Automations & AI", href: "/placements/automations" }],
     plan: ["6 guided steps: inquiry, application, documents, screening, agreement & deposit, move-in", "Same written screening rules for every applicant", "Move-in starts the rent plan and tells the caseworker"] },
@@ -108,9 +104,8 @@ export const NAV: { label: string; keys: ModuleKey[] }[] = [
   { label: "1 · Find houses", keys: ["leads", "deal"] },
   { label: "2 · Find members", keys: ["partners"] },
   { label: "3 · Waitlist & applicants", keys: ["placement"] },
-  { label: "4 · Launch houses", keys: ["launch"] },
-  { label: "5 · Fill rooms", keys: ["rooms"] },
-  { label: "6 · Run homes", keys: ["house", "money", "upkeep"] },
+  { label: "4 · Launch & fill rooms", keys: ["rooms"] },
+  { label: "5 · Run homes", keys: ["house", "money", "upkeep"] },
   { label: "Records", keys: ["documents"] },
   { label: "Grow", keys: ["campaigns", "scale"] },
   { label: "", keys: ["settings"] },

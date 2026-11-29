@@ -101,7 +101,7 @@ export const SETUP_STEPS: { key: string; t: string; what: string; href: string; 
   { key: "outreach", t: "Start landlord outreach", what: "Find owners in Leads and make your first calls.", href: "/leads", cta: "Open Leads", auto: (s) => s.leads.some((l) => l.attempts > 0) },
   { key: "waitlist", t: "Build your waitlist", what: "Call agencies near your houses and add the people they refer.", href: "/partners/calls", cta: "Open Agency calls", auto: (s) => s.placements.length > 0 },
   { key: "rent", t: "Connect rent payments", what: "Connect your own Stripe account so members pay you directly.", href: "/settings/integrations", cta: "Open Integrations" },
-  { key: "open", t: "Open your first house", what: "Sign a lease, finish the launch steps and open the beds.", href: "/launch", cta: "Open House launches", auto: (s) => s.launches.some((l) => l.status === "open") || s.houses.some((h) => h.status === "open" || h.status === "full") },
+  { key: "open", t: "Open your first house", what: "Sign a lease, finish the launch steps and open the beds.", href: "/launch", cta: "Open Launch steps", auto: (s) => s.launches.some((l) => l.status === "open") || s.houses.some((h) => h.status === "open" || h.status === "full") },
 ];
 
 export function setupDone(s: AppState, key: string) {

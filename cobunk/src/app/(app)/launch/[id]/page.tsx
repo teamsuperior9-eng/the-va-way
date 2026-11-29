@@ -32,7 +32,7 @@ export default function LaunchWorkspace() {
 
   const l = state.launches.find((x) => x.id === id);
   const c = l && launchCtx(state, l);
-  if (!l || !c) return <Empty title="We couldn't find that launch">It may have been removed. <Link className="underline" href="/launch">Back to House launches</Link></Empty>;
+  if (!l || !c) return <Empty title="We couldn't find that launch">It may have been removed. <Link className="underline" href="/launch">Back to Launch steps</Link></Empty>;
   const { h } = c;
 
   const N = LAUNCH_STEPS.length;
