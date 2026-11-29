@@ -1,18 +1,19 @@
 // CoBunk information architecture: one source for the sidebar, module tabs and placeholder pages.
-// Mirrors the approved mockups (System map): 4 business stages, 17 modules.
+// Mirrors the approved mockups (System map): 5 business stages, 17 modules.
 
 /** Build stages that are live. Modules with a higher buildStage show their plan instead. */
 export const LIVE_STAGE = 4;
 
-export type StageKey = "find" | "launch" | "fill" | "run";
+export type StageKey = "find" | "members" | "launch" | "fill" | "run";
 export type AreaKey = StageKey | "work" | "records" | "grow" | "settings";
 export type Role = "Everyone" | "Owner" | "VA" | "House manager" | "Bookkeeper";
 
 export const STAGES: { key: StageKey; n: string; label: string; href: string }[] = [
   { key: "find", n: "1", label: "Find houses", href: "/leads" },
-  { key: "launch", n: "2", label: "Launch houses", href: "/launch" },
-  { key: "fill", n: "3", label: "Fill rooms", href: "/rooms" },
-  { key: "run", n: "4", label: "Run homes", href: "/houses" },
+  { key: "members", n: "2", label: "Find members", href: "/partners" },
+  { key: "launch", n: "3", label: "Launch houses", href: "/launch" },
+  { key: "fill", n: "4", label: "Fill rooms", href: "/rooms" },
+  { key: "run", n: "5", label: "Run homes", href: "/houses" },
 ];
 
 export const AREA_LABEL: Partial<Record<AreaKey, string>> = {
@@ -68,7 +69,7 @@ export const MODULES: Record<ModuleKey, Module> = {
   placement: { key: "placement", area: "fill", label: "Placements", purpose: "Guided steps from inquiry to move-in, the same rules for everyone", owner: "VA", next: "house", buildStage: 2,
     tabs: [{ key: "waitlist", label: "Waitlist & applicants", href: "/placements" }, { key: "screen", label: "Screening rules", href: "/placements/rules" }],
     plan: ["6 guided steps: inquiry, application, documents, screening, agreement & deposit, move-in", "Same written screening rules for every applicant", "Move-in starts the rent plan and tells the caseworker"] },
-  partners: { key: "partners", area: "fill", label: "Referral partners", purpose: "Caseworkers and agencies who send residents", owner: "VA", next: "placement", buildStage: 2,
+  partners: { key: "partners", area: "members", label: "Referral network", purpose: "Caseworkers and agencies who send residents", owner: "VA", next: "placement", buildStage: 2,
     tabs: [{ key: "partnerlist", label: "Partners", href: "/partners" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }, { key: "portal", label: "Caseworker portal", href: "/partners/portal" }],
     plan: ["Agencies and caseworkers with their referrals", "Agency call sessions", "Caseworker portal with your open beds"] },
   house: { key: "house", area: "run", label: "Houses", purpose: "One record per house: rooms, members, money, upkeep, documents", owner: "House manager", next: "money", buildStage: 1,
@@ -101,9 +102,10 @@ export const MODULES: Record<ModuleKey, Module> = {
 export const NAV: { label: string; keys: ModuleKey[] }[] = [
   { label: "", keys: ["home", "inbox", "calendar"] },
   { label: "1 · Find houses", keys: ["leads", "deal"] },
-  { label: "2 · Launch houses", keys: ["launch"] },
-  { label: "3 · Fill rooms", keys: ["rooms", "placement", "partners"] },
-  { label: "4 · Run homes", keys: ["house", "money", "upkeep"] },
+  { label: "2 · Find members", keys: ["partners"] },
+  { label: "3 · Launch houses", keys: ["launch"] },
+  { label: "4 · Fill rooms", keys: ["rooms", "placement"] },
+  { label: "5 · Run homes", keys: ["house", "money", "upkeep"] },
   { label: "Records", keys: ["documents"] },
   { label: "Grow", keys: ["automations", "campaigns", "scale"] },
   { label: "", keys: ["settings"] },

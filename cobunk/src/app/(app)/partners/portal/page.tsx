@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { useAccount } from "@/lib/cloud/auth";
 import { useToast } from "@/components/ui";
 import { CaseworkerAccess, useCaseworkers } from "@/components/CaseworkerAccess";
+import { bedsSoon, faceColor, initials } from "@/components/partners/kit";
 
 const AS_KEY = "cobunk:sample-partner";
 
@@ -27,53 +28,87 @@ export default function PortalPage() {
   const links = useCaseworkers();
   const caseworkers = state.people.filter((p) => p.roles.includes("caseworker")).sort((a, b) => a.name.localeCompare(b.name));
   const open = (id: string) => localStorage.setItem(AS_KEY, id);
+  const signin = typeof window === "undefined" ? "/signin" : `${window.location.origin}/signin`;
+  const beds = bedsSoon(state).length;
+  const clients = state.placements.filter((p) => p.caseworkerId).length;
 
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <section className="card flex flex-col gap-3">
-        <div>
-          <h3>Caseworkers with the portal</h3>
-          <p className="muted text-[13.5px]">
-            Caseworkers sign in at {typeof window === "undefined" ? "/signin" : `${window.location.origin}/signin`} on their phone or computer. They see only their own clients and your open beds: never your members, rent or records.
-            {acc ? " Invite each one by email below." : " With accounts on, you invite caseworkers by email and they sign in themselves."}
-          </p>
+    <div className="pp">
+      <section className="po-hero">
+        <Phone beds={beds} clients={clients} company={state.org.name} />
+        <div className="po-copy">
+          <p className="pp-eyebrow">Caseworker portal</p>
+          <h2>Caseworkers refer from their phone</h2>
+          <p className="pp-hero-sub">They sign in at <b className="po-url">{signin}</b> on a phone or computer. They see only their own clients and your open beds: never your members, rent or records.</p>
+          <p className="pp-hero-sub">{acc ? "Invite each one by email below." : "With accounts on, you invite caseworkers by email and they sign in themselves."} On a phone, Share › Add to Home Screen opens it like an app.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="po-cw-h">
+        <div className="pp-sec-h">
+          <h3 id="po-cw-h">Caseworkers with the portal <span className="pp-count">{caseworkers.length}</span></h3>
+          <p>{acc ? "In the preview, a referral or message you send goes into your records, as if they sent it." : "This copy runs on the sample company: a referral or message sent in their portal goes into the sample records."}</p>
         </div>
         {caseworkers.length ? (
-          <ul className="flex flex-col divide-y divide-[var(--line)]">
+          <ul className="pp-list po-list">
             {caseworkers.map((p) => {
-              const clients = state.placements.filter((pl) => pl.caseworkerId === p.id).length;
+              const n = state.placements.filter((pl) => pl.caseworkerId === p.id).length;
               return (
-                <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
-                  <div className="min-w-0 sm:min-w-[200px]">
-                    <Link className="font-semibold underline-offset-2 hover:underline" href={`/people/${p.id}`}>{p.name}</Link>
-                    <span className="muted block text-[12.5px]">{[p.company, `${clients} ${clients === 1 ? "client" : "clients"}`].filter(Boolean).join(" · ")}</span>
-                  </div>
-                  <div className="min-w-0 flex-1">{acc ? <CaseworkerAccess person={p} links={links} onDone={toast.show} /> : null}</div>
+                <li key={p.id} className={`po-row ${acc ? "acc" : ""}`}>
+                  <span className="pp-face lg" style={{ background: faceColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>
+                  <span className="pp-row-main">
+                    <Link className="po-name" href={`/people/${p.id}`}>{p.name}</Link>
+                    <span>{[p.company, `${n} ${n === 1 ? "client" : "clients"}`].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  {acc ? <span className="po-access"><CaseworkerAccess person={p} links={links} onDone={toast.show} /></span> : null}
                   <a className="btn sm" href={`/partner?as=${encodeURIComponent(p.id)}`} onClick={() => open(p.id)}>{acc ? "Preview their portal" : "Open their portal"}</a>
                 </li>
               );
             })}
           </ul>
-        ) : <p className="muted text-[14px]">No caseworkers yet. Add one in <Link className="underline" href="/partners">Partners</Link> (a contact with the Caseworker role).</p>}
-        <p className="faint text-[12.5px]">{acc ? "In the preview, a referral or message you send goes into your records, as if they sent it." : "This copy runs on the sample company: a referral or message sent in their portal goes into the sample records."}</p>
+        ) : (
+          <div className="pp-empty">
+            <b>No caseworkers yet</b>
+            <p>Add one to an agency in <Link className="mp-link" href="/partners">Partners</Link>. Each caseworker is a contact with the Caseworker role.</p>
+          </div>
+        )}
       </section>
 
-      <aside className="flex flex-col gap-4">
-        <section className="card flex flex-col gap-2">
-          <h3>What they see</h3>
-          {SEES.map(([t, d]) => (
-            <div key={t} className="border-b border-[#f0f2f1] py-2 text-[14px] last:border-0">
-              <b>{t}</b>
-              <div className="muted text-[13px]">{d}</div>
-            </div>
+      <section aria-labelledby="po-sees-h">
+        <div className="pp-sec-h"><h3 id="po-sees-h">What they see</h3></div>
+        <ol className="po-sees">
+          {SEES.map(([t, d], i) => (
+            <li key={t}>
+              <span className="po-n" aria-hidden="true">{i + 1}</span>
+              <span><b>{t}</b><span>{d}</span></span>
+            </li>
           ))}
-        </section>
-        <section className="card flex flex-col gap-2">
-          <h3>On their phone</h3>
-          <p className="muted text-[13.5px]">The portal works in any phone browser. Share › Add to Home Screen opens it like an app.</p>
-        </section>
-      </aside>
+        </ol>
+      </section>
       {toast.node}
+    </div>
+  );
+}
+
+/** A phone showing the portal's home screen, drawn from the company's own numbers. */
+function Phone({ beds, clients, company }: { beds: number; clients: number; company: string }) {
+  return (
+    <div className="po-phone" aria-hidden="true">
+      <div className="po-screen">
+        <div className="po-notch" />
+        <p className="po-brand">{company}</p>
+        <p className="po-hi">Partner portal</p>
+        <div className="po-beds"><b>{beds}</b><span>{beds === 1 ? "open bed" : "open beds"}</span><span className="po-wins">{Array.from({ length: Math.min(Math.max(beds, 1), 5) }, (_, i) => <i key={i} className={i < beds ? "lit" : ""} />)}</span></div>
+        <div className="po-refer">Refer a client</div>
+        <p className="po-lbl">Your clients · {clients}</p>
+        {[5, 3, 1].map((s, i) => (
+          <div key={i} className="po-client">
+            <i style={{ background: ["#119a6c", "#3b6fe0", "#d99a12"][i] }} />
+            <span className="po-track">{Array.from({ length: 6 }, (_, j) => <em key={j} className={j < s ? "on" : ""} />)}</span>
+          </div>
+        ))}
+        <div className="po-tabs"><i className="on" /><i /><i /><i /></div>
+      </div>
     </div>
   );
 }
