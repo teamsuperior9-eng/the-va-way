@@ -48,6 +48,8 @@ export type Module = {
   buildStage: 1 | 2 | 3 | 4;
   /** What the module will do, shown on its placeholder page until it's built. */
   plan?: string[];
+  /** Where the menu item goes, when that isn't the first tab. */
+  home?: string;
 };
 
 export const MODULES: Record<ModuleKey, Module> = {
@@ -58,7 +60,7 @@ export const MODULES: Record<ModuleKey, Module> = {
   calendar: { key: "calendar", area: "work", label: "Calendar & tasks", purpose: "Tours, move-ins, renewals and every task in one place", owner: "Everyone", buildStage: 2, tabs: [{ key: "cal", label: "Calendar & tasks", href: "/calendar" }],
     plan: ["Every task the guided steps create, by date", "Tours, move-ins, inspections and renewals", "Filter by person: owner, VA, house manager"] },
   leads: { key: "leads", area: "find", label: "Leads", purpose: "Owners and houses from every source in one list", owner: "VA", next: "deal", buildStage: 1,
-    tabs: [{ key: "hunt", label: "Leads", href: "/leads" }, { key: "find", label: "Find leads", href: "/leads/find" }, { key: "market", label: "Market check", href: "/leads/market" }, { key: "auto", label: "Automations & AI", href: "/leads/automations" }] },
+    home: "/leads", tabs: [{ key: "find", label: "Find leads", href: "/leads/find" }, { key: "hunt", label: "Leads", href: "/leads" }, { key: "market", label: "Market check", href: "/leads/market" }, { key: "auto", label: "Automations & AI", href: "/leads/automations" }] },
   deal: { key: "deal", area: "find", label: "Deals", purpose: "One guided workspace per house, from first call to signed lease", owner: "Owner", next: "rooms", buildStage: 1,
     tabs: [{ key: "pipeline", label: "Pipeline", href: "/deals" }, { key: "analyze", label: "Analyze a deal", href: "/deals/analyze" }] },
   // House launches and the room board in one: launch each house, then fill its beds.
@@ -113,7 +115,7 @@ export const NAV: { label: string; keys: ModuleKey[] }[] = [
 ];
 
 export function moduleHref(key: ModuleKey) {
-  return MODULES[key].tabs[0].href;
+  return MODULES[key].home ?? MODULES[key].tabs[0].href;
 }
 
 /** Find the module and tab for a pathname. Longest matching tab href wins. */
