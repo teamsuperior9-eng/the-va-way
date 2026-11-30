@@ -7,16 +7,19 @@ import { useStore } from "@/lib/store";
 import { addApplicant } from "@/lib/ops-fill";
 import { PLACEMENT_STEPS, SOURCE_APPLICANT, bedName, placementLabel } from "@/lib/placement-steps";
 import type { ApplicantSource, Placement } from "@/lib/types";
+import { placementStage, type StageKey } from "@/lib/stages";
 import { ago, Empty, fmtDate, TextField, useToast } from "@/components/ui";
 import { ApplicationLink } from "@/components/ApplicationLink";
 
+// The filters read each placement's stage (stages.ts), so they match the chips and the Members funnel.
 type F = "all" | "new" | "docs" | "screening" | "approved" | "closed";
+const at = (...k: StageKey[]) => (p: Placement) => p.status === "active" && k.includes(placementStage(p));
 const FILTERS: { key: F; label: string; test: (p: Placement) => boolean }[] = [
   { key: "all", label: "Waiting", test: (p) => p.status === "active" },
-  { key: "new", label: "New", test: (p) => p.status === "active" && p.step <= 1 },
-  { key: "docs", label: "Documents needed", test: (p) => p.status === "active" && p.step === 2 },
-  { key: "screening", label: "Screening", test: (p) => p.status === "active" && p.step === 3 },
-  { key: "approved", label: "Approved", test: (p) => p.status === "active" && p.decision === "approved" },
+  { key: "new", label: "New", test: at("interested", "applied") },
+  { key: "docs", label: "Documents needed", test: at("documents") },
+  { key: "screening", label: "Screening", test: at("decision") },
+  { key: "approved", label: "Approved", test: at("ready", "moving_in") },
   { key: "closed", label: "Moved in & closed", test: (p) => p.status !== "active" },
 ];
 

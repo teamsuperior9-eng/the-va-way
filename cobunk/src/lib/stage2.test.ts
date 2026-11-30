@@ -125,7 +125,11 @@ describe("placements", () => {
     s = declinePlacement(s, "pl-derrick", "nope", NOW);
     expect(s.placements.find((p) => p.id === "pl-derrick")!.status).toBe("active"); // no rule, no decline
     s = declinePlacement(s, "pl-derrick", "sr4", NOW);
+    expect(s.placements.find((p) => p.id === "pl-derrick")!.status).toBe("active"); // a rule they meet can't be the reason
+    s = updatePlacement(s, "pl-derrick", (p) => ({ ...p, screen: { ...p.screen, sr4: "fail" } }), NOW);
+    s = declinePlacement(s, "pl-derrick", "sr4", NOW);
     const p = s.placements.find((x) => x.id === "pl-derrick")!;
+    expect(p.screenedWith?.rules.find((r) => r.id === "sr4")?.result).toBe("fail");
     expect(p).toMatchObject({ status: "declined", declineRule: "Can move in by the date" });
     expect(bed(s, "pine", "pine-2a").matchedId).toBeUndefined();
     expect(s.tasks.some((t) => t.title.includes("written notice"))).toBe(true);

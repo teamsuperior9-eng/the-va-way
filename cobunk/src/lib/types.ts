@@ -235,7 +235,11 @@ export type Placement = {
   completed: number[];
   checks: Record<string, boolean>;
   fields: Record<string, string>;
-  screen: Record<string, ScreenResult>; // screening rule id -> result
+  screen: Record<string, ScreenResult>; // screening rule id -> result set by hand (screening.ts works out the rest)
+  /** The reason given with a result set by hand. */
+  screenWhy?: Record<string, string>;
+  /** The rules and results the decision was made on, saved when it's made. */
+  screenedWith?: import("./screening").ScreenedWith;
   decision?: "approved" | "declined";
   declineRule?: string; // the written rule a "no" was based on
   status: PlacementStatus;
@@ -298,7 +302,10 @@ export type AlertRule = { id: ID; label: string; when: string; who: string; app:
 export type Settings = {
   setup: Record<string, boolean>; // setup guide steps ticked by hand
   business: Record<string, boolean>; // business setup checklist
-  screeningRules: { id: ID; text: string }[];
+  /** Written screening rules, each a kind of check (screening.ts). Older ones are plain sentences. */
+  screeningRules: import("./screening").ScreeningRule[];
+  /** Members › Rules: days with no change before someone shows as stuck at a stage (stages.ts has the defaults). */
+  stageDays?: Partial<Record<import("./stages").StageKey, number>>;
   houseRules: HouseRule[];
   deposit: number;
   alerts: AlertRule[];

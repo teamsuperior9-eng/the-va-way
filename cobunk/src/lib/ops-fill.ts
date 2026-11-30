@@ -6,6 +6,7 @@ import { activity, addDays, dayString, task, uid, updateHouse, updatePerson } fr
 import { PLACEMENT_STEPS, bedName, placementCtx } from "./placement-steps";
 import { addDoc, startMembership } from "./ops-run";
 import { noteSkip } from "./step-skips";
+import { approveProblem, screeningOf, snapshot } from "./screening";
 
 const norm = (s?: string) => (s ?? "").toLowerCase().trim();
 const digits = (s?: string) => (s ?? "").replace(/\D/g, "");
@@ -27,6 +28,8 @@ export type NewApplicant = {
   caseworkerId?: string;
   wantsBy?: string;
   note?: string; // accommodations only: never diagnoses or medical details
+  /** Monthly income, from any lawful source, when it's known (a caseworker's referral). Screening reads it. */
+  income?: number;
   /** Fixed ids for a new person and placement (a referral from the partner portal), so it's added once. */
   ids?: { person: string; placement: string };
 };
@@ -55,7 +58,7 @@ export function addApplicant(s: AppState, input: NewApplicant, now: string): { s
     step: 0,
     completed: [],
     checks: {},
-    fields: { wantsBy: input.wantsBy ?? "", moveIn: input.wantsBy ?? "", note: input.note?.trim() ?? "" },
+    fields: { wantsBy: input.wantsBy ?? "", moveIn: input.wantsBy ?? "", note: input.note?.trim() ?? "", ...(input.income ? { income: String(input.income) } : {}) },
     screen: {},
     status: "active",
     createdAt: now,
@@ -102,6 +105,15 @@ export function missingForPlacement(s: AppState, id: string): string[] {
 }
 
 export function completePlacementStep(s: AppState, id: string, now: string, skipReason?: string): { state: AppState; missing: string[] } {
+  // Nobody gets past the decision without one: every written rule met. It can't be skipped.
+  const cur = s.placements.find((x) => x.id === id);
+  const at = cur ? PLACEMENT_STEPS[cur.step]?.key : undefined;
+  if (cur && at === "screening") {
+    const why = approveProblem(screeningOf(s, cur, now));
+    if (why) return { state: s, missing: [why] };
+  } else if (cur && (at === "agreement" || at === "movein") && cur.decision !== "approved") {
+    return { state: s, missing: ["An approval: go back to the Screening decision"] };
+  }
   const missing = missingForPlacement(s, id);
   // Unfinished items hold the step unless the person said why they're skipping them (step-skips.ts).
   if (missing.length && !skipReason?.trim()) return { state: s, missing };
@@ -121,6 +133,7 @@ export function completePlacementStep(s: AppState, id: string, now: string, skip
     status: last ? "moved_in" : x.status,
     movedInAt: last ? now : x.movedInAt,
     decision: def.key === "screening" ? "approved" : x.decision,
+    screenedWith: def.key === "screening" ? snapshot(screeningOf(s, x, now), now) : x.screenedWith,
   }), now);
   state = activity(state, { at: now, kind: "step", text: `Placement: ${def.title} done for ${who.name}.`, ...links });
   if (missing.length) state = noteSkip(state, { flow: "placement", id, step: p.step, title: def.title, where: who.name, reason: skipReason!, missing, links }, now);
@@ -159,14 +172,24 @@ export function completePlacementStep(s: AppState, id: string, now: string, skip
   return { state, missing: [] };
 }
 
-/** A "no" must name the written rule it was based on. */
+/** Why someone can't be declined on this rule, or null. A "no" names a written rule they don't meet. */
+export function declineProblem(s: AppState, id: string, ruleId: string, now: string): string | null {
+  const p = s.placements.find((x) => x.id === id);
+  const row = p ? screeningOf(s, p, now).rows.find((x) => x.rule.id === ruleId) : undefined;
+  if (!p || !row) return "Choose one of your written rules.";
+  if (row.v.result !== "fail") return `Only a rule they don't meet: "${row.rule.text}" is ${row.v.result === "pass" ? "met" : "still waiting"}.`;
+  return null;
+}
+
+/** A "no" must name the written rule it was based on, one they don't meet. */
 export function declinePlacement(s: AppState, id: string, ruleId: string, now: string): AppState {
   const p = s.placements.find((x) => x.id === id);
   const rule = s.settings.screeningRules.find((r) => r.id === ruleId);
-  if (!p || !rule) return s;
+  if (!p || !rule || declineProblem(s, id, ruleId, now)) return s;
   const who = s.people.find((x) => x.id === p.personId);
+  const sc = snapshot(screeningOf(s, p, now), now);
   let state = releaseBed(s, p);
-  state = updatePlacement(state, id, (x) => ({ ...x, status: "declined", decision: "declined", declineRule: rule.text, houseId: undefined, bedId: undefined }), now);
+  state = updatePlacement(state, id, (x) => ({ ...x, status: "declined", decision: "declined", declineRule: rule.text, screenedWith: sc, houseId: undefined, bedId: undefined }), now);
   state = activity(state, { at: now, kind: "note", text: `${who?.name ?? "Applicant"} not approved, based on the written rule: "${rule.text}".`, personId: p.personId, placementId: id });
   state = task(state, { title: `Send ${who?.name ?? "the applicant"} the written notice with the reason`, owner: "VA", due: dayString(new Date(now)), personId: p.personId, placementId: id, fromWorkflow: "Placement · Screening decision" }, now);
   return state;

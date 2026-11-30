@@ -3,6 +3,8 @@
 import type { AppState, Bed, House, Person, Placement, RentPlanKind } from "./types";
 import { has, type FlowStep, type Need } from "./flow";
 import { withBook } from "./book-checks";
+import { screeningOf } from "./screening";
+import { STAGE, placementStage } from "./stages";
 
 export type PlacementCtx = { p: Placement; person: Person; s: AppState; house?: House; bed?: Bed; caseworker?: Person };
 
@@ -121,10 +123,9 @@ export const PLACEMENT_STEPS: FlowStep<PlacementCtx>[] = withBook("placement", [
     what: "Decide with your written screening rules and choose the bed. If the answer is no, the reason must be one of those rules.",
     automatic: ["Approved: holds the bed and moves on to the agreement", "Not approved: saves the rule it was based on and frees the bed"],
     needs: ({ p, s, bed, house }) => {
-      const rules = s.settings.screeningRules;
-      const passed = rules.filter((r) => p.screen[r.id] === "pass").length;
+      const sc = screeningOf(s, p, new Date().toISOString());
       return [
-        { label: "Screening rules", source: "record", value: `${passed} of ${rules.length} passed`, ok: rules.length > 0 && passed === rules.length },
+        { label: "Screening rules", source: "record", value: `${sc.passed} of ${sc.rows.length} met${sc.failed ? `, ${sc.failed} not met` : ""}`, ok: sc.ready },
         { label: "Bed", source: "needed", value: bed ? bedName(house, bed) : "", ok: !!bed },
       ];
     },
@@ -171,13 +172,9 @@ export const SOURCE_APPLICANT: Record<Placement["source"], string> = {
   other: "Other",
 };
 
-/** Simple list status for the waitlist. */
+/** Simple list status for the waitlist, from the placement's stage (stages.ts). */
 export function placementLabel(p: Placement): { text: string; tone: string } {
   if (p.status === "moved_in") return { text: "Moved in", tone: "dark" };
-  if (p.status === "declined") return { text: "Not approved", tone: "r" };
-  if (p.status === "withdrawn") return { text: "Withdrew", tone: "" };
-  if (p.decision === "approved") return { text: p.step >= 5 ? "Moving in" : "Approved", tone: "g" };
-  if (p.step === 3) return { text: "Screening", tone: "b" };
-  if (p.step === 2) return { text: "Documents needed", tone: "y" };
-  return { text: "New", tone: "" };
+  const d = STAGE[placementStage(p)];
+  return { text: d.status, tone: d.tone };
 }

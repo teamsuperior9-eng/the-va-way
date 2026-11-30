@@ -130,7 +130,10 @@ export function referralApplicant(f: ReferralInput, caseworkerId: string): NewAp
     source: "referral",
     caseworkerId,
     wantsBy: f.by,
-    note: [f.note.trim(), f.income ? `Income: ${f.income}${f.amount ? ` · $${f.amount}/mo` : ""}` : ""].filter(Boolean).join(" · "),
+    // Where the income comes from stays out of the record: every lawful source counts the same. The amount is
+    // what screening reads.
+    note: f.note.trim(),
+    ...(Number(f.amount) > 0 ? { income: Number(f.amount) } : {}),
   };
 }
 

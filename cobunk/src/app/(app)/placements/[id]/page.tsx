@@ -5,7 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { addNote, updatePerson } from "@/lib/ops";
-import { bedChoices, completePlacementStep, declinePlacement, goToPlacementStep, holdBed, updatePlacement, withdrawPlacement } from "@/lib/ops-fill";
+import { bedChoices, completePlacementStep, declinePlacement, declineProblem, goToPlacementStep, holdBed, updatePlacement, withdrawPlacement } from "@/lib/ops-fill";
+import { RULE_KINDS, approveProblem, incomeOf, screeningOf } from "@/lib/screening";
 import { PLACEMENT_STEPS, RENT_PLAN_LABEL, SOURCE_APPLICANT, bedName, placementCtx, placementLabel, planAmount, firstPaymentText, type PlacementCtx, type RentPlan } from "@/lib/placement-steps";
 import { firstOpen } from "@/lib/flow";
 import type { ApplicantSource, Placement, ScreenResult } from "@/lib/types";
@@ -58,7 +59,12 @@ export default function PlacementWorkspace() {
     }
     // Unfinished items: "Skip it? Why?" The skip and the reason are saved on the placement.
     let reason: string | undefined;
-    if (missing.length) {
+    // The decision is never skipped: every written rule has to be met (screening.ts).
+    if (step.key === "screening") {
+      const why = approveProblem(screeningOf(state, p!, new Date().toISOString()));
+      if (why) return toast.show(why);
+      if (!c!.bed) return toast.show("Choose the bed to hold.");
+    } else if (missing.length) {
       const r = await skip.ask({ steps: [{ title: step.title, missing: missing.map((n) => n.label) }] });
       if (!r) return;
       reason = r;
@@ -107,6 +113,8 @@ export default function PlacementWorkspace() {
 
       <StepRail steps={PLACEMENT_STEPS} completed={p.completed} current={closed ? -1 : stepIdx} onPick={async (i) => {
         // Jumping ahead past unfinished steps asks why, and logs a skip for each.
+        const decide = PLACEMENT_STEPS.findIndex((x) => x.key === "screening");
+        if (i > decide && p.decision !== "approved") return toast.show("Nobody moves on to the agreement without an approval. Finish the Screening decision first.");
         const passed = jumpSkips(state, "placement", p.id, i);
         if (!passed.length) return act((s, now) => goToPlacementStep(s, p.id, i, now));
         const why = await skip.ask({ steps: passed });
@@ -213,6 +221,7 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
           {check("income", "Proof of income", "Pay stubs, a benefits letter (VA, SSI, SSDI), a voucher or a program letter all count the same.")}
           {check("consent", "Background check consent signed")}
         </ul>
+        <TextField label="Monthly income" type="number" value={p.fields.income ?? (incomeOf(p) ? String(incomeOf(p)) : "")} onChange={(v) => setField("income", v.replace(/[^\d.]/g, ""))} placeholder="1800" hint="The total a month from every lawful source. Your income rule reads this against the bed price." />
         {!p.checks.income && person.email ? (
           <div className="self-start">
             <EmailButton person={person} label={`Email ${callName(person)} a reminder`} {...incomeReminder(state, person)} about={{ placementId: p.id }} onSent={toast.show} />
@@ -285,38 +294,84 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
 }
 
 const RESULT: { v: ScreenResult; label: string; cls: string }[] = [
-  { v: "pass", label: "Pass", cls: "pri" },
+  { v: "pass", label: "Met", cls: "pri" },
   { v: "waiting", label: "Waiting", cls: "" },
-  { v: "fail", label: "Doesn't meet it", cls: "danger" },
+  { v: "fail", label: "Not met", cls: "danger" },
 ];
+const VERDICT: Record<ScreenResult, { text: string; chip: string; dot: string }> = {
+  pass: { text: "Met", chip: "g", dot: "bg-[var(--acc)]" },
+  waiting: { text: "Waiting", chip: "y", dot: "bg-[#e9b949]" },
+  fail: { text: "Not met", chip: "r", dot: "bg-[#f04438]" },
+};
 
 function Screening({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) => Placement) => void }) {
   const { state, act } = useStore();
   const { p, person } = c;
   const [rule, setRule] = useState("");
-  const rules = state.settings.screeningRules;
-  const failed = rules.filter((r) => p.screen[r.id] === "fail");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [why, setWhy] = useState("");
+  const now = new Date().toISOString();
+  const sc = screeningOf(state, p, now);
+  const failed = sc.rows.filter((x) => x.v.result === "fail");
   const choices = bedChoices(state, person.id);
+  const setResult = (id: string, v: ScreenResult | null, reason = "") => patch((y) => {
+    const screen = { ...y.screen };
+    const screenWhy = { ...(y.screenWhy ?? {}) };
+    if (v) { screen[id] = v; if (reason.trim()) screenWhy[id] = reason.trim().slice(0, 300); else delete screenWhy[id]; }
+    else { delete screen[id]; delete screenWhy[id]; }
+    return { ...y, screen, screenWhy };
+  });
+  const declineWhy = rule ? declineProblem(state, p.id, rule, now) : null;
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[16px]">Screening rules (the same for everyone)</h3>
-          <Link className="text-[13px] font-bold text-[var(--acc-ink)]" href="/placements/rules">Edit rules →</Link>
+          <span className="flex flex-wrap items-center gap-2 text-[12.5px] font-bold">
+            <span className="chip g">{sc.passed} met</span>
+            {sc.waiting ? <span className="chip y">{sc.waiting} waiting</span> : null}
+            {sc.failed ? <span className="chip r">{sc.failed} not met</span> : null}
+            <Link className="text-[var(--acc-ink)]" href="/placements/rules">Edit rules →</Link>
+          </span>
         </div>
-        <ul className="flex flex-col gap-2">
-          {rules.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-[14px] border border-[var(--line)] p-3">
-              <span className="min-w-0 flex-1 text-[14px] font-semibold">{r.text}</span>
-              <div className="flex gap-1" role="group" aria-label={r.text}>
-                {RESULT.map((x) => (
-                  <button key={x.v} className={`btn sm ${p.screen[r.id] === x.v ? x.cls || "gold" : "ghost"}`} aria-pressed={p.screen[r.id] === x.v} onClick={() => patch((y) => ({ ...y, screen: { ...y.screen, [r.id]: x.v } }))}>{x.label}</button>
-                ))}
+        <ul className="flex flex-col">
+          {sc.rows.map(({ rule: r, v }) => (
+            <li key={r.id} className="flex flex-col gap-2 border-t border-[#eef2f0] py-3 first:border-t-0">
+              <div className="flex flex-wrap items-start gap-3">
+                <span className={`mt-[6px] h-[10px] w-[10px] flex-none rounded-full ${VERDICT[v.result].dot}`} aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <b className="text-[14px]">{r.text}</b>
+                    <span className={`chip ${VERDICT[v.result].chip}`}>{VERDICT[v.result].text}</span>
+                  </div>
+                  <p className="muted mt-[2px] text-[13px]">{v.why}</p>
+                  <p className="faint text-[11.5px]">
+                    {v.by === "you" ? "Set by you" : r.kind === "review" ? "Your call" : `Read by CoBunk · ${RULE_KINDS.find((k) => k.kind === r.kind)?.label}`}
+                    {v.auto ? ` · CoBunk reads ${VERDICT[v.auto.result].text.toLowerCase()}: ${v.auto.why}` : ""}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {v.by === "you" ? <button className="btn sm ghost" onClick={() => setResult(r.id, null)}>{r.kind === "review" ? "Clear" : "Use CoBunk's reading"}</button> : null}
+                  <button className="btn sm" onClick={() => { setEditing(editing === r.id ? null : r.id); setWhy(p.screenWhy?.[r.id] ?? ""); }} aria-expanded={editing === r.id}>{v.by === "you" ? "Change" : "Set it yourself"}</button>
+                </div>
               </div>
+              {editing === r.id ? (
+                <div className="ml-[22px] flex flex-col gap-2 rounded-[12px] bg-[#f4f8f6] p-3">
+                  <TextField label="The reason (saved on the record)" value={why} onChange={setWhy} placeholder={r.kind === "review" ? "Explained the 2019 eviction; landlord reference checks out" : "What you checked"} />
+                  <div className="flex flex-wrap gap-1" role="group" aria-label={r.text}>
+                    {RESULT.map((x) => (
+                      <button key={x.v} className={`btn sm ${x.cls}`} disabled={x.v !== "waiting" && !why.trim()} title={x.v !== "waiting" && !why.trim() ? "Write the reason first" : undefined}
+                        onClick={() => { setResult(r.id, x.v, why); setEditing(null); }}>{x.label}</button>
+                    ))}
+                    <button className="btn sm ghost" onClick={() => setEditing(null)}>Cancel</button>
+                  </div>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
+        {!sc.rows.length ? <p className="muted text-sm">No screening rules yet. <Link className="underline" href="/placements/rules">Write them first</Link>.</p> : null}
       </div>
 
       <div className="flex flex-col gap-2">
@@ -343,14 +398,20 @@ function Screening({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =
 
       <div className="flex flex-col gap-2 rounded-[16px] border border-[#f3c2bb] bg-[#fff8f6] p-4">
         <b className="text-[14px]">Not approving?</b>
-        <p className="muted text-[13.5px]">Choose the written rule the decision is based on. CoBunk saves it on the record and makes a task to send the notice with the reason.</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <select className="select !w-auto" value={rule} onChange={(e) => setRule(e.target.value)} aria-label="Rule the decision is based on">
-            <option value="">Choose the rule…</option>
-            {(failed.length ? failed : rules).map((r) => <option key={r.id} value={r.id}>{r.text}</option>)}
-          </select>
-          <button className="btn sm danger" disabled={!rule} onClick={() => { if (confirm(`Decline ${person.name}, based on "${rules.find((r) => r.id === rule)?.text}"?`)) act((s, now) => declinePlacement(s, p.id, rule, now)); }}>Decline (reason required)</button>
-        </div>
+        {failed.length ? (
+          <>
+            <p className="muted text-[13.5px]">Choose the rule they don&apos;t meet. CoBunk saves it, with every rule&apos;s result, on the record and makes a task to send the notice with the reason.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <select className="select !w-auto" value={rule} onChange={(e) => setRule(e.target.value)} aria-label="Rule the decision is based on">
+                <option value="">Choose the rule…</option>
+                {failed.map(({ rule: r }) => <option key={r.id} value={r.id}>{r.text}</option>)}
+              </select>
+              <button className="btn sm danger" disabled={!rule || !!declineWhy} title={declineWhy ?? undefined} onClick={() => { if (confirm(`Decline ${person.name}, based on "${failed.find((x) => x.rule.id === rule)?.rule.text}"?`)) act((s, now) => declinePlacement(s, p.id, rule, now)); }}>Decline (reason required)</button>
+            </div>
+          </>
+        ) : (
+          <p className="muted text-[13.5px]">A &ldquo;no&rdquo; has to name a written rule they don&apos;t meet. None is marked not met. If one isn&apos;t, choose &ldquo;Set it yourself&rdquo; on that rule and give the reason.</p>
+        )}
       </div>
       <p className="faint text-[12.5px]">CoBunk doesn&apos;t ask for diagnoses, medical records, religion or ethnicity, and won&apos;t let a rule depend on where income comes from.</p>
     </div>
