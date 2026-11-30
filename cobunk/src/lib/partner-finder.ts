@@ -1,0 +1,194 @@
+// Find partners: the places near you that send people who need a room (Referral network › Find partners).
+// The search runs on the server (app/api/partners/find, server/partner-sources.ts) over public directories:
+//   SAMHSA's treatment locator   treatment and behavioral health programs
+//   CMS's hospital list          hospitals and VA medical centers
+//   The NPI Registry             case management and social service agencies, with an authorized official
+//   The IRS nonprofit list       veteran groups, shelters and housing programs, reentry, job programs, churches
+// What's found is a lead, not a partner: "Add to partners" puts it in the Referral network, where the book's
+// agency call script (Chapter 4) and the LinkedIn search for its discharge planners and caseworkers take over.
+// Pure functions, shared by the server and the screen.
+
+import type { Agency, AgencyKind, AppState } from "./types";
+import { activity, addDays, task } from "./ops";
+import { addAgency, updateAgency } from "./ops-fill";
+
+export type FinderCategory = "va" | "hospital" | "treatment" | "veterans" | "shelter" | "reentry" | "services" | "jobs" | "faith";
+
+/** Each kind of place: who to ask for there, and why they refer. Government and health first, as in the book. */
+export const FINDER_CATEGORIES: Record<FinderCategory, { label: string; kind: AgencyKind; ask: string; why: string }> = {
+  va: { label: "VA medical centers", kind: "government", ask: "HUD-VASH social worker", why: "Veterans leaving the hospital or waiting on a housing voucher." },
+  hospital: { label: "Hospitals", kind: "health", ask: "Discharge planner", why: "Patients who can't go home and need a room fast." },
+  treatment: { label: "Treatment programs", kind: "health", ask: "Discharge or aftercare coordinator", why: "Clients finishing a program who are ready to live on their own." },
+  veterans: { label: "Veteran groups", kind: "nonprofit", ask: "Program or case manager", why: "Veterans who need housing, often with rental help." },
+  shelter: { label: "Shelters and housing programs", kind: "nonprofit", ask: "Housing navigator", why: "People ready to move out of a shelter into their own room." },
+  reentry: { label: "Reentry programs", kind: "nonprofit", ask: "Reentry coordinator", why: "People coming home who need an address." },
+  services: { label: "Case management agencies", kind: "nonprofit", ask: "Caseworker", why: "Caseworkers placing clients on fixed incomes." },
+  jobs: { label: "Job programs", kind: "jobs", ask: "Job coach", why: "People starting work who need a room near it." },
+  faith: { label: "Churches and faith groups", kind: "faith", ask: "Pastor or outreach lead", why: "Members of their community who need a place to live." },
+};
+export const FINDER_ORDER: FinderCategory[] = ["va", "hospital", "treatment", "veterans", "shelter", "reentry", "services", "jobs", "faith"];
+export const RADII = [5, 10, 25, 50, 100] as const;
+
+export type FinderSource = "SAMHSA" | "CMS" | "NPI" | "IRS";
+export const SOURCE_LABEL: Record<FinderSource, string> = {
+  SAMHSA: "SAMHSA treatment locator",
+  CMS: "CMS hospital list",
+  NPI: "NPI Registry",
+  IRS: "IRS nonprofit list",
+};
+
+export type FoundPlace = {
+  /** Fixed by the source and its record, so the same place keeps its id from one search to the next. */
+  id: string;
+  name: string;
+  category: FinderCategory;
+  /** What it is, in the source's words ("Acute Care Hospitals", "Substance use treatment"). */
+  type: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  phone?: string;
+  website?: string;
+  lat?: number;
+  lng?: number;
+  miles?: number;
+  /** Distance from the ZIP code's center rather than the address. */
+  milesApprox?: boolean;
+  about?: string;
+  tags: string[];
+  /** A named person the source lists (the NPI Registry's authorized official). */
+  contact?: { name: string; title?: string; phone?: string };
+  source: FinderSource;
+  /** The day the server read it from the source. */
+  checkedOn: string;
+};
+
+export type FinderQuery = { where: string; state: string; radius: number; categories: FinderCategory[] };
+export type FinderCenter = { label: string; lat: number; lng: number };
+export type FinderResult = { center: FinderCenter; places: FoundPlace[]; notes: string[] };
+
+export const US_STATES = [
+  "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT",
+  "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "PR", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
+] as const;
+
+/** Why this search can't run, or null. */
+export function findProblem(q: Partial<FinderQuery>): string | null {
+  if (!q.where?.trim()) return "Type a city or a ZIP code.";
+  if (q.where.trim().length > 80) return "Keep the place short: a city or a ZIP code.";
+  if (!US_STATES.includes(q.state as (typeof US_STATES)[number])) return "Pick the state.";
+  if (!RADII.includes(q.radius as (typeof RADII)[number])) return "Pick how far to look.";
+  if (!q.categories?.length || q.categories.some((c) => !FINDER_CATEGORIES[c])) return "Pick at least one kind of place.";
+  return null;
+}
+
+/** Miles between two points (haversine). */
+export function milesBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** A name compared without case, punctuation or "Inc". */
+export const placeKey = (name: string) => name.toLowerCase().replace(/&/g, " and ").replace(/\b(inc|llc|corp|corporation|the|co)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+
+/** The same place from two sources once, keeping the one with more to go on. Nearest first. */
+export function dedupe(places: FoundPlace[]): FoundPlace[] {
+  const score = (p: FoundPlace) => (p.phone ? 2 : 0) + (p.website ? 2 : 0) + (p.contact ? 1 : 0) + (p.milesApprox ? 0 : 1);
+  const best = new Map<string, FoundPlace>();
+  for (const p of places) {
+    const k = `${placeKey(p.name)}|${p.zip.slice(0, 5)}`;
+    const had = best.get(k);
+    if (!had || score(p) > score(had)) best.set(k, had ? { ...p, tags: Array.from(new Set([...p.tags, ...had.tags])) } : p);
+  }
+  return [...best.values()].sort((a, b) => (a.miles ?? 999) - (b.miles ?? 999) || a.name.localeCompare(b.name));
+}
+
+/** "Bronx Outreach Center" in Title Case when a source shouts it ("BRONX OUTREACH CENTER"). */
+export function tidyName(s: string): string {
+  const t = s.replace(/\s+/g, " ").trim();
+  if (t !== t.toUpperCase()) return t;
+  const small = new Set(["of", "and", "the", "for", "in", "at", "on", "a"]);
+  return t.toLowerCase().split(" ").map((w, i) => (i && small.has(w) ? w : /^(va|ny|nj|nyc|llc|usa|ymca|ywca|hud|ii|iii|iv|dav|vfw|amvets|ceo|cfo|coo|lcsw|rn|act)$/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
+}
+
+/** Pretty phone: (718) 518-9007, keeping an extension. */
+export function tidyPhone(s?: string): string | undefined {
+  if (!s) return undefined;
+  const [main, ext] = s.split(/\s*(?:x|ext\.?)\s*/i);
+  const d = main.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  if (d.length !== 10) return s.trim() || undefined;
+  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}${ext ? ` x${ext.replace(/\D/g, "")}` : ""}`;
+}
+
+// ---------- into the Referral network ----------
+
+/** The partner this place already is, by name. */
+export const partnerFor = (s: AppState, p: Pick<FoundPlace, "name">): Agency | undefined => s.agencies.find((a) => placeKey(a.name) === placeKey(p.name));
+
+/** Adds a found place as a referral partner, not called yet, with who to ask for there. */
+export function addFoundPartner(s: AppState, p: FoundPlace, now: string): { state: AppState; agencyId: string } {
+  const had = partnerFor(s, p);
+  if (had) return { state: s, agencyId: had.id };
+  const c = FINDER_CATEGORIES[p.category];
+  const kind: AgencyKind = p.source === "NPI" && /\b(county|department|dept|state of|city of)\b/i.test(p.name) ? "government" : c.kind;
+  const r = addAgency(s, { name: p.name, area: p.city, kind, contactRole: c.ask, phone: p.phone }, now);
+  const contact = p.contact ? ` Listed contact: ${p.contact.name}${p.contact.title ? `, ${p.contact.title}` : ""}${p.contact.phone ? `, ${p.contact.phone}` : ""}.` : "";
+  let state = updateAgency(r.state, r.agencyId, {
+    address: [p.address, p.city, `${p.state} ${p.zip}`.trim()].filter(Boolean).join(", "),
+    website: p.website,
+    found: { source: p.source, checkedOn: p.checkedOn, type: p.type },
+    notes: `${p.type}.${contact}`,
+  });
+  state = activity(state, { at: now, kind: "system", text: `${p.name} added from Find partners (${SOURCE_LABEL[p.source]}). Ask for the ${c.ask.toLowerCase()}.`, agencyId: r.agencyId });
+  return { state, agencyId: r.agencyId };
+}
+
+/** The order to drop in on these places: nearest first from where you start, then nearest to each one after. */
+export function visitOrder<T extends { lat?: number; lng?: number }>(start: { lat: number; lng: number }, stops: T[]): T[] {
+  const left = stops.filter((x) => x.lat != null && x.lng != null);
+  const out: T[] = [];
+  let at = start;
+  while (left.length) {
+    let i = 0;
+    for (let j = 1; j < left.length; j++) if (milesBetween(at, left[j] as { lat: number; lng: number }) < milesBetween(at, left[i] as { lat: number; lng: number })) i = j;
+    const [next] = left.splice(i, 1);
+    out.push(next);
+    at = next as { lat: number; lng: number };
+  }
+  return [...out, ...stops.filter((x) => x.lat == null || x.lng == null)];
+}
+
+/** Google Maps directions through the stops, in order. */
+export function directionsUrl(stops: Pick<FoundPlace, "address" | "city" | "state" | "zip">[]): string {
+  const at = (p: Pick<FoundPlace, "address" | "city" | "state" | "zip">) => encodeURIComponent(`${p.address}, ${p.city}, ${p.state} ${p.zip}`);
+  if (!stops.length) return "https://www.google.com/maps";
+  const dest = at(stops[stops.length - 1]);
+  const way = stops.slice(0, -1).map(at).join("|");
+  return `https://www.google.com/maps/dir/?api=1&destination=${dest}${way ? `&waypoints=${way}` : ""}&travelmode=driving`;
+}
+
+/**
+ * A visit day: each place is added as a partner (if it isn't one yet) and gets a drop-in task on that
+ * day, in driving order, on the calendar. The book: bring flyers, ask for the person by role.
+ */
+export function planVisits(s: AppState, places: FoundPlace[], day: string, now: string): AppState {
+  let state = s;
+  places.forEach((p, i) => {
+    const r = addFoundPartner(state, p, now);
+    state = r.state;
+    const ask = FINDER_CATEGORIES[p.category].ask.toLowerCase();
+    state = task(state, { title: `Visit ${i + 1} of ${places.length}: drop in at ${p.name}, ${p.address}. Ask for the ${ask} and leave a flyer.`, owner: "VA", due: day, agencyId: r.agencyId, fromWorkflow: "Find partners", cal: "care" }, now);
+  });
+  return activity(state, { at: now, kind: "system", text: `Visit day planned for ${day}: ${places.length} ${places.length === 1 ? "place" : "places"}.` });
+}
+
+/** The first weekday from tomorrow, for a visit day. */
+export function nextVisitDay(today: string): string {
+  let d = addDays(today, 1);
+  while ([0, 6].includes(new Date(`${d}T12:00:00`).getDay())) d = addDays(d, 1);
+  return d;
+}

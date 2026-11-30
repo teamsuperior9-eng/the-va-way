@@ -270,3 +270,80 @@ form.pp-dv > .btn { align-self: flex-start; }
 /* ---------- caseworkers' portal access, on the agency card ---------- */
 .pp-cws li { flex-wrap: wrap; }
 .pp-cw-portal { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-left: 52px; min-width: 0; }
+
+/* ---------- Find partners (partners/find) ---------- */
+.pf-form { display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 1; }
+.pf-row { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 10px; }
+.pf-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 800; color: #9fc3bd; letter-spacing: .04em; }
+.pf-field input, .pf-field select { min-height: 46px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .08); color: #fff; padding: 0 14px; font-size: 15px; font-weight: 600; }
+.pf-field select option { color: #12333a; }
+.pf-field input::placeholder { color: #8fb0ab; }
+.pf-field input:focus, .pf-field select:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.pf-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 13px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .06); color: #dcebe8; font-size: 13px; font-weight: 700; cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
+.pf-chip:hover { background: rgba(255, 255, 255, .12); }
+.pf-chip[aria-pressed="true"] { background: #fff; color: #12333a; border-color: #fff; }
+.pf-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--k, #8fd9bd); }
+.pf-go { align-self: flex-start; min-width: 190px; }
+.pf-legal { font-size: 12px; color: #8fb0ab; max-width: 60ch; }
+
+.pf-radar { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pf-radar svg { width: 100%; max-width: 440px; height: auto; overflow: visible; }
+.pf-radar .ring { fill: none; stroke: rgba(255, 255, 255, .12); stroke-dasharray: 3 5; }
+.pf-radar .ring-l { fill: #8fb0ab; font-size: 10px; font-weight: 700; }
+.pf-radar .dot { cursor: pointer; transition: r .15s; }
+.pf-radar .dot:hover, .pf-radar .dot.on { stroke: #fff; stroke-width: 2.5; }
+.pf-radar .you { fill: var(--gold); }
+.pf-radar .sweep { transform-origin: 220px 220px; animation: pf-sweep 3.2s linear infinite; }
+.pf-radar figcaption { font-size: 12.5px; color: #b9cfcb; text-align: center; }
+@keyframes pf-sweep { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pf-radar .sweep { animation: none; display: none; } }
+
+.pf-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (min-width: 1180px) { .pf-main { grid-template-columns: minmax(0, 1fr) 340px; } }
+.pf-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.pf-tab { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 13px; font-weight: 700; color: #33474b; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.pf-tab b { font-size: 12px; color: var(--muted); }
+.pf-tab[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.pf-tab[aria-pressed="true"] b { color: #b9cfcb; }
+.pf-tab i { width: 8px; height: 8px; border-radius: 50%; background: var(--k); }
+.pf-list { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.pf-card { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 4px 14px; padding: 16px 18px; border-radius: 20px; border: 1px solid var(--line); background: #fff; box-shadow: 0 1px 0 rgba(16, 40, 44, .03); transition: border-color .15s, box-shadow .15s; scroll-margin-top: 90px; }
+.pf-card.on { border-color: var(--k); box-shadow: 0 0 0 3px var(--ks); }
+.pf-badge { grid-row: span 2; width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; color: var(--k); background: var(--ks); }
+.pf-head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.pf-head h4 { font-size: 16.5px; line-height: 1.25; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pf-miles { flex: none; font-size: 13px; font-weight: 800; color: #33474b; white-space: nowrap; }
+.pf-type { font-size: 13px; color: var(--muted); }
+.pf-body { grid-column: 2; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pf-line { display: flex; align-items: flex-start; gap: 7px; font-size: 13.5px; color: #24363b; overflow-wrap: anywhere; }
+.pf-line svg { flex: none; margin-top: 2px; color: var(--muted); }
+.pf-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.pf-tags span { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #f0f4f2; color: #3c5155; }
+.pf-ask { font-size: 13px; padding: 8px 11px; border-radius: 12px; background: #f6faf8; color: #24363b; }
+.pf-ask b { color: var(--acc-ink); }
+.pf-meta { font-size: 12px; color: var(--faint, #8a96a3); }
+.pf-acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pf-act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; border-radius: 14px; border: 1px solid var(--line); background: #fff; font-size: 12px; font-weight: 700; color: #24363b; text-decoration: none; cursor: pointer; }
+.pf-act:hover { background: #f4f8f6; }
+.pf-act[aria-disabled="true"] { color: #b4bec4; pointer-events: none; }
+.pf-act.done { background: #e8f6ef; border-color: #bfe5d3; color: var(--acc-ink); }
+.pf-act.visit[aria-pressed="true"] { background: #fff7dc; border-color: #f0d68a; color: #7a5a00; }
+@media (max-width: 520px) { .pf-card { grid-template-columns: minmax(0, 1fr); } .pf-badge { display: none; } .pf-body { grid-column: 1; } .pf-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.pf-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 84px; }
+/* One column: the visit day sits above the list, and the card already says who to ask for. */
+@media (max-width: 1179px) { .pf-side { position: static; order: -1; } .pf-side .pf-who-panel { display: none; } }
+.pf-panel { padding: 18px; border-radius: 22px; border: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; gap: 12px; }
+.pf-panel h3 { font-size: 17px; }
+.pf-stops { display: flex; flex-direction: column; gap: 0; counter-reset: stop; }
+.pf-stops li { position: relative; display: flex; gap: 10px; padding: 8px 0 8px 2px; font-size: 13.5px; }
+.pf-stops li::before { counter-increment: stop; content: counter(stop); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
+.pf-stops li:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 30px; bottom: -8px; width: 2px; background: #dbe6e2; }
+.pf-stops small { display: block; color: var(--muted); font-size: 12px; }
+.pf-who { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.pf-who li { display: flex; gap: 8px; align-items: baseline; }
+.pf-who i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--k); transform: translateY(-1px); }
+.pf-skel { height: 150px; border-radius: 20px; background: linear-gradient(90deg, #f1f5f3 0%, #f8fbfa 50%, #f1f5f3 100%); background-size: 200% 100%; animation: pf-shine 1.2s ease-in-out infinite; }
+@keyframes pf-shine { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .pf-skel { animation: none; } }

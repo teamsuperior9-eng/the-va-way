@@ -72,7 +72,7 @@ export const MODULES: Record<ModuleKey, Module> = {
     tabs: [{ key: "flow", label: "Flow", href: "/members" }, { key: "beds", label: "Beds", href: "/members/beds" }, { key: "listings", label: "Listings", href: "/members/listings" }, { key: "auto", label: "Automations & AI", href: "/members/automations" }],
     plan: ["6 guided steps: inquiry, application, documents, screening, agreement & deposit, move-in", "Same written screening rules for every applicant", "Move-in starts the rent plan and tells the caseworker"] },
   partners: { key: "partners", area: "members", label: "Referral partners", purpose: "Caseworkers and agencies who send residents", owner: "VA", next: "placement", buildStage: 2,
-    tabs: [{ key: "partnerlist", label: "Partners", href: "/partners" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }, { key: "auto", label: "Automations & AI", href: "/partners/automations" }],
+    tabs: [{ key: "partnerlist", label: "Partners", href: "/partners" }, { key: "find", label: "Find partners", href: "/partners/find" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }, { key: "auto", label: "Automations & AI", href: "/partners/automations" }],
     plan: ["Agencies and caseworkers with their referrals", "Agency call sessions", "Caseworker portal with your open beds"] },
   house: { key: "house", area: "run", label: "Houses", purpose: "One record per house: rooms, members, money, upkeep, documents", owner: "House manager", next: "money", buildStage: 1,
     tabs: [{ key: "record", label: "All houses", href: "/houses" }] },

@@ -171,6 +171,8 @@ export type Task = {
   placementId?: ID;
   fromWorkflow?: string; // which guided step made it
   cal?: CalKind; // how it shows on the calendar
+  /** A referral partner it's about (Find partners' visit days). */
+  agencyId?: ID;
   /** A nudge to an owner who hasn't answered a first message (lib/follow-ups.ts). */
   followUp?: FollowUpTask;
   createdAt: ISO;
@@ -310,6 +312,11 @@ export type Agency = {
   call: AgencyCall;
   lastCallAt?: ISO;
   notes?: string;
+  /** Street address and website, from Find partners or typed in. */
+  address?: string;
+  website?: string;
+  /** Added from Find partners (partner-finder.ts): the public directory it came from, when, and what the place is. */
+  found?: { source: "SAMHSA" | "CMS" | "NPI" | "IRS"; checkedOn: string; type: string };
   createdAt: ISO;
 };
 
