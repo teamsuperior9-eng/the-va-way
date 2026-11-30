@@ -1,6 +1,9 @@
 "use client";
 
-import { Suspense, useState } from "react";
+// List the rooms, part A: the listing shot list and the ad, with its fair housing wording check. Saved on the
+// house's launch (moved here from /launch/listing).
+
+import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
@@ -12,15 +15,8 @@ import { Empty, useToast } from "@/components/ui";
 import { AttachedFiles, UploadButton } from "@/components/Files";
 import { filesFor } from "@/lib/attach";
 
-export default function ListingPage() {
-  return (
-    <Suspense fallback={null}>
-      <Listing />
-    </Suspense>
-  );
-}
-
-function Listing() {
+/** Needs a Suspense boundary above it (it reads ?launch=). */
+export function PhotosAndAd() {
   const { state, act } = useStore();
   const params = useSearchParams();
   const toast = useToast();
@@ -28,7 +24,7 @@ function Listing() {
   const [id, setId] = useState(params.get("launch") ?? launches.find((l) => l.status === "active")?.id ?? launches[0]?.id ?? "");
   const [shot, setShot] = useState(0);
   const l = launches.find((x) => x.id === id);
-  if (!l) return <Empty title="No house to list yet">Listings are made during a launch. <Link className="underline" href="/launch">Go to Launch steps</Link></Empty>;
+  if (!l) return <Empty title="No house to list yet">Photos and the ad are made while a house launches. <Link className="underline" href="/launch">Go to step 1: Launch the house</Link></Empty>;
   const h = state.houses.find((x) => x.id === l.houseId);
   const done = shotsDone(l);
   const cur = SHOTS[shot];
@@ -49,11 +45,11 @@ function Listing() {
           </select>
         </label>
         <span className="chip g">{done} of {SHOTS.length} shots</span>
-        <Link className="ml-auto text-sm font-bold text-[var(--acc-ink)]" href={`/launch/${l.id}`}>Back to the launch steps →</Link>
+        <Link className="ml-auto text-sm font-bold text-[var(--acc-ink)]" href={`/launch/${l.id}`}>Back to this house&apos;s launch →</Link>
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <section className="card flex flex-col gap-4">
+        <section id="photos" className="card flex flex-col gap-4 scroll-mt-6">
           <div>
             <h3>Shot list</h3>
             <p className="muted mt-1 text-[14px]">Tap a shot to see how to take it. A phone camera is fine: hold it sideways at chest height.</p>
@@ -95,7 +91,7 @@ function Listing() {
           <p className="faint text-[12.5px]">Upload each shot here and it&apos;s ticked for you. The photos are kept with the house, ready for your listing.</p>
         </section>
 
-        <section className="card flex flex-col gap-4">
+        <section id="ad" className="card flex flex-col gap-4 scroll-mt-6">
           <div className="flex items-center justify-between gap-2">
             <h3>Ad wording check</h3>
             <span className={`chip ${flags.length ? "y" : "g"}`}>{flags.length ? `${flags.length} to fix` : "Passes"}</span>

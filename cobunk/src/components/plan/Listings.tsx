@@ -42,7 +42,7 @@ export function Listings({ h }: { h: House }) {
       </div>
       <p className="muted text-[13px]">
         {plat.site}. {open ? `${open.beds.length} open ${open.beds.length === 1 ? "bed" : "beds"} from this house's rooms.` : "No bed open in the next two weeks: filled from every priced bed."}
-        {" "}{photos ? `${photos} listing ${photos === 1 ? "photo" : "photos"}.` : "No listing photos yet."} <Link className="font-semibold text-[var(--acc-ink)]" href={h.launchId ? `/launch/listing?launch=${h.launchId}` : "/launch/listing"}>Photos &amp; listing shots</Link>
+        {" "}{photos ? `${photos} listing ${photos === 1 ? "photo" : "photos"}.` : "No listing photos yet."} <Link className="font-semibold text-[var(--acc-ink)]" href={h.launchId ? `/listings?launch=${h.launchId}` : "/listings"}>Photos &amp; listing shots</Link>
       </p>
 
       {editing ? (
@@ -81,7 +81,7 @@ export function Listings({ h }: { h: House }) {
           {d.title ? <button className="btn sm" disabled={flags.length > 0} onClick={() => copy(d.title, "Title")}>Copy title</button> : null}
           <button className="btn sm pri" disabled={flags.length > 0} onClick={() => copy(d.text, "Listing")}>Copy listing</button>
           {p === "fb_group" || templateOf(state, p).heads.split("\n").filter(Boolean).length > 1 ? <button className="btn sm" onClick={() => setVariant((v) => v + 1)}>Another first line</button> : null}
-          {fb ? <Link className="btn sm" href="/members/listings">Post on Facebook</Link> : plat.post ? <a className="btn sm" href={plat.post} target="_blank" rel="noreferrer">Open {plat.label.split(" ")[0]}</a> : null}
+          {fb ? <Link className="btn sm" href="/listings">Post on Facebook</Link> : plat.post ? <a className="btn sm" href={plat.post} target="_blank" rel="noreferrer">Open {plat.label.split(" ")[0]}</a> : null}
           <button className="btn sm" onClick={() => setEditing({ ...(saved ?? DEFAULT_TEMPLATES[p]) })}>Edit the template</button>
           <span className="faint text-[12.5px]">{saved ? "Your saved template." : "The starting template."}{fb ? (saved ? " Post on Facebook starts from it." : " Save it to have Post on Facebook start from it.") : ""}</span>
         </div>

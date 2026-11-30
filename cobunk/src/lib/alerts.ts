@@ -171,7 +171,7 @@ function events(s: AppState, key: AlertKey, now: string): Ev[] {
       return ev(s, "landlord_rent_due", now).map((e) => ({ key: e.key, at: e.at, title: `Landlord rent coming due: ${e.label}`, url: "/money" }));
     case "facebook_stopped": {
       const h = postingOf(s).halted;
-      return h ? [{ key: `fb:${h.at}`, at: h.at, title: "Facebook posting stopped", body: `${h.reason}. Check the Facebook account, then press Resume in Post on Facebook.`, url: "/members/listings" }] : [];
+      return h ? [{ key: `fb:${h.at}`, at: h.at, title: "Facebook posting stopped", body: `${h.reason}. Check the Facebook account, then press Resume in Post on Facebook.`, url: "/listings" }] : [];
     }
   }
 }

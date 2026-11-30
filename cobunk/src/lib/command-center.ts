@@ -133,11 +133,11 @@ export type RoutineKey = "respond" | "contact" | "repost" | "tour" | "follow" | 
 export const ROUTINE: { key: RoutineKey; title: string; what: string; href: string; counts: string }[] = [
   { key: "respond", title: "Check & Respond", what: "Spend 10 minutes checking your Facebook Marketplace DMs and reply using the scripts.", href: "/inbox", counts: "Every message from today answered" },
   { key: "contact", title: "Reach Out to ONE New Contact", what: "Message one caseworker, hospital discharge planner, or community housing contact.", href: "/partners", counts: "A message to a caseworker or partner" },
-  { key: "repost", title: "Repost Your Listing", what: "Re-share your room listing on Facebook Marketplace or a local group.", href: "/members/listings", counts: "A listing or group post on Facebook" },
+  { key: "repost", title: "Repost Your Listing", what: "Re-share your room listing on Facebook Marketplace or a local group.", href: "/listings", counts: "A listing or group post on Facebook" },
   { key: "tour", title: "Send the Two-Minute Tour", what: "Pick one person you talked to this week and send the quick virtual tour video.", href: "/members", counts: "The tour video sent to someone" },
   { key: "follow", title: "Follow Up with One Lead", what: "Message someone who showed interest but didn’t confirm yet.", href: "/members", counts: "A message or call to an applicant" },
   { key: "rooms", title: "Review Your Open Rooms", what: "Take 5 minutes to double-check what rooms are ready and which will open soon.", href: "/members/beds", counts: "Ticked here once you've looked" },
-  { key: "visibility", title: "Do ONE Visibility Action", what: "Post something in a local community group, ask for referrals, or share a quick housing update on your personal page.", href: "/members/listings", counts: "A Page or group post, or ticked here" },
+  { key: "visibility", title: "Do ONE Visibility Action", what: "Post something in a local community group, ask for referrals, or share a quick housing update on your personal page.", href: "/listings", counts: "A Page or group post, or ticked here" },
 ];
 
 export type RoutineRow = (typeof ROUTINE)[number] & { done: boolean; byHand: boolean; detail: string };

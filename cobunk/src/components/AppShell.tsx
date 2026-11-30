@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { Sidebar } from "./Sidebar";
 import { ModuleTabs } from "./ModuleTabs";
+import { StepNext } from "./StepRail";
 import { Icon, Logo } from "./Icon";
 import { ago } from "./ui";
 
@@ -44,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {billing && !onBilling ? <PlanBanner kind={billing.kind} daysLeft={billing.daysLeft} /> : null}
         <ModuleTabs key={pathname} />
         {children}
+        <StepNext />
         <footer className="faint mt-16 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4 text-[12.5px]">
           <span className="win lit" style={{ width: 10 }} aria-hidden="true" />
           {mode === "cloud" ? (

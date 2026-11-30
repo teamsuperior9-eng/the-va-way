@@ -62,7 +62,7 @@ export default function SetupGuide() {
           <ul className="flex flex-col gap-2 text-[14px]">
             <li className="flex justify-between gap-2"><Link className="underline" href="/deals">Landlord call script</Link><span className="chip">In every deal</span></li>
             <li className="flex justify-between gap-2"><Link className="underline" href="/partners/calls">Agency call script</Link><span className="chip">Script</span></li>
-            <li className="flex justify-between gap-2"><Link className="underline" href="/members/listings">Room listing</Link><span className="chip">Listing</span></li>
+            <li className="flex justify-between gap-2"><Link className="underline" href="/listings">Room listing</Link><span className="chip">Listing</span></li>
             <li className="flex justify-between gap-2"><Link className="underline" href="/launch/rules">House rules poster</Link><span className="chip">Poster</span></li>
             <li className="flex justify-between gap-2"><Link className="underline" href="/settings/member-rules">Member rules</Link><span className="chip">Rules</span></li>
           </ul>

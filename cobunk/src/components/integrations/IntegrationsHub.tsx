@@ -221,7 +221,7 @@ export function IntegrationsHub() {
         key: "fbpost", name: "Facebook groups & Marketplace", short: "FB groups", tag: "Browser extension", group: "leads", tone: fbGroups ? "on" : "off", label: fbGroups ? "Active" : "No groups",
         does: "The CoBunk helper opens each group or Marketplace's rental form in its own window and fills in the post. You read it and press Post or Publish. Slow pace, daily caps, quiet hours, and it stops on any Facebook warning.",
         facts: [["Groups", `${fbGroups} on the list`], ["Posts", "You press Post"], ["Listings", "You press Publish"]],
-        logo: { text: "f", bg: "#0b4fa8", fg: "#fff" }, href: "/members/listings", cta: "Post on Facebook",
+        logo: { text: "f", bg: "#0b4fa8", fg: "#fff" }, href: "/listings", cta: "Post on Facebook",
       },
       {
         key: "zillow", name: "Zillow by email", short: "Zillow", tag: "Email alerts", group: "leads", tone: receiving ? "on" : st?.connected ? "warn" : "off", label: receiving ? "Active" : st?.connected ? "Needs receiving" : "Needs email",

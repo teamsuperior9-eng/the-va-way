@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// Posting rooms is part of Members now (Listings).
+// Posting rooms is part of Open & fill houses › Step 2, List the rooms.
 export default function PostOnFacebookPage() {
-  redirect("/members/listings");
+  redirect("/listings");
 }

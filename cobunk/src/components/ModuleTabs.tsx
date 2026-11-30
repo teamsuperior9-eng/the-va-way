@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AREA_LABEL, MODULES, STAGES, locate, moduleHref } from "@/lib/arch";
+import { AREA_LABEL, MODULES, STAGES, locate, moduleHref, stepAt } from "@/lib/arch";
 import { Icon } from "./Icon";
+import { StepHeader } from "./StepRail";
 
 /** The strip at the top of every screen: which stage you're in, what this module is for, who owns it, and what comes next. */
 export function ModuleTabs() {
@@ -11,6 +12,9 @@ export function ModuleTabs() {
   const { module: m, tab } = locate(pathname);
   const next = m.next ? MODULES[m.next] : undefined;
   const area = STAGES.find((s) => s.key === m.area);
+  // A stepped module (Open & fill houses) shows its numbered steps instead of tabs.
+  const at = stepAt(pathname);
+  if (at) return <StepHeader at={at} />;
 
   return (
     <header className="mb-6">

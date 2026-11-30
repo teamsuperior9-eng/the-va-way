@@ -81,7 +81,7 @@ export function PlacementWork({ id }: { id: string }) {
     if (miss.length) return toast.show(`Still needed: ${miss.join(", ")}.`);
     setTried(false);
     if (reason) return toast.show(`${step.title} skipped. It's on Today until it's done.`);
-    toast.show(stepIdx === N - 1 ? `${person.name} moved in. Their window is lit on Members › Beds.` : `${step.title} done. Next: ${PLACEMENT_STEPS[stepIdx + 1].title}.`);
+    toast.show(stepIdx === N - 1 ? `${person.name} moved in. Their window is lit on Fill the beds.` : `${step.title} done. Next: ${PLACEMENT_STEPS[stepIdx + 1].title}.`);
   }
 
   return (
@@ -435,7 +435,7 @@ function Closed({ c }: { c: PlacementCtx }) {
         <span className="chip y">Moved in {ago(p.movedInAt)}</span>
         <h2 className="text-[30px] text-white">{person.name} is home.</h2>
         <span className="win lit" style={{ width: 40 }} aria-hidden="true" />
-        <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">{bedName(c.house, c.bed) || "Their bed"} is lit on Members › Beds. {c.caseworker ? `${c.caseworker.name} has been told.` : ""}</p>
+        <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">{bedName(c.house, c.bed) || "Their bed"} is lit on Fill the beds. {c.caseworker ? `${c.caseworker.name} has been told.` : ""}</p>
         <div className="flex flex-wrap gap-2">
           <Link className="btn gold" href="/members/beds">Open Beds</Link>
           <Link className="btn" href={`/people/${person.id}`}>Their record</Link>

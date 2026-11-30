@@ -59,7 +59,6 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
     home: state.tasks.filter((t) => !t.done && t.due && t.due <= today).length,
     leads: state.leads.filter((l) => l.status === "new" || l.status === "call_back" || l.status === "interested").length,
     deal: state.deals.filter((d) => d.status === "active").length,
-    rooms: state.houses.filter((h) => h.status === "open" || h.status === "full").flatMap((h) => h.rooms.flatMap((r) => r.beds)).filter((b) => b.status === "open" && !b.matchedId).length,
     placement: state.placements.filter((p) => p.status === "active").length,
     inbox: unreadCount(state),
     money: new Set(lateRows(state, today).map((r) => r.account?.id)).size,

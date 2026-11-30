@@ -71,7 +71,7 @@ export default function MembersFlow() {
       <section className="flex flex-col gap-3" aria-label="Members funnel">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="text-[20px]">People coming in, beds going round</h2>
+            <h2 className="text-[20px]">Members coming in, beds going round</h2>
             <p className="muted text-[13.5px]">Choose a stage to see who&apos;s there. Someone is stuck when nothing has changed for longer than the stage allows (<Link className="underline" href="/settings/member-rules#timing">Settings › Member rules</Link>).</p>
           </div>
           <div className="flex flex-wrap gap-1">
