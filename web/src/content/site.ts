@@ -7,10 +7,11 @@ export const BRAND = {
   domain: "fortwellliving.com",
   tagline: "A place to land.",
   area: "Rock Hill & Charlotte",
-  phone: "(803) 555-0142", // placeholder (555-01xx numbers are reserved for examples)
-  phoneHref: "tel:+18035550142",
-  smsHref: "sms:+18035550142",
-  email: "hello@fortwellliving.com", // placeholder until the mailbox exists
+  phone: "(609) 977-5129",
+  phoneHref: "tel:+16099775129",
+  smsHref: "sms:+16099775129",
+  phoneE164: "+16099775129",
+  email: "marvel@fortwellliving.com",
   replyPromise: "We reply within one business day.",
   legalName: "Fortwell Living, LLC",
 };

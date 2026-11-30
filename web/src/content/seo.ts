@@ -7,6 +7,25 @@ import { BRAND } from "@/content/site";
 
 export const SITE_URL = `https://${BRAND.domain}`;
 
+/** Structured data for search engines: who we are and how to reach us. No street address (houses stay private). */
+export const BUSINESS_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "LocalBusiness",
+  name: BRAND.name,
+  legalName: BRAND.legalName,
+  url: SITE_URL,
+  logo: `${SITE_URL}/icon.svg`,
+  image: `${SITE_URL}/opengraph-image`,
+  telephone: BRAND.phoneE164,
+  email: BRAND.email,
+  description: `Furnished private and shared rooms in managed houses in ${BRAND.area}. Weekly or monthly rent with utilities and Wi-Fi included.`,
+  areaServed: [
+    { "@type": "City", name: "Rock Hill, SC" },
+    { "@type": "City", name: "Charlotte, NC" },
+  ],
+  contactPoint: [{ "@type": "ContactPoint", telephone: BRAND.phoneE164, email: BRAND.email, contactType: "customer service", areaServed: "US", availableLanguage: "English" }],
+};
+
 /** app/opengraph-image.tsx's address. The home page gets it on its own; other pages name it, since their own
  *  openGraph replaces the parent's. */
 const IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: `${BRAND.name}: furnished rooms in ${BRAND.area}` };

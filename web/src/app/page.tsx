@@ -9,6 +9,7 @@ import { Reveal } from "@/components/motion";
 import ReferralTracker from "@/components/ReferralTracker";
 import ContactForm from "@/components/ContactForm";
 import CtaStrip from "@/components/CtaStrip";
+import { BUSINESS_JSON_LD } from "@/content/seo";
 import RoomTags from "@/components/RoomTags";
 import SiteHeader from "@/components/SiteHeader";
 import StepsRail from "@/components/StepsRail";
@@ -879,6 +880,10 @@ function Footer() {
 export default function Home() {
   return (
     <div>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(BUSINESS_JSON_LD).replace(/</g, "\\u003c") }}
+      />
       <SiteHeader />
       <main>
         <Hero />
