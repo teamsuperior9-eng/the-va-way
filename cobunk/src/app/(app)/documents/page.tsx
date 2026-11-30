@@ -35,6 +35,7 @@ import { LibraryShelves, PacketPicker } from "@/components/documents/Library";
 import { BUILT_INS } from "@/lib/esign-library";
 import { builtInOf, builtInRows, hiddenBuiltIns, hideBuiltIn, isBuiltInRow, restoreBuiltIns, standsFor } from "@/lib/library";
 import { formOrigin } from "@/lib/web-form-store";
+import { applyLink } from "@/lib/member-application";
 import { MiniTrack } from "@/components/documents/DocStatus";
 import { PacketArt, PaperArt, PhoneArt, SealArt } from "@/components/documents/DocArt";
 import { docTrack, waitingWords } from "@/lib/doc-flow";
@@ -136,7 +137,7 @@ function SourcesTab({ onCreate, onDone }: { onCreate: () => void; onDone: (m: st
   const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState<DocSource | null>(null);
   const ready = (x: DocSource) => readiness(x).length === 0;
-  const library = useMemo(() => builtInRows(state, `${formOrigin()}/form/${state.org.id}`, new Date().toISOString()), [state]);
+  const library = useMemo(() => builtInRows(state, applyLink(state, formOrigin()), new Date().toISOString()), [state]);
   const all = [...[...state.docSources].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), ...library];
   const signs = (x: DocSource) => rolesOf(x).length > 0;
   const check = (x: DocSource) => (x.imported ? wordingToCheck(x, checkAd) : 0);

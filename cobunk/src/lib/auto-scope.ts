@@ -10,8 +10,9 @@ export type AutoScope = "houses" | "members" | "applicants";
 export const AUTO_SCOPE: Record<AutoScope, { audience: Audience; also?: Audience[]; campaign: AppState["campaigns"][number]["audience"]; start: TriggerKind; who: string }> = {
   houses: { audience: "owner", campaign: "landlords", start: "lead_messaged", who: "owners and landlords" },
   members: { audience: "partner", campaign: "caseworkers", start: "partner_added", who: "caseworkers and agencies" },
-  // Members › Automations & AI: applicants and the members living in the houses.
-  applicants: { audience: "applicant", also: ["member"], campaign: "applicants", start: "application_in", who: "applicants and members" },
+  // Members › Automations & AI: applicants, the members living in the houses, and the beds and houses they fill
+  // (a room opens, a bed sits empty, a house opens), so every workflow has a tab.
+  applicants: { audience: "applicant", also: ["member", "house"], campaign: "applicants", start: "application_in", who: "applicants, members and open beds" },
 };
 
 /** Does a workflow (or template) started by this trigger belong in the stage? No stage: everything does. */

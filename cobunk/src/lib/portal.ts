@@ -9,6 +9,7 @@
 import type { AppState, Channel, DepositStatus, Message, PayMethod, PlacementStatus, RentAccount, RentPlanKind, Repair, RepairStatus } from "./types";
 import { bedLabel, WEEKDAY } from "./money";
 import { dayString, uid } from "./ops";
+import { placementStage, type StageKey } from "./stages";
 import { portalCleaning, type PortalCleaning } from "./cleaning";
 import { toSignFor } from "./signing";
 import type { PayKind, PayLink } from "./pay-links";
@@ -67,7 +68,8 @@ export function portalPayLinks(links: PayLink[], orgId: string, personId: string
 }
 
 export type PortalNotice = { by: "member" | "company"; givenOn: string; moveOutOn: string; days: number };
-export type PortalMoveIn = { status: PlacementStatus; step: number; completed: number[]; appliedOn?: string; movedInOn?: string; decision?: "approved" | "declined" };
+/** `stage` is the team's own stage for them (stages.ts › placementStage), so the member app and Members agree. */
+export type PortalMoveIn = { status: PlacementStatus; step: number; completed: number[]; appliedOn?: string; movedInOn?: string; decision?: "approved" | "declined"; stage?: StageKey };
 export type PortalMessage = { id: string; dir: "in" | "out"; channel: Channel; at: string; body: string; subject?: string };
 
 /** The rent account a member pays on now: the newest one, preferring one they haven't moved out of. */
@@ -139,7 +141,7 @@ export function buildPortal(s: AppState, personId: string, links: PayLink[] = []
     notice: n ? { by: n.by, givenOn: n.givenOn, moveOutOn: n.moveOutOn, days: n.days } : undefined,
     noticeDays: typeof noticeDays === "number" && noticeDays > 0 ? noticeDays : undefined,
     noticeSent: sent?.notice ? { moveOutOn: sent.notice.moveOutOn, at: sent.at, held: !!sent.notice.problem } : undefined,
-    moveIn: pl ? { status: pl.status, step: pl.step, completed: pl.completed, appliedOn: pl.application?.at.slice(0, 10), movedInOn: pl.movedInAt?.slice(0, 10), decision: pl.decision } : undefined,
+    moveIn: pl ? { status: pl.status, step: pl.step, completed: pl.completed, appliedOn: pl.application?.at.slice(0, 10), movedInOn: pl.movedInAt?.slice(0, 10), decision: pl.decision, stage: placementStage(pl) } : undefined,
     signed: signed.length ? signed : undefined,
     messages: messages.length ? messages : undefined,
     payLinks: payLinks.length ? payLinks : undefined,

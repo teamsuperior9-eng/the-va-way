@@ -19,6 +19,7 @@ import { fileUrl, saveFile } from "@/lib/files";
 import { pdfBody, pdfPageCount, sha256Bytes } from "@/lib/esign-pdf";
 import { uid } from "@/lib/ops";
 import { formOrigin } from "@/lib/web-form-store";
+import { applyLink } from "@/lib/member-application";
 import type { AppState } from "@/lib/types";
 import { Modal } from "./Modal";
 import { PagesView, usePageBgs, type PdfSource } from "./DocPages";
@@ -81,7 +82,7 @@ export function useAdopt() {
         title: copy ? `${t.title} (copy)` : t.title, body: pdfBody(t.title, name, sha), template: t.key, category: t.category, roles: t.roles, pdf, letterheadOnPdf: true, ...(copy ? {} : { builtIn: t.key }),
       }, now));
     } else {
-      keep((s, now) => addSource(s, builtInNew(s, t, `${formOrigin()}/form/${s.org.id}`, copy), now));
+      keep((s, now) => addSource(s, builtInNew(s, t, applyLink(s, formOrigin()), copy), now));
     }
     if (!made) throw new Error("That didn't save. Try again.");
     return made;

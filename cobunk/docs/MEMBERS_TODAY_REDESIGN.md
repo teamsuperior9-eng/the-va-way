@@ -204,8 +204,20 @@ duplicate step lists and status functions (replaced by `lifecycle.ts`).
   as their notice (`membership-end.ts › noticesFromApp`), or adds a task to write back if it can't be saved. The
   Firestore rules let a member add `notice` (a date and a 200-character reason) to their own message.
 
-**Still open:** the partner portal and the member app reading `lifecycle.ts`; the `/form` vs `/apply` link; referral
-income in the accommodations note; member automations with no tab; referral intake only in cloud mode.
+**Done in the last clean-up:**
+- The partner portal and the member app read the team's stages. A caseworker's client track follows the stage
+  (approved is past Screening), and a housed client shows "Moving out" or "Moved out" from `lifecycle.ts`. The
+  member app's status is the team's stage in a member's words ("Documents needed", "Being reviewed", "Moving in").
+- The link to apply in documents is the Member Application (`/apply/{orgId}`) or the company's own link, never the
+  website contact form (`/form`), which takes questions, not applications (`member-application.ts › applyLink`).
+- Referral income: already kept out of the note since phase 1. The amount goes to `income` for screening, and
+  where it comes from isn't stored.
+- Automations: member workflows are on Members › Automations & AI since phase 2, and the bed and house ones (a room
+  opens, a bed sits empty, a house opens) now are too. A test checks every kind of workflow has a tab.
+- Referral intake: works in both modes. In the sample, the partner portal adds the referral straight to the
+  waitlist; with accounts, the first team app to see it does (checked in the app).
+
+**Still open:** nothing from this plan.
 
 ---
 

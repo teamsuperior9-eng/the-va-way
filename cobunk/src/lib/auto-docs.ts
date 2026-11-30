@@ -19,6 +19,7 @@ import { addSource } from "./ops-docs";
 import { docSettings, planSend, prefill, recipientProblem, rolesOf, sendBody, sendPages, signedText, type PlannedSend, type Recipient, type SendContext } from "./esign";
 import { signingLink, type SignRequest } from "./signing";
 import { dayString } from "./ops";
+import { applyLink } from "./member-application";
 import { sendFlags, templateText, templateVersion } from "./doc-flow";
 
 export type DocChoice = { key: string; title: string; roles: SignerRole[]; from: "yours" | "built-in"; pdf?: boolean };
@@ -52,7 +53,7 @@ export function sourceFor(s: AppState, key: string, now: string, origin: string,
   if (own) return own;
   const b = BUILT_INS.find((x) => x.key === key);
   if (!b || !b.roles.length || b.pdfOnly) return null;
-  const body = builtInBody(s, b.key, { applicationLink: `${origin}/form/${s.org.id}` }, person, house);
+  const body = builtInBody(s, b.key, { applicationLink: applyLink(s, origin) }, person, house);
   const { state, id } = addSource(s, { title: b.title, body, template: b.key, category: b.category, roles: b.roles, starter: true }, now);
   const src = state.docSources.find((x) => x.id === id)!;
   return { ...src, id: `builtin-${b.key}` };

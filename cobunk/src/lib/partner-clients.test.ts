@@ -21,6 +21,8 @@ describe("the client tracker", () => {
   it("fills up to the step they're on", () => {
     expect(clientTrack(pl({ step: 2, completed: [0, 1] }))).toEqual(["done", "done", "now", "next", "next", "next"]);
     expect(clientTrack(pl({ step: 0 }))).toEqual(["now", "next", "next", "next", "next", "next"]);
+    // Approved is past Screening, as Members shows it, even before the step is moved on.
+    expect(clientTrack(pl({ step: 3, completed: [0, 1, 2], decision: "approved" }))).toEqual(["done", "done", "done", "done", "now", "next"]);
   });
 
   it("is all done once they've moved in, and stops where a no or a withdrawal came", () => {
@@ -82,6 +84,10 @@ describe("the rest of the partner page", () => {
     const given = giveNotice(base, { personId: MEMBER, by: "company", reason: "ongoing late payments", givenOn: TODAY, moveOutOn: "2026-12-29" }, NOW).state;
     expect(partnerNotices(given, "p-alvarez")).toEqual([expect.objectContaining({ name: s.people.find((p) => p.id === MEMBER)!.name, moveOutOn: "2026-12-29", by: "company" })]);
     expect(partnerNotices(given, "p-ortiz")).toEqual([]);
+    // Their client list agrees with Members: housed, then moving out once notice is given (with the client's OK to share).
+    const ok = (st: AppState): AppState => ({ ...st, placements: st.placements.map((p) => (p.id === "pl-x" ? { ...p, release: { at: NOW, how: "signed form" as const } } : p)) });
+    expect(partnerClients(ok(base), "p-alvarez", [], NOW).find((c) => c.id === "pl-x")).toMatchObject({ stage: "housed", status: "Housed" });
+    expect(partnerClients(ok(given), "p-alvarez", [], NOW).find((c) => c.id === "pl-x")).toMatchObject({ stage: "housed", status: "Moving out" });
     expect(JSON.stringify(partnerNotices(given, "p-alvarez"))).not.toMatch(/late payments/);
   });
 

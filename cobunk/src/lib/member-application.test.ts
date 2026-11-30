@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
-import { APPLICATION_STEP, answerRows, applicationTaken, applicationUrl, offerableHouses, takeApplications } from "./member-application";
+import { APPLICATION_STEP, answerRows, applicationTaken, applicationUrl, applyLink, offerableHouses, takeApplications } from "./member-application";
 import { peopleRows } from "./message-center";
 import { snippetOf } from "./message-library";
 import { BLANK_ANSWERS, type ApplicationDoc } from "../../functions/src/member-application";
@@ -81,6 +81,13 @@ describe("the link", () => {
     expect(ids).toContain("birch");
     expect(ids).toContain("pine");
     expect(ids).not.toContain("aspen");
+  });
+
+  it("is what documents give as the link to apply, unless the company set its own", () => {
+    const s = seed();
+    expect(applyLink(s, "https://cobunk.com")).toBe(`https://cobunk.com/apply/${s.org.id}`);
+    const own = { ...s, settings: { ...s.settings, profile: { ...s.settings.profile, applicationLink: "https://apply.sunrise-homes.org" } } };
+    expect(applyLink(own as typeof s, "https://cobunk.com")).toBe("https://apply.sunrise-homes.org");
   });
 
   it("can carry one house", () => {

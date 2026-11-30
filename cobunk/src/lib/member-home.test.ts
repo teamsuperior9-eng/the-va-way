@@ -122,6 +122,13 @@ describe("the Member Application status", () => {
     expect(applicationStatus({ status: "active", step: 4, completed: [0, 1, 2], decision: "approved" })).toMatchObject({ label: "Approved", done: 4 });
     expect(applicationStatus({ status: "moved_in", step: 5, completed: [] })).toMatchObject({ label: "Moved in", done: 6, total: 6 });
   });
+
+  it("says the team's own stage for them, in a member's words", () => {
+    expect(applicationStatus({ status: "active", step: 2, completed: [0, 1], appliedOn: "2026-11-01", stage: "documents" })).toMatchObject({ label: "Documents needed", tone: "y" });
+    expect(applicationStatus({ status: "active", step: 3, completed: [0, 1, 2], appliedOn: "2026-11-01", stage: "decision" })).toMatchObject({ label: "Being reviewed" });
+    expect(applicationStatus({ status: "active", step: 5, completed: [0, 1, 2, 3, 4], decision: "approved", stage: "moving_in" })).toMatchObject({ label: "Moving in", tone: "g" });
+    expect(applicationStatus({ status: "withdrawn", step: 1, completed: [0], stage: "withdrew" })).toMatchObject({ label: "Withdrawn" });
+  });
 });
 
 describe("moving out", () => {

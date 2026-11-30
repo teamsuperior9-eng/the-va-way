@@ -112,12 +112,26 @@ export const stepDone = (m: PortalMoveIn | undefined, key: (typeof MOVE_IN_STEPS
   return m.completed.includes(i) || (key === "application" && !!m.appliedOn) || (key === "screening" && m.decision === "approved");
 };
 
-/** Where their Member Application stands. */
+/** Each of the team's stages (stages.ts), in a member's words. */
+const MEMBER_STAGE: Partial<Record<NonNullable<PortalMoveIn["stage"]>, { label: string; tone: "g" | "y" | "r" | "b" | "" }>> = {
+  interested: { label: "In progress", tone: "y" },
+  applied: { label: "Application received", tone: "b" },
+  documents: { label: "Documents needed", tone: "y" },
+  decision: { label: "Being reviewed", tone: "b" },
+  ready: { label: "Approved", tone: "g" },
+  moving_in: { label: "Moving in", tone: "g" },
+  declined: { label: "Not approved", tone: "r" },
+  withdrew: { label: "Withdrawn", tone: "" },
+};
+
+/** Where their Member Application stands: the team's stage for them, so both apps say the same thing. */
 export function applicationStatus(m: PortalMoveIn | undefined): { label: string; tone: "g" | "y" | "r" | "b" | ""; done: number; total: number } | null {
   if (!m) return null;
   const total = MOVE_IN_STEPS.length;
   const done = MOVE_IN_STEPS.filter((s) => stepDone(m, s.key)).length;
   if (m.status === "moved_in") return { label: "Moved in", tone: "g", done: total, total };
+  const said = m.stage ? MEMBER_STAGE[m.stage] : undefined;
+  if (said) return { ...said, done, total };
   if (m.status === "declined" || m.decision === "declined") return { label: "Not approved", tone: "r", done, total };
   if (m.decision === "approved") return { label: "Approved", tone: "g", done, total };
   if (m.appliedOn) return { label: "Application received", tone: "b", done, total };

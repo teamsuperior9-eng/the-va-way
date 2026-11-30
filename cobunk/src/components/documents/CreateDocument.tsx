@@ -12,6 +12,7 @@ import { checkAd } from "@/lib/listing";
 import { saveFile } from "@/lib/files";
 import { attachFile, storagePath } from "@/lib/attach";
 import { formOrigin } from "@/lib/web-form-store";
+import { applyLink } from "@/lib/member-application";
 import { BUILT_INS, builtInBody, type BuiltIn } from "@/lib/esign-library";
 import { CATEGORY_LABEL, ROLES, ROLE_LABEL, SHELF_LABEL, SHELVES, shelfOf, type DocCategory, type SignerRole, type SourcePdf } from "@/lib/esign-types";
 import { IMPORT_TYPES, MAX_IMPORT_BYTES, MAX_TEXT, cleanImport, importKind, pageCount, wordingFlags } from "@/lib/esign";
@@ -123,7 +124,7 @@ export function FromTemplate({ tpl, onBack, onClose, onCreate }: { tpl: BuiltIn;
     if (tpl.pdfOnly) return void createPdf();
     const p = state.people.find((x) => x.id === personId);
     const h = state.houses.find((x) => x.id === houseId);
-    const body = builtInBody(state, tpl.key, { applicationLink: `${formOrigin()}/form/${state.org.id}` }, p, h);
+    const body = builtInBody(state, tpl.key, { applicationLink: applyLink(state, formOrigin()) }, p, h);
     onCreate((s, now) => addSource(s, { title: tpl.title, body, template: tpl.key, category: tpl.category, roles: tpl.roles, starter: tpl.roles.length > 0 }, now));
   };
   return (

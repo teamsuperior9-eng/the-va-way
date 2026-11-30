@@ -13,6 +13,8 @@ import { caseworkerOf, openNotice } from "./membership-end";
 import { toSignFor } from "./signing";
 import { portalMessage, type PortalMessage } from "./portal";
 import { released } from "./joining";
+import { STAGE_STEP, placementStage } from "./stages";
+import { stageOfPerson } from "./lifecycle";
 
 /** The six placement steps, in a caseworker's words. Same order as PLACEMENT_STEPS. */
 export const CLIENT_STEPS = [
@@ -70,7 +72,8 @@ export function clientStage(p: Pick<Placement, "status" | "decision">): ClientSt
 export function clientTrack(p: Pick<Placement, "status" | "decision" | "step" | "completed">): StepState[] {
   const stage = clientStage(p);
   const last = CLIENT_STEPS.length - 1;
-  const at = stage === "housed" ? last : Math.max(0, Math.min(last, p.step));
+  // The step the team's stage works on (stages.ts), so an approved client is past Screening here too.
+  const at = stage === "housed" ? last : Math.max(0, Math.min(last, STAGE_STEP[placementStage(p)] ?? p.step));
   return CLIENT_STEPS.map((_, i) => {
     if (stage === "housed") return "done";
     if (i < at || p.completed.includes(i)) return i === at && stage !== "active" ? "stopped" : "done";
@@ -143,10 +146,10 @@ export function partnerClients(s: AppState, caseworkerId: string, links: PayLink
         id: pl.id,
         name: who?.name ?? "Client",
         sentOn: pl.createdAt.slice(0, 10),
-        status: stage === "housed" ? "Housed" : lab.text,
-        tone: stage === "housed" ? "g" : lab.tone,
+        status: stage === "housed" ? housedStatus(s, pl.personId, now).text : lab.text,
+        tone: stage === "housed" ? housedStatus(s, pl.personId, now).tone : lab.tone,
         stage,
-        step: stage === "housed" ? CLIENT_STEPS.length - 1 : pl.step,
+        step: stage === "housed" ? CLIENT_STEPS.length - 1 : Math.min(CLIENT_STEPS.length - 1, STAGE_STEP[placementStage(pl)] ?? pl.step),
         track: clientTrack(pl),
         needs: clientNeeds(pl),
         near: house ? `${streetOnly(house.address)}, ${house.city}` : undefined,
@@ -158,6 +161,14 @@ export function partnerClients(s: AppState, caseworkerId: string, links: PayLink
         updatedAt: pl.savedAt,
       };
     });
+}
+
+/** A client who moved in, as Members has them now: still living there, leaving, or moved out. */
+function housedStatus(s: AppState, personId: string, now: string): { text: string; tone: string } {
+  const st = stageOfPerson(s, personId, now);
+  if (st === "leaving") return { text: "Moving out", tone: "y" };
+  if (st === "moved_out") return { text: "Moved out", tone: "" };
+  return { text: "Housed", tone: "g" };
 }
 
 /** Members they placed whose membership is ending (written notice, not moved out yet). Soonest first. */

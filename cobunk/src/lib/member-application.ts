@@ -13,6 +13,7 @@ import type { AppState, Person, PlacementApplication } from "./types";
 import { addApplicant, updatePlacement } from "./ops-fill";
 import { dayString, updatePerson } from "./ops";
 import { PLACEMENT_STEPS } from "./placement-steps";
+import { profileOf } from "./company-profile";
 import { ANSWER_LABEL, QUESTIONS, type AnswerKey, type ApplicationDoc, type OfferedHouse } from "../../functions/src/member-application";
 
 export const applicationMark = (id: string) => `a-app-${id}`;
@@ -125,6 +126,14 @@ export function offerableHouses(s: AppState): OfferedHouse[] {
   return s.houses
     .filter((h) => h.status === "launching" || h.status === "open" || h.status === "full")
     .map((h) => ({ id: h.id, name: h.address, address: [h.address, h.city, [h.state, h.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ") }));
+}
+
+/**
+ * The "link to apply" in documents and messages: the company's own if it set one (Settings › Business), or its
+ * Member Application. Never the website contact form (/form), which takes questions, not applications.
+ */
+export function applyLink(s: Pick<AppState, "org" | "settings">, origin: string): string {
+  return profileOf(s).applicationLink || applicationUrl(origin, s.org.id);
 }
 
 /** The application's address: for every house, or with one house's name and address filled in. */
