@@ -479,6 +479,35 @@ export async function deliverText(id: string, person: PersonDoc, house: HouseDoc
 }
 
 /**
+ * An alert texted to someone on the team (alerts-send.ts), from the company's Twilio number. It counts
+ * toward the day's texts like any other; nothing goes in a Contact's thread. `test`: not delivered.
+ */
+export async function textTeam(orgId: string, to: string | undefined, body: string): Promise<{ test: boolean }> {
+  const tw = await loadTwilio(orgId);
+  const phone = toE164(to);
+  if (!phone) throw new HttpsError("failed-precondition", "No mobile number in Settings › Team.");
+  const db = getFirestore();
+  const countsRef = db.doc(`orgs/${orgId}/twilio/counts`);
+  const today = dayKey(new Date().toISOString());
+  const ok = await db.runTransaction(async (tx) => {
+    const cur = ((await tx.get(countsRef)).data() ?? {}) as Counts;
+    const n = nextDayCount({ day: cur.day, count: cur.texts }, today, TEXT_DAY_LIMIT);
+    if (n === null) return false;
+    tx.set(countsRef, { day: today, texts: n, calls: cur.day === today ? cur.calls ?? 0 : 0 });
+    return true;
+  });
+  if (!ok) throw new HttpsError("resource-exhausted", `Your company has sent its ${TEXT_DAY_LIMIT} texts for today.`);
+  const text = body.slice(0, TEXT_MAX);
+  if (tw.test) { logger.info("Alert text not sent (Twilio test mode or the emulator)", { orgId, to: phone }); return { test: true }; }
+  try {
+    await twilio(tw.creds.accountSid, keyAuth(tw.creds), "POST", "/Messages.json", { To: phone, From: tw.phone, Body: text });
+  } catch (e) {
+    throw new HttpsError("failed-precondition", friendlyTwilio(e));
+  }
+  return { test: false };
+}
+
+/**
  * A call made by a person. Twilio rings the team member's own phone first; when they press 1, it
  * connects the owner, showing the company's number. No AI voice talks to the owner; not recorded.
  */

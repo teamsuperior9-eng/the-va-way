@@ -53,7 +53,7 @@ export type Module = {
 };
 
 export const MODULES: Record<ModuleKey, Module> = {
-  home: { key: "home", area: "work", label: "Today", purpose: "What needs you now, and every step you left unfinished", owner: "Everyone", buildStage: 1, tabs: [{ key: "today", label: "Today", href: "/today" }] },
+  home: { key: "home", area: "work", label: "Today", purpose: "What needs you now, and every step you left unfinished", owner: "Everyone", buildStage: 1, tabs: [{ key: "today", label: "Today", href: "/today" }, { key: "alerts", label: "Alerts", href: "/today/alerts" }] },
   inbox: { key: "inbox", area: "work", label: "Message center", purpose: "Every conversation, contact, email and template in one place, with the AI and your automations beside them", owner: "VA", buildStage: 3,
     tabs: [{ key: "inbox", label: "Conversations", href: "/inbox" }, { key: "contacts", label: "Contacts", href: "/people" }, { key: "email", label: "Email", href: "/inbox/email" }, { key: "templates", label: "Templates", href: "/inbox/templates" }, { key: "sent", label: "Sent email", href: "/inbox/sent" }],
     plan: ["Email, texts and call logs in one list", "Each message attached to the person, house and deal it's about", "Replies from owners move their lead forward"] },

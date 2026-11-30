@@ -1,8 +1,8 @@
 // Automations on the server, so they run when nobody has CoBunk open. Exported from index.ts.
 //
-//   runAutomations  every 5 minutes: for each company with a live workflow (or something queued),
-//                   runs the app's own engine (src/lib/workflows.ts tickWorkflows) on its records,
-//                   writes back what changed, and sends what's queued
+//   runAutomations  every 5 minutes: for each company, runs the app's own engine (src/lib/workflows.ts
+//                   tickWorkflows) on its records, adds new alerts (src/lib/alerts.ts tickAlerts),
+//                   writes back what changed, sends what's queued, and sends alerts (alerts-send.ts)
 //   autoSend        when a "send" step queues a message (orgs/{orgId}/toSend/{id}, auto + queued):
 //                   sends it now, from the company's own email or Twilio number
 //   answerText      a text comes in: the AI answers a routine question, or drafts it for a person
@@ -33,6 +33,8 @@ import { newToken } from "../../src/lib/signing";
 import { parseReply, REPLY_SCHEMA, REPLY_SYSTEM, replyProblems, replyUserText, routeInbound, sampleReply, type AiReply } from "../../src/lib/ai-replies";
 import { voiceOf } from "../../src/lib/ai-voice";
 import { loadState, saveState } from "./org-state";
+import { tickAlerts } from "../../src/lib/alerts";
+import { RESEND_API_KEY, sendAlerts } from "./alerts-send";
 import { TWILIO_CRED_KEY, member, mustBeWritable } from "./mail-server";
 import { sendAutomatic } from "./mail-reply";
 import { askAi, deliverText, takeAi, type HouseDoc, type PersonDoc } from "./outreach";
@@ -61,32 +63,31 @@ async function writable(orgId: string) {
 
 // ---------- the schedule ----------
 
-export const runAutomations = onSchedule({ schedule: "every 5 minutes", timeoutSeconds: 540, memory: "1GiB", secrets: [TWILIO_CRED_KEY], maxInstances: 1 }, async () => {
+export const runAutomations = onSchedule({ schedule: "every 5 minutes", timeoutSeconds: 540, memory: "1GiB", secrets: [TWILIO_CRED_KEY, RESEND_API_KEY], maxInstances: 1 }, async () => {
   const db = getFirestore();
-  const [live, queued] = await Promise.all([
-    db.collectionGroup("workflows").where("status", "==", "live").select().get(),
-    db.collectionGroup("toSend").where("status", "==", "queued").select().get(),
-  ]);
-  const orgs = new Set([...live.docs, ...queued.docs].map((d) => d.ref.parent.parent?.id).filter(okId));
+  // Every company: alerts are on for all of them. tickOrg skips one whose trial ended without a plan.
+  const orgs = new Set((await db.collection("orgs").select().get()).docs.map((d) => d.id).filter(okId));
   for (const orgId of orgs) {
     try { await tickOrg(orgId); } catch (e) { logger.error("Automations failed for a company", { orgId, error: String(e) }); }
   }
 });
 
-/** One company: move every run along, then send what's queued. */
+/** One company: move every run along, add new alerts, then send what's queued and the alerts. */
 export async function tickOrg(orgId: string, now = new Date().toISOString()) {
-  if (!(await writable(orgId))) return { ran: false, wrote: 0, sent: 0 };
+  if (!(await writable(orgId))) return { ran: false, wrote: 0, sent: 0, alerts: 0 };
   const { state, orders } = await loadState(orgId);
-  const next = tickWorkflows(state, now);
+  const next = tickAlerts(tickWorkflows(state, now), now);
   const wrote = await saveState(orgId, state, next, orders);
   const due = next.toSend.filter((t) => t.auto && t.status === "queued" && !(t.claimedAt && Date.parse(t.claimedAt) > Date.now() - CLAIM_MS)).slice(0, PER_TICK);
   let sent = 0;
   for (const t of due) if ((await deliver(orgId, t.id, next)) === "sent") sent++;
-  return { ran: true, wrote, sent };
+  let alerts = 0;
+  try { alerts = await sendAlerts(orgId, next, origin(), now); } catch (e) { logger.error("Alerts failed for a company", { orgId, error: String(e) }); }
+  return { ran: true, wrote, sent, alerts };
 }
 
 /** "Run now": the schedule's work for one company, when a team member asks. */
-export const runAutomationsNow = onCall({ secrets: [TWILIO_CRED_KEY], maxInstances: 5, timeoutSeconds: 300, memory: "1GiB" }, async (req) => {
+export const runAutomationsNow = onCall({ secrets: [TWILIO_CRED_KEY, RESEND_API_KEY], maxInstances: 5, timeoutSeconds: 300, memory: "1GiB" }, async (req) => {
   const me = await member((req.data as Rec | undefined)?.orgId, req.auth?.uid);
   await mustBeWritable(me.orgId);
   return tickOrg(me.orgId);

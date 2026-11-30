@@ -893,6 +893,7 @@ export { sendEmail, sendEmailReply } from "./mail-reply";
 //   readListing      Gemini reads a listing a team member copied from Zillow, Craigslist, Facebook or anywhere
 export { readListing } from "./listing";
 export { answerEmail, answerText, autoSend, runAutomations, runAutomationsNow, sendToSendNow, suggestReply } from "./automations";
+export { setPartnerAlerts } from "./alerts-send";
 export { memberChatPush, registerAppDevice, removeAppDevice } from "./app-push";
 //   signingIntake      finishes a document once everyone signs: the signed PDF, Files, each signer's copy by email
 //   noteSigningDevice  the browser and IP address of each signing step, for the audit trail

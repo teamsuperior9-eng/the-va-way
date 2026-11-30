@@ -15,6 +15,7 @@ import { canon, type PortalMessage, type PortalWrite } from "./portal";
 import type { PayLink } from "./pay-links";
 import { profileOf } from "./company-profile";
 import { tourLinkFor } from "./house-plan";
+import { partnerAlertsFor, partnerAlertsOf, type PartnerAlerts } from "./alerts";
 import { partnerClients, partnerNotices, partnerThread, partnerToSign, streetOnly, type PartnerClient, type PartnerNotice, type PartnerSign } from "./partner-clients";
 
 export type PartnerBeds = { key: string; near: string; city: string; price: number; when: string; count: number; houseId?: string; tour?: string };
@@ -28,7 +29,13 @@ export type PartnerPage = {
   messages?: PortalMessage[];
   /** How to reach the team, from the company profile. */
   team?: { phone?: string; email?: string };
+  /** Bed alerts: how they get them (alerts.ts), where they'd go, and the latest ones. */
+  alerts?: PartnerAlerts & { emailTo?: string; phoneEnd?: string; textOk: boolean };
+  bedAlerts?: { title: string; body?: string; at: string }[];
 };
+
+/** The last 4 digits of their mobile number, to show where texts go. */
+const phoneEnd = (phone?: string) => { const d = (phone ?? "").replace(/\D/g, ""); return d.length >= 7 ? d.slice(-4) : undefined; };
 
 /** Open and soon-open beds, one card per house and date, soonest first. */
 export function partnerBeds(s: AppState): PartnerBeds[] {
@@ -62,6 +69,8 @@ export function buildPartnerPage(s: AppState, personId: string, links: PayLink[]
     personId, name: p.name, orgName: s.org.name, beds: partnerBeds(s), referrals,
     clients: partnerClients(s, personId, links, now), notices: partnerNotices(s, personId), toSign: partnerToSign(s, personId),
     messages: partnerThread(s, personId), team,
+    alerts: { ...partnerAlertsOf(p), emailTo: p.email, phoneEnd: phoneEnd(p.phone), textOk: !!p.textOk && !p.textOptOut },
+    bedAlerts: partnerAlertsFor(s, personId, now),
   };
   if (p.company) page.company = p.company;
   // Firestore drops undefined fields: drop them here too, so a saved page compares equal.

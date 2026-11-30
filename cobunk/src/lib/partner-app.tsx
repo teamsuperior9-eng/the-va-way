@@ -21,6 +21,8 @@ import { buildPartnerPage, newReferral, takeReferrals, type PartnerPage, type Re
 import { addPartnerMessage, partnerMessage, type PartnerClient } from "./partner-clients";
 import type { PortalMessage } from "./portal";
 import { dayString, uid as newId } from "./ops";
+import { choosePartnerAlerts, partnerChoiceProblem, type PartnerAlerts } from "./alerts";
+import { httpsCallable } from "firebase/functions";
 import { useOrgPayLinks } from "./pay-link-store";
 
 export type Pending = { id: string; name: string; sentOn: string };
@@ -38,6 +40,8 @@ type Partner = {
   /** Their conversation with the team, oldest first, with messages sent here that the page doesn't show yet. */
   messages: PortalMessage[];
   sendMessage: (body: string) => Promise<void>;
+  /** Bed alerts: how they hear about open beds (email, text, this portal). Throws with what to fix. */
+  setAlerts: (patch: Partial<PartnerAlerts> & { phone?: string }) => Promise<void>;
   /** Sample mode and the preview: see the portal as another caseworker. */
   picker?: { people: { id: string; name: string; company?: string }[]; pick: (id: string) => void };
   /** Accounts mode. */
@@ -119,10 +123,18 @@ function StorePartner({ mode, children }: { mode: "sample" | "preview"; children
     if (id) act((s, now) => addPartnerMessage(s, id, body, now));
   }, [act, id]);
 
+  const person = state.people.find((p) => p.id === id);
+  const setAlerts = useCallback(async (patch: Partial<PartnerAlerts> & { phone?: string }) => {
+    if (!id || !person) return;
+    const bad = partnerChoiceProblem(person, patch);
+    if (bad) throw new Error(bad);
+    act((s) => choosePartnerAlerts(s, id, patch));
+  }, [act, id, person]);
+
   const value = useMemo<Partner | null>(() => page && {
     mode, page, orgId: state.org.id, today: dayString(new Date()), clients: clientsOf(page), pending: [],
-    sendReferral, messages: page.messages ?? [], sendMessage, picker: { people, pick },
-  }, [mode, page, state.org.id, sendReferral, sendMessage, people, pick]);
+    sendReferral, messages: page.messages ?? [], sendMessage, setAlerts, picker: { people, pick },
+  }, [mode, page, state.org.id, sendReferral, sendMessage, setAlerts, people, pick]);
 
   if (!value) {
     return (
@@ -235,6 +247,15 @@ function CloudPartner({ home, homes, pick, children }: { home: PartnerHome; home
     setSent(next);
   }, [home.orgId, home.personId, uid]);
 
+  const setAlerts = useCallback(async (patch: Partial<PartnerAlerts> & { phone?: string }) => {
+    try {
+      await httpsCallable(firebase().functions, "setPartnerAlerts")({ orgId: home.orgId, ...patch });
+    } catch (e) {
+      const m = (e as { message?: string }).message;
+      throw new Error(m && !/^internal$/i.test(m) ? m : "That wasn't saved. Check your connection and try again.");
+    }
+  }, [home.orgId]);
+
   const value = useMemo<Partner | null>(() => {
     if (!page) return null;
     const shown = new Set((page.messages ?? []).map((m) => m.id));
@@ -242,10 +263,10 @@ function CloudPartner({ home, homes, pick, children }: { home: PartnerHome; home
     const taken = new Set(clientsOf(page).map((c) => c.id.replace(/^pl-/, "")));
     return {
       mode: "cloud", page, orgId: home.orgId, today: dayString(new Date()), clients: clientsOf(page), pending: pending.filter((p) => !taken.has(p.id)),
-      sendReferral, messages, sendMessage,
+      sendReferral, messages, sendMessage, setAlerts,
       account: { email: acc.me?.email ?? "", homes, orgId: home.orgId, switchHome: pick, signOut: acc.signOut, onTeam: !!acc.memberships.length },
     };
-  }, [page, sent, pending, home.orgId, sendReferral, sendMessage, acc.me?.email, acc.signOut, acc.memberships.length, homes, pick]);
+  }, [page, sent, pending, home.orgId, sendReferral, sendMessage, setAlerts, acc.me?.email, acc.signOut, acc.memberships.length, homes, pick]);
 
   if (error) return <PartnerNote role="alert">{error}</PartnerNote>;
   if (page === undefined) return <PartnerNote>Opening the partner portal…</PartnerNote>;

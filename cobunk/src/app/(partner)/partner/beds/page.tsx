@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { usePartner } from "@/lib/partner-app";
 import { EmptyState, PageHeader, Segmented, usd } from "@/components/member/kit";
 import { BedCard, markStart, Tours } from "@/components/partner/Cards";
+import { BedAlerts } from "@/components/partner/BedAlerts";
 
 type Show = "all" | "now" | "soon";
 
@@ -45,6 +46,7 @@ export default function BedsPage() {
           text="You can still refer a client: they go on the waitlist, and the team reaches out when a bed opens."
           action={<Link href="/partner/refer" className="mp-big mp-tap px-5 no-underline">Refer a client</Link>} />
       )}
+      <BedAlerts />
     </>
   );
 }

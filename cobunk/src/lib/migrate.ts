@@ -7,7 +7,7 @@ type Saved = { version: number } & Omit<Partial<AppState>, "version">;
 
 const STAGE4 = ["campaigns", "enrollments", "posts"] as const;
 /** Automations & AI, added later without a new version. */
-const AUTOMATIONS = ["workflows", "workflowRuns", "toSend"] as const;
+const AUTOMATIONS = ["workflows", "workflowRuns", "toSend", "alerts"] as const;
 const STAGE3 = ["accounts", "payments", "bills", "deposits", "loans", "repairs", "vendors", "turnovers", "safety", "policies", "incidents", "docs", "files", "messages"] as const;
 
 /** Saved data as the app uses it now, or null if it isn't CoBunk data we know. */

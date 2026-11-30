@@ -29,7 +29,7 @@ import { useWebInquiryIntake } from "./web-form-store";
 import { useApplicationIntake } from "./application-store";
 import { useInboundEmailIntake } from "./inbound-store";
 import { useFollowUpSweep } from "./follow-up-sweep";
-import { useSampleAutoSend, useWorkflowTick } from "./workflow-tick";
+import { useAlertTick, useSampleAutoSend, useWorkflowTick } from "./workflow-tick";
 
 const KEY = `cobunk:v1:${ORG_ID}`;
 
@@ -149,6 +149,7 @@ function LocalStore({ children }: { children: React.ReactNode }) {
   // Nudges to owners close by themselves when the owner replies or answers (follow-ups.ts).
   useFollowUpSweep(state, act, !!billing?.writable);
   useWorkflowTick(state, act, !!billing?.writable);
+  useAlertTick(state, act, !!billing?.writable);
   useSampleAutoSend(state, act, !!billing?.writable);
 
   const reset = useCallback(() => {
@@ -281,6 +282,7 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
   // Nudges to owners close by themselves when the owner replies or answers (follow-ups.ts).
   useFollowUpSweep(state, act, !!billing?.writable);
   useWorkflowTick(state, act, !!billing?.writable);
+  useAlertTick(state, act, !!billing?.writable);
 
   // Referrals from the partner portal: the first team app to see one adds it to the waitlist,
   // then removes it. Not while the trial has ended without a plan: they wait until there's one.

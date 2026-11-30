@@ -10,6 +10,7 @@ import type { AppState } from "./types";
 import { tickWorkflows, workflowsDue } from "./workflows";
 import { sampleAutoSend } from "./auto-docs";
 import { saveSignRequest } from "./signing-store";
+import { tickAlerts } from "./alerts";
 
 export function useWorkflowTick(state: AppState | null, act: (fn: (s: AppState, now: string) => AppState) => void, writable: boolean) {
   const [minute, setMinute] = useState(0);
@@ -22,6 +23,26 @@ export function useWorkflowTick(state: AppState | null, act: (fn: (s: AppState, 
   useEffect(() => {
     if (!due) return;
     const t = setTimeout(() => act(tickWorkflows), 800);
+    return () => clearTimeout(t);
+  }, [due, minute, act]);
+}
+
+/**
+ * Alerts (lib/alerts.ts tickAlerts) while the team's app is open, so they show here right away. The
+ * server does the same every 5 minutes and sends them by email and text; alert ids are fixed by what
+ * happened, so both write the same records.
+ */
+export function useAlertTick(state: AppState | null, act: (fn: (s: AppState, now: string) => AppState) => void, writable: boolean) {
+  const [minute, setMinute] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setMinute((m) => m + 1), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const due = useMemo(() => !!state && writable && tickAlerts(state, new Date().toISOString()) !== state, [state, writable, minute]);
+  useEffect(() => {
+    if (!due) return;
+    const t = setTimeout(() => act(tickAlerts), 1200);
     return () => clearTimeout(t);
   }, [due, minute, act]);
 }

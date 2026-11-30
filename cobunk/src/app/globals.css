@@ -162,6 +162,9 @@ a.thumb:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .side-toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; color: #8fb3b0; background: transparent; transition: background 0.15s ease, color 0.15s ease; }
 .side-toggle:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .side-toggle svg { transition: transform 0.2s ease; }
+.side-bell { position: relative; text-decoration: none; }
+.side-bell .n { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: #ffd45e; color: #14353b; font-size: 10px; font-weight: 800; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px #14353b; }
+.side-bell .n.urgent { background: #f04438; color: #fff; }
 .acct-mini { display: none; }
 .acct-mini button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 14px; font-weight: 800; }
 .acct-mini button:hover { background: rgba(255, 255, 255, 0.16); }
@@ -192,7 +195,7 @@ a.thumb:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
   .side .item { height: 44px; }
   .topbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); background: #0f2a31; color: #fff; position: sticky; top: 0; z-index: 30; }
   .topbar .btn.menu-btn { min-height: 44px; min-width: 44px; padding: 0; }
-  .side-toggle { display: none; } /* phones keep the slide-in menu; folding is for wide screens */
+  .side-toggle:not(.side-bell) { display: none; } /* phones keep the slide-in menu; folding is for wide screens */
   .main { padding: 16px 16px 56px; }
 }
 

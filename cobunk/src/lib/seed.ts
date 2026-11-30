@@ -256,6 +256,7 @@ export function seed(): AppState {
     ...growSeed(ORG_ID, runMessages),
     docSources: docSourcesSeed(ORG_ID),
     ...automationSeed(ORG_ID),
+    alerts: [],
   };
 }
 

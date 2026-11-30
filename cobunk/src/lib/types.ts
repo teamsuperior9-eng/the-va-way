@@ -42,6 +42,8 @@ export type Person = {
   autoMode?: AutoMode;
   /** Members: written notice that their membership ends, newest last (membership-end.ts). */
   notices?: EndNotice[];
+  /** Referral partners: how they want bed alerts (alerts.ts; email and the partner portal unless they change it). */
+  partnerAlerts?: Partial<import("./alerts").PartnerAlerts>;
   createdAt: ISO;
 };
 
@@ -300,6 +302,12 @@ export type Settings = {
   houseRules: HouseRule[];
   deposit: number;
   alerts: AlertRule[];
+  /** Settings › Alerts: your changes to who gets each alert and how (alerts.ts ALERT_DEFS has the defaults). */
+  alertRules?: Partial<Record<import("./alerts").AlertKey, import("./alerts").AlertChoice>>;
+  /** When alerts were first switched on: nothing from before then becomes an alert. */
+  alertsSince?: ISO;
+  /** The time zone quiet hours are in. Unset: America/New_York. */
+  alertsTimeZone?: string;
   quietFrom: string;
   quietTo: string;
   digest: boolean;
@@ -637,6 +645,8 @@ export type AppState = {
   workflows: Workflow[];
   workflowRuns: WorkflowRun[];
   toSend: ToSend[];
+  /** Alerts for the team and referral partners (alerts.ts). */
+  alerts: import("./alerts").Alert[];
 };
 
 // ---------- Stage 4: grow ----------

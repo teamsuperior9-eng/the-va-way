@@ -11,6 +11,7 @@ import { safetyDue, unreadCount } from "@/lib/run-data";
 import { dueSends } from "@/lib/grow";
 import { Icon, Logo } from "./Icon";
 import { AccountBox } from "./AccountBox";
+import { AlertBell } from "./AlertBell";
 import { applySidebarCollapsed, isTypingTarget, readSidebarCollapsed, saveSidebarCollapsed } from "@/lib/sidebar-pref";
 
 const NAV_ID = "main-nav";
@@ -77,6 +78,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
             <span className="block truncate text-[12px] font-semibold text-[#8fb3b0]">{state.org.name}</span>
           </span>
         </Link>
+        <AlertBell onNavigate={onNavigate} />
         <button
           type="button"
           className="side-toggle"
