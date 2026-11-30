@@ -158,7 +158,7 @@ function events(s: AppState, key: AlertKey, now: string): Ev[] {
     case "move_out":
       return ev(s, "move_out", now).map((e) => ({ key: e.key, at: e.at, title: `Move-out today: ${e.label}`, url: e.subject.houseId ? `/houses/${e.subject.houseId}` : "/houses" }));
     case "bed_open":
-      return ev(s, "room_opens", now).map((e) => ({ key: e.key, at: e.at, title: `A bed is open: ${e.label}`, url: "/rooms" }));
+      return ev(s, "room_opens", now).map((e) => ({ key: e.key, at: e.at, title: `A bed is open: ${e.label}`, url: "/members/beds" }));
     case "doc_signed":
       return ev(s, "doc_signed", now).map((e) => ({ key: e.key, at: e.at, title: `Signed: ${e.label}`, url: "/documents" }));
     case "doc_declined":
@@ -169,7 +169,7 @@ function events(s: AppState, key: AlertKey, now: string): Ev[] {
       return ev(s, "landlord_rent_due", now).map((e) => ({ key: e.key, at: e.at, title: `Landlord rent coming due: ${e.label}`, url: "/money" }));
     case "facebook_stopped": {
       const h = postingOf(s).halted;
-      return h ? [{ key: `fb:${h.at}`, at: h.at, title: "Facebook posting stopped", body: `${h.reason}. Check the Facebook account, then press Resume in Post on Facebook.`, url: "/rooms/facebook" }] : [];
+      return h ? [{ key: `fb:${h.at}`, at: h.at, title: "Facebook posting stopped", body: `${h.reason}. Check the Facebook account, then press Resume in Post on Facebook.`, url: "/members/listings" }] : [];
     }
   }
 }

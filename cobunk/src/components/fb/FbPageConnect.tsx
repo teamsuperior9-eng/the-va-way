@@ -49,7 +49,7 @@ export function FbPageConnect() {
             <div className="text-[14px] font-bold">{status.pageName ?? "Your Page"}</div>
             <div className="muted text-[12.5px]">{status.test ? (mode === "local" ? "Sample Page: posts are recorded here, nothing goes to Facebook." : "Test Page (emulator): nothing goes to Facebook.") : `Connected${status.connectedBy ? ` by ${status.connectedBy}` : ""}.`}</div>
           </div>
-          <Link className="btn sm pri" href="/rooms/facebook">Post on Facebook ›</Link>
+          <Link className="btn sm pri" href="/members/listings">Post on Facebook ›</Link>
           {owner ? <button className="btn sm ghost" disabled={busy} onClick={() => run(disconnect)}>Disconnect</button> : null}
         </div>
       ) : status.choose?.length ? (
@@ -75,7 +75,7 @@ export function FbPageConnect() {
       <details className="rounded-[14px] border border-[var(--line)] bg-[#f7f9f8] p-3.5 text-[13px]">
         <summary className="cursor-pointer font-bold">Groups and Marketplace, and what Meta needs first</summary>
         <ul className="muted mt-2 flex list-disc flex-col gap-1.5 pl-5">
-          <li>Facebook turned off posting to groups for every app in 2024, and Marketplace has no way for an app to list a room. For those, the CoBunk helper (a browser extension) fills in the post and you press Post or Publish yourself. That&apos;s on <Link className="underline" href="/rooms/facebook">Post on Facebook</Link>.</li>
+          <li>Facebook turned off posting to groups for every app in 2024, and Marketplace has no way for an app to list a room. For those, the CoBunk helper (a browser extension) fills in the post and you press Post or Publish yourself. That&apos;s on <Link className="underline" href="/members/listings">Post on Facebook</Link>.</li>
           <li>The Page connection uses Meta&apos;s <a className="underline" href={META.pagesApi} target="_blank" rel="noreferrer">Pages API</a> with the <a className="underline" href={META.permissions} target="_blank" rel="noreferrer">pages_manage_posts</a> permission. Before companies outside yours can connect, CoBunk&apos;s Meta app needs <a className="underline" href={META.review} target="_blank" rel="noreferrer">App Review</a> and <a className="underline" href={META.verify} target="_blank" rel="noreferrer">Business Verification</a>.</li>
           <li>CoBunk never signs in as you, never posts from your personal profile, and never reads your messages.</li>
         </ul>

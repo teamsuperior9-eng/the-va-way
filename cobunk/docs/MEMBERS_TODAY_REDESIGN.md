@@ -203,3 +203,42 @@ duplicate step lists and status functions (replaced by `lifecycle.ts`).
 4. **Today command center.**
 5. **Clean-up.** The partner portal and the member app read `lifecycle.ts`; duplicate tasks and automations
    are merged; dead settings are removed.
+
+---
+
+## 9. Members and beds as one flow (added during phase 4)
+
+**Audit: two systems describing the same events.**
+
+| The same event | Members (`/members`) | Beds to fill (`/rooms`) |
+|---|---|---|
+| Who gets a bed | "Who's next for a bed": ranked by need-by date, serious, documents, waiting time (`joining.ts`) | Bed panel › "Match from the waitlist": sorted by step number only |
+| Ending a stay | Notice → countdown → move-out inspection → deposit → turnover (`membership-end.ts`, `joining.ts`) | "Start turnover": marks them moved out on the spot, skipping notice, inspection and deposit |
+| Late rent | Real rent rows in Money (`lateRows`) | A hand-set `bed.late` flag that can disagree with Money |
+| Who's waiting | Stages from `lifecycle.ts` | "Active placements without a bed", a second count |
+| Links | `/members/{person}` | Still to the old `/placements` |
+
+**The model: a bed is the other side of a member's stage.** A bed's state is read from the person in it,
+never set separately:
+
+| Member stage | Bed state | Light |
+|---|---|---|
+| Interested → Decision | Open (who's next is ranked for it) | pulsing green |
+| Ready to move in | Held for them | outlined, their initials |
+| Moving in | Moving in on {date} | half lit |
+| Living here | Filled | lit (red edge if Money says late) |
+| Leaving | Opens on {move-out date} | lit, with a countdown |
+| Moved out | Turning over until {ready date} | striped |
+
+Turnover done → Open → the ranking offers it again. That loop is the whole business: one flow.
+
+**Screens.**
+- **Members › Flow** keeps the people funnel and adds the bed band under it, column for column (open beds under
+  the joining stages, held under Ready, filled under Living, opening under Leaving, turning over under Moved
+  out). One picture: people coming in, beds going round.
+- **Members › Beds** is today's room board, moved: every house and bed as a window. Picking a bed shows the
+  person's stage and record. On an open bed it shows the same "who's next" ranking. On a filled bed, "Record
+  notice" runs the real notice flow instead of the shortcut. Late comes from Money.
+- **Members › Listings** is today's "Post on Facebook", since it fills beds.
+- **Open a house** keeps only the launch steps (a house's flow, not a member's).
+- `/rooms` and `/rooms/facebook` redirect. One ranking, one move-out and one late signal.

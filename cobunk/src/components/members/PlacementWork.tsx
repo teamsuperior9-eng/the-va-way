@@ -81,7 +81,7 @@ export function PlacementWork({ id }: { id: string }) {
     if (miss.length) return toast.show(`Still needed: ${miss.join(", ")}.`);
     setTried(false);
     if (reason) return toast.show(`${step.title} skipped. It's on Today until it's done.`);
-    toast.show(stepIdx === N - 1 ? `${person.name} moved in. Their window is lit on the Room board.` : `${step.title} done. Next: ${PLACEMENT_STEPS[stepIdx + 1].title}.`);
+    toast.show(stepIdx === N - 1 ? `${person.name} moved in. Their window is lit on Members › Beds.` : `${step.title} done. Next: ${PLACEMENT_STEPS[stepIdx + 1].title}.`);
   }
 
   return (
@@ -338,7 +338,7 @@ function Screening({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =
             <span className="chip g">{sc.passed} met</span>
             {sc.waiting ? <span className="chip y">{sc.waiting} waiting</span> : null}
             {sc.failed ? <span className="chip r">{sc.failed} not met</span> : null}
-            <Link className="text-[var(--acc-ink)]" href="/members/rules">Edit rules →</Link>
+            <Link className="text-[var(--acc-ink)]" href="/settings/member-rules">Edit rules →</Link>
           </span>
         </div>
         <ul className="flex flex-col">
@@ -377,7 +377,7 @@ function Screening({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =
             </li>
           ))}
         </ul>
-        {!sc.rows.length ? <p className="muted text-sm">No screening rules yet. <Link className="underline" href="/members/rules">Write them first</Link>.</p> : null}
+        {!sc.rows.length ? <p className="muted text-sm">No screening rules yet. <Link className="underline" href="/settings/member-rules">Write them first</Link>.</p> : null}
       </div>
 
       <div className="flex flex-col gap-2">
@@ -432,9 +432,9 @@ function Closed({ c }: { c: PlacementCtx }) {
         <span className="chip y">Moved in {ago(p.movedInAt)}</span>
         <h2 className="text-[30px] text-white">{person.name} is home.</h2>
         <span className="win lit" style={{ width: 40 }} aria-hidden="true" />
-        <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">{bedName(c.house, c.bed) || "Their bed"} is lit on the Room board. {c.caseworker ? `${c.caseworker.name} has been told.` : ""}</p>
+        <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">{bedName(c.house, c.bed) || "Their bed"} is lit on Members › Beds. {c.caseworker ? `${c.caseworker.name} has been told.` : ""}</p>
         <div className="flex flex-wrap gap-2">
-          <Link className="btn gold" href="/rooms">Open the Room board</Link>
+          <Link className="btn gold" href="/members/beds">Open Beds</Link>
           <Link className="btn" href={`/people/${person.id}`}>Their record</Link>
         </div>
       </section>

@@ -72,7 +72,7 @@ export function rowFor(s: AppState, person: Person, now: string): MemberRow | nu
       return { ...base, stage: "moved_out", since: at, days: daysSince(at, now), stuck: false, waitingOn: [], href: `/members/${person.id}` };
     }
     if (notice) {
-      return { ...base, stage: "leaving", since: notice.createdAt, days: daysSince(notice.createdAt, now), stuck: false, waitingOn: [`Moves out ${notice.moveOutOn}`], houseId: stay?.house.id, bedId: stay?.bedId, moveOutOn: notice.moveOutOn, href: `/members/${person.id}` };
+      return { ...base, stage: "leaving", since: notice.createdAt, days: daysSince(notice.createdAt, now), stuck: false, waitingOn: [`The move-out on ${new Date(`${notice.moveOutOn}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`], houseId: stay?.house.id, bedId: stay?.bedId, moveOutOn: notice.moveOutOn, href: `/members/${person.id}` };
     }
     const since = p?.movedInAt ?? (account ? `${account.startOn}T12:00:00.000Z` : person.createdAt);
     return { ...base, stage: "living", since, days: daysSince(since, now), stuck: false, waitingOn: [], houseId: stay?.house.id, bedId: stay?.bedId, firstMonth: daysSince(since, now) < 30, href: `/members/${person.id}` };

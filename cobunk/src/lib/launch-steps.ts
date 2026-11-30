@@ -70,8 +70,8 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = withBook("launch", [
     title: "Furnish rooms",
     owner: "House manager",
     what: "Set up every bed with your standard room kit: bed, dresser, lamp and a lock on the door.",
-    automatic: ["Beds show on the Room board as ready, waiting for open day"],
-    link: { href: () => "/rooms", label: "Open the Room board" },
+    automatic: ["Beds show on Members › Beds as ready, waiting for open day"],
+    link: { href: () => "/members/beds", label: "Open Beds" },
     needs: ({ l, h }) => [
       { label: "Rooms and beds", source: "record", value: `${h.rooms.length} rooms · ${bedsIn(h).length} beds`, ok: bedsIn(h).length > 0 },
       yes(l.checks.bedsSetUp, "Every bed set up"),
@@ -131,7 +131,7 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = withBook("launch", [
     title: "Open beds",
     owner: "Owner",
     what: "Turn the beds on. People already matched to a bed move on in their placement steps.",
-    automatic: ["Beds open on the Room board", "The house moves to Open beds", "Matched people's caseworkers are told the beds are open"],
+    automatic: ["Beds open on Members › Beds", "The house moves to Open beds", "Matched people's caseworkers are told the beds are open"],
     link: { href: () => "/placements", label: "Open Applicants" },
     needs: ({ l, h }) => {
       const matched = bedsIn(h).filter((b) => b.matchedId).length;

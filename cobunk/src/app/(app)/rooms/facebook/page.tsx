@@ -1,13 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { PostOnFacebook } from "@/components/fb/PostOnFacebook";
-import { CraigslistRooms } from "@/components/craigslist/CraigslistRooms";
-
+// Posting rooms is part of Members now (Listings).
 export default function PostOnFacebookPage() {
-  return (
-    <>
-      <PostOnFacebook />
-      <div className="cl-below"><CraigslistRooms /></div>
-    </>
-  );
+  redirect("/members/listings");
 }

@@ -35,7 +35,7 @@ export default async function SoonPage({ params }: { params: Promise<{ slug: str
         <p className="muted text-sm">Find houses, launch them, fill the rooms and run your homes: those steps are live now.</p>
         <div className="flex flex-col gap-2">
           <Link className="btn pri" href="/today">Go to Today</Link>
-          <Link className="btn" href="/rooms">Open the Room board</Link>
+          <Link className="btn" href="/members/beds">Open Beds</Link>
           {next && next.buildStage <= LIVE_STAGE ? <Link className="btn" href={moduleHref(next.key)}>{next.label}</Link> : null}
         </div>
       </aside>

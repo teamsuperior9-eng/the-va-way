@@ -8,6 +8,7 @@ import type { AppState, ID, ISO, PayMethod, Person, Placement } from "./types";
 import { activity, addDays, dayString, uid } from "./ops";
 import { STAGE } from "./stages";
 import { memberRows, type MemberRow } from "./lifecycle";
+import { bedRows, opensOn } from "./bed-flow";
 import { dueDayFor, firstPayment, planAmount, type RentPlan } from "./placement-steps";
 
 // joining.ts can't import ops-fill (ops-fill uses it at move-in), so it has its own small patch helper.
@@ -204,19 +205,13 @@ export function nextForBed(s: AppState, now: ISO, opensOn = dayString(new Date(n
 
 /** Beds that open in the next `days`: open now, turning over, or freed by a notice. Soonest first. */
 export function bedsOpening(s: AppState, now: ISO, days = 30): { houseId: ID; bedId: ID; on: string; why: string }[] {
+  // The same bed states as Members › Beds (bed-flow.ts): open, opening on a move-out, or turning over.
   const today = dayString(new Date(now));
-  const until = addDays(now, days);
-  const out: { houseId: ID; bedId: ID; on: string; why: string }[] = [];
-  for (const h of s.houses.filter((x) => x.status === "open" || x.status === "full")) {
-    for (const b of h.rooms.flatMap((r) => r.beds)) {
-      if (b.matchedId) continue;
-      if (b.status === "open") out.push({ houseId: h.id, bedId: b.id, on: today, why: "Open now" });
-      else if (b.status === "turnover") out.push({ houseId: h.id, bedId: b.id, on: b.readyOn ?? today, why: "Being turned over" });
-      else if (b.memberId) {
-        const n = s.people.find((p) => p.id === b.memberId)?.notices?.filter((x) => !x.movedOutAt && !x.cancelledAt).at(-1);
-        if (n && n.moveOutOn <= until) out.push({ houseId: h.id, bedId: b.id, on: n.moveOutOn, why: "Member moving out" });
-      }
-    }
-  }
-  return out.filter((x) => x.on <= until).sort((a, b) => a.on.localeCompare(b.on));
+  const until = addDays(today, days);
+  const WHY = { open: "Open now", leaving: "Member moving out", turnover: "Being turned over" } as Record<string, string>;
+  return bedRows(s, now)
+    .filter((b) => !b.bed.matchedId && WHY[b.state])
+    .map((b) => ({ houseId: b.house.id, bedId: b.bed.id, on: opensOn(b, today) ?? today, why: WHY[b.state] }))
+    .filter((x) => x.on <= until)
+    .sort((a, b) => a.on.localeCompare(b.on));
 }

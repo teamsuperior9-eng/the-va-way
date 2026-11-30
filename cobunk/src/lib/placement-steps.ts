@@ -154,8 +154,8 @@ export const PLACEMENT_STEPS: FlowStep<PlacementCtx>[] = withBook("placement", [
     title: "Move-in",
     owner: "House manager",
     what: "Hand over the keys, walk the room together with photos, and show them the house.",
-    automatic: ["Their window lights up on the Room board", "They become a member on their record", "Their caseworker is told they moved in"],
-    link: { href: () => "/rooms", label: "Open the Room board" },
+    automatic: ["Their window lights up on Members › Beds", "They become a member on their record", "Their caseworker is told they moved in"],
+    link: { href: () => "/members/beds", label: "Open Beds" },
     needs: ({ p }) => [
       { label: "Move-in date", source: "record", value: p.fields.moveIn, ok: has(p.fields.moveIn) },
       yes(p.checks.keys, "Keys handed over"),

@@ -12,7 +12,7 @@ export const STAGES: { key: StageKey; n: string; label: string; href: string }[]
   { key: "find", n: "1", label: "Find houses", href: "/leads" },
   { key: "members", n: "2", label: "Find members", href: "/partners" },
   { key: "applicants", n: "3", label: "Sign up members", href: "/members" },
-  { key: "fill", n: "4", label: "Open a house", href: "/rooms" },
+  { key: "fill", n: "4", label: "Open a house", href: "/launch" },
   { key: "run", n: "5", label: "Run houses", href: "/houses" },
 ];
 
@@ -63,13 +63,13 @@ export const MODULES: Record<ModuleKey, Module> = {
     home: "/leads", tabs: [{ key: "search", label: "What to look for", href: "/leads/search" }, { key: "find", label: "Find leads", href: "/leads/find" }, { key: "hunt", label: "Leads", href: "/leads" }, { key: "market", label: "Market check", href: "/leads/market" }, { key: "auto", label: "Automations & AI", href: "/leads/automations" }] },
   deal: { key: "deal", area: "find", label: "Deals", purpose: "One guided workspace per house, from first call to signed lease", owner: "Owner", next: "rooms", buildStage: 1,
     tabs: [{ key: "pipeline", label: "Pipeline", href: "/deals" }, { key: "analyze", label: "Analyze a deal", href: "/deals/analyze" }] },
-  // House launches and the room board in one: launch each house, then fill its beds.
-  rooms: { key: "rooms", area: "fill", label: "Beds to fill", purpose: "Launch each house from signed lease to open beds, then fill every bed", owner: "Owner", next: "house", buildStage: 2,
-    tabs: [{ key: "board", label: "Room board", href: "/rooms" }, { key: "launchflow", label: "Launch steps", href: "/launch" }, { key: "facebook", label: "Post on Facebook", href: "/rooms/facebook" }],
-    plan: ["8 guided launch steps: lease, city rules & insurance, utilities, furnishing, safety, house rules poster, photos & listing, open beds", "Every bed as a window: lit when filled, pulsing when open", "Turnover and late-rent flags on each bed"] },
+  // Launching a house, from signed lease to open beds. Its beds are filled from Members › Beds (one flow).
+  rooms: { key: "rooms", area: "fill", label: "House launches", purpose: "Launch each house from signed lease to open beds", owner: "Owner", next: "placement", buildStage: 2, home: "/launch",
+    tabs: [{ key: "launchflow", label: "Launch steps", href: "/launch" }],
+    plan: ["8 guided launch steps: lease, city rules & insurance, utilities, furnishing, safety, house rules poster, photos & listing, open beds", "Beds show on Members › Beds as they open"] },
   // Members: everyone from the first inquiry to moving out (lifecycle.ts). The key stays "placement" for old links and badges.
-  placement: { key: "placement", area: "applicants", label: "Members", purpose: "Everyone from the first inquiry to moving out, with the same rules for everyone", owner: "VA", next: "house", buildStage: 2,
-    tabs: [{ key: "flow", label: "Flow", href: "/members" }, { key: "rules", label: "Rules", href: "/members/rules" }, { key: "auto", label: "Automations & AI", href: "/members/automations" }],
+  placement: { key: "placement", area: "applicants", label: "Members", purpose: "Everyone from the first inquiry to moving out, and the beds they fill, with the same rules for everyone", owner: "VA", next: "house", buildStage: 2,
+    tabs: [{ key: "flow", label: "Flow", href: "/members" }, { key: "beds", label: "Beds", href: "/members/beds" }, { key: "listings", label: "Listings", href: "/members/listings" }, { key: "auto", label: "Automations & AI", href: "/members/automations" }],
     plan: ["6 guided steps: inquiry, application, documents, screening, agreement & deposit, move-in", "Same written screening rules for every applicant", "Move-in starts the rent plan and tells the caseworker"] },
   partners: { key: "partners", area: "members", label: "Referral partners", purpose: "Caseworkers and agencies who send residents", owner: "VA", next: "placement", buildStage: 2,
     tabs: [{ key: "partnerlist", label: "Partners", href: "/partners" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }, { key: "auto", label: "Automations & AI", href: "/partners/automations" }],
@@ -99,7 +99,7 @@ export const MODULES: Record<ModuleKey, Module> = {
     tabs: [{ key: "grow", label: "Grow plan", href: "/grow" }],
     plan: ["Your income goal turned into houses and beds", "Startup cash needed per house", "A month-by-month plan from your real numbers"] },
   settings: { key: "settings", area: "settings", label: "Settings", purpose: "Setup guide, business setup, your team, the member app, integrations, alerts and your CoBunk plan", owner: "Owner", buildStage: 2,
-    tabs: [{ key: "guide", label: "Setup guide", href: "/settings" }, { key: "business", label: "Business setup", href: "/settings/business" }, { key: "team", label: "Team", href: "/settings/team" }, { key: "memberapp", label: "Member app", href: "/settings/member-app" }, { key: "alerts", label: "Alerts", href: "/settings/alerts" }, { key: "integrations", label: "Integrations", href: "/settings/integrations" }, { key: "helper", label: "CoBunk helper", href: "/settings/helper" }, { key: "billing", label: "Billing", href: "/settings/billing" }],
+    tabs: [{ key: "guide", label: "Setup guide", href: "/settings" }, { key: "business", label: "Business setup", href: "/settings/business" }, { key: "team", label: "Team", href: "/settings/team" }, { key: "memberrules", label: "Member rules", href: "/settings/member-rules" }, { key: "memberapp", label: "Member app", href: "/settings/member-app" }, { key: "alerts", label: "Alerts", href: "/settings/alerts" }, { key: "integrations", label: "Integrations", href: "/settings/integrations" }, { key: "helper", label: "CoBunk helper", href: "/settings/helper" }, { key: "billing", label: "Billing", href: "/settings/billing" }],
     plan: ["Setup guide for new operators", "Business setup checklist", "Stripe, Twilio and email connections", "Alerts and reminders"] },
 };
 

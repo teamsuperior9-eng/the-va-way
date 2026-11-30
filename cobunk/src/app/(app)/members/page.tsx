@@ -10,6 +10,8 @@ import { memberRows, stageCounts, stageDaysOf, type MemberRow } from "@/lib/life
 import { STAGE, type StageKey } from "@/lib/stages";
 import { SOURCE_APPLICANT, bedName } from "@/lib/placement-steps";
 import { FunnelBand, STAGE_COLOR } from "@/components/flow/FunnelBand";
+import { BedBand } from "@/components/flow/BedBand";
+import { bedCounts, bedRows } from "@/lib/bed-flow";
 import { AddApplicant } from "@/components/members/AddApplicant";
 import { NextForBed } from "@/components/members/Joining";
 import { ApplicationLink } from "@/components/ApplicationLink";
@@ -29,14 +31,13 @@ export default function MembersFlow() {
   const counts = stageCounts(rows);
   const today = now.slice(0, 10);
 
-  // Supply beside demand: beds open now, and beds opening in the next 30 days.
+  // Supply beside demand, from the same beds as Members › Beds (bed-flow.ts).
   const in30 = new Date(Date.parse(now) + 30 * 86_400_000).toISOString().slice(0, 10);
-  const liveHouses = state.houses.filter((h) => h.status === "open" || h.status === "full");
-  const beds = liveHouses.flatMap((h) => h.rooms.flatMap((r) => r.beds.map((b) => ({ h, b }))));
-  const openNow = beds.filter(({ b }) => b.status === "open" && !b.matchedId).length;
-  const leavingSoon = rows.filter((r) => r.stage === "leaving" && r.moveOutOn && r.moveOutOn <= in30).length;
-  const turning = beds.filter(({ b }) => b.status === "turnover" && (!b.readyOn || b.readyOn <= in30)).length;
-  const launching = state.houses.filter((h) => h.status === "launching").flatMap((h) => h.rooms.flatMap((r) => r.beds)).filter((b) => !b.matchedId).length;
+  const beds = useMemo(() => bedRows(state, now, rows), [state, now, rows]);
+  const bc = bedCounts(beds);
+  const openNow = bc.open;
+  const opening = beds.filter((b) => (b.state === "leaving" || b.state === "turnover") && (!b.on || b.on <= in30)).length;
+  const launching = bc.setup;
   const joining = rows.filter((r) => STAGE[r.stage].part === "joining");
 
   const needsYou = (r: MemberRow) => STAGE[r.stage].part === "joining" && (r.stuck || r.stage === "decision" || r.stage === "moving_in");
@@ -52,7 +53,7 @@ export default function MembersFlow() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <Supply n={openNow} label={openNow === 1 ? "bed open now" : "beds open now"} tone="open" />
-        <Supply n={leavingSoon + turning} label="opening in 30 days" tone="turn" />
+        <Supply n={opening} label="opening in 30 days" tone="turn" />
         {launching ? <Supply n={launching} label="in houses opening" tone="setup" /> : null}
         <Supply n={joining.length} label={joining.length === 1 ? "person on the way in" : "people on the way in"} tone="lit" />
         <div className="ml-auto flex flex-wrap gap-2">
@@ -66,8 +67,8 @@ export default function MembersFlow() {
       <section className="flex flex-col gap-3" aria-label="Members funnel">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="text-[20px]">From first inquiry to moving out</h2>
-            <p className="muted text-[13.5px]">Choose a stage to see who&apos;s there. Someone is stuck when nothing has changed for longer than the stage allows (<Link className="underline" href="/members/rules#timing">Rules</Link>).</p>
+            <h2 className="text-[20px]">People coming in, beds going round</h2>
+            <p className="muted text-[13.5px]">Choose a stage to see who&apos;s there. Someone is stuck when nothing has changed for longer than the stage allows (<Link className="underline" href="/settings/member-rules#timing">Settings › Member rules</Link>).</p>
           </div>
           <div className="flex flex-wrap gap-1">
             {closed.map((c) => (
@@ -76,6 +77,7 @@ export default function MembersFlow() {
           </div>
         </div>
         <FunnelBand counts={counts} on={lane === "needs" || lane === "all" ? null : lane} onPick={(k) => setLane(lane === k ? "needs" : k)} />
+        <BedBand beds={beds} />
       </section>
 
       <NextForBed />

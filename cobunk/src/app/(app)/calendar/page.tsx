@@ -13,7 +13,7 @@ const KINDS = Object.keys(CAL_KIND) as CalKind[];
 const OWNERS: ("Everyone" | TaskOwner)[] = ["Everyone", "Owner", "VA", "House manager", "Bookkeeper"];
 const TONE_BG: Record<CalKind, string> = { money: "#F8EECB", tour: "#E4E9FB", move: "#DDF1E8", safe: "#FBE4E1", care: "#EEF0F3" };
 const TONE_FG: Record<CalKind, string> = { money: "#6B4E08", tour: "#2B45A8", move: "#0B5D43", safe: "#9B2C1F", care: "#3B4350" };
-const FROM_LABEL: Record<CalItem["from"], string> = { task: "Task", event: "Event", launch: "Launch", "move-in": "Placement", rent: "Rent", bill: "Bill" };
+const FROM_LABEL: Record<CalItem["from"], string> = { task: "Task", event: "Event", launch: "Launch", "move-in": "Member", "move-out": "Member", lease: "Lease", rent: "Rent", bill: "Bill" };
 
 export default function CalendarPage() {
   const { state, act } = useStore();

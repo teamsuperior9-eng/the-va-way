@@ -5,11 +5,12 @@ import type { AppState, CalKind } from "./types";
 import { addDays, dayString } from "./ops";
 import { billsFor, dueDates } from "./money";
 import { openingTimelines, type MilestoneKey } from "./opening-timeline";
+import { openNotice } from "./membership-end";
 
 const ON_CALENDAR: MilestoneKey[] = ["lease_start", "deposits", "arrive", "grand_opening"];
 const CAL_TITLE: Partial<Record<MilestoneKey, string>> = { lease_start: "Lease starts", deposits: "Deposits due", arrive: "Members arrive", grand_opening: "Grand opening" };
 
-export type CalItem = { id: string; date: string; time?: string; title: string; kind: CalKind; href?: string; from: "task" | "event" | "launch" | "move-in" | "rent" | "bill"; done?: boolean; owner?: string };
+export type CalItem = { id: string; date: string; time?: string; title: string; kind: CalKind; href?: string; from: "task" | "event" | "launch" | "move-in" | "move-out" | "lease" | "rent" | "bill"; done?: boolean; owner?: string };
 
 export const CAL_KIND: Record<CalKind, { label: string; tone: string }> = {
   money: { label: "Rent, bills & loans", tone: "y" },
@@ -53,7 +54,15 @@ export function calendarItems(s: AppState, from: string, to: string): CalItem[] 
   for (const p of s.placements) {
     if (p.status !== "active" || p.decision !== "approved" || !inRange(p.fields.moveIn)) continue;
     const who = s.people.find((x) => x.id === p.personId);
-    out.push({ id: `mi-${p.id}`, date: p.fields.moveIn, time: p.fields.moveInTime, title: `Move-in · ${who?.name ?? "member"}`, kind: "move", href: `/placements/${p.id}`, from: "move-in" });
+    out.push({ id: `mi-${p.id}`, date: p.fields.moveIn, time: p.fields.moveInTime, title: `Move-in · ${who?.name ?? "member"}`, kind: "move", href: `/members/${p.personId}`, from: "move-in" });
+  }
+  // Move-outs from each open notice, and the end of each house's lease with the landlord.
+  for (const person of s.people) {
+    const n = openNotice(person);
+    if (n && inRange(n.moveOutOn)) out.push({ id: `mo-${n.id}`, date: n.moveOutOn, title: `Move-out · ${person.name}`, kind: "move", href: `/members/${person.id}`, from: "move-out" });
+  }
+  for (const h of s.houses) {
+    if (h.lease?.end && inRange(h.lease.end)) out.push({ id: `le-${h.id}`, date: h.lease.end, title: `Lease ends · ${h.address}`, kind: "safe", href: `/houses/${h.id}`, from: "lease" });
   }
   // Rent from each member's schedule (weekly, every two weeks or monthly), one line per day.
   const rent = new Map<string, { n: number; total: number }>();
