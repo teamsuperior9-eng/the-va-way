@@ -4,7 +4,7 @@
 // stage to see its people; with none chosen, the lane shows who needs you.
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useStore } from "@/lib/store";
 import { memberRows, stageCounts, stageDaysOf, type MemberRow } from "@/lib/lifecycle";
 import { STAGE, type StageKey } from "@/lib/stages";
@@ -19,11 +19,15 @@ import { Icon } from "@/components/Icon";
 import { Empty, fmtDate, useToast } from "@/components/ui";
 
 type Lane = StageKey | "needs" | "all";
+const noSubscribe = () => () => {};
 
 export default function MembersFlow() {
   const { state } = useStore();
   const toast = useToast();
-  const [lane, setLane] = useState<Lane>("needs");
+  const [picked, setLane] = useState<Lane | null>(null);
+  // Today's funnel opens a stage here (?stage=documents).
+  const asked = useSyncExternalStore(noSubscribe, () => new URLSearchParams(window.location.search).get("stage"), () => null);
+  const lane: Lane = picked ?? (asked && asked in STAGE ? (asked as StageKey) : "needs");
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const now = useMemo(() => new Date().toISOString(), []);

@@ -154,7 +154,7 @@ export type StepSkip = { step: number; at: ISO; reason: string; missing: string[
 
 /** text, email: sent from CoBunk or logged. listing-message: a message copied to paste into a listing site. */
 export type ActivityKind = "call" | "note" | "step" | "system" | "text" | "email" | "listing-message";
-export type Activity = { id: ID; orgId: ID; at: ISO; kind: ActivityKind; text: string; personId?: ID; houseId?: ID; dealId?: ID; launchId?: ID; placementId?: ID; agencyId?: ID };
+export type Activity = { id: ID; orgId: ID; at: ISO; kind: ActivityKind; text: string; personId?: ID; houseId?: ID; dealId?: ID; launchId?: ID; placementId?: ID; agencyId?: ID; /** One of the book's daily moves, ticked by hand on Today (command-center.ts). */ routine?: string };
 
 export type TaskOwner = "Owner" | "VA" | "House manager" | "Bookkeeper";
 export type Task = {
