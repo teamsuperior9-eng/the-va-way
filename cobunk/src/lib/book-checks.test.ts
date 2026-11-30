@@ -55,7 +55,8 @@ describe("the manual's checks on each step", () => {
 
   it("uses keys that never collide with the app's own checks", () => {
     const keys = [...Object.values(DEAL_BOOK), ...Object.values(LAUNCH_BOOK), ...Object.values(PLACEMENT_BOOK)].flat().map((c) => c.key);
-    expect(keys.every((k) => k.startsWith("bk_"))).toBe(true);
+    // "hold" is the one shared on purpose: the hold pay link and the hold form tick the book's own check.
+    expect(keys.filter((k) => !k.startsWith("bk_"))).toEqual(["hold"]);
     expect(new Set(keys).size).toBe(keys.length);
   });
 });

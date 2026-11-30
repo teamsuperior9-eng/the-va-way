@@ -250,6 +250,14 @@ export type Placement = {
   application?: PlacementApplication;
   /** Steps moved past with items unfinished, and why. */
   skips?: StepSkip[];
+  /** Interested: the book's two quick questions, serious or just asking, and the tour (joining.ts). */
+  prescreen?: import("./joining").Prescreen;
+  /** The payment that holds the bed. It counts toward the first payment at move-in. */
+  hold?: { amount: number; paidOn: string; method: PayMethod; paymentId?: ID };
+  /** The Room Inventory Form, item by item, and the move-out inspection against it. */
+  inventory?: import("./joining").Inventory;
+  /** The applicant's written OK to update their caseworker. Until then the caseworker sees only that they're on the waitlist. */
+  release?: { at: ISO; how: import("./joining").ReleaseHow };
 };
 
 /** A Member Application that came in through the link. Filler: a caseworker who filled it in for their client. */
@@ -308,6 +316,8 @@ export type Settings = {
   stageDays?: Partial<Record<import("./stages").StageKey, number>>;
   houseRules: HouseRule[];
   deposit: number;
+  /** What holds a bed once someone is approved. None: their first payment on their rent plan (the book: the first month's rent). */
+  holdAmount?: number;
   alerts: AlertRule[];
   /** Settings › Alerts: your changes to who gets each alert and how (alerts.ts ALERT_DEFS has the defaults). */
   alertRules?: Partial<Record<import("./alerts").AlertKey, import("./alerts").AlertChoice>>;

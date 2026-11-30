@@ -7,6 +7,7 @@ import { PLACEMENT_STEPS, bedName, placementCtx } from "./placement-steps";
 import { addDoc, startMembership } from "./ops-run";
 import { noteSkip } from "./step-skips";
 import { approveProblem, screeningOf, snapshot } from "./screening";
+import { applyHold, released } from "./joining";
 
 const norm = (s?: string) => (s ?? "").toLowerCase().trim();
 const digits = (s?: string) => (s ?? "").replace(/\D/g, "");
@@ -150,7 +151,7 @@ export function completePlacementStep(s: AppState, id: string, now: string, skip
       break;
     case "screening":
       state = task(state, { title: `Send ${who.name} the Member Agreement`, owner: "VA", due: today, ...links, fromWorkflow: wf }, now);
-      if (c.caseworker) state = activity(state, { at: now, kind: "system", text: `${c.caseworker.name} was told ${who.name} is approved.`, personId: c.caseworker.id, placementId: id });
+      if (c.caseworker) state = activity(state, { at: now, kind: "system", text: released(p) ? `${c.caseworker.name} was told ${who.name} is approved.` : `${c.caseworker.name} wasn't told: ${who.name} hasn't said yes to updates yet.`, personId: c.caseworker.id, placementId: id });
       break;
     case "agreement":
       state = addDoc(state, { template: "lp-11", title: "Member Agreement", personId: who.id, houseId: p.houseId, placementId: id, status: "signed", sentOn: today, signedOn: today }, now).state;
@@ -162,9 +163,10 @@ export function completePlacementStep(s: AppState, id: string, now: string, skip
         const beds = state.houses.find((h) => h.id === c.house!.id)!.rooms.flatMap((r) => r.beds);
         if (c.house.status === "open" || c.house.status === "full") state = updateHouse(state, c.house.id, { status: beds.every((b) => b.status === "filled") ? "full" : "open" });
         state = startMembership(state, { personId: who.id, houseId: c.house.id, bedId: c.bed.id, plan: (p.fields.plan as RentPlanKind) || "monthly", moveIn: p.fields.moveIn || today, deposit: p.checks.deposit ? s.settings.deposit : 0, agencyId: p.agencyId }, now);
+        state = applyHold(state, p);
       }
       state = updatePerson(state, who.id, { roles: Array.from(new Set([...who.roles.filter((r) => r !== "applicant"), "member" as const])) });
-      if (c.caseworker) state = activity(state, { at: now, kind: "system", text: `${c.caseworker.name} was told ${who.name} moved in.`, personId: c.caseworker.id, placementId: id });
+      if (c.caseworker) state = activity(state, { at: now, kind: "system", text: released(p) ? `${c.caseworker.name} was told ${who.name} moved in.` : `${c.caseworker.name} wasn't told: ${who.name} hasn't said yes to updates yet.`, personId: c.caseworker.id, placementId: id });
       state = activity(state, { at: now, kind: "system", text: `${who.name} moved in at ${bedName(c.house, c.bed)}. Their window is lit.`, ...links });
       break;
     }

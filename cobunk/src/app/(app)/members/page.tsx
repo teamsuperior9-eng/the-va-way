@@ -11,6 +11,7 @@ import { STAGE, type StageKey } from "@/lib/stages";
 import { SOURCE_APPLICANT, bedName } from "@/lib/placement-steps";
 import { FunnelBand, STAGE_COLOR } from "@/components/flow/FunnelBand";
 import { AddApplicant } from "@/components/members/AddApplicant";
+import { NextForBed } from "@/components/members/Joining";
 import { ApplicationLink } from "@/components/ApplicationLink";
 import { Icon } from "@/components/Icon";
 import { Empty, fmtDate, useToast } from "@/components/ui";
@@ -76,6 +77,8 @@ export default function MembersFlow() {
         </div>
         <FunnelBand counts={counts} on={lane === "needs" || lane === "all" ? null : lane} onPick={(k) => setLane(lane === k ? "needs" : k)} />
       </section>
+
+      <NextForBed />
 
       <section className="flex flex-col gap-3 border-t border-[var(--line)] pt-5">
         <div className="flex flex-wrap items-center gap-2">

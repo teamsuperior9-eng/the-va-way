@@ -109,6 +109,8 @@ export const PLACEMENT_BOOK: Record<string, BookCheck<PlacementCtx>[]> = {
     { key: "bk_tourSheet", label: "Tour Day Info Sheet given or texted", ch: "5.3" },
   ],
   agreement: [
+    // The same check the hold pay link ticks (pay-links.ts) and logging it by hand ticks (joining.ts).
+    { key: "hold", label: "Hold payment received and logged", ch: "5.3" },
     { key: "bk_moveInDetails", label: "Move-in details sent and basic rules shared in writing", ch: "5.4" },
   ],
   movein: [

@@ -26,6 +26,8 @@ import { BookChecks } from "@/components/steps/BookChecks";
 import { useSkipAsk } from "@/components/steps/SkipDialog";
 import { bookChecks } from "@/lib/book-checks";
 import { jumpSkips, skipAhead } from "@/lib/step-tracker";
+import { released } from "@/lib/joining";
+import { HoldPayment, Prescreen, ReleaseBox, RoomInventory } from "@/components/members/Joining";
 
 export function PlacementWork({ id }: { id: string }) {
   const { state, act } = useStore();
@@ -85,7 +87,7 @@ export function PlacementWork({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-5">
       <section className="card flex flex-wrap items-center gap-4">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[360px]">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-[26px]">{person.name}</h2>
             <span className={`chip ${lab.tone}`}>{lab.text}</span>
@@ -95,11 +97,11 @@ export function PlacementWork({ id }: { id: string }) {
             <PersonLink p={person} /> · {SOURCE_APPLICANT[p.source]}{c.caseworker ? <> · caseworker <PersonLink p={c.caseworker} />{c.caseworker.company ? ` (${c.caseworker.company})` : ""}</> : null}
             {c.bed ? <> · {bedName(c.house, c.bed)}</> : null}
           </div>
-          {c.caseworker ? (
+          {c.caseworker && released(p) ? (
             <div className="mt-2">
               <EmailButton small person={c.caseworker} label={`Email ${callName(c.caseworker)} an update`} {...caseworkerUpdate(state, p, person, c.caseworker)} about={{ placementId: p.id }} onSent={toast.show} />
             </div>
-          ) : null}
+          ) : c.caseworker && !closed ? <div className="mt-3"><ReleaseBox c={c} /></div> : null}
         </div>
         <div className="flex flex-col items-end gap-2">
           <span className="faint flex items-center gap-2 text-[12.5px]" aria-live="polite"><span className="win lit" style={{ width: 9 }} aria-hidden="true" /> Saved {ago(p.savedAt)}</span>
@@ -196,6 +198,7 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
         </div>
         <label className="check"><input type="checkbox" checked={person.textOk} onChange={(e) => act((s) => updatePerson(s, person.id, { textOk: e.target.checked }))} /><span>{person.name} said yes to texts</span></label>
         <TextField label="Accommodations (only what helps find the right bed)" value={p.fields.note ?? ""} onChange={(v) => setField("note", v)} placeholder="Needs a ground-floor room" />
+        <Prescreen c={c} />
       </div>
     );
   }
@@ -268,11 +271,12 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
           <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">First payment</b>{firstPaymentText(price, plan || "monthly", p.fields.moveIn, c.house)}</div>
           <div className="rounded-[14px] bg-[#f4f8f6] p-3"><b className="block">Deposit</b>{money(state.settings.deposit)}, held in the separate deposit account</div>
         </div>
-        <ul className="grid gap-2 md:grid-cols-3">
-          {check("hold", "Hold payment received", "Ticks by itself when they pay the link below.")}
+        {/* The hold payment's check is the book's "Hold payment received and logged" below, ticked by the form or the pay link. */}
+        <ul className="grid gap-2 md:grid-cols-2">
           {check("agreement", "Membership agreement and house rules signed")}
           {check("deposit", "Deposit paid", "Ticks by itself when they pay the link below.")}
         </ul>
+        <HoldPayment c={c} />
         <PayLinks c={c} onSaid={toast.show} />
         {toast.node}
         <p className="faint text-[12.5px]">At move-in, CoBunk starts their rent schedule in Money, holds the deposit apart and files the signed agreement in Documents. Once you connect Stripe, they can pay rent online from the member app. Send the membership agreement for e-signing from Documents: they can sign it in the member app.</p>
@@ -290,6 +294,7 @@ function StepForm({ c, patch }: { c: PlacementCtx; patch: (fn: (x: Placement) =>
         {check("keys", "Keys handed over")}
         {check("walkthrough", "Room walk-through with photos", "Walk the room together and note anything already worn or broken.")}
       </ul>
+      <RoomInventory c={c} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { placementLabel } from "./placement-steps";
 import { caseworkerOf, openNotice } from "./membership-end";
 import { toSignFor } from "./signing";
 import { portalMessage, type PortalMessage } from "./portal";
+import { released } from "./joining";
 
 /** The six placement steps, in a caseworker's words. Same order as PLACEMENT_STEPS. */
 export const CLIENT_STEPS = [
@@ -130,6 +131,14 @@ export function partnerClients(s: AppState, caseworkerId: string, links: PayLink
       const house = s.houses.find((h) => h.id === pl.houseId);
       const lab = placementLabel(pl);
       const stage = clientStage(pl);
+      if (!released(pl)) {
+        return {
+          id: pl.id, name: who?.name ?? "Client", sentOn: pl.createdAt.slice(0, 10),
+          status: "Waiting for their OK to share updates", tone: "", stage: "active" as const, step: 0,
+          track: CLIENT_STEPS.map((_, i): StepState => (i === 0 ? "done" : "next")),
+          needs: ["Your client's written OK to share updates with you"], pay: [], docs: [], updatedAt: pl.createdAt,
+        };
+      }
       return {
         id: pl.id,
         name: who?.name ?? "Client",

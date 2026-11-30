@@ -12,7 +12,7 @@ import { STAGE, placementStage } from "@/lib/stages";
 import { historyOf } from "@/lib/member-history";
 import { isLate, nextDue } from "@/lib/money";
 import { bedName, RENT_PLAN_LABEL } from "@/lib/placement-steps";
-import { addNote, toggleTask } from "@/lib/ops";
+import { addNote, dayString, toggleTask } from "@/lib/ops";
 import { PlacementWork } from "@/components/members/PlacementWork";
 import { StageJourney } from "@/components/flow/StageJourney";
 import { Timeline } from "@/components/flow/Timeline";
@@ -20,6 +20,7 @@ import { MemberAccess, useResidents } from "@/components/MemberAccess";
 import { EndMembership } from "@/components/EndMembership";
 import { PersonDocs } from "@/components/documents/PersonDocs";
 import { PersonJourney } from "@/components/automations/PersonJourney";
+import { FirstMonth, MoveOutInspection } from "@/components/members/Joining";
 import { dueLabel, Empty, fmtDate, money, useToast } from "@/components/ui";
 
 export default function MemberRecord() {
@@ -96,7 +97,7 @@ function Living({ personId, stage, since, firstMonth }: { personId: string; stag
             {late ? <span className="chip r">Rent late</span> : null}
           </div>
           <p className="muted mt-1 text-[14px]">
-            {stay ? bedName(stay.h, stay.b) : "No bed now"} · {stage === "moved_out" ? "Moved out" : `Member since ${fmtDate(since.slice(0, 10))}`}
+            {stay ? bedName(stay.h, stay.b) : "No bed now"} · {stage === "moved_out" ? "Moved out" : `Member since ${fmtDate(since.length > 10 ? dayString(new Date(since)) : since)}`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -118,6 +119,8 @@ function Living({ personId, stage, since, firstMonth }: { personId: string; stag
             </div>
           </section>
           {stage !== "moved_out" ? <EndMembership p={person} /> : null}
+          {firstMonth && stage === "living" ? <FirstMonth personId={personId} /> : null}
+          {stage === "leaving" || stage === "moved_out" ? <MoveOutInspection personId={personId} /> : null}
         </div>
         <div className="flex flex-col gap-5">
           {stage !== "moved_out" ? (
