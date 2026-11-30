@@ -64,7 +64,7 @@ const WORKSPACE_TITLE: Record<Workspace, string> = {
   stripe: "Rent online (Stripe)",
   webform: "Website contact form",
   facebook: "your Facebook Page",
-  lookup: "contact lookup (Hunter, Apollo, Clay)",
+  lookup: "contact lookup (Hunter, Apollo)",
 };
 
 const BADGE: Record<Tone, string> = {
@@ -241,16 +241,15 @@ export function IntegrationsHub() {
         facts: [["Sites", "Any listing page"], ["Lands in", "Leads"]],
         logo: { text: "+", bg: "#fff0a6", fg: "#6c4a00" }, href: "/leads/find", cta: "Add a listing",
       },
-      ...(["hunter", "apollo", "clay"] as const).map((p): Conn => {
+      ...(["hunter", "apollo"] as const).map((p): Conn => {
         const c = lookup.status?.[p];
-        const name = p === "hunter" ? "Hunter" : p === "apollo" ? "Apollo" : "Clay";
+        const name = p === "hunter" ? "Hunter" : "Apollo";
         return {
-          key: p, name, short: name, tag: p === "clay" ? "Clay table" : "Your API key", group: "partners", workspace: "lookup",
+          key: p, name, short: name, tag: "Your API key", group: "partners", workspace: "lookup",
           ...(lookup.status === undefined ? { tone: "check" as const, label: "Checking" } : c?.connected ? { tone: "on" as const, label: c.test ? "Test mode" : "Active" } : { tone: "off" as const, label: "Not set up" }),
           does: p === "hunter" ? "The people at a partner's website, with their work emails. From Find partners, one press at a time, on your Hunter credits."
-            : p === "apollo" ? "Who works at a partner, by job title, then the email of the ones you pick. On your Apollo credits."
-            : "Send a partner to your Clay table as a row, and let Clay's enrichment find the people.",
-          facts: [[p === "clay" ? "Table" : "Key", c?.connected ? c.keyEnd ?? "Connected" : "Not connected"], ["Runs from", "Find partners"], ["Lookups today", `${lookup.usedToday} of ${LOOKUP_DAY_LIMIT}`]],
+            : "Who works at a partner, by job title, then the email of the ones you pick. On your Apollo credits.",
+          facts: [["Key",c?.connected ? c.keyEnd ?? "Connected" : "Not connected"], ["Runs from", "Find partners"], ["Lookups today", `${lookup.usedToday} of ${LOOKUP_DAY_LIMIT}`]],
           logo: LOOKUP_LOGO[p],
         };
       }),

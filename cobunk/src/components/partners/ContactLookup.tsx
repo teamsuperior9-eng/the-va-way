@@ -1,7 +1,7 @@
 "use client";
 
 // Find partners › a place's card › Who works here: the company's own Hunter or Apollo account names the
-// people to talk to there, with their emails; Clay gets the place as a row in the company's table.
+// people to talk to there, with their emails.
 // Each press is one lookup on the company's own credits (functions/src/contact-lookup.ts).
 
 import Link from "next/link";
@@ -20,13 +20,11 @@ export function ContactLookup({ place, onSaved }: { place: FoundPlace; onSaved: 
   const { state, act } = useStore();
   const lk = useContactLookup();
   const can: Searchable[] = (["hunter", "apollo"] as const).filter((p) => lk.on(p));
-  const clay = lk.on("clay");
   const [open, setOpen] = useState(false);
   const [via, setVia] = useState<Searchable | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [found, setFound] = useState<LookupContact[] | null>(null);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [sentClay, setSentClay] = useState(false);
   const pick = via && can.includes(via) ? via : can[0] ?? null;
   const titles = LOOKUP_TITLES[place.category];
   const saved = partnerFor(state, place)?.contacts ?? [];
@@ -53,11 +51,6 @@ export function ContactLookup({ place, onSaved }: { place: FoundPlace; onSaved: 
     act((s, now) => saveFoundContact(s, place, c, now).state);
     onSaved(`${c.name} is saved on ${place.name} in your partners.`);
   };
-  const toClay = () => run("clay", async () => {
-    await lk.toClay(lookupPlace(place), titles);
-    setSentClay(true);
-    setNote({ text: `${place.name} is a new row in your Clay table.` });
-  });
 
   if (!open) {
     return (
@@ -73,9 +66,9 @@ export function ContactLookup({ place, onSaved }: { place: FoundPlace; onSaved: 
         <b className="text-[13.5px]">Who works here</b>
         <button type="button" className="btn sm ghost" onClick={() => setOpen(false)} aria-expanded>Close</button>
       </div>
-      {!can.length && !clay ? (
+      {!can.length ? (
         <p className="text-[13px] text-[var(--muted)]">
-          {lk.status === undefined ? "Checking…" : <>Find the {lower(titles[0])} here and their email with your own Hunter, Apollo or Clay account. <Link className="underline" href="/settings/integrations?section=lookup">Connect one in Integrations</Link>.</>}
+          {lk.status === undefined ? "Checking…" : <>Find the {lower(titles[0])} here and their email with your own Hunter or Apollo account. <Link className="underline" href="/settings/integrations?section=lookup">Connect one in Integrations</Link>.</>}
         </p>
       ) : (
         <>
@@ -86,9 +79,7 @@ export function ContactLookup({ place, onSaved }: { place: FoundPlace; onSaved: 
                 {can.map((p) => <button key={p} type="button" className="pf-tab" aria-pressed={pick === p} onClick={() => setVia(p)}>{PROVIDER_INFO[p].name}</button>)}
               </div>
             ) : null}
-            {pick ? <button type="button" className="btn sm pri" disabled={!!busy} onClick={() => search(pick)}>{busy === "look" ? "Looking…" : found ? `Look again with ${PROVIDER_INFO[pick].name}` : `Look up with ${PROVIDER_INFO[pick].name}`}</button> : null}
-            {clay ? <button type="button" className="btn sm" disabled={!!busy || sentClay} onClick={toClay}>{busy === "clay" ? "Sending…" : sentClay ? "Sent to Clay" : "Send to Clay"}</button> : null}
-          </div>
+            {pick ? <button type="button" className="btn sm pri" disabled={!!busy} onClick={() => search(pick)}>{busy === "look" ? "Looking…" : found ? `Look again with ${PROVIDER_INFO[pick].name}` : `Look up with ${PROVIDER_INFO[pick].name}`}</button> : null}          </div>
           {pick ? <p className="pf-meta">{PROVIDER_INFO[pick].cost}</p> : null}
         </>
       )}

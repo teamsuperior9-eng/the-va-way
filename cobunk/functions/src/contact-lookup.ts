@@ -1,11 +1,10 @@
-// Contact lookup: who to talk to at a partner, from the company's own Apollo, Hunter or Clay account.
+// Contact lookup: who to talk to at a partner, from the company's own Apollo or Hunter account.
 // How it works, what's sent and what it costs: contact-lookup-model.ts. Exported from index.ts.
 //
-//   connectLookup     an owner pastes a Hunter or Apollo key (checked with the service) or a Clay table's webhook
+//   connectLookup     an owner pastes a Hunter or Apollo key (checked with the service)
 //   disconnectLookup  an owner disconnects one; its key is deleted
 //   lookupContacts    a team member asks Hunter or Apollo who works at a place
 //   revealContact     a team member asks Apollo for one person's email (1 Apollo credit)
-//   sendToClay        a team member adds a place as a row in the company's Clay table
 //
 // Firestore (firestore.rules):
 //   contactLookupAccounts/{orgId}  the keys, sealed with TWILIO_CRED_KEY. No rule allows it.
@@ -20,12 +19,12 @@ import { TWILIO_CRED_KEY, compact, emulated, member, mustBeWritable, ownerOnly, 
 import { seal, unseal, type Sealed } from "./twilio";
 import { nextDayCount } from "./sms";
 import {
-  HUNTER, LOOKUP_DAY_LIMIT, LOOKUP_PROVIDERS, PROVIDER_INFO, APOLLO, apolloMatchUrl, apolloOrgUrl, apolloPeopleUrl, clayRow, domainOf, hunterSearchUrl, keyEnd, keyProblem,
+  HUNTER, LOOKUP_DAY_LIMIT, LOOKUP_PROVIDERS, PROVIDER_INFO, APOLLO, apolloMatchUrl, apolloOrgUrl, apolloPeopleUrl, domainOf, hunterSearchUrl, keyEnd, keyProblem,
   lookupError, rank, readApolloMatch, readApolloOrg, readApolloPeople, readHunter, readHunterAccount, readLookup, type LookupContact, type LookupProvider, type LookupResult,
 } from "./contact-lookup-model";
 
 type Rec = Record<string, unknown>;
-type Secret = { key: string; token?: string };
+type Secret = { key: string };
 type AccountDoc = Partial<Record<LookupProvider, { sealed: Sealed; connectedBy: string; connectedAt: string; test?: true }>>;
 
 const bind = (orgId: string, p: LookupProvider) => `lookup-${p}:${orgId}`;
@@ -36,12 +35,11 @@ const isProvider = (x: unknown): x is LookupProvider => typeof x === "string" &&
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** One call to the service, with the key in a header (never the address), and its errors in plain words. */
-async function ask(provider: LookupProvider, url: string, key: string, init: { method?: "GET" | "POST"; body?: string; token?: string } = {}): Promise<unknown> {
+async function ask(provider: LookupProvider, url: string, key: string, init: { method?: "GET" | "POST"; body?: string } = {}): Promise<unknown> {
   const headers: Record<string, string> = { Accept: "application/json", "User-Agent": "CoBunk/1.0 (contact lookup)" };
   if (provider === "hunter") headers["X-API-KEY"] = key;
   if (provider === "apollo") { headers["x-api-key"] = key; headers["Cache-Control"] = "no-cache"; }
   if (init.body !== undefined || provider === "apollo") headers["Content-Type"] = "application/json";
-  if (provider === "clay" && init.token) headers["x-clay-webhook-auth"] = init.token;
   let r: Response;
   try {
     r = await fetch(url, { method: init.method ?? "GET", headers, body: init.body, signal: AbortSignal.timeout(25_000) });
@@ -81,18 +79,17 @@ const testContact = (title?: string): LookupContact => ({ id: "test-1", name: "T
 // ---------- connecting ----------
 
 export const connectLookup = onCall({ secrets: [TWILIO_CRED_KEY], maxInstances: 5, timeoutSeconds: 40 }, async (req) => {
-  const { orgId, provider, key, token } = (req.data ?? {}) as Rec;
+  const { orgId, provider, key } = (req.data ?? {}) as Rec;
   if (!isProvider(provider)) throw new HttpsError("invalid-argument", "Which service?");
   const name = PROVIDER_INFO[provider].name;
   const me = await ownerOnly(orgId, req.auth?.uid, `connect the company's ${name} account`);
   const id = orgId as string;
   await mustBeWritable(id);
   const k = String(key ?? "").trim();
-  const t = typeof token === "string" && token.trim() ? token.trim().slice(0, 200) : undefined;
   const problem = keyProblem(provider, k);
   if (problem) throw new HttpsError("invalid-argument", problem);
 
-  // Ask the service whether the key works. Clay's webhook isn't tried: a try would add a row to the table.
+  // Ask the service whether the key works.
   let extra: { plan?: string; left?: number } = {};
   if (!emulated()) {
     if (provider === "hunter") extra = readHunterAccount(await ask("hunter", `${HUNTER}/account`, k));
@@ -103,7 +100,7 @@ export const connectLookup = onCall({ secrets: [TWILIO_CRED_KEY], maxInstances: 
   }
   const now = new Date().toISOString();
   const test = emulated() ? (true as const) : undefined;
-  await accountRef(id).set({ [provider]: compact({ sealed: seal(sealKey(), compact({ key: k, token: t }), bind(id, provider)), connectedBy: me.uid, connectedAt: now, test }) }, { merge: true });
+  await accountRef(id).set({ [provider]: compact({ sealed: seal(sealKey(), { key: k }, bind(id, provider)), connectedBy: me.uid, connectedAt: now, test }) }, { merge: true });
   await statusRef(id).set({ [provider]: compact({ connected: true, keyEnd: keyEnd(provider, k), connectedBy: String(me.name ?? ""), connectedAt: now, plan: extra.plan, left: extra.left, test }) }, { merge: true });
   return { connected: true };
 });
@@ -168,15 +165,4 @@ export const revealContact = onCall({ secrets: [TWILIO_CRED_KEY], maxInstances: 
   await takeLookup(me.orgId);
   if (sec.test) return { contact: { ...testContact(), id: personId, provider: "apollo", canReveal: false } };
   return { contact: readApolloMatch(await ask("apollo", apolloMatchUrl(personId), sec.key, { method: "POST" })) };
-});
-
-export const sendToClay = onCall({ secrets: [TWILIO_CRED_KEY], maxInstances: 10, timeoutSeconds: 40 }, async (req): Promise<{ sent: true }> => {
-  const me = await member((req.data as Rec | undefined)?.orgId, req.auth?.uid);
-  await mustBeWritable(me.orgId);
-  const q = readLookup(req.data);
-  if ("problem" in q) throw new HttpsError("invalid-argument", q.problem);
-  const sec = await loadSecret(me.orgId, "clay");
-  await takeLookup(me.orgId);
-  if (!sec.test) await ask("clay", sec.key, "", { method: "POST", body: JSON.stringify(clayRow(q.place, q.titles, today())), token: sec.token });
-  return { sent: true };
 });

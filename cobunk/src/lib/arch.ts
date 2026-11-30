@@ -73,7 +73,7 @@ export const MODULES: Record<ModuleKey, Module> = {
   // key stays "placement" for old links and badges; House launches (/launch) is its first step now.
   placement: { key: "placement", area: "fill", label: "Open & fill houses", purpose: "Launch a house, list its rooms, sign up members, fill the beds and look after life in the house, one step at a time", owner: "Owner", next: "house", buildStage: 2, home: "/launch", steps: true,
     tabs: [
-      { key: "launch", label: "Launch the house", href: "/launch", hint: "Signed lease to open beds, one checklist per house", owner: "Owner" },
+      { key: "launch", label: "Launch the house", href: "/launch", hint: "From the landlord's signed lease (or your purchase) to open beds, one checklist per house", owner: "Owner" },
       { key: "listings", label: "List the rooms", href: "/listings", hint: "Photos and the ad, then Facebook and Craigslist", owner: "VA" },
       { key: "flow", label: "Sign up members", href: "/members", hint: "From the first inquiry to moving in", owner: "VA" },
       { key: "beds", label: "Fill the beds", href: "/members/beds", hint: "Match people to beds and move them in", owner: "VA" },

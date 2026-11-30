@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  apolloMatchUrl, apolloOrgUrl, apolloPeopleUrl, clayRow, clayUrlProblem, domainOf, keyProblem, lookupError, rank, readApolloMatch, readApolloOrg, readApolloPeople,
+  apolloMatchUrl, apolloOrgUrl, apolloPeopleUrl, domainOf, LOOKUP_PROVIDERS, keyProblem, lookupError, rank, readApolloMatch, readApolloOrg, readApolloPeople,
   readHunter, readHunterAccount, readLookup, hunterSearchUrl, titleScore, type LookupContact,
 } from "./contact-lookup-model";
 
@@ -12,13 +12,10 @@ describe("connecting a lookup service", () => {
     expect(keyProblem("hunter", "short")).toMatch(/40 letters/);
     expect(keyProblem("apollo", "AbC_123-xyzXYZ0987")).toBeNull();
     expect(keyProblem("apollo", "no spaces allowed here")).toMatch(/Apollo API key/);
-    expect(keyProblem("clay", "https://api.clay.com/v3/sources/webhook/pull-in-data-from-a-webhook-abc")).toBeNull();
   });
 
-  it("only sends Clay rows to clay.com over https", () => {
-    expect(clayUrlProblem("http://api.clay.com/v3/sources/webhook/x")).toMatch(/clay\.com/);
-    expect(clayUrlProblem("https://clay.com.evil.example/hook")).toMatch(/clay\.com/);
-    expect(clayUrlProblem("not a url")).toMatch(/clay\.com/);
+  it("connects Hunter and Apollo only", () => {
+    expect(LOOKUP_PROVIDERS).toEqual(["hunter", "apollo"]);
   });
 });
 
@@ -102,18 +99,11 @@ describe("Apollo", () => {
   });
 });
 
-describe("Clay and errors", () => {
-  it("sends Clay the place's public details only", () => {
-    const row = clayRow({ ...place, askFor: "HUD-VASH social worker" }, ["Social worker"], "2026-11-29");
-    expect(row).toMatchObject({ name: "Bronx VA Medical Center", domain: "va.gov", ask_for: "HUD-VASH social worker", titles: "Social worker", sent_on: "2026-11-29" });
-    expect(Object.keys(row)).not.toContain("orgId");
-  });
-
+describe("errors", () => {
   it("says what went wrong in plain words", () => {
     expect(lookupError("hunter", 401)).toMatch(/connect it again/);
     expect(lookupError("hunter", 429)).toMatch(/out of credits/);
     expect(lookupError("apollo", 403, { error: "api/v1/mixed_people/api_search is not accessible with this api_key" })).toMatch(/turn on People Search/);
-    expect(lookupError("clay", 404)).toMatch(/webhook/);
     expect(lookupError("hunter", 400, { errors: [{ details: "You must provide a domain" }] })).toBe("Hunter: You must provide a domain");
   });
 });

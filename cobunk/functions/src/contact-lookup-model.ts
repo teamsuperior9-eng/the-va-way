@@ -1,4 +1,4 @@
-// Contact lookup: who to talk to at a partner, from the company's own Apollo, Hunter or Clay account.
+// Contact lookup: who to talk to at a partner, from the company's own Apollo or Hunter account.
 // The pure parts of functions/src/contact-lookup.ts, with tests.
 //
 // Each company brings its own account. An owner pastes the key in Settings › Integrations; it is
@@ -11,15 +11,13 @@
 //   Apollo   People API Search: who works there with the titles we ask for (no credits). "Get email"
 //            asks People Enrichment for one person (1 credit when Apollo finds an email). Without a
 //            website, Organization Search finds the place first (1 credit).
-//   Clay     Clay works in its own tables: "Send to Clay" adds the place as a row to the company's
-//            Clay table (its webhook address), and Clay's own enrichment fills in the people there.
 // What's sent: the place's public name, website, address and the job titles. Nothing about the
 // company's members, leads or houses.
 //
 // API references: https://hunter.io/api-documentation/v2, https://docs.apollo.io/reference
 
-export type LookupProvider = "hunter" | "apollo" | "clay";
-export const LOOKUP_PROVIDERS: LookupProvider[] = ["hunter", "apollo", "clay"];
+export type LookupProvider = "hunter" | "apollo";
+export const LOOKUP_PROVIDERS: LookupProvider[] = ["hunter", "apollo"];
 
 export const PROVIDER_INFO: Record<LookupProvider, { name: string; where: string; keyHelp: string; cost: string }> = {
   hunter: {
@@ -34,15 +32,9 @@ export const PROVIDER_INFO: Record<LookupProvider, { name: string; where: string
     keyHelp: "In Apollo: Settings › Integrations › API › Connect › API keys › Create new key. Turn on People Search, People Enrichment and Organization Search for the key.",
     cost: "Finding who works there is free. Each email you get costs 1 credit, and a place with no website costs 1 credit to find.",
   },
-  clay: {
-    name: "Clay",
-    where: "https://app.clay.com",
-    keyHelp: "In Clay: make a table, add a source › Webhook, and copy its webhook address. If you set an auth token on the webhook, paste it too.",
-    cost: "Each place you send is one row in your Clay table. Clay's own enrichment uses your Clay credits.",
-  },
 };
 
-/** Lookups, Get email presses and Clay sends together, per company per day. */
+/** Lookups and Get email presses together, per company per day. */
 export const LOOKUP_DAY_LIMIT = 100;
 export const LOOKUP_MAX = 8;
 export const TITLES_MAX = 20;
@@ -81,23 +73,10 @@ const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 export function keyProblem(provider: LookupProvider, key: string): string | null {
   const k = key.trim();
   if (provider === "hunter") return /^[0-9a-f]{40}$/i.test(k) ? null : "A Hunter API key is 40 letters and numbers. Copy it again from Hunter › API.";
-  if (provider === "apollo") return /^[A-Za-z0-9_-]{16,80}$/.test(k) ? null : "Paste the Apollo API key you made in Settings › Integrations › API.";
-  return clayUrlProblem(k);
+  return /^[A-Za-z0-9_-]{16,80}$/.test(k) ? null : "Paste the Apollo API key you made in Settings › Integrations › API.";
 }
 
-/** Clay's table webhook: https, on clay.com. */
-export function clayUrlProblem(url: string): string | null {
-  try {
-    const u = new URL(url.trim());
-    if (u.protocol !== "https:" || !(u.hostname === "clay.com" || u.hostname.endsWith(".clay.com"))) return "Paste the webhook address from your Clay table. It starts with https:// and is on clay.com.";
-    if (url.length > 500) return "That address is too long. Copy it again from the Clay table's webhook source.";
-    return null;
-  } catch {
-    return "Paste the webhook address from your Clay table. It starts with https:// and is on clay.com.";
-  }
-}
-
-/** The last 4 of a key, or the Clay table's id end, to show which one is connected. */
+/** The last 4 of a key, to show which one is connected. */
 export function keyEnd(provider: LookupProvider, key: string): string {
   const k = key.trim().replace(/\/+$/, "");
   return `…${k.slice(-4)}`;
@@ -266,27 +245,6 @@ export function readApolloMatch(j: unknown): LookupContact | null {
   };
 }
 
-// ---------- Clay ----------
-
-/** One row for the company's Clay table. */
-export function clayRow(place: LookupPlace, titles: string[], sentOn: string): Rec {
-  return {
-    name: place.name,
-    website: place.website ?? "",
-    domain: domainOf(place.website) ?? "",
-    address: place.address ?? "",
-    city: place.city ?? "",
-    state: place.state ?? "",
-    zip: place.zip ?? "",
-    phone: place.phone ?? "",
-    kind: place.kind ?? "",
-    ask_for: place.askFor ?? "",
-    titles: titles.join(", "),
-    sent_on: sentOn,
-    sent_from: "CoBunk Find partners",
-  };
-}
-
 // ---------- the services' errors, in plain words ----------
 
 export function lookupError(provider: LookupProvider, status: number, body?: unknown): string {
@@ -295,7 +253,6 @@ export function lookupError(provider: LookupProvider, status: number, body?: unk
   if (status === 401) return `${name} didn't accept the saved key. An owner can connect it again in Settings › Integrations.`;
   if (status === 403 && provider === "apollo") return `Apollo said this key can't do that. In Apollo, turn on People Search, People Enrichment and Organization Search for the key${detail ? ` (${detail})` : ""}.`;
   if (status === 402 || status === 429 || (status === 403 && provider === "hunter")) return `${name} says the account is out of credits or asked too fast. Check your ${name} plan, or try again in a minute.`;
-  if (status === 404 && provider === "clay") return "Clay didn't find that table's webhook. Copy its address again from the Clay table.";
   if (status >= 500) return `${name} didn't answer right now. Try again in a minute.`;
   return detail ? `${name}: ${detail}` : `${name} didn't take that lookup. Try again.`;
 }

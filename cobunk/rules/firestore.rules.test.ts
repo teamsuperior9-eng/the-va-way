@@ -897,7 +897,7 @@ describe("texts and calls (Twilio)", () => {
   });
 });
 
-describe("contact lookup (Hunter, Apollo, Clay)", () => {
+describe("contact lookup (Hunter, Apollo)", () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       const d = ctx.firestore() as unknown as Firestore;

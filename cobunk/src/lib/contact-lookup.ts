@@ -1,7 +1,7 @@
 "use client";
 
-// Who to talk to at a partner, from the company's own Hunter, Apollo or Clay account.
-//   accounts mode  connectLookup / disconnectLookup / lookupContacts / revealContact / sendToClay
+// Who to talk to at a partner, from the company's own Hunter or Apollo account.
+//   accounts mode  connectLookup / disconnectLookup / lookupContacts / revealContact
 //                  (functions/src/contact-lookup.ts). The keys stay on the server; the app reads only
 //                  orgs/{orgId}/lookup/status and /counts.
 //   sample mode    nothing connects: the lookups use a company's own paid account, so they run in the
@@ -19,7 +19,7 @@ import type { LookupContact, LookupPlace, LookupProvider, LookupResult } from ".
 export type LookupConn = { connected: boolean; keyEnd?: string; connectedBy?: string; connectedAt?: string; plan?: string; left?: number; test?: boolean };
 export type LookupStatus = Partial<Record<LookupProvider, LookupConn>>;
 
-export const SAMPLE_NOTE = "Contact lookup uses your own Hunter, Apollo or Clay account and its credits, so it connects in your company's account, not this sample.";
+export const SAMPLE_NOTE = "Contact lookup uses your own Hunter or Apollo account and its credits, so it connects in your company's account, not this sample.";
 
 async function call<I, O>(name: string, data: I): Promise<O> {
   try {
@@ -52,9 +52,9 @@ export function useContactLookup() {
 
   const sample = () => { throw new Error(SAMPLE_NOTE); };
 
-  const connect = useCallback(async (provider: LookupProvider, key: string, token?: string) => {
+  const connect = useCallback(async (provider: LookupProvider, key: string) => {
     if (local) sample();
-    await call("connectLookup", { orgId, provider, key, token });
+    await call("connectLookup", { orgId, provider, key });
   }, [local, orgId]);
 
   const disconnect = useCallback(async (provider: LookupProvider) => {
@@ -72,12 +72,7 @@ export function useContactLookup() {
     return (await call<unknown, { contact: LookupContact | null }>("revealContact", { orgId, personId })).contact;
   }, [local, orgId]);
 
-  const toClay = useCallback(async (place: LookupPlace, titles: string[]) => {
-    if (local) sample();
-    await call("sendToClay", { orgId, place, titles });
-  }, [local, orgId]);
-
   const on = (p: LookupProvider) => !!status?.[p]?.connected;
   const today = new Date().toISOString().slice(0, 10);
-  return { status, local, on, usedToday: count.day === today ? count.count ?? 0 : 0, connect, disconnect, lookup, reveal, toClay };
+  return { status, local, on, usedToday: count.day === today ? count.count ?? 0 : 0, connect, disconnect, lookup, reveal };
 }

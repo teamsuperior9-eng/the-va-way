@@ -619,7 +619,7 @@ service cloud.firestore {
 
       // ---------- who to talk to at a partner (functions/src/contact-lookup.ts) ----------
 
-      // Which of Hunter, Apollo and Clay are connected, the key's last 4, today's count. Never the keys
+      // Which of Hunter and Apollo are connected, the key's last 4, today's count. Never the keys
       // (those are in contactLookupAccounts/{orgId}, which no rule allows). Only the lookup functions write these.
       match /lookup/{docId} {
         allow read: if isMember(orgId);
