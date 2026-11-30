@@ -176,7 +176,7 @@ export function CardOnFile() {
           </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-[14px] px-1 text-[14px]">
             <input type="checkbox" className="mp-check" checked={withAutopay} onChange={(e) => setWithAutopay(e.target.checked)} />
-            <span><b>Turn on autopay</b><span className="block text-[12.5px] text-[var(--muted)]">{a.amount ? `${money(a.amount)} ` : "Your rent "}is charged on each due day.{owedNow ? ` The ${money(owedNow)} due now is paid too.` : ""} Turn it off anytime.</span></span>
+            <span><b>Turn on autopay</b><span className="block text-[12.5px] text-[var(--muted)]">{a.amount ? `${money(a.amount)} ` : "Your rent "}is charged on each due day, and any fee on your account on its due day.{owedNow ? ` The ${money(owedNow)} due now is paid too.` : ""} Turn it off anytime.</span></span>
           </label>
           <button type="button" className="mp-big mp-tap" disabled={busy} onClick={() => run(() => saveCard(withAutopay), withAutopay ? "Card saved and autopay is on." : "Card saved.")}>
             <MIcon name="lock" size={18} /> {busy ? "Opening…" : "Save a card"}

@@ -5,6 +5,13 @@
 export type RentPlanKind = "weekly" | "biweekly" | "monthly";
 export type RentStatus = "paid" | "part" | "late" | "due" | "upcoming";
 
+/**
+ * A one-time charge on a rent account: a late fee, or a fee like an admin, move-in or returned
+ * payment fee. It's owed on `due` like a rent payment. A late fee says which rent it's for
+ * (`forDue`). `waived`: when the team let it go; it stays on the account so it isn't added again.
+ */
+export type Charge = { id: string; kind: "late" | "fee"; label: string; amount: number; due: string; forDue?: string; waived?: string; addedAt: string };
+
 /** What a rent account says about its schedule (a RentAccount has all of these). */
 export type Schedule = {
   id: string;
@@ -14,9 +21,12 @@ export type Schedule = {
   startOn: string;
   first?: { due: string; amount: number };
   endOn?: string;
+  charges?: Charge[];
 };
-/** What rent math needs from a payment. */
-export type PaidToward = { amount: number; forDue: string };
+/** What rent math needs from a payment. `charge`: the charge it pays, not the rent due that day. */
+export type PaidToward = { amount: number; forDue: string; charge?: string };
+/** What one online payment covers on one due date (or one charge). */
+export type Part = { due: string; amount: number; charge?: string };
 
 /** yyyy-mm-dd in the local time zone, so "today" matches the calendar. */
 export function dayString(d: Date) {
@@ -93,7 +103,15 @@ export function currentAccount<T extends { personId?: string; startOn: string; e
   return mine.find((a) => !a.endOn) ?? mine[0];
 }
 
-export type DueRow = { due: string; amount: number; paid: number; status: RentStatus; daysLate: number; label?: string };
+export type DueRow = { due: string; amount: number; paid: number; status: RentStatus; daysLate: number; label?: string; charge?: string };
+
+/** The charges still owed or paid: not waived. */
+export const liveCharges = (a: Pick<Schedule, "charges">) => (a.charges ?? []).filter((c) => !c.waived && c.amount > 0);
+
+/** What was paid toward a rent due date (payments for a charge don't count) or toward one charge. */
+export function paidToward(payments: PaidToward[], due: string, charge?: string) {
+  return payments.filter((x) => (charge ? x.charge === charge : x.forDue === due && !x.charge)).reduce((n, x) => n + x.amount, 0);
+}
 
 /** Each due date from 90 days back to 60 days ahead, with what was paid toward it. */
 export function dueRows(a: Schedule, payments: PaidToward[], today: string, grace: number): DueRow[] {
@@ -106,12 +124,17 @@ export function dueRows(a: Schedule, payments: PaidToward[], today: string, grac
     if (i >= 0) dues[i] = first;
     else dues.unshift(first);
   }
-  return dues
-    .sort((x, y) => x.due.localeCompare(y.due))
-    .map((d) => {
-      const paid = payments.filter((x) => x.forDue === d.due).reduce((n, x) => n + x.amount, 0);
-      return { ...d, paid, ...statusFor(d.amount, paid, d.due, today, grace) };
-    });
+  const rows: DueRow[] = dues.map((d) => {
+    const paid = paidToward(payments, d.due);
+    return { ...d, paid, ...statusFor(d.amount, paid, d.due, today, grace) };
+  });
+  for (const c of liveCharges(a)) {
+    const paid = paidToward(payments, c.due, c.id);
+    // An old charge stays while it's owed; a paid one shows in the same window as rent.
+    if (c.due > to || (c.due < from && paid >= c.amount)) continue;
+    rows.push({ due: c.due, amount: c.amount, label: c.label, charge: c.id, paid, ...statusFor(c.amount, paid, c.due, today, grace) });
+  }
+  return rows.sort((x, y) => x.due.localeCompare(y.due) || Number(!!x.charge) - Number(!!y.charge));
 }
 
 /** The most rent payments one online payment covers. */
@@ -121,11 +144,11 @@ export const MAX_DUES = 6;
  * What paying online covers: everything owed now (oldest first), or else the next payment, paid
  * early. Each part is what's left on that due date. Empty when nothing is owed or coming up.
  */
-export function toPay(rows: DueRow[], today: string): { due: string; amount: number }[] {
+export function toPay(rows: DueRow[], today: string): Part[] {
   const left = (r: DueRow) => Math.round((r.amount - r.paid) * 100) / 100;
   const owed = rows.filter((r) => r.due <= today && left(r) > 0);
   const pick = owed.length ? owed.slice(0, MAX_DUES) : rows.filter((r) => r.due > today && left(r) > 0).slice(0, 1);
-  return pick.map((r) => ({ due: r.due, amount: left(r) }));
+  return pick.map((r) => ({ due: r.due, amount: left(r), ...(r.charge ? { charge: r.charge } : {}) }));
 }
 
 export const total = (parts: { amount: number }[]) => Math.round(parts.reduce((n, p) => n + p.amount, 0) * 100) / 100;
@@ -144,6 +167,7 @@ export type OnlinePayment = {
   amount: number;
   on: string;
   forDue: string;
+  charge?: string;
   method: OnlineMethod;
   label: string;
   createdAt: string;
@@ -152,7 +176,7 @@ export type OnlinePayment = {
 
 /** One payment record per due date an online payment covered. The ids repeat for the same session, so saving twice changes nothing. */
 export function onlinePayments(input: {
-  orgId: string; account: { id: string; personId?: string; houseId: string }; parts: { due: string; amount: number }[];
+  orgId: string; account: { id: string; personId?: string; houseId: string }; parts: Part[];
   session: string; method: OnlineMethod; now: string; test?: boolean;
 }): OnlinePayment[] {
   const on = dayString(new Date(input.now));
@@ -166,6 +190,7 @@ export function onlinePayments(input: {
     amount: p.amount,
     on,
     forDue: p.due,
+    ...(p.charge ? { charge: p.charge } : {}),
     method: input.method,
     label,
     createdAt: input.now,
@@ -173,17 +198,19 @@ export function onlinePayments(input: {
   }));
 }
 
-/** The due dates and amounts a checkout covers, written into its metadata ("2026-12-01:900,..."). */
-export function partsText(parts: { due: string; amount: number }[]) {
-  return parts.map((p) => `${p.due}:${p.amount}`).join(",");
+/** The due dates and amounts a checkout covers, written into its metadata ("2026-12-01:900,2026-12-04:25:late-2026-12-01,..."). */
+export function partsText(parts: Part[]) {
+  return parts.map((p) => `${p.due}:${p.amount}${p.charge ? `:${p.charge}` : ""}`).join(",");
 }
-export function readParts(text: unknown): { due: string; amount: number }[] {
+export function readParts(text: unknown): Part[] {
   if (typeof text !== "string" || !text) return [];
-  const out: { due: string; amount: number }[] = [];
+  const out: Part[] = [];
   for (const bit of text.split(",").slice(0, MAX_DUES)) {
-    const [due, amt] = bit.split(":");
+    const [due, amt, charge] = bit.split(":");
     const amount = Number(amt);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(due) && Number.isFinite(amount) && amount > 0) out.push({ due, amount });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || !Number.isFinite(amount) || !(amount > 0)) continue;
+    if (charge !== undefined && !/^[A-Za-z0-9_-]{1,60}$/.test(charge)) continue;
+    out.push(charge ? { due, amount, charge } : { due, amount });
   }
   return out;
 }

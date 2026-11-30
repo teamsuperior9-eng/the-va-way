@@ -247,7 +247,7 @@ async function recordRent(rc: RentCheckout, method: OnlineMethod, test = false):
     fresh.forEach((p, i) => tx.set(db.doc(`orgs/${rc.orgId}/payments/${p.id}`), { ...p, _o: order + i }));
     if (fresh.length && portal.exists) {
       const shown = (portal.data()?.payments ?? []) as { id: string }[];
-      const add = fresh.map((p) => ({ id: p.id, amount: p.amount, on: p.on, forDue: p.forDue, method: p.method, label: p.label }));
+      const add = fresh.map((p) => ({ id: p.id, amount: p.amount, on: p.on, forDue: p.forDue, ...(p.charge ? { charge: p.charge } : {}), method: p.method, label: p.label }));
       tx.update(portalRef, { payments: [...add, ...shown.filter((x) => !add.some((a) => a.id === x.id))].slice(0, 24) });
     }
     return fresh.length;

@@ -110,7 +110,7 @@ describe("new companies", () => {
   it("fills in settings added after a company was saved", () => {
     const s = assemble(org, { version: 4, settings: { deposit: 500, money: { graceDays: 5 } } }, {});
     expect(s.settings.deposit).toBe(500);
-    expect(s.settings.money).toEqual({ graceDays: 5, lateFee: 25, returnedFee: 35 });
+    expect(s.settings.money).toEqual({ graceDays: 5, lateFee: 0, returnedFee: 35 });
     expect(s.settings.grow.goal).toBe(40000);
   });
 });

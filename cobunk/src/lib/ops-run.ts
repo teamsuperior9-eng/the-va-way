@@ -1,7 +1,7 @@
 // Stage 3 changes: money, upkeep & safety, documents and the inbox.
 // Pure functions like the rest of ops: take the state, return a new one.
 
-import type { AppState, Bed, Bill, Deposit, Doc, FileRecord, House, Incident, Loan, Message, Payment, PayMethod, Policy, RentAccount, RentPlanKind, Repair, SafetyItem, Turnover, TurnoverCheck, Vendor } from "./types";
+import type { AppState, Bed, Bill, Deposit, Doc, FileRecord, House, Incident, Loan, Message, MoveInFee, Payment, PayMethod, Policy, RentAccount, RentCharge, RentPlanKind, Repair, SafetyItem, Turnover, TurnoverCheck, Vendor } from "./types";
 import { activity, addDays, dayString, task, uid, updateHouse } from "./ops";
 import { addEvent, bedReady } from "./ops-launch";
 import { DEFAULT_DUE, dueDayFor, firstPayment, planAmount } from "./placement-steps";
@@ -47,12 +47,14 @@ export function syncLate(s: AppState, accountId: string, now: string): AppState 
   return state;
 }
 
-export type NewPayment = { accountId: string; amount: number; on: string; forDue: string; method: PayMethod; label?: string };
+/** `charge`: it pays that late fee or one-time fee (RentAccount.charges), not the rent due that day. */
+export type NewPayment = { accountId: string; amount: number; on: string; forDue: string; method: PayMethod; label?: string; charge?: string };
 
 export function recordPayment(s: AppState, input: NewPayment, now: string): AppState {
   const a = s.accounts.find((x) => x.id === input.accountId);
   if (!a || !(input.amount > 0)) return s;
-  const p: Payment = { id: uid("pay"), orgId: s.org.id, accountId: a.id, personId: a.personId, houseId: a.houseId, amount: Math.round(input.amount * 100) / 100, on: input.on, forDue: input.forDue, method: input.method, label: input.label, createdAt: now };
+  const charge = input.charge && a.charges?.some((c) => c.id === input.charge) ? input.charge : undefined;
+  const p: Payment = { id: uid("pay"), orgId: s.org.id, accountId: a.id, personId: a.personId, houseId: a.houseId, amount: Math.round(input.amount * 100) / 100, on: input.on, forDue: input.forDue, ...(charge ? { charge } : {}), method: input.method, label: input.label, createdAt: now };
   let state: AppState = { ...s, payments: [...s.payments, p] };
   const who = s.people.find((x) => x.id === a.personId);
   const h = s.houses.find((x) => x.id === a.houseId);
@@ -365,7 +367,15 @@ export function leadReplied(s: AppState, personId: string, now: string): AppStat
 
 // ---------- hooks used by stage 1 and 2 flows ----------
 
-/** A member moves in: start their rent schedule with a pro-rated first payment, and hold the deposit. */
+/** The one-time fees a new member owes with their first payment (Money › Plans › One-time fees), as charges. */
+export function moveInCharges(fees: MoveInFee[] | undefined, due: string, now: string): RentCharge[] {
+  return (fees ?? [])
+    .filter((f) => f.label.trim() && f.amount > 0)
+    .slice(0, 5)
+    .map((f, i) => ({ id: `movein-${i + 1}`, kind: "fee" as const, label: f.label.trim().slice(0, 60), amount: Math.round(Math.min(f.amount, 10000) * 100) / 100, due, addedAt: now }));
+}
+
+/** A member moves in: start their rent schedule with a pro-rated first payment, hold the deposit, and add the one-time fees. */
 export function startMembership(s: AppState, input: { personId: string; houseId: string; bedId: string; plan: RentPlanKind; moveIn: string; deposit: number; agencyId?: string }, now: string): AppState {
   const h = s.houses.find((x) => x.id === input.houseId);
   const bed = findBed(h, input.bedId);
@@ -373,7 +383,9 @@ export function startMembership(s: AppState, input: { personId: string; houseId:
   const plan = input.plan;
   const dueDay = dueDayFor(h, plan);
   const f = firstPayment(bed.price, plan, input.moveIn, dueDay);
-  const res = addAccount(s, { personId: input.personId, houseId: h.id, bedId: bed.id, plan, amount: planAmount(bed.price, plan), dueDay, startOn: addDays(input.moveIn, 1), first: f && f.amount > 0 ? { due: input.moveIn, amount: f.amount } : undefined, payer: "member", agencyId: input.agencyId, autopay: false }, now);
+  // Moving rooms isn't moving in: the fees are for a member's first rent account here.
+  const charges = s.accounts.some((a) => a.personId === input.personId) ? [] : moveInCharges(s.settings.money.fees, input.moveIn, now);
+  const res = addAccount(s, { personId: input.personId, houseId: h.id, bedId: bed.id, plan, amount: planAmount(bed.price, plan), dueDay, startOn: addDays(input.moveIn, 1), first: f && f.amount > 0 ? { due: input.moveIn, amount: f.amount } : undefined, payer: "member", agencyId: input.agencyId, autopay: false, ...(charges.length ? { charges } : {}) }, now);
   let state = res.state;
   if (input.deposit > 0 && !state.deposits.some((d) => d.personId === input.personId && d.status === "held")) {
     state = holdDeposit(state, { personId: input.personId, houseId: h.id, amount: input.deposit, heldOn: today(now) }, now);

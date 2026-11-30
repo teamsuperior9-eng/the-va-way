@@ -1,9 +1,9 @@
 // Money: rent schedules, what's paid and late, bills, profit by house, deposits and loans.
 // Read-only helpers. Changes live in ops-run.ts.
 
-import type { AppState, Bill, House, Loan, Payment, PayMethod, Person, RentAccount } from "./types";
+import type { AppState, Bill, House, Loan, Payment, PayMethod, Person, RentAccount, RentCharge } from "./types";
 import { addDays, dayString } from "./ops";
-import { addMonths, day, daysBetween, dueDates, monthEnd, monthOf, statusFor, type RentStatus } from "../../functions/src/rent";
+import { addMonths, day, daysBetween, dueDates, liveCharges, monthEnd, monthOf, statusFor, type RentStatus } from "../../functions/src/rent";
 
 // Rent schedule math lives in functions/src/rent.ts, shared with the payRent function.
 export { addMonths, day, daysBetween, dueDates, monthEnd, monthOf, statusFor, type RentStatus };
@@ -46,6 +46,8 @@ export type RentRow = {
   status: RentStatus;
   daysLate: number;
   label?: string;
+  /** A late fee or one-time fee on the account, not a rent payment. */
+  charge?: RentCharge;
 };
 
 export function bedLabel(h: House, bedId?: string) {
@@ -67,10 +69,17 @@ export function rentRows(s: AppState, from: string, to: string, today: string): 
     const dues: { due: string; amount: number; label?: string }[] = dueDates(a, from, to).map((due) => ({ due, amount: a.amount }));
     if (a.first && a.first.due >= from && a.first.due <= to) dues.unshift({ due: a.first.due, amount: a.first.amount, label: "First payment, pro-rated" });
     for (const { due, amount, label } of dues) {
-      const payments = s.payments.filter((p) => p.accountId === a.id && p.forDue === due);
+      const payments = s.payments.filter((p) => p.accountId === a.id && p.forDue === due && !p.charge);
       payments.forEach((p) => used.add(p.id));
       const paid = payments.reduce((x, p) => x + p.amount, 0);
       rows.push({ key: `${a.id}|${due}`, account: a, person, house, bed: bedLabel(house, a.bedId), due, amount, paid, payments, label, ...statusFor(amount, paid, due, today, grace) });
+    }
+    for (const c of liveCharges(a)) {
+      if (c.due < from || c.due > to) continue;
+      const payments = s.payments.filter((p) => p.accountId === a.id && p.charge === c.id);
+      payments.forEach((p) => used.add(p.id));
+      const paid = payments.reduce((x, p) => x + p.amount, 0);
+      rows.push({ key: `${a.id}|${c.id}`, account: a, person, house, bed: bedLabel(house, a.bedId), due: c.due, amount: c.amount, paid, payments, label: chargeLabel(c), charge: c, ...statusFor(c.amount, paid, c.due, today, grace) });
     }
   }
   for (const p of s.payments) {
@@ -82,6 +91,12 @@ export function rentRows(s: AppState, from: string, to: string, today: string): 
   }
   const order: Record<RentStatus, number> = { late: 0, due: 1, part: 2, upcoming: 3, paid: 4 };
   return rows.sort((a, b) => order[a.status] - order[b.status] || b.daysLate - a.daysLate || a.due.localeCompare(b.due) || (a.person?.name ?? "").localeCompare(b.person?.name ?? ""));
+}
+
+/** How a charge reads in a list: "Late fee for Dec 1 rent", "Admin fee". */
+export function chargeLabel(c: Pick<RentCharge, "kind" | "label" | "forDue">) {
+  if (c.kind === "late" && c.forDue) return `${c.label} for ${day(c.forDue).toLocaleDateString("en-US", { month: "short", day: "numeric" })} rent`;
+  return c.label;
 }
 
 /** Everything unpaid past its grace period in the last 90 days. */
@@ -269,7 +284,9 @@ export function rentReminder(s: AppState, r: RentRow) {
   const owed = r.amount - r.paid;
   const fee = s.settings.money.lateFee;
   const when = day(r.due).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `Hi ${first}, this is ${s.org.name}. Your rent of $${owed.toLocaleString()} for ${r.house.address} was due ${when}. ${r.status === "late" && fee ? `A $${fee} late fee applies under your agreement. ` : ""}You can pay ${r.account?.payBy ? `by ${METHOD_LABEL[r.account.payBy]}` : "the usual way"}, or reply if you need to set up a payment plan. Thank you!`;
+  if (r.charge) return `Hi ${first}, this is ${s.org.name}. Your ${chargeLabel(r.charge).replace(/^./, (x) => x.toLowerCase())} of $${owed.toLocaleString()} for ${r.house.address} was due ${when}. You can pay ${r.account?.payBy ? `by ${METHOD_LABEL[r.account.payBy]}` : "the usual way"}, or reply if you have questions. Thank you!`;
+  const added = r.account?.charges?.some((c) => c.kind === "late" && c.forDue === r.due && !c.waived);
+  return `Hi ${first}, this is ${s.org.name}. Your rent of $${owed.toLocaleString()} for ${r.house.address} was due ${when}. ${r.status === "late" && fee && !added ? `A $${fee} late fee applies under your agreement. ` : ""}You can pay ${r.account?.payBy ? `by ${METHOD_LABEL[r.account.payBy]}` : "the usual way"}, or reply if you need to set up a payment plan. Thank you!`;
 }
 
 export function todayString() {

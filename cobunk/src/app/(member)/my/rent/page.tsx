@@ -62,7 +62,7 @@ function MemberRent() {
                     <span className="mp-ico g h-10 w-10"><MIcon name={METHOD_ICON[p.method] ?? "wallet"} size={18} /></span>
                     <div className="min-w-0 flex-1">
                       <b className="block text-[14.5px]">{fmtDate(p.on, { month: "short", day: "numeric", year: "numeric" })}</b>
-                      <span className="text-[12.5px] text-[var(--faint)]">{METHOD_LABEL[p.method]} · for rent due {fmtDate(p.forDue)}{p.label ? ` · ${p.label}` : ""}</span>
+                      <span className="text-[12.5px] text-[var(--faint)]">{METHOD_LABEL[p.method]} · {p.charge ? `for ${portal.account?.charges?.find((c) => c.id === p.charge)?.label.toLowerCase() ?? "a fee"}` : `for rent due ${fmtDate(p.forDue)}`}{p.label ? ` · ${p.label}` : ""}</span>
                     </div>
                     <span className="mp-num text-[15px] font-extrabold text-[var(--acc-ink)]">{money(p.amount)}</span>
                   </li>
@@ -106,7 +106,7 @@ function ComingUp({ className }: { className: string }) {
   return (
     <section className={`flex-col gap-2.5 ${className}`} aria-label="Coming up">
       <SectionTitle>Coming up</SectionTitle>
-      <ul className="mp-card mp-rise flex flex-col divide-y divide-[var(--line)] overflow-hidden">{rows.map((d, i) => <DueRow key={d.due} d={d} i={i} />)}</ul>
+      <ul className="mp-card mp-rise flex flex-col divide-y divide-[var(--line)] overflow-hidden">{rows.map((d, i) => <DueRow key={d.charge ?? d.due} d={d} i={i} />)}</ul>
     </section>
   );
 }

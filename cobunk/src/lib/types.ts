@@ -416,8 +416,13 @@ export type RentAccount = {
   /** How this member likes to pay (filled into rent emails), and a note for you, e.g. "Pays cash: meet at the ATM on the 1st". */
   payBy?: PayMethod;
   payNote?: string;
+  /** Late fees and one-time fees (admin, move-in, returned payment), owed like rent. */
+  charges?: RentCharge[];
   createdAt: ISO;
 };
+
+/** A one-time charge on a rent account (functions/src/rent.ts › Charge). */
+export type RentCharge = { id: ID; kind: "late" | "fee"; label: string; amount: number; due: string; forDue?: string; waived?: ISO; addedAt: ISO };
 
 export type Payment = {
   id: ID;
@@ -428,6 +433,8 @@ export type Payment = {
   amount: number;
   on: string; // yyyy-mm-dd it arrived
   forDue: string; // the due date it pays toward
+  /** Pays this charge on the account (RentAccount.charges), not the rent due that day. */
+  charge?: ID;
   method: PayMethod;
   label?: string; // e.g. "First payment, pro-rated"
   createdAt: ISO;
@@ -643,7 +650,12 @@ export type Message = {
 };
 
 /** remindDays: how many days before rent is due the reminder goes out (5 when unset). landlordDays: the same for your rent to the landlord. */
-export type MoneySettings = { graceDays: number; lateFee: number; returnedFee: number; remindDays?: number; landlordDays?: number };
+/**
+ * `autoLateFrom`: the day the team turned on adding the late fee by itself; rent late after that
+ * gets the fee. `fees`: one-time fees every new member owes with their first payment.
+ */
+export type MoneySettings = { graceDays: number; lateFee: number; returnedFee: number; remindDays?: number; landlordDays?: number; autoLateFrom?: string; fees?: MoveInFee[] };
+export type MoveInFee = { label: string; amount: number };
 
 export type AppState = {
   version: 4;

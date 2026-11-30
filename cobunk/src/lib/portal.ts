@@ -13,11 +13,11 @@ import { placementStage, type StageKey } from "./stages";
 import { portalCleaning, type PortalCleaning } from "./cleaning";
 import { toSignFor } from "./signing";
 import type { PayKind, PayLink } from "./pay-links";
-import { currentAccount as current, dueRows, toPay, total, type DueRow } from "../../functions/src/rent";
+import { currentAccount as current, dueRows, liveCharges, toPay, total, type DueRow } from "../../functions/src/rent";
 
 export type PortalRepair = { id: string; title: string; where?: string; note?: string; photos?: string[]; status: RepairStatus; when?: string; doneOn?: string; createdAt: string };
-export type PortalPayment = { id: string; amount: number; on: string; forDue: string; method: PayMethod; label?: string };
-export type PortalAccount = Pick<RentAccount, "id" | "plan" | "amount" | "dueDay" | "startOn" | "first" | "endOn" | "payer" | "autopay">;
+export type PortalPayment = { id: string; amount: number; on: string; forDue: string; charge?: string; method: PayMethod; label?: string };
+export type PortalAccount = Pick<RentAccount, "id" | "plan" | "amount" | "dueDay" | "startOn" | "first" | "endOn" | "payer" | "autopay" | "charges">;
 
 export type Portal = {
   personId: string;
@@ -98,7 +98,7 @@ export function buildPortal(s: AppState, personId: string, links: PayLink[] = []
     .filter((x) => x.personId === personId || (a && x.accountId === a.id))
     .sort((x, y) => y.on.localeCompare(x.on) || y.createdAt.localeCompare(x.createdAt))
     .slice(0, 24)
-    .map((x) => ({ id: x.id, amount: x.amount, on: x.on, forDue: x.forDue, method: x.method, label: x.label }));
+    .map((x) => ({ id: x.id, amount: x.amount, on: x.on, forDue: x.forDue, charge: x.charge, method: x.method, label: x.label }));
   const dep = s.deposits.filter((d) => d.personId === personId).sort((x, y) => y.heldOn.localeCompare(x.heldOn))[0];
   const repairs = s.repairs
     .filter((r) => r.memberId === personId)
@@ -132,7 +132,7 @@ export function buildPortal(s: AppState, personId: string, links: PayLink[] = []
     payHow: s.settings.memberApp.payHow,
     graceDays: s.settings.money.graceDays,
     lateFee: s.settings.money.lateFee,
-    account: a ? { id: a.id, plan: a.plan, amount: a.amount, dueDay: a.dueDay, startOn: a.startOn, first: a.first, endOn: a.endOn, payer: a.payer, autopay: a.autopay } : undefined,
+    account: a ? { id: a.id, plan: a.plan, amount: a.amount, dueDay: a.dueDay, startOn: a.startOn, first: a.first, endOn: a.endOn, payer: a.payer, autopay: a.autopay, charges: liveCharges(a).length ? liveCharges(a).map(({ id, kind, label, amount, due, forDue, addedAt }) => ({ id, kind, label, amount, due, forDue, addedAt })) : undefined } : undefined,
     payments,
     deposit: dep ? { amount: dep.amount, status: dep.status, returnBy: dep.returnBy } : undefined,
     repairs,

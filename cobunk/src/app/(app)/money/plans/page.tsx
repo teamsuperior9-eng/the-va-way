@@ -7,8 +7,9 @@ import { addDays, dayString, updateHouse } from "@/lib/ops";
 import { MEMBER_METHODS, METHOD_LABEL, WEEKDAY, WEEKDAY_SHORT, daysBetween, dueDates, landlordDays, lateRows, nextDue, remindDays, rentRows } from "@/lib/money";
 import { changePlan, updateAccount } from "@/lib/ops-run";
 import { updateSettings } from "@/lib/ops-fill";
+import { setAutoLate } from "@/lib/charges";
 import { DEFAULT_DUE, RENT_PLAN_LABEL, planAmount } from "@/lib/placement-steps";
-import type { PayMethod, RentAccount, RentPlanKind } from "@/lib/types";
+import type { MoveInFee, PayMethod, RentAccount, RentPlanKind } from "@/lib/types";
 import { NumberField, Stat, fmtDate, money, useToast } from "@/components/ui";
 
 const PLANS: RentPlanKind[] = ["weekly", "biweekly", "monthly"];
@@ -22,12 +23,12 @@ export default function RentPlans() {
 
   // Next Friday's weekly payments.
   const fri = addDays(today, (5 - new Date(today + "T12:00:00").getDay() + 7) % 7);
-  const friDues = rentRows(state, fri, fri, today).filter((r) => r.account && r.account.plan !== "monthly");
-  const late = lateRows(state, today);
+  const friDues = rentRows(state, fri, fri, today).filter((r) => r.account && r.account.plan !== "monthly" && !r.charge);
+  const late = lateRows(state, today).filter((r, i, all) => all.findIndex((x) => x.account?.id === r.account?.id) === i);
 
   // On time = paid in full by the end of the grace period, over the last 8 weeks.
   const grace = state.settings.money.graceDays;
-  const past = rentRows(state, addDays(today, -56), addDays(today, -grace - 1), today).filter((r) => r.person);
+  const past = rentRows(state, addDays(today, -56), addDays(today, -grace - 1), today).filter((r) => r.person && !r.charge);
   const onTime = past.filter((r) => r.paid >= r.amount && r.payments.every((p) => daysBetween(r.due, p.on) <= grace)).length;
   const rate = past.length ? Math.round((onTime / past.length) * 100) : 100;
 
@@ -47,8 +48,17 @@ export default function RentPlans() {
           <NumberField label="Grace period" suffix="days" value={state.settings.money.graceDays} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, graceDays: Math.max(0, Math.min(10, Math.round(n))) } })))} hint="Rent counts as late after this." />
           <NumberField label="Rent reminder" suffix="days before" value={remindDays(state)} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, remindDays: Math.max(1, Math.min(14, Math.round(n))) } })))} hint="When the Rent reminder workflow emails each member. 5 to 7 days gives them time to plan." />
           <NumberField label="Landlord rent reminder" suffix="days before" value={landlordDays(state)} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, landlordDays: Math.max(1, Math.min(14, Math.round(n))) } })))} hint="When the Landlord rent reminder puts a task on Today to pay each landlord's rent in full, before it's due. Turn it on in Automations." />
-          <NumberField label="Late fee" prefix="$" value={state.settings.money.lateFee} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, lateFee: Math.max(0, n) } })))} hint="Many states cap late fees. Check yours before you set it." />
+          <NumberField label="Late fee" prefix="$" value={state.settings.money.lateFee} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, lateFee: Math.max(0, n) } })))} hint="$0 means no late fee. Many states cap late fees: check yours, and put the fee in your Member Agreement before you charge it." />
+          <label className="flex items-start gap-2.5 text-[13.5px]">
+            <input type="checkbox" className="mt-0.5 h-[18px] w-[18px] accent-[var(--acc)]" checked={!!state.settings.money.autoLateFrom} disabled={!(state.settings.money.lateFee > 0)} onChange={(e) => {
+              const on = e.target.checked;
+              act((s, now) => setAutoLate(s, on, now));
+              toast.show(on ? "From today, rent that goes late gets the late fee by itself. You can waive it in Money." : "Late fees won't be added by themselves. Add one from Money when you need it.");
+            }} />
+            <span><b className="block">Add the late fee by itself</b>Once rent passes the grace period, the fee goes on what the member owes and shows in their app. Off: you add it from Money with one click.{state.settings.money.autoLateFrom ? ` On since ${fmtDate(state.settings.money.autoLateFrom)}.` : ""}</span>
+          </label>
           <NumberField label="Returned payment fee" prefix="$" value={state.settings.money.returnedFee} onChange={(n) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, returnedFee: Math.max(0, n) } })))} />
+          <MoveInFees onSaved={toast.show} />
           <div className="rounded-[14px] bg-[#f4f8f6] p-3 text-[13.5px]"><b className="block">First payment: pro-rated</b>From move-in day to the first regular due date, so nobody pays twice.</div>
           <p className="faint text-[12.5px]">Stays under 30 days can count as lodging in some cities and may need hotel or occupancy taxes. Weekly payments on a longer membership agreement are usually different. Check your city&apos;s rule in <Link className="underline" href="/leads/market">Market check</Link>.</p>
         </section>
@@ -190,5 +200,45 @@ function PlanBuilder({ onSaved }: { onSaved: (m: string) => void }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** One-time fees every new member owes on move-in day, like an admin fee. Added to their rent when they move in. */
+function MoveInFees({ onSaved }: { onSaved: (msg: string) => void }) {
+  const { state, act } = useStore();
+  const fees = state.settings.money.fees ?? [];
+  const save = (next: MoveInFee[]) => act((s) => updateSettings(s, (x) => ({ ...x, money: { ...x.money, fees: next.length ? next : undefined } })));
+  const [label, setLabel] = useState("Admin fee");
+  const [amount, setAmount] = useState(0);
+  return (
+    <div className="flex flex-col gap-2 rounded-[14px] border border-[var(--line)] p-3">
+      <b className="text-[13.5px]">One-time fees at move-in</b>
+      {fees.length ? (
+        <ul className="flex flex-col gap-1.5 text-[13.5px]">
+          {fees.map((f, i) => (
+            <li key={`${f.label}-${i}`} className="flex items-center gap-2">
+              <span className="mr-auto">{f.label}</span>
+              <b>{money(f.amount)}</b>
+              <button className="btn sm ghost" aria-label={`Remove ${f.label}`} onClick={() => { save(fees.filter((_, j) => j !== i)); onSaved(`${f.label} removed. Members already moved in still owe theirs.`); }}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="faint text-[12.5px]">None yet. Add one, like a $150 non-refundable admin fee.</p>}
+      {fees.length < 5 ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="field min-w-[140px] flex-1">
+            Fee
+            <input className="input" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} />
+          </label>
+          <div className="w-[120px]"><NumberField label="Amount" prefix="$" value={amount} onChange={setAmount} /></div>
+          <button className="btn sm" disabled={!label.trim() || !(amount > 0) || amount > 10000} onClick={() => {
+            save([...fees, { label: label.trim().slice(0, 60), amount: Math.round(amount * 100) / 100 }]);
+            onSaved(`${label.trim()} of ${money(amount)} added. New members owe it on move-in day.`);
+            setAmount(0);
+          }}>Add</button>
+        </div>
+      ) : null}
+      <p className="faint text-[12.5px]">Owed on move-in day with the first payment, and shown in the member app. Say in your Member Agreement whether it&apos;s refundable.</p>
+    </div>
   );
 }

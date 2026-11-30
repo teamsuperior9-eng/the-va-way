@@ -89,7 +89,7 @@ export function RentCard({ more = true }: { more?: boolean }) {
       {rent.owedTotal > 0 ? (
         <p className={`rounded-[14px] px-3 py-2 text-[13.5px] ${rent.late.length ? "bg-[var(--red-l)] text-[#7a1717]" : "bg-[var(--gold-l)] text-[var(--gold-ink)]"}`}>
           {rent.late.length
-            ? `Late since ${fmtDate(rent.late[0].due, long)}. Pay as soon as you can, or talk to your house manager.${portal.lateFee ? ` A ${money(portal.lateFee)} late fee can apply after ${portal.graceDays} days.` : ""}`
+            ? `Late since ${fmtDate(rent.late[0].due, long)}. Pay as soon as you can, or talk to your house manager.${portal.lateFee && !rent.rows.some((r) => r.charge) ? ` A ${money(portal.lateFee)} late fee can apply after ${portal.graceDays} days.` : ""}`
             : `Due ${fmtDate(rent.owed[0].due, long)}.${pay.autopay && pay.card && pay.lastCharge?.status !== "failed" ? " Autopay pays it with your card." : ""}`}
         </p>
       ) : null}
@@ -131,7 +131,7 @@ export function PayButton({ light }: { light?: boolean }) {
       </button>
       <p className={`text-[12px] ${light ? "text-white/70" : "text-[var(--faint)]"}`}>
         {early ? `Your next rent, due ${fmtDate(rent.pay[0].due, long)}. ` : rent.pay.length > 1 ? `Covers ${rent.pay.length} payments. ` : ""}
-        By card or bank, through Stripe. The money goes straight to {portal.orgName}.{online.test ? " Test mode: no money moves." : ""}{rent.late.length && portal.lateFee ? " Late fees aren't included; your house manager will tell you about any." : ""}
+        By card or bank, through Stripe. The money goes straight to {portal.orgName}.{online.test ? " Test mode: no money moves." : ""}{rent.pay.some((p) => p.charge) ? " Includes fees on your account." : ""}
       </p>
       {note ? <p role={note.bad ? "alert" : "status"} className={`text-[13.5px] font-semibold ${tone(note.bad)}`}>{note.text}</p> : null}
     </div>

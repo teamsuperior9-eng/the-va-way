@@ -29,6 +29,7 @@ import { useWebInquiryIntake } from "./web-form-store";
 import { useApplicationIntake } from "./application-store";
 import { useInboundEmailIntake } from "./inbound-store";
 import { useFollowUpSweep } from "./follow-up-sweep";
+import { useLateFeeSweep } from "./late-fee-sweep";
 import { useAlertTick, useAppNoticeTick, useSampleAutoSend, useWorkflowTick } from "./workflow-tick";
 
 const KEY = `cobunk:v1:${ORG_ID}`;
@@ -148,6 +149,8 @@ function LocalStore({ children }: { children: React.ReactNode }) {
   useInboundEmailIntake(state?.org.id ?? null, state, act, !!billing?.writable);
   // Nudges to owners close by themselves when the owner replies or answers (follow-ups.ts).
   useFollowUpSweep(state, act, !!billing?.writable);
+  // Late fees Money › Plans says to add by themselves (late-fee-sweep.ts).
+  useLateFeeSweep(state, act, !!billing?.writable);
   useWorkflowTick(state, act, !!billing?.writable);
   useAlertTick(state, act, !!billing?.writable);
   useAppNoticeTick(state, act, !!billing?.writable);
@@ -282,6 +285,8 @@ function CompanyStore({ orgId, children }: { orgId: string; children: React.Reac
   useInboundEmailIntake(orgId, state, act, !!billing?.writable);
   // Nudges to owners close by themselves when the owner replies or answers (follow-ups.ts).
   useFollowUpSweep(state, act, !!billing?.writable);
+  // Late fees Money › Plans says to add by themselves (late-fee-sweep.ts).
+  useLateFeeSweep(state, act, !!billing?.writable);
   useWorkflowTick(state, act, !!billing?.writable);
   useAlertTick(state, act, !!billing?.writable);
   useAppNoticeTick(state, act, !!billing?.writable);

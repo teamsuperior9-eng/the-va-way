@@ -116,7 +116,7 @@ Thank you,
     subject: "Your payment of {rent_amount} is past due",
     body: `Hi {first_name},
 
-We haven't received your payment of {rent_amount}, which was due on {due_date}. Under your agreement a late fee of {late_fee} applies after the grace period. You can pay now in the member app: {pay_link}
+We haven't received your payment of {rent_amount}, which was due on {due_date}. You can pay now in the member app: {pay_link}
 
 If you're having trouble paying, please reply or call {phone} today. We'd much rather make a plan with you than let it build up.
 
