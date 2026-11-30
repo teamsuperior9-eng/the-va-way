@@ -36,11 +36,12 @@ import { parseReply, REPLY_SCHEMA, REPLY_SYSTEM, replyProblems, replyUserText, r
 import { voiceOf } from "../../src/lib/ai-voice";
 import { loadState, saveState } from "./org-state";
 import { tickAlerts } from "../../src/lib/alerts";
+import { settleEnrollments } from "../../src/lib/grow";
 import { RESEND_API_KEY, sendAlerts } from "./alerts-send";
 import { TWILIO_CRED_KEY, member, mustBeWritable } from "./mail-server";
 import { sendAutomatic } from "./mail-reply";
 import { clearWebInquiries, inviteReferrers, markPortal, takeWebInquiries } from "./web-intake";
-import { askAi, deliverText, takeAi, type HouseDoc, type PersonDoc } from "./outreach";
+import { askAi, deliverText, logSentEmail, takeAi, type HouseDoc, type PersonDoc } from "./outreach";
 
 const APP_ORIGIN = defineString("APP_ORIGIN", { default: "https://app.cobunk.com", description: "Where the app runs, for the signing links in automatic emails." });
 const emulated = () => process.env.FUNCTIONS_EMULATOR === "true";
@@ -82,7 +83,8 @@ export async function tickOrg(orgId: string, now = new Date().toISOString()) {
   // Website messages and referrals first (web-intake.ts), so their alerts and automations start on this run.
   const web = await takeWebInquiries(orgId, state, now);
   const ready = await inviteReferrers(orgId, await markPortal(orgId, web.state), now);
-  const next = tickAlerts(tickWorkflows(ready, now), now);
+  // Campaigns that a reply or opt-out ended stay ended, even if an older copy saved them as active.
+  const next = tickAlerts(tickWorkflows(settleEnrollments(ready), now), now);
   const wrote = await saveState(orgId, state, next, orders);
   await clearWebInquiries(orgId, web.taken);
   // Held ones (a paused run or workflow) stay queued and don't take a place in this tick.
@@ -267,7 +269,12 @@ ${t.body}`, set) });
     if (t.channel === "email") {
       if (!p.email) return toPerson(`${p.name} has no email address.`, { body });
       const key = `auto-${createHash("sha1").update(`${orgId}/${t.id}`).digest("hex")}`;
-      already = (await sendAutomatic(orgId, { key, to: p.email, subject: subject || `A note from ${s.org.name}`, text: body, threadId: t.threadId, by, retry: !!manual })).already;
+      const subj = subject || `A note from ${s.org.name}`;
+      already = (await sendAutomatic(orgId, { key, to: p.email, subject: subj, text: body, threadId: t.threadId, by, retry: !!manual })).already;
+      // In the Message center too, like texts (once, even after a retry). It went either way, so a
+      // problem saving the record is logged, not turned into a failed send.
+      await logSentEmail(orgId, { toSendId: t.id, personId: p.id, houseId: t.houseId, subject: subj, body, template: t.template, by: manual ? manual.by : t.replyTo ? "an AI answer" : "sent by an automation", name: p.name })
+        .catch((e) => logger.warn("Couldn't add the email to Messages", { orgId, id: t.id, error: String(e) }));
     } else {
       const house = s.houses.find((h) => h.id === t.houseId);
       const person: PersonDoc = { id: p.id, name: p.name, phone: p.phone, email: p.email, unsubscribed: p.unsubscribed, textOptOut: p.textOptOut, roles: p.roles, mailingAddress: p.mailingAddress };

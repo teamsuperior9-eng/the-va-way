@@ -8,7 +8,7 @@ import { TEMPLATES, checkWorkflow, fill, factsFor, fromTemplate, liveOverlap, se
 import { exitRun, pauseRun, publishWorkflow, restartRun, resumeRun, sendProblem, setWorkflowStatus, skipRunStep } from "./ops-automations";
 import { CONTACT_RULES, MANUAL_PAUSE_DAYS, cantReach, manualContact, pauseFor, queueHold, statusStop } from "./automation-rules";
 import { placeholderProblem, placeholdersIn } from "./placeholders";
-import { blockedFor, dueSends } from "./grow";
+import { blockedFor, dueSends, enrollmentEnded, settleEnrollments } from "./grow";
 
 const SENT = "2026-12-01T15:00:00.000Z"; // a Tuesday
 const open = () => null;
@@ -155,6 +155,21 @@ describe("opt-outs everywhere", () => {
     const p = s.people.find((x) => x.email && !x.unsubscribed && !x.autoMode)!;
     const x: AppState = { ...s, campaigns: [{ ...c, status: "running", steps: [{ ...c.steps[0], kind: "email", subject: "Hi", body: "See you on [date]" }] }], enrollments: [{ id: "e1", orgId: s.org.id, campaignId: c.id, personId: p.id, status: "active", startedOn: "2026-12-01", step: 0, sent: 0, nextOn: "2026-12-01", createdAt: SENT }] };
     expect(dueSends(x, "2026-12-01")[0]?.blocked).toBe("Fill in [date] first.");
+  });
+  it("a campaign a reply ended stays ended, even if an older copy saved it as active again", () => {
+    const s = seed();
+    const c = s.campaigns[0];
+    if (!c) return;
+    const p = s.people.find((x) => x.email && !x.unsubscribed && !x.textOptOut && !x.autoMode)!;
+    const e = { id: "e1", orgId: s.org.id, campaignId: c.id, personId: p.id, status: "active" as const, startedOn: "2026-12-01", step: 0, sent: 0, nextOn: "2026-12-01", createdAt: SENT };
+    const base: AppState = { ...s, campaigns: [{ ...c, status: "running", steps: [{ ...c.steps[0], kind: "email", subject: "Hi", body: "Hello" }] }], enrollments: [e] };
+    expect(dueSends(base, "2026-12-01")).toHaveLength(1);
+    // They replied; a stale save set the enrollment back to active.
+    const replied: AppState = { ...base, messages: [...base.messages, { id: "in1", orgId: s.org.id, personId: p.id, channel: "text", dir: "in", at: later(SENT, 0.2), body: "No thanks", read: false, via: "received" }] };
+    expect(enrollmentEnded(replied, e)).toBe("replied");
+    expect(dueSends(replied, "2026-12-01")).toHaveLength(0);
+    expect(settleEnrollments(replied).enrollments[0]).toMatchObject({ status: "replied" });
+    expect(settleEnrollments(base)).toBe(base);
   });
   it("the rules list covers opt-outs, replies, your own contact, doubles and status", () => {
     expect(CONTACT_RULES.map((r) => r.does)).toEqual(expect.arrayContaining(["Stops", "Pauses", "Skips", "Holds"]));

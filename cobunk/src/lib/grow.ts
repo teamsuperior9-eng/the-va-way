@@ -69,11 +69,46 @@ export function emailFooter(s: AppState) {
 
 export type DueSend = { e: Enrollment; c: Campaign; step: CampaignStep; p: Person; subject?: string; body: string; blocked: string | null };
 
+/** When each contact last wrote in (a text, email or app message), for enrollmentEnded. */
+function lastInbound(s: Pick<AppState, "messages">): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of s.messages) if (m.dir === "in" && m.at > (out.get(m.personId) ?? "")) out.set(m.personId, m.at);
+  return out;
+}
+
+/**
+ * Whether an enrollment has really ended, whatever its status says: they wrote back after it
+ * started, or opted out. The server stops campaigns as replies come in; this keeps them stopped
+ * even if a screen with an older copy saves the enrollment as active again.
+ */
+export function enrollmentEnded(s: Pick<AppState, "people" | "messages">, e: Enrollment, last = lastInbound(s)): "replied" | "unsubscribed" | null {
+  const p = s.people.find((x) => x.id === e.personId);
+  if (p?.unsubscribed || p?.textOptOut) return "unsubscribed";
+  const at = last.get(e.personId);
+  return at && at > e.createdAt ? "replied" : null;
+}
+
+/** Active enrollments that have really ended, marked so. Returns `s` itself when nothing changed. */
+export function settleEnrollments(s: AppState): AppState {
+  const last = lastInbound(s);
+  let changed = false;
+  const enrollments = s.enrollments.map((e) => {
+    if (e.status !== "active") return e;
+    const end = enrollmentEnded(s, e, last);
+    if (!end) return e;
+    changed = true;
+    return { ...e, status: end, nextOn: undefined };
+  });
+  return changed ? { ...s, enrollments } : s;
+}
+
 /** Steps due today or earlier in running campaigns, oldest first. */
 export function dueSends(s: AppState, today: string): DueSend[] {
   const out: DueSend[] = [];
+  const last = lastInbound(s);
   for (const e of s.enrollments) {
     if (e.status !== "active" || !e.nextOn || e.nextOn > today) continue;
+    if (enrollmentEnded(s, e, last)) continue;
     const c = s.campaigns.find((x) => x.id === e.campaignId);
     const p = s.people.find((x) => x.id === e.personId);
     const step = c?.steps[e.step];

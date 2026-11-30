@@ -507,6 +507,18 @@ export async function deliverText(id: string, person: PersonDoc, house: HouseDoc
 /** The Inbox message for a text sent from To send: one per message, so logging it again changes nothing. */
 const outMessageId = (toSendId: string) => `msg-out-${createHash("sha1").update(toSendId).digest("hex").slice(0, 24)}`;
 
+/**
+ * An email from To send (a workflow, an AI answer, or a person pressing Send) in the Message center,
+ * like texts: one message per To send item, so logging it again changes nothing. With the To send
+ * id, so it never counts as your team's own message and never pauses their automations.
+ */
+export async function logSentEmail(orgId: string, m: { toSendId: string; personId: string; houseId?: string; subject?: string; body: string; template?: string; by: string; name?: string }) {
+  const ref = getFirestore().doc(`orgs/${orgId}/messages/${outMessageId(m.toSendId)}`);
+  if ((await ref.get()).exists) return;
+  await logRecords(null, orgId, { id: ref.id, personId: m.personId, houseId: m.houseId, channel: "email", dir: "out", subject: m.subject, body: m.body, via: "sent", read: true, template: m.template, toSendId: m.toSendId },
+    { kind: "email", text: `Email to ${m.name ?? "a contact"} (${m.by}): ${short(m.subject || m.body)}` });
+}
+
 /** A text from To send that went on an earlier try: not sent again. Its Inbox message is added if that's what failed. */
 async function textWent(orgId: string, person: PersonDoc, house: HouseDoc | undefined, was: TextSend, toSendId: string) {
   const msgRef = getFirestore().doc(`orgs/${orgId}/messages/${outMessageId(toSendId)}`);
