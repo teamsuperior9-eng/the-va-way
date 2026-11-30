@@ -1,5 +1,5 @@
 // Everything the public site says lives here, so the name, contact details and wording change in one place.
-// Rooms, prices and dates are SAMPLES until the site reads live availability from CoBunk.
+// Rooms, prices and dates come live from CoBunk (lib/open-rooms.ts). SAMPLE_ROOMS shows only when CoBunk can't be reached.
 
 export const BRAND = {
   name: "Fortwell Living",
@@ -29,6 +29,8 @@ export type SampleRoom = {
   house: string;
   area: string;
   kind: "Private room" | "Private room, own bath" | "Shared room";
+  /** True for the sample rooms: the card and receipt say Sample. */
+  sample?: boolean;
   weekly: number;
   moveInFee: number;
   deposit: number;
@@ -42,8 +44,16 @@ export type SampleRoom = {
   image?: string;
 };
 
-// SAMPLE rooms for the mockup. Real rooms, prices and dates will come from CoBunk.
-export const SAMPLE_ROOMS: SampleRoom[] = [
+// What every live room comes with. CoBunk keeps the rent and the dates; these are the same for every room.
+// The deposit is one week's rent.
+export const ROOM_TERMS = {
+  moveInFee: 100,
+  perks: ["Furnished", "Utilities & Wi-Fi"],
+  sharedPerks: ["Own bed & dresser", "Utilities & Wi-Fi"],
+};
+
+// Sample rooms: shown, marked Sample, only when the live rooms can't be loaded.
+const SAMPLES: Omit<SampleRoom, "sample">[] = [
   {
     id: "maple-2",
     house: "Maple House",
@@ -106,6 +116,7 @@ export const SAMPLE_ROOMS: SampleRoom[] = [
     image: "/hero/shared-room.webp",
   },
 ];
+export const SAMPLE_ROOMS: SampleRoom[] = SAMPLES.map((r) => ({ ...r, sample: true }));
 
 export const INCLUDED = [
   { t: "Furnished room", d: "Bed, mattress, dresser, desk, lamp and blackout curtains. Bring your clothes and your toothbrush." },

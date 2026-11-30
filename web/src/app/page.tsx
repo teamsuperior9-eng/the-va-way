@@ -8,7 +8,7 @@ import ReferralTracker from "@/components/ReferralTracker";
 import ContactForm from "@/components/ContactForm";
 import CtaStrip from "@/components/CtaStrip";
 import { BUSINESS_JSON_LD } from "@/content/seo";
-import RoomTags from "@/components/RoomTags";
+import RoomTags, { LowestWeek } from "@/components/RoomTags";
 import SiteHeader from "@/components/SiteHeader";
 import StepsRail from "@/components/StepsRail";
 import {
@@ -27,7 +27,6 @@ import {
   PARTNER_TYPES,
   PROGRAMS,
   REQUIREMENTS,
-  SAMPLE_ROOMS,
   WHO_WE_SERVE,
   type TourPhoto,
 } from "@/content/site";
@@ -36,7 +35,6 @@ import {
 // DoorHero, StepsRail: GSAP + ScrollTrigger · RoomTags, ReferralTracker, Faq, Reveal: Motion
 // 3D door: React Three Fiber's frame loop · header, logo hover: CSS · hero: a plain looping <video>.
 
-const lowest = Math.min(...SAMPLE_ROOMS.map((r) => r.weekly));
 const TILE = "rounded-[28px] p-7 sm:p-8";
 
 // Full-screen hero. The video is the whole background; the words sit bottom-left on a soft fall-off of
@@ -46,8 +44,8 @@ const delay = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 function Hero() {
   // Centered over the video: one line of headline, one line of promise, and one bar that is both the
   // price receipt and the way in. Caseworkers get a quiet link.
-  const facts = [
-    ["From", `$${lowest}/wk`],
+  const facts: [string, React.ReactNode][] = [
+    ["From", <LowestWeek key="from" suffix="/wk" />],
     ["Included", "Power, water, Wi-Fi"],
     ["Terms", "Week to week"],
   ];
@@ -198,10 +196,10 @@ function Rooms() {
         kicker="Open rooms"
         title="Keys ready"
         accent="now."
-        intro="Pick a room to see its full move-in total: first week, one-time move-in fee and deposit. (Sample rooms while we connect live availability.)"
+        intro="Every open room, straight from our booking system. Pick one to see its full move-in total: first week, one-time move-in fee and deposit."
       />
       <div className="mt-12">
-        <RoomTags rooms={SAMPLE_ROOMS} />
+        <RoomTags />
       </div>
       <HouseLayouts />
     </section>
@@ -319,12 +317,12 @@ function Receipt() {
     <div className="receipt relative bg-white px-7 pb-12 pt-8 sm:px-9">
       <div className="flex items-baseline justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
         <span>Your week</span>
-        <span>Shared room</span>
+        <span>Our lowest room</span>
       </div>
       <dl className="mt-6 font-mono text-[15px]">
         <div className="flex items-baseline gap-3 border-b border-ink/10 pb-4">
           <dt className="font-semibold">Room, furnished</dt>
-          <dd className="ml-auto font-semibold">${lowest}</dd>
+          <dd className="ml-auto font-semibold"><LowestWeek /></dd>
         </div>
         {RECEIPT.map((line) => (
           <div key={line} className="flex items-baseline gap-3 py-2.5">
@@ -335,7 +333,7 @@ function Receipt() {
         ))}
         <div className="mt-3 flex items-baseline gap-3 border-t-2 border-ink pt-4">
           <dt className="font-sans text-lg font-bold">Total a week</dt>
-          <dd className="ml-auto font-sans text-4xl font-bold tracking-[-0.04em]">${lowest}</dd>
+          <dd className="ml-auto font-sans text-4xl font-bold tracking-[-0.04em]"><LowestWeek /></dd>
         </div>
       </dl>
       <p className="mt-5 text-sm text-muted">No bills in your name. No furniture to buy. Weekly or monthly.</p>

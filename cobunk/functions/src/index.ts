@@ -860,6 +860,9 @@ export const webForm = onRequest({ maxInstances: 10, timeoutSeconds: 20, memory:
   }
 });
 
+// ---------- open rooms on the company's website (open-rooms.ts) ----------
+export { openRooms } from "./open-rooms";
+
 // ---------- the Member Application (member-application.ts) ----------
 // cobunk.com/apply/{orgId}: Brandi's Member Application, filled in by an applicant or their caseworker.
 export const memberApplication = onRequest({ maxInstances: 10, timeoutSeconds: 20, memory: "256MiB" }, memberApplicationHandler({ origins, salt: formSalt }));
