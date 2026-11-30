@@ -8,6 +8,8 @@ import { AUDIENCE_LABEL, PLACEHOLDERS, audiencePeople, blockedFor, campaignStats
 import { addCampaign, announce, enroll, removeCampaign, sendStep, setUnsubscribed, skipStep, stopEnrollment, updateCampaign, updateOutreach } from "@/lib/ops-grow";
 import type { Audience, Campaign, CampaignStep, Enrollment } from "@/lib/types";
 import { autoStateOf, type AutoState } from "@/lib/campaign-send";
+import { campaignGaps } from "@/lib/provider-gaps";
+import { useConnected } from "@/components/automations/useConnected";
 import { Empty, NumberField, PersonLink, Stat, TextField, fmtDate, useToast } from "@/components/ui";
 
 const STATUS: Record<Campaign["status"], { text: string; tone: string }> = { running: { text: "Running", tone: "g" }, paused: { text: "Paused", tone: "y" }, draft: { text: "Draft", tone: "" } };
@@ -146,6 +148,9 @@ function SequenceEditor({ c, onDone, onRemoved }: { c: Campaign; onDone: (m: str
   const setSteps = (steps: CampaignStep[]) => act((s) => updateCampaign(s, c.id, { steps }));
   const upd = (id: string, patch: Partial<CampaignStep>) => setSteps(c.steps.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const textInLandlord = c.audience === "landlords";
+  const conn = useConnected();
+  const gaps = campaignGaps(c, conn);
+  const gapNote = (on: boolean) => { const g = campaignGaps({ autoSend: on, steps: c.steps }, conn); return g.length ? ` ${g.join(" ")}` : ""; };
 
   return (
     <section className="card flex flex-col gap-4" aria-label={`Sequence: ${c.name}`}>
@@ -156,19 +161,25 @@ function SequenceEditor({ c, onDone, onRemoved }: { c: Campaign; onDone: (m: str
         {c.status === "running" ? (
           <button className="btn sm" onClick={() => { act((s) => updateCampaign(s, c.id, { status: "paused" })); onDone("Paused. Nothing new comes due until you resume."); }}>Pause</button>
         ) : (
-          <button className="btn sm pri" disabled={!c.steps.length} onClick={() => { act((s) => updateCampaign(s, c.id, { status: "running" })); onDone("Running. Due steps show up in Due today."); }}>{c.status === "draft" ? "Start" : "Resume"}</button>
+          <button className="btn sm pri" disabled={!c.steps.length} onClick={() => { act((s) => updateCampaign(s, c.id, { status: "running" })); onDone(c.autoSend ? `Running. Due steps go out during your sending hours.${gapNote(true)}` : "Running. Due steps show up in Due today."); }}>{c.status === "draft" ? "Start" : "Resume"}</button>
         )}
       </div>
       <p className="muted -mt-2 text-[13.5px]">To {AUDIENCE_LABEL[c.audience].toLowerCase()}. Stops as soon as they reply or say stop. Use {PLACEHOLDERS.join(", ")} in any step.</p>
       <div className={`flex flex-wrap items-center gap-3 rounded-[14px] border px-3 py-2.5 ${c.autoSend ? "border-[var(--acc)] bg-[var(--mint)]" : "border-[var(--line)]"}`}>
         <div className="pj-seg w-[300px] max-w-full" role="radiogroup" aria-label="How this sequence sends">
           <button type="button" role="radio" aria-checked={!c.autoSend} className={!c.autoSend ? "on" : ""} onClick={() => act((s) => updateCampaign(s, c.id, { autoSend: false }))}>You send each one</button>
-          <button type="button" role="radio" aria-checked={!!c.autoSend} className={c.autoSend ? "on" : ""} onClick={() => { act((s) => updateCampaign(s, c.id, { autoSend: true })); onDone("Sends by itself now. Due steps go out during your sending hours."); }}>Sends by itself</button>
+          <button type="button" role="radio" aria-checked={!!c.autoSend} className={c.autoSend ? "on" : ""} onClick={() => { act((s) => updateCampaign(s, c.id, { autoSend: true })); onDone(`Sends by itself now. Due steps go out during your sending hours.${gapNote(true)}`); }}>Sends by itself</button>
         </div>
         <span className="faint min-w-[220px] flex-1 text-[12.5px]">{c.autoSend
           ? `Due emails${textInLandlord ? "" : " and texts"} go out on their own during your sending hours, within the daily limit, to contacts already working with you. New owners and cold leads get a draft in To send. Nothing goes for 2 days after your own call or message, or after they reply or opt out.`
           : "Due steps wait in Due today. CoBunk copies each message and you send it from your own email or phone."}</span>
       </div>
+      {gaps.length ? (
+        <div role="status" className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] bg-[var(--gold-l)] px-3 py-2.5 text-[13px] text-[var(--gold-ink)]">
+          <div className="min-w-0 flex-1">{gaps.map((x) => <div key={x}>{x}</div>)}</div>
+          <Link className="btn sm" href="/settings/integrations">Connect in Integrations</Link>
+        </div>
+      ) : null}
 
       <ol className="flex flex-col gap-3">
         {c.steps.map((st, i) => (

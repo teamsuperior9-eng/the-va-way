@@ -22,6 +22,8 @@ import { GROUP_LABEL } from "./content-groups";
 import { LaunchPackContent } from "./LaunchPackContent";
 import { setAutomationsPaused, updateAutomationSettings } from "@/lib/ops-automations";
 import { CONTACT_RULES, MANUAL_PAUSE_DAYS } from "@/lib/automation-rules";
+import { liveGaps } from "@/lib/provider-gaps";
+import { useConnected } from "./useConnected";
 import { prettyPhone, STOP_LINE } from "../../../functions/src/sms";
 import { ago } from "@/components/ui";
 import type { SectionKey } from "./Hub";
@@ -71,6 +73,7 @@ export function HomeView({ go }: { go: Go }) {
   const failedSends = state.toSend.filter((t) => t.status === "failed").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const waiting = state.toSend.filter((t) => t.status === "waiting").length;
   const held = problems(state);
+  const gaps = liveGaps(state, useConnected());
   const today = dayString(new Date());
   const heldToday = held.filter((r) => r.log.some((e) => dayString(new Date(e.at)) === today)).length;
   const set = automationSettings(state);
@@ -103,13 +106,16 @@ export function HomeView({ go }: { go: Go }) {
       <div className="grid gap-2.5 lg:grid-cols-2">
         <div className="card">
           <h3 className="mb-1">Problems</h3>
+          {gaps.map((g) => (
+            <div key={g.provider} className="au-row"><span><b>{g.provider === "email" ? "Email" : "Texts"}: not connected</b><br /><span className="text-[12.5px] text-[var(--muted)]">{g.text} Nothing fails or goes twice: connect it and the next ones go by themselves.</span></span><Link className="btn sm" href="/settings/integrations">Connect</Link></div>
+          ))}
           {failedSends.slice(0, 4).map((t) => (
             <div key={t.id} className="au-row"><span><b>{t.channel === "text" ? "Text" : "Email"} to {state.people.find((p) => p.id === t.personId)?.name ?? "a contact"} didn&apos;t send</b><br /><span className="text-[12.5px] text-[var(--muted)]">{t.note ?? "The provider turned it down."} Send it from To send, or skip it. It won&apos;t go twice.</span></span><button className="btn sm" onClick={() => go("tosend")}>Fix</button></div>
           ))}
           {held.slice(0, 6).map((r) => (
             <div key={r.id} className="au-row"><span><b>{r.label}</b><br /><span className="text-[12.5px] text-[var(--muted)]">{r.why ?? RUN_LABEL[r.status].text}</span></span><button className="btn sm" onClick={() => go("workflows", r.workflowId)}>Open</button></div>
           ))}
-          {!held.length && !failedSends.length ? <p className="muted text-[13.5px]">Nothing held or failed.</p> : null}
+          {!held.length && !failedSends.length && !gaps.length ? <p className="muted text-[13.5px]">Nothing held or failed.</p> : null}
         </div>
         <div className="card">
           <h3 className="mb-1">Setup checklist · {steps.filter((x) => x[1]).length} of {steps.length} done</h3>

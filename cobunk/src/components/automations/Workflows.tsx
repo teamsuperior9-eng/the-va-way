@@ -16,6 +16,8 @@ import {
 import { addWorkflow, duplicateWorkflow, publishWorkflow, removeWorkflow, resumeWorkflow, saveWorkflowDraft, setBuiltIn, setWorkflowStatus, type WorkflowDraft } from "@/lib/ops-automations";
 import { RunControls, RunHistory, runNext } from "./RunControls";
 import { companyValues } from "@/lib/company-profile";
+import { workflowGaps } from "@/lib/provider-gaps";
+import { useConnected } from "./useConnected";
 import { ago, fmtDate, useToast } from "@/components/ui";
 import { Canvas } from "./Canvas";
 import { AddStep, StepDrawer, TriggerDrawer } from "./StepDrawer";
@@ -188,6 +190,9 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
   const check0 = checkWorkflow(d, set, companyValues(state));
   const overlap = liveOverlap(state, { id: w.id, trigger: d.trigger });
   const check = overlap ? { ...check0, warnings: [...check0.warnings, overlap] } : check0;
+  const conn = useConnected();
+  const gaps = workflowGaps(d.steps, conn);
+  const gapNote = gaps.length ? ` Until you connect ${conn.email === false && conn.text === false ? "your email and Twilio" : conn.email === false ? "your email" : "Twilio"}, what it sends by itself waits in To send as drafts.` : "";
   const step = sel && sel !== "trigger" ? findStep(d.steps, sel) : undefined;
   const differs = JSON.stringify(d.steps) !== JSON.stringify(w.published?.steps) || JSON.stringify(d.trigger) !== JSON.stringify(w.published?.trigger) || JSON.stringify(d.goals) !== JSON.stringify(w.published?.goals);
 
@@ -203,7 +208,7 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
     });
     setDirty(false);
     if (problems.length) setIssues(problems);
-    else toast.show(`Published. ${w.published ? "Contacts already in it carry on with the new version." : "It starts with what happens from now on."}`);
+    else toast.show(`Published. ${w.published ? "Contacts already in it carry on with the new version." : "It starts with what happens from now on."}${gapNote}`);
   };
   const add = (at: Place) => { setAdding(at); setSel(null); };
   const pick = (type: WorkflowStep["type"]) => {
@@ -230,7 +235,7 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
         {w.status === "paused" ? <button className="btn sm" onClick={() => {
           let problems: string[] = [];
           act((s, now) => { const r = resumeWorkflow(s, w.id, now); problems = r.problems; return r.state; });
-          if (problems.length) setIssues(problems); else toast.show("Running again. Everyone picks up where they were.");
+          if (problems.length) setIssues(problems); else toast.show(`Running again. Everyone picks up where they were.${gapNote}`);
         }}>Resume</button> : null}
         <button className="btn sm" disabled={!dirty} onClick={save}>Save draft</button>
         <button className="btn sm pri" onClick={publish}>Publish</button>
@@ -243,6 +248,12 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
         </div>
       ) : check.warnings.length ? (
         <div className="rounded-[14px] bg-[var(--blue-l)] px-4 py-2.5 text-[13px] text-[var(--blue-ink)]">{check.warnings.map((x) => <div key={x}>{x}</div>)}</div>
+      ) : null}
+      {gaps.length ? (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] bg-[var(--gold-l)] px-4 py-2.5 text-[13px] text-[var(--gold-ink)]">
+          <div className="min-w-0 flex-1">{gaps.map((x) => <div key={x}>{x}</div>)}</div>
+          <Link className="btn sm" href="/settings/integrations">Connect in Integrations</Link>
+        </div>
       ) : null}
 
       {panel === "test" ? <TestPanel w={{ ...w, ...d }} /> : null}
