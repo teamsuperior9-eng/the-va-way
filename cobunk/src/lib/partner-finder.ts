@@ -8,7 +8,8 @@
 // agency call script (Chapter 4) and the LinkedIn search for its discharge planners and caseworkers take over.
 // Pure functions, shared by the server and the screen.
 
-import type { Agency, AgencyKind, AppState } from "./types";
+import type { Agency, AgencyKind, AppState, PartnerContact } from "./types";
+import type { LookupContact, LookupPlace } from "../../functions/src/contact-lookup-model";
 import { activity, addDays, task } from "./ops";
 import { addAgency, updateAgency } from "./ops-fill";
 
@@ -26,6 +27,19 @@ export const FINDER_CATEGORIES: Record<FinderCategory, { label: string; kind: Ag
   jobs: { label: "Job programs", kind: "jobs", ask: "Job coach", why: "People starting work who need a room near it." },
   faith: { label: "Churches and faith groups", kind: "faith", ask: "Pastor or outreach lead", why: "Members of their community who need a place to live." },
 };
+/** The job titles a contact lookup (Hunter, Apollo) asks for at each kind of place, closest first. */
+export const LOOKUP_TITLES: Record<FinderCategory, string[]> = {
+  va: ["HUD-VASH social worker", "Social worker", "Housing coordinator", "Case manager"],
+  hospital: ["Discharge planner", "Social worker", "Case manager", "Care coordinator"],
+  treatment: ["Discharge coordinator", "Aftercare coordinator", "Case manager", "Clinical director"],
+  veterans: ["Case manager", "Program manager", "Service officer", "Executive director"],
+  shelter: ["Housing navigator", "Housing specialist", "Case manager", "Program director"],
+  reentry: ["Reentry coordinator", "Case manager", "Program director"],
+  services: ["Caseworker", "Case manager", "Program director"],
+  jobs: ["Job coach", "Employment specialist", "Program manager"],
+  faith: ["Pastor", "Outreach coordinator", "Administrator"],
+};
+
 export const FINDER_ORDER: FinderCategory[] = ["va", "hospital", "treatment", "veterans", "shelter", "reentry", "services", "jobs", "faith"];
 export const RADII = [5, 10, 25, 50, 100] as const;
 
@@ -144,6 +158,31 @@ export function addFoundPartner(s: AppState, p: FoundPlace, now: string): { stat
     notes: `${p.type}.${contact}`,
   });
   state = activity(state, { at: now, kind: "system", text: `${p.name} added from Find partners (${SOURCE_LABEL[p.source]}). Ask for the ${c.ask.toLowerCase()}.`, agencyId: r.agencyId });
+  return { state, agencyId: r.agencyId };
+}
+
+/** What a contact lookup is told about a place: its public details only. */
+export function lookupPlace(p: FoundPlace): LookupPlace {
+  const c = FINDER_CATEGORIES[p.category];
+  return { name: p.name, website: p.website, address: p.address, city: p.city, state: p.state, zip: p.zip, phone: p.phone, kind: `${c.label.replace(/s$/, "")} · ${p.type}`, askFor: c.ask };
+}
+
+const sameContact = (a: Pick<PartnerContact, "name" | "email">, b: Pick<PartnerContact, "name" | "email">) =>
+  (!!a.email && !!b.email && a.email.toLowerCase() === b.email.toLowerCase()) || a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+
+/** Saves a person from a contact lookup on the place's partner (adding the partner first). Once each. */
+export function saveFoundContact(s: AppState, p: FoundPlace, c: LookupContact, now: string): { state: AppState; agencyId: string } {
+  const r = addFoundPartner(s, p, now);
+  const a = r.state.agencies.find((x) => x.id === r.agencyId)!;
+  const contact: PartnerContact = {
+    name: c.name, title: c.title, email: c.email, phone: c.phone, linkedin: c.linkedin,
+    source: c.provider === "apollo" ? "Apollo" : "Hunter", foundOn: now.slice(0, 10),
+  };
+  const had = (a.contacts ?? []).find((x) => sameContact(x, contact));
+  if (had && (had.email || !contact.email)) return r;
+  const contacts = had ? (a.contacts ?? []).map((x) => (x === had ? { ...had, ...Object.fromEntries(Object.entries(contact).filter(([, v]) => v)) } as PartnerContact : x)) : [...(a.contacts ?? []), contact];
+  let state = updateAgency(r.state, r.agencyId, { contacts });
+  state = activity(state, { at: now, kind: "system", text: `${c.name}${c.title ? `, ${c.title},` : ""} saved as a contact at ${p.name} (from ${contact.source}).`, agencyId: r.agencyId });
   return { state, agencyId: r.agencyId };
 }
 

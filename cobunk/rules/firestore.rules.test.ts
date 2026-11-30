@@ -897,6 +897,34 @@ describe("texts and calls (Twilio)", () => {
   });
 });
 
+describe("contact lookup (Hunter, Apollo, Clay)", () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore() as unknown as Firestore;
+      await setDoc(doc(d, "contactLookupAccounts", ORG), { hunter: { sealed: { v: 1, iv: "x", tag: "y", data: "z" } } });
+      await setDoc(doc(d, "orgs", ORG, "lookup", "status"), { hunter: { connected: true, keyEnd: "…abcd" } });
+      await setDoc(doc(d, "orgs", ORG, "lookup", "counts"), { day: "2026-11-29", count: 3 });
+    });
+  });
+
+  it("never lets anyone read or write the keys", async () => {
+    for (const w of [ANA, VIC, EVE]) {
+      await assertFails(getDoc(doc(db(w), "contactLookupAccounts", ORG)));
+      await assertFails(setDoc(doc(db(w), "contactLookupAccounts", ORG), { orgId: ORG }));
+    }
+  });
+
+  it("lets the team read which services are connected and today's count, but never change them", async () => {
+    for (const w of [ANA, VIC, MAX]) {
+      await assertSucceeds(getDoc(doc(db(w), "orgs", ORG, "lookup", "status")));
+      await assertSucceeds(getDoc(doc(db(w), "orgs", ORG, "lookup", "counts")));
+      await assertFails(setDoc(doc(db(w), "orgs", ORG, "lookup", "counts"), { day: "2026-11-29", count: 0 }));
+      await assertFails(setDoc(doc(db(w), "orgs", ORG, "lookup", "status"), { apollo: { connected: true } }));
+    }
+    await assertFails(getDoc(doc(db(EVE), "orgs", ORG, "lookup", "status")));
+  });
+});
+
 describe("email through the company's own Resend account", () => {
   const email = { id: "e-1", orgId: ORG, from: "a1@convo.zillow.com", fromName: "Lou via Zillow", subject: "Re: 77 Oak Ct", text: "Still available.", attachments: [], relay: true, senderCheck: "pass", receivedAt: NOW };
   const thread = { id: "t-0123456789ab", orgId: ORG, subject: "Re: 77 Oak Ct", folder: "inbox", unread: 1, count: 1, lastAt: NOW, lastFrom: "a1@convo.zillow.com", snippet: "Still available.", people: ["a1@convo.zillow.com"] };

@@ -13,6 +13,7 @@ import {
   type FinderCategory, type FinderResult, type FoundPlace,
 } from "@/lib/partner-finder";
 import { Icon } from "@/components/Icon";
+import { ContactLookup } from "@/components/partners/ContactLookup";
 import { fmtDate, useToast } from "@/components/ui";
 
 const CAT: Record<FinderCategory, { color: string; soft: string }> = {
@@ -195,6 +196,7 @@ export default function FindPartnersPage() {
                       <button type="button" className="pf-act visit" aria-pressed={picked} onClick={() => toggleVisit(p.id)} disabled={!picked && visit.length >= 8} style={{ minHeight: 38, flexDirection: "row" }}>
                         {picked ? <><Icon name="check" size={15} /> On the visit day</> : "Add to a visit day"}
                       </button>
+                      <ContactLookup place={p} onSaved={(t) => toast.show(t)} />
                     </div>
                   </li>
                 );

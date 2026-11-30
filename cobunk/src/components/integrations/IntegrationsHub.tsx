@@ -19,6 +19,7 @@ import { loadPublicForm } from "@/lib/web-form-store";
 import { checklist, setupRecords, setupStage } from "../../../functions/src/mail-model";
 import { TEXT_DAY_LIMIT, prettyPhone } from "../../../functions/src/sms";
 import { AI_DAY_LIMIT } from "../../../functions/src/ai";
+import { LOOKUP_DAY_LIMIT } from "../../../functions/src/contact-lookup-model";
 import { ResendSettings } from "@/components/ResendSettings";
 import { TwilioConnect } from "@/components/contact/TwilioConnect";
 import { StripeConnect } from "@/components/StripeConnect";
@@ -26,10 +27,12 @@ import { WebFormSettings } from "@/components/WebFormSettings";
 import { FbPageConnect } from "@/components/fb/FbPageConnect";
 import { useFbPage } from "@/lib/fb-page";
 import { postingOf } from "@/lib/fb-posting";
+import { useContactLookup } from "@/lib/contact-lookup";
+import { LOOKUP_LOGO, LookupConnect } from "@/components/integrations/LookupConnect";
 
-type Workspace = "email" | "twilio" | "stripe" | "webform" | "facebook";
+type Workspace = "email" | "twilio" | "stripe" | "webform" | "facebook" | "lookup";
 type Tone = "on" | "check" | "warn" | "off" | "soon" | "built";
-type Group = "talk" | "leads" | "money" | "calendar";
+type Group = "talk" | "leads" | "partners" | "money" | "calendar";
 
 type Conn = {
   key: string;
@@ -50,6 +53,7 @@ type Conn = {
 const GROUPS: { key: Group; title: string }[] = [
   { key: "talk", title: "Email, texts, payments and AI" },
   { key: "leads", title: "Lead sources" },
+  { key: "partners", title: "Who to talk to at partners" },
   { key: "money", title: "Money and records" },
   { key: "calendar", title: "Calendar" },
 ];
@@ -60,6 +64,7 @@ const WORKSPACE_TITLE: Record<Workspace, string> = {
   stripe: "Rent online (Stripe)",
   webform: "Website contact form",
   facebook: "your Facebook Page",
+  lookup: "contact lookup (Hunter, Apollo, Clay)",
 };
 
 const BADGE: Record<Tone, string> = {
@@ -117,6 +122,7 @@ export function IntegrationsHub() {
   const twilio = useTwilio();
   const stripe = useStripeAccount();
   const fbPage = useFbPage();
+  const lookup = useContactLookup();
   const [form, setForm] = useState<{ enabled: boolean } | null | undefined>(undefined);
   const [open, setOpen] = useState<Workspace | null>(null);
   const [consoleOpen, setConsoleOpen] = useState(false);
@@ -241,12 +247,25 @@ export function IntegrationsHub() {
         facts: [["How", "Upload a CSV"], ["Lands in", "Money"]],
         logo: { text: "PS", bg: "#ff5a5f", fg: "#fff" }, href: "/money/import", cta: "Import a CSV",
       },
+      ...(["hunter", "apollo", "clay"] as const).map((p): Conn => {
+        const c = lookup.status?.[p];
+        const name = p === "hunter" ? "Hunter" : p === "apollo" ? "Apollo" : "Clay";
+        return {
+          key: p, name, short: name, tag: p === "clay" ? "Clay table" : "Your API key", group: "partners", workspace: "lookup",
+          ...(lookup.status === undefined ? { tone: "check" as const, label: "Checking" } : c?.connected ? { tone: "on" as const, label: c.test ? "Test mode" : "Active" } : { tone: "off" as const, label: "Not set up" }),
+          does: p === "hunter" ? "The people at a partner's website, with their work emails. From Find partners, one press at a time, on your Hunter credits."
+            : p === "apollo" ? "Who works at a partner, by job title, then the email of the ones you pick. On your Apollo credits."
+            : "Send a partner to your Clay table as a row, and let Clay's enrichment find the people.",
+          facts: [[p === "clay" ? "Table" : "Key", c?.connected ? c.keyEnd ?? "Connected" : "Not connected"], ["Runs from", "Find partners"], ["Lookups today", `${lookup.usedToday} of ${LOOKUP_DAY_LIMIT}`]],
+          logo: LOOKUP_LOGO[p],
+        };
+      }),
       { key: "quickbooks", name: "QuickBooks", short: "QuickBooks", tag: "Accounting", group: "money", tone: "soon", label: "Coming soon", does: "Send rent, bills and profit by house to your books.", facts: [], logo: { text: "qb", bg: "#2ca01c", fg: "#fff" } },
       { key: "background", name: "Background checks", short: "Screening", tag: "Applicants", group: "money", tone: "soon", label: "Coming soon", does: "The applicant's consent and the report, kept on the placement. Every applicant is screened the same way.", facts: [], logo: { text: "✓", bg: "#eef2f0", fg: "#14252e" } },
       { key: "lob", name: "Lob", short: "Lob", tag: "Mail", group: "money", tone: "soon", label: "Coming soon", does: "Postcards and letters to house owners.", facts: [], logo: { text: "L", bg: "#0b2229", fg: "#fff" } },
       { key: "gcal", name: "Google Calendar", short: "Calendar", tag: "Two-way sync", group: "calendar", tone: "soon", label: "Coming soon", does: "Tours, move-ins and inspections on your Google Calendar, both ways.", facts: [], logo: { text: "31", bg: "#fff", fg: "#1a73e8" } },
     ];
-  }, [resend.status, twilio.status, twilio.counts.texts, stripe.account, form, sending, receiving, sender, route, steps, stepsDone, finderOn, state.settings.finder.length, fbPage.status, fbGroups]);
+  }, [resend.status, twilio.status, twilio.counts.texts, stripe.account, form, sending, receiving, sender, route, steps, stepsDone, finderOn, state.settings.finder.length, fbPage.status, fbGroups, lookup.status, lookup.usedToday]);
 
   const openWorkspace = (w: Workspace) => {
     setOpen((cur) => (cur === w ? null : w));
@@ -386,7 +405,7 @@ export function IntegrationsHub() {
             <p className="muted mt-1 text-[13px]">Changes here are saved to your company&apos;s live connection.</p>
             {notice && open === "stripe" ? <p role="status" className="mt-3 rounded-[12px] border border-[#c9dcf3] bg-[var(--blue-l)] px-3 py-2 text-[13px] font-semibold text-[var(--blue-ink)]">{notice}</p> : null}
           </div>
-          {open === "email" ? <ResendSettings /> : open === "twilio" ? <TwilioConnect /> : open === "stripe" ? <StripeConnect /> : open === "facebook" ? <FbPageConnect /> : <WebFormSettings />}
+          {open === "email" ? <ResendSettings /> : open === "twilio" ? <TwilioConnect /> : open === "stripe" ? <StripeConnect /> : open === "facebook" ? <FbPageConnect /> : open === "lookup" ? <LookupConnect /> : <WebFormSettings />}
         </section>
       ) : null}
 

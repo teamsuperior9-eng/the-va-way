@@ -317,8 +317,12 @@ export type Agency = {
   website?: string;
   /** Added from Find partners (partner-finder.ts): the public directory it came from, when, and what the place is. */
   found?: { source: "SAMHSA" | "CMS" | "NPI" | "IRS"; checkedOn: string; type: string };
+  /** The people to talk to there, saved from a contact lookup (Hunter, Apollo) in Find partners. */
+  contacts?: PartnerContact[];
   createdAt: ISO;
 };
+
+export type PartnerContact = { name: string; title?: string; email?: string; phone?: string; linkedin?: string; source: "Hunter" | "Apollo"; foundOn: string };
 
 export type CalKind = "money" | "tour" | "move" | "safe" | "care";
 export type CalEvent = { id: ID; orgId: ID; date: string; time?: string; title: string; kind: CalKind; houseId?: ID; personId?: ID };

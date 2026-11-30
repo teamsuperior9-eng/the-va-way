@@ -81,7 +81,7 @@ service cloud.firestore {
     function billingPath(orgId) { return /databases/$(database)/documents/orgs/$(orgId)/billing/subscription; }
 
     // Lists with their own rules below, not the generic record rule.
-    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal', 'outbox', 'stripe', 'billing', 'caseworkers', 'caseworkerInvites', 'partnerPages', 'partnerReferrals', 'webInquiries', 'applications', 'twilio', 'smsContacts', 'inboundEmails', 'mail', 'mailboxes', 'emailThreads', 'emailMessages', 'facebook', 'memberPay']; }
+    function ownRules(list) { return list in ['members', 'invites', 'meta', 'residents', 'residentInvites', 'portal', 'outbox', 'stripe', 'billing', 'caseworkers', 'caseworkerInvites', 'partnerPages', 'partnerReferrals', 'webInquiries', 'applications', 'twilio', 'smsContacts', 'inboundEmails', 'mail', 'mailboxes', 'emailThreads', 'emailMessages', 'facebook', 'memberPay', 'lookup']; }
 
     // Before this request.
     function isMember(orgId) { return signedIn() && exists(memberPath(orgId, request.auth.uid)); }
@@ -613,6 +613,15 @@ service cloud.firestore {
       }
       // One per phone number CoBunk has texted: first text sent, and whether they texted STOP.
       match /smsContacts/{phone} {
+        allow read: if isMember(orgId);
+        allow write: if false;
+      }
+
+      // ---------- who to talk to at a partner (functions/src/contact-lookup.ts) ----------
+
+      // Which of Hunter, Apollo and Clay are connected, the key's last 4, today's count. Never the keys
+      // (those are in contactLookupAccounts/{orgId}, which no rule allows). Only the lookup functions write these.
+      match /lookup/{docId} {
         allow read: if isMember(orgId);
         allow write: if false;
       }

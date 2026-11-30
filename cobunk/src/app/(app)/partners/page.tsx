@@ -7,7 +7,7 @@ import { AGENCY_CALL_LABEL, addAgency, addCaseworker, updateAgency } from "@/lib
 import { PLACEMENT_STEPS } from "@/lib/placement-steps";
 import type { Agency, AgencyKind, Placement } from "@/lib/types";
 import { Icon } from "@/components/Icon";
-import { ago, PersonLink, useToast } from "@/components/ui";
+import { ago, fmtDate, PersonLink, useToast } from "@/components/ui";
 import { LinkedInFinder } from "@/components/linkedin/LinkedInFinder";
 import { CaseworkerAccess, useCaseworkers } from "@/components/CaseworkerAccess";
 import { useAccount } from "@/lib/cloud/auth";
@@ -268,6 +268,28 @@ function AgencyView({ a, placements, onToast }: { a: Agency; placements: Placeme
       </div>
 
       {a.notes ? <div className="pp-dv-sec"><h4>Notes</h4><p className="pp-quote">{a.notes}</p></div> : null}
+
+      {a.contacts?.length ? (
+        <div className="pp-dv-sec">
+          <h4>Who to talk to <span>{a.contacts.length}</span></h4>
+          <ul className="pp-cws">
+            {a.contacts.map((c) => (
+              <li key={`${c.name}-${c.email ?? ""}`}>
+                <span className="pp-face lg" style={{ background: faceColor(c.name) }} aria-hidden="true">{initials(c.name)}</span>
+                <span>
+                  <b>{c.name}</b>
+                  <span className="pp-dv-note">{[c.title, c.email, c.phone].filter(Boolean).join(" · ")}{c.linkedin ? <> · <a className="underline" href={c.linkedin} target="_blank" rel="noreferrer">LinkedIn</a></> : null}</span>
+                  <span className="pp-dv-note">From {c.source}, {fmtDate(c.foundOn, { month: "short", day: "numeric", year: "numeric" })}. Check it when you reach them.</span>
+                </span>
+                <span className="pp-cw-portal">
+                  {c.email ? <a className="btn sm" href={`mailto:${c.email}`}>Email</a> : null}
+                  {c.phone ? <a className="btn sm" href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}>Call</a> : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="pp-dv-sec">
         <h4>Caseworkers <span>{people.length}</span></h4>

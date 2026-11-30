@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
 import {
-  addFoundPartner, dedupe, directionsUrl, findProblem, milesBetween, nextVisitDay, partnerFor, planVisits, tidyName, tidyPhone, visitOrder, type FoundPlace,
+  LOOKUP_TITLES, addFoundPartner, dedupe, directionsUrl, findProblem, lookupPlace, milesBetween, nextVisitDay, partnerFor, planVisits, saveFoundContact, tidyName, tidyPhone, visitOrder, type FoundPlace,
 } from "./partner-finder";
 import { locate } from "../server/partner-sources";
 
@@ -47,6 +47,22 @@ describe("finding partners", () => {
     expect(a.notes).toMatch(/Nik Berisha, CEO/);
     expect(partnerFor(r.state, { name: "BRONX VA MEDICAL CENTER, INC." })?.id).toBe(a.id);
     expect(addFoundPartner(r.state, place(), NOW).state).toBe(r.state);
+  });
+
+  it("saves a person from a contact lookup on the partner, once, and fills in an email found later", () => {
+    const s = { ...seed(), agencies: [] };
+    expect(LOOKUP_TITLES.hospital[0]).toBe("Discharge planner");
+    expect(lookupPlace(place())).toMatchObject({ name: "Bronx VA Medical Center", askFor: "HUD-VASH social worker", city: "Bronx" });
+    const sam = { id: "p1", name: "Sam Ruiz", title: "Social Worker", provider: "apollo" as const, canReveal: true };
+    const r = saveFoundContact(s, place(), sam, NOW);
+    const a = () => r2.state.agencies.find((x) => x.id === r.agencyId)!;
+    let r2 = r;
+    expect(a().contacts).toEqual([{ name: "Sam Ruiz", title: "Social Worker", email: undefined, phone: undefined, linkedin: undefined, source: "Apollo", foundOn: "2026-11-29" }]);
+    expect(saveFoundContact(r.state, place(), sam, NOW).state).toBe(r.state);
+    r2 = saveFoundContact(r.state, place(), { ...sam, email: "sruiz@va.gov" }, NOW);
+    expect(a().contacts).toHaveLength(1);
+    expect(a().contacts![0].email).toBe("sruiz@va.gov");
+    expect(r2.state.activities[0].text).toMatch(/Sam Ruiz, Social Worker, saved as a contact at Bronx VA Medical Center/);
   });
 
   it("plans a visit day in driving order, on the calendar", () => {

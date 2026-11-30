@@ -905,3 +905,9 @@ export { noteSigningDevice, signingIntake } from "./esign";
 //   facebookPost        one post on the Page, pressed by a team member
 //   facebookDraft       the AI writes a post from the company's real data. It never posts.
 export { facebookConnect, facebookDisconnect, facebookDraft, facebookOAuth, facebookPickPage, facebookPost } from "./facebook";
+
+// ---------- who to talk to at a partner (contact-lookup.ts) ----------
+//   connectLookup, disconnectLookup   an owner connects the company's own Hunter, Apollo or Clay account
+//   lookupContacts, revealContact      a team member asks Hunter or Apollo who works at a place, and for an email
+//   sendToClay                         a team member adds a place to the company's Clay table
+export { connectLookup, disconnectLookup, lookupContacts, revealContact, sendToClay } from "./contact-lookup";
