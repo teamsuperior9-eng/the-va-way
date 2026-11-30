@@ -10,10 +10,12 @@ import { useAccount } from "@/lib/cloud/auth";
 import { uid } from "@/lib/ops";
 import type { Workflow, WorkflowStep } from "@/lib/workflow-types";
 import {
-  BUILT_INS, CORE_AUTOMATIONS, flatSteps, RUN_LABEL, TEMPLATES, builtInId, automationSettings, checkWorkflow, describeStep, describeTrigger, findStep, flowStats, insertStep, newStep, removeStep, testRun, updateStep,
+  BUILT_INS, CORE_AUTOMATIONS, flatSteps, RUN_LABEL, TEMPLATES, builtInId, automationSettings, checkWorkflow, describeStep, describeTrigger, liveOverlap, findStep, flowStats, insertStep, newStep, removeStep, testRun, updateStep,
   type Place, type TestLine, type TestOptions,
 } from "@/lib/workflows";
-import { addWorkflow, duplicateWorkflow, exitRun, publishWorkflow, removeWorkflow, saveWorkflowDraft, setBuiltIn, setWorkflowStatus, type WorkflowDraft } from "@/lib/ops-automations";
+import { addWorkflow, duplicateWorkflow, publishWorkflow, removeWorkflow, resumeWorkflow, saveWorkflowDraft, setBuiltIn, setWorkflowStatus, type WorkflowDraft } from "@/lib/ops-automations";
+import { RunControls, RunHistory, runNext } from "./RunControls";
+import { companyValues } from "@/lib/company-profile";
 import { ago, fmtDate, useToast } from "@/components/ui";
 import { Canvas } from "./Canvas";
 import { AddStep, StepDrawer, TriggerDrawer } from "./StepDrawer";
@@ -183,7 +185,9 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
   const [issues, setIssues] = useState<string[] | null>(null);
   const [confirm, setConfirm] = useState<"remove" | "step" | null>(null);
   const stats = useMemo(() => (w.published ? flowStats(state, w.id) : undefined), [state, w]);
-  const check = checkWorkflow(d, set);
+  const check0 = checkWorkflow(d, set, companyValues(state));
+  const overlap = liveOverlap(state, { id: w.id, trigger: d.trigger });
+  const check = overlap ? { ...check0, warnings: [...check0.warnings, overlap] } : check0;
   const step = sel && sel !== "trigger" ? findStep(d.steps, sel) : undefined;
   const differs = JSON.stringify(d.steps) !== JSON.stringify(w.published?.steps) || JSON.stringify(d.trigger) !== JSON.stringify(w.published?.trigger) || JSON.stringify(d.goals) !== JSON.stringify(w.published?.goals);
 
@@ -199,7 +203,7 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
     });
     setDirty(false);
     if (problems.length) setIssues(problems);
-    else toast.show(`Published. ${w.published ? "People already in it carry on with the new version." : "It starts with what happens from now on."}`);
+    else toast.show(`Published. ${w.published ? "Contacts already in it carry on with the new version." : "It starts with what happens from now on."}`);
   };
   const add = (at: Place) => { setAdding(at); setSel(null); };
   const pick = (type: WorkflowStep["type"]) => {
@@ -219,11 +223,15 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button className={`btn sm ${panel === "test" ? "pri" : ""}`} onClick={() => setPanel(panel === "test" ? "none" : "test")}>Test run</button>
-        <button className={`btn sm ${panel === "people" ? "pri" : ""}`} onClick={() => setPanel(panel === "people" ? "none" : "people")}>People{stats ? ` · ${stats.active}` : ""}</button>
+        <button className={`btn sm ${panel === "people" ? "pri" : ""}`} onClick={() => setPanel(panel === "people" ? "none" : "people")}>Contacts{stats ? ` · ${stats.active}` : ""}{stats?.paused ? ` · ${stats.paused} paused` : ""}</button>
         <button className={`btn sm ${panel === "versions" ? "pri" : ""}`} onClick={() => setPanel(panel === "versions" ? "none" : "versions")}>Versions</button>
         <span className="flex-1" />
         {w.status === "live" ? <button className="btn sm" onClick={() => { act((s, now) => setWorkflowStatus(s, w.id, "paused", now)); toast.show("Paused. Everyone in it stays where they are."); }}>Pause</button> : null}
-        {w.status === "paused" ? <button className="btn sm" onClick={() => { act((s, now) => setWorkflowStatus(s, w.id, "live", now)); toast.show("Running again."); }}>Resume</button> : null}
+        {w.status === "paused" ? <button className="btn sm" onClick={() => {
+          let problems: string[] = [];
+          act((s, now) => { const r = resumeWorkflow(s, w.id, now); problems = r.problems; return r.state; });
+          if (problems.length) setIssues(problems); else toast.show("Running again. Everyone picks up where they were.");
+        }}>Resume</button> : null}
         <button className="btn sm" disabled={!dirty} onClick={save}>Save draft</button>
         <button className="btn sm pri" onClick={publish}>Publish</button>
       </div>
@@ -266,7 +274,7 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
       <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
         <span className="faint mr-auto text-[12.5px]">{w.published ? `Live since ${fmtDate((w.liveSince ?? w.published.at).slice(0, 10), { month: "short", day: "numeric", year: "numeric" })}. Saved ${ago(w.updatedAt)}.` : "Not live yet. Publish when it's ready."}</span>
         <button className="btn sm ghost" onClick={() => { let id = ""; act((s, now) => { const r = duplicateWorkflow(s, w.id, now); id = r.id; return r.state; }); if (id) onOpen(id); }}>Duplicate</button>
-        {w.published && w.status !== "archived" ? <button className="btn sm ghost" onClick={() => { act((s, now) => setWorkflowStatus(s, w.id, "archived", now)); toast.show("Archived. Its runs stop where they are."); }}>Archive</button> : null}
+        {w.published && w.status !== "archived" ? <button className="btn sm ghost" onClick={() => { act((s, now) => setWorkflowStatus(s, w.id, "archived", now)); toast.show("Archived. Everyone in it was taken out, and its messages that hadn't gone were skipped."); }}>Archive</button> : null}
         {!w.published || w.status === "archived" ? (
           confirm === "remove"
             ? <><span className="text-[13px]">Delete it for good?</span><button className="btn sm" onClick={() => setConfirm(null)}>No</button><button className="btn sm danger" onClick={() => { act((s) => removeWorkflow(s, w.id)); onGone(); }}>Delete</button></>
@@ -315,17 +323,18 @@ function TestPanel({ w }: { w: Workflow }) {
 }
 
 function PeoplePanel({ w }: { w: Workflow }) {
-  const { state, act } = useStore();
+  const { state } = useStore();
   const runs = state.workflowRuns.filter((r) => r.workflowId === w.id).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   const steps = w.published?.steps ?? w.steps;
   const [openRun, setOpenRun] = useState<string | null>(null);
   return (
     <div className="card flex flex-col gap-2">
-      <h3>People in this workflow</h3>
+      <h3>Contacts in this workflow</h3>
+      <p className="faint text-[12.5px]">Click a name for its history. A call or message from your team pauses a contact for 2 days; a reply, opt-out or closed lead ends it. See Settings and rules.</p>
       {!runs.length ? <p className="muted text-[13.5px]">No one yet. {w.published ? "Runs start when what starts it happens." : "Publish it to start."}</p> : (
         <div className="overflow-x-auto">
           <table className="tbl text-[13px]">
-            <thead><tr><th>Who</th><th>Status</th><th>Step</th><th>Next</th><th>Started</th><th /></tr></thead>
+            <thead><tr><th>Who</th><th>Status</th><th>Step it&apos;s on</th><th>What&apos;s next</th><th>Started</th><th /></tr></thead>
             <tbody>
               {runs.map((r) => {
                 const at = findStep(steps, r.stepId);
@@ -334,13 +343,13 @@ function PeoplePanel({ w }: { w: Workflow }) {
                   <tr key={r.id} className={openRun === r.id ? "sel" : ""}>
                     <td>
                       <button className="text-left font-semibold" onClick={() => setOpenRun(openRun === r.id ? null : r.id)}>{r.label}</button>
-                      {openRun === r.id ? <ul className="mt-1 text-[12px] text-[var(--muted)]">{r.log.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: {e.text}</li>)}</ul> : null}
+                      {openRun === r.id ? <div className="mt-1.5"><RunHistory run={r} max={40} /></div> : null}
                     </td>
                     <td><span className={`chip ${RUN_LABEL[r.status].tone}`}>{RUN_LABEL[r.status].text}</span>{r.why && r.status !== "done" ? <div className="faint mt-1 max-w-[260px] text-[12px]">{r.why}</div> : null}</td>
-                    <td>{at ? at.title || at.type.replace(/_/g, " ") : done ? "—" : ""}</td>
-                    <td className="tabular-nums">{r.nextAt && !done ? new Date(r.nextAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—"}</td>
+                    <td>{at ? describeStep(at, state).title : done ? "—" : ""}</td>
+                    <td className="max-w-[240px] text-[12.5px]">{runNext(state, r)}</td>
                     <td>{fmtDate(r.startedAt.slice(0, 10))}</td>
-                    <td className="text-right">{!done ? <button className="btn sm ghost" onClick={() => act((s, now) => exitRun(s, r.id, now))}>Take out</button> : r.subject.leadId ? <Link className="btn sm ghost" href={`/leads?sel=${r.subject.leadId}`}>Open lead</Link> : null}</td>
+                    <td className="text-right"><div className="flex flex-col items-end gap-1.5"><RunControls run={r} compact />{done && r.subject.leadId ? <Link className="btn sm ghost" href={`/leads?sel=${r.subject.leadId}`}>Open lead</Link> : null}</div></td>
                   </tr>
                 );
               })}

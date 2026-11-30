@@ -23,10 +23,12 @@
 //   orgs/{orgId}/twilio/status      connected, the number, the webhook address. The team reads it.
 //   orgs/{orgId}/twilio/counts      texts and calls today. The team reads it.
 //   orgs/{orgId}/smsContacts/{+1…}  first text sent, opted out (STOP). The team reads it.
+//   orgs/{orgId}/textSends/{toSendId}  a text from To send: "sending" before Twilio is asked, "sent"
+//                                   after, so a retry never sends it twice. No rule.
 // Only these functions write any of them. Texts and calls are also saved as messages (the Inbox
 // thread) and activities on the lead, like everything else the team does.
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { FieldValue, getFirestore, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { HttpsError, onCall, onRequest } from "firebase-functions/https";
 import * as logger from "firebase-functions/logger";
@@ -37,6 +39,7 @@ import {
 } from "./ai";
 import { OWNER_EMAIL_BLOCKED, dayKey, mailProblem, ownerEmailFooter, validAddress, type TeamRole } from "./compose";
 import { access, type BillingDoc } from "./plans";
+import { MAYBE_TEXT, enrollmentAfterText, textAttempt, type TextSend } from "./send-checks";
 import {
   CALL_DAY_LIMIT, OPTED_OUT_CODES, TEXT_DAY_LIMIT, TEXT_MAX, bridgeTwiml, candidateUrls, credKey, credsProblem, dialTwiml, emulatorKey, finalText, formFields, friendlyTwilio,
   helpReply, keyAuth, keywordOf, nextDayCount, prettyPhone, quietCheck, quietMessage, replyTwiml, samePhone, seal, stateOfAddress, textProblem, toE164, toNumbers, twilio,
@@ -378,13 +381,13 @@ const firstOf = (name?: string) => (name ?? "").split(" ")[0] || "them";
 const short = (s: string, n = 80) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 /** The Inbox message and the lead's activity, saved the same way the app saves its own records. */
-function logRecords(tx: Transaction | null, orgId: string, m: { personId: string; houseId?: string; channel: "text" | "email" | "call"; dir: "in" | "out"; body: string; subject?: string; via: "sent" | "received"; twilioSid?: string; mailId?: string; simulated?: boolean; read: boolean; id?: string; template?: string }, a?: { kind: "text" | "email" | "call" | "note"; text: string }) {
+function logRecords(tx: Transaction | null, orgId: string, m: { personId: string; houseId?: string; channel: "text" | "email" | "call"; dir: "in" | "out"; body: string; subject?: string; via: "sent" | "received"; twilioSid?: string; mailId?: string; simulated?: boolean; read: boolean; id?: string; template?: string; toSendId?: string }, a?: { kind: "text" | "email" | "call" | "note"; text: string }) {
   const db = getFirestore();
   const at = new Date().toISOString();
   const writes: [DocumentReference, Rec][] = [];
   if (m.channel !== "call") {
     const id = m.id ?? newId("msg");
-    writes.push([db.doc(`orgs/${orgId}/messages/${id}`), compact({ id, orgId, personId: m.personId, channel: m.channel, dir: m.dir, at, subject: m.subject, body: m.body, houseId: m.houseId, read: m.read, via: m.via, twilioSid: m.twilioSid, mailId: m.mailId, simulated: m.simulated ? true : undefined, template: m.template, _o: Date.now() })]);
+    writes.push([db.doc(`orgs/${orgId}/messages/${id}`), compact({ id, orgId, personId: m.personId, channel: m.channel, dir: m.dir, at, subject: m.subject, body: m.body, houseId: m.houseId, read: m.read, via: m.via, twilioSid: m.twilioSid, mailId: m.mailId, simulated: m.simulated ? true : undefined, template: m.template, toSendId: m.toSendId, _o: Date.now() })]);
   }
   if (a) {
     const id = newId("a");
@@ -424,9 +427,16 @@ export const sendText = onCall({ secrets: [TWILIO_CRED_KEY], maxInstances: 10, t
  * person pressed Send or an automation sent it (STOP, quiet hours, the daily limit). `by` says
  * who sent it, for the activity on their record.
  */
-export async function deliverText(id: string, person: PersonDoc, house: HouseDoc | undefined, body: string, by: string, template?: string) {
+export async function deliverText(id: string, person: PersonDoc, house: HouseDoc | undefined, body: string, by: string, template?: string, from?: { toSendId: string; retry?: boolean }) {
   const org = await mustBeWritable(id);
   const orgName = String(org.data()?.name ?? "");
+  // A message from To send has a record of its own (textSends/{toSendId}), written before Twilio is
+  // asked and marked sent after: one that went is never sent again; one that may have gone waits for a person.
+  const sendRef = from && okId(from.toSendId) ? getFirestore().doc(`orgs/${id}/textSends/${from.toSendId}`) : null;
+  if (sendRef) {
+    const was = (await sendRef.get()).data() as TextSend | undefined;
+    if (textAttempt(was, !!from?.retry) === "went") return textWent(id, person, house, was!, from!.toSendId);
+  }
   const tw = await loadTwilio(id);
   const phone = toE164(person.phone);
   if (!phone) throw new HttpsError("failed-precondition", "There's no mobile number on their record.");
@@ -439,21 +449,32 @@ export async function deliverText(id: string, person: PersonDoc, house: HouseDoc
   const countsRef = db.doc(`orgs/${id}/twilio/counts`);
   const contactRef = db.doc(`orgs/${id}/smsContacts/${phone}`);
   const today = dayKey(new Date().toISOString());
-  type Claim = { blocked: string; limit?: boolean } | { n: number; first: boolean };
+  type Claim = { blocked: string; limit?: boolean } | { went: TextSend } | { n: number; first: boolean };
   const claim = await db.runTransaction(async (tx): Promise<Claim> => {
-    const [c, contact] = await Promise.all([tx.get(countsRef), tx.get(contactRef)]);
+    const [c, contact, sent] = await Promise.all([tx.get(countsRef), tx.get(contactRef), sendRef ? tx.get(sendRef) : null]);
+    const was = sent?.data() as TextSend | undefined;
+    const attempt = textAttempt(was, !!from?.retry);
+    if (attempt === "went") return { went: was! };
+    if (attempt === "unknown") return { blocked: MAYBE_TEXT };
     if (contact.get("optedOut") === true) return { blocked: "They opted out of texts (they texted STOP). CoBunk won't text them." };
     const cur = (c.data() ?? {}) as Counts;
     const n = nextDayCount({ day: cur.day, count: cur.texts }, today, TEXT_DAY_LIMIT);
     if (n === null) return { blocked: `Your company has sent its ${TEXT_DAY_LIMIT} texts for today. They start again tomorrow.`, limit: true };
     tx.set(countsRef, { day: today, texts: n, calls: cur.day === today ? cur.calls ?? 0 : 0 });
+    if (sendRef) tx.set(sendRef, { status: "sending", personId: person.id, at: new Date().toISOString() } satisfies TextSend);
     return { n, first: !contact.get("firstTextAt") };
   });
+  if ("went" in claim) return textWent(id, person, house, claim.went, from!.toSendId);
   if ("blocked" in claim) throw new HttpsError(claim.limit ? "resource-exhausted" : "failed-precondition", claim.blocked);
-  const refund = () => db.runTransaction(async (tx) => {
-    const cur = ((await tx.get(countsRef)).data() ?? {}) as Counts;
-    if (cur.day === today && (cur.texts ?? 0) > 0) tx.set(countsRef, { ...cur, texts: (cur.texts ?? 1) - 1 });
-  });
+  // It didn't go: the day's count back, and this message's record gone, so it can be tried again.
+  // `maybe`: Twilio never answered, so it may have gone: the record stays, and a person decides.
+  const refund = async (maybe = false) => {
+    await db.runTransaction(async (tx) => {
+      const cur = ((await tx.get(countsRef)).data() ?? {}) as Counts;
+      if (cur.day === today && (cur.texts ?? 0) > 0) tx.set(countsRef, { ...cur, texts: (cur.texts ?? 1) - 1 });
+    });
+    if (sendRef && !maybe) await sendRef.delete();
+  };
 
   const text = finalText(body, orgName, claim.first);
   const bad = textProblem(text);
@@ -464,18 +485,35 @@ export async function deliverText(id: string, person: PersonDoc, house: HouseDoc
     try {
       sid = String((await twilio<{ sid: string }>(tw.creds.accountSid, keyAuth(tw.creds), "POST", "/Messages.json", { To: phone, From: tw.phone, Body: text })).sid ?? "");
     } catch (e) {
-      await refund();
+      // Twilio said no (4xx): it didn't go. No answer, or Twilio's own trouble (5xx): it may have.
+      const status = (e as TwilioError).status;
+      const answered = typeof status === "number" && status < 500;
+      await refund(!answered);
       const code = (e as TwilioError).code;
       if (code && OPTED_OUT_CODES.includes(code)) await setOptOut(id, phone, true, person.id);
       logger.warn("Text failed", { orgId: id, code, status: (e as TwilioError).status });
-      throw new HttpsError("failed-precondition", friendlyTwilio(e));
+      throw new HttpsError("failed-precondition", sendRef && !answered ? MAYBE_TEXT : friendlyTwilio(e));
     }
   }
   const now = new Date().toISOString();
+  // First, so a retry never sends it twice even if what follows fails.
+  if (sendRef) await sendRef.set(compact({ status: "sent" as const, personId: person.id, at: now, sid: sid || undefined, body: text, simulated: tw.test ? true : undefined }));
   await contactRef.set(compact({ phone, personId: person.id, firstTextAt: claim.first ? now : undefined, lastTextAt: now }), { merge: true });
-  await logRecords(null, id, { personId: person.id, houseId: house?.id, channel: "text", dir: "out", body: text, via: "sent", twilioSid: sid || undefined, simulated: tw.test, read: true, template },
+  await logRecords(null, id, { id: sendRef ? outMessageId(from!.toSendId) : undefined, personId: person.id, houseId: house?.id, channel: "text", dir: "out", body: text, via: "sent", twilioSid: sid || undefined, simulated: tw.test, read: true, template, toSendId: sendRef ? from!.toSendId : undefined },
     { kind: "text", text: `Text to ${person.name ?? "the owner"} (${by}${tw.test ? ", test mode: not delivered" : ""}): ${short(text)}` });
-  return { sent: true, body: text, first: claim.first, test: tw.test, sentToday: claim.n, limit: TEXT_DAY_LIMIT, sid };
+  return { sent: true, already: false, body: text, first: claim.first, test: tw.test, sentToday: claim.n, limit: TEXT_DAY_LIMIT, sid };
+}
+
+/** The Inbox message for a text sent from To send: one per message, so logging it again changes nothing. */
+const outMessageId = (toSendId: string) => `msg-out-${createHash("sha1").update(toSendId).digest("hex").slice(0, 24)}`;
+
+/** A text from To send that went on an earlier try: not sent again. Its Inbox message is added if that's what failed. */
+async function textWent(orgId: string, person: PersonDoc, house: HouseDoc | undefined, was: TextSend, toSendId: string) {
+  const msgRef = getFirestore().doc(`orgs/${orgId}/messages/${outMessageId(toSendId)}`);
+  if (was.body && !(await msgRef.get()).exists) {
+    await logRecords(null, orgId, { id: msgRef.id, personId: person.id, houseId: house?.id, channel: "text", dir: "out", body: was.body, via: "sent", twilioSid: was.sid, simulated: was.simulated, read: true, toSendId });
+  }
+  return { sent: true, already: true, body: was.body ?? "", sid: was.sid ?? "" };
 }
 
 /**
@@ -591,6 +629,24 @@ export const twilioVoice = onRequest({ secrets: [TWILIO_CRED_KEY], maxInstances:
   twiml(res, dialTwiml({ to: call.to, callerId: call.callerId }));
 });
 
+/**
+ * A text came in: every campaign they're in stops ("replied"), or for STOP, "unsubscribed" (the
+ * server's copy of ops-grow stopOnReply and setUnsubscribed). Only active ones change, so it's safe to repeat.
+ */
+async function stopCampaigns(orgId: string, personId: string, stop: boolean) {
+  const db = getFirestore();
+  const mine = await db.collection(`orgs/${orgId}/enrollments`).where("personId", "==", personId).get();
+  const batch = db.batch();
+  let n = 0;
+  for (const d of mine.docs) {
+    const next = enrollmentAfterText(String(d.get("status") ?? ""), stop);
+    if (!next) continue;
+    batch.update(d.ref, { status: next, nextOn: FieldValue.delete() });
+    n++;
+  }
+  if (n) await batch.commit();
+}
+
 /** The webhook on each company's Twilio number: a reply, or STOP / START / HELP. */
 export const twilioInbound = onRequest({ secrets: [TWILIO_CRED_KEY], maxInstances: 10, timeoutSeconds: 30 }, async (req, res) => {
   if (req.method !== "POST") { res.status(405).send("POST only"); return; }
@@ -648,6 +704,9 @@ export const twilioInbound = onRequest({ secrets: [TWILIO_CRED_KEY], maxInstance
           : kw === "start" ? { kind: "note", text: `${name || "They"} texted START: texts to ${prettyPhone(from)} are back on.` } : undefined);
       });
     }
+    // They wrote back, so their campaigns stop (STOP: for good), the same as when the app logs a reply.
+    // Every time, so a retried webhook finishes what a failed one started.
+    await stopCampaigns(orgId, personId, kw === "stop");
     // STOP and START: Twilio sends its own confirmation, so nothing is added here.
     twiml(res, replyTwiml(kw === "help" ? helpReply(orgName) : undefined));
   } catch (e) {

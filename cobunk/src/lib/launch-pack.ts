@@ -13,6 +13,7 @@
 
 import { LP_FILES } from "./launch-pack-data";
 import type { Snippet } from "./starter-library";
+import { placeholdersIn } from "./placeholders";
 
 export type LpKind = "email" | "text" | "script" | "document" | "guide";
 
@@ -117,14 +118,14 @@ export const LP_BRACKETS: Record<string, string> = {
 /** Swaps the [placeholders] CoBunk knows for values; the rest stay in brackets. */
 export function fillBrackets(text: string, values: Record<string, string | undefined>): string {
   return text.replace(/\[([^\[\]\n]{1,60})\]/g, (all, k: string) => {
-    const f = LP_BRACKETS[k.trim().toLowerCase()];
+    const f = LP_BRACKETS[k.trim().toLowerCase().replace(/[‘’]/g, "'")];
     return f && values[f] ? values[f]! : all;
   });
 }
 
-/** [Placeholders] still in a message, once each. */
+/** [Placeholders] still in a message, once each: [First Name], [date], [your number]. */
 export function bracketsIn(text: string): string[] {
-  return [...new Set([...text.matchAll(/\[([A-Z][^\[\]\n]{0,59})\]/g)].map((m) => m[0]))];
+  return placeholdersIn(text).filter((p) => p.startsWith("["));
 }
 
 const pieceKey = (f: LpFile, i: number) => `lp-${f.id}-${i + 1}`;

@@ -24,8 +24,10 @@ import * as logger from "firebase-functions/logger";
 import { defineString } from "firebase-functions/params";
 import { onSchedule } from "firebase-functions/scheduler";
 import { memberPush, pushToMember } from "./app-push";
-import type { AppState, Task } from "../../src/lib/types";
-import type { ToSend } from "../../src/lib/workflow-types";
+import type { AppState, Message, Task } from "../../src/lib/types";
+import type { ToSend, Workflow, WorkflowRun } from "../../src/lib/workflow-types";
+import { lastCheck, placeholderCheck } from "./send-checks";
+import { queueHold } from "../../src/lib/automation-rules";
 import { autoBlock, automationSettings, draftFlags, sentByHand, templateBlock, tickWorkflows } from "../../src/lib/workflows";
 import { sendProblem } from "../../src/lib/ops-automations";
 import { LINK_FIELD, finishAutoDoc, linkFor, prepareAutoDoc, staleReason, withLink } from "../../src/lib/auto-docs";
@@ -83,7 +85,8 @@ export async function tickOrg(orgId: string, now = new Date().toISOString()) {
   const next = tickAlerts(tickWorkflows(ready, now), now);
   const wrote = await saveState(orgId, state, next, orders);
   await clearWebInquiries(orgId, web.taken);
-  const due = next.toSend.filter((t) => t.auto && t.status === "queued" && !(t.claimedAt && Date.parse(t.claimedAt) > Date.now() - CLAIM_MS)).slice(0, PER_TICK);
+  // Held ones (a paused run or workflow) stay queued and don't take a place in this tick.
+  const due = next.toSend.filter((t) => t.auto && t.status === "queued" && !(t.claimedAt && Date.parse(t.claimedAt) > Date.now() - CLAIM_MS) && !queueHold(next, t)).slice(0, PER_TICK);
   let sent = 0;
   for (const t of due) if ((await deliver(orgId, t.id, next)) === "sent") sent++;
   let alerts = 0;
@@ -164,6 +167,14 @@ export async function deliver(orgId: string, id: string, known?: AppState, manua
   const db = getFirestore();
   const ref = db.doc(`orgs/${orgId}/toSend/${id}`);
   const now = new Date().toISOString();
+  // A paused run, workflow or every automation: it stays exactly as it is (queued, not taken) and goes once the pause ends.
+  if (!manual) {
+    const cur = (await ref.get()).data() as ToSend | undefined;
+    if (cur?.auto && cur.status === "queued") {
+      known ??= (await loadState(orgId)).state;
+      if (await held(orgId, known, cur)) return "later";
+    }
+  }
   const claimed = await db.runTransaction(async (tx) => {
     const d = (await tx.get(ref)).data() as ToSend | undefined;
     if (!d) return null;
@@ -211,6 +222,13 @@ export async function deliver(orgId: string, id: string, known?: AppState, manua
 ${t.body}`, set) });
       if (problem) return toPerson(problem);
     }
+    // The run and workflow it came from, how long it waited, and your own calls and messages since.
+    const last = lastCheck({ item: t, manual: !!manual, ...(await sourceOf(orgId, t)), contact: { messages: await messagesOf(orgId, p.id), toSend: s.toSend }, now });
+    if (!last.go) {
+      if (last.outcome === "later") return later(last.note);
+      if (last.outcome === "skip") return finish("skipped", { note: last.note });
+      return toPerson(last.note);
+    }
 
     let body = t.body;
     let subject = t.subject;
@@ -219,6 +237,9 @@ ${t.body}`, set) });
       const better = await rewrite(orgId, s, t).catch(() => null);
       if (better) { body = better.body; subject = better.subject ?? subject; }
     }
+    // Nothing left to fill in, in the words that really go.
+    const filled = placeholderCheck({ subject: t.channel === "email" ? subject : undefined, body, docId: t.docId });
+    if (!filled.go) return toPerson(filled.note, manual ? {} : { body, ...(subject ? { subject } : {}) });
 
     // A document: make it and its signing links (once), then the email carries the link.
     let plan: ReturnType<typeof finishAutoDoc> | undefined;
@@ -241,15 +262,18 @@ ${t.body}`, set) });
       body = withLink(body, link);
     }
 
+    // An earlier try may already have sent it (and only the record keeping failed): then it isn't sent again.
+    let already = false;
     if (t.channel === "email") {
       if (!p.email) return toPerson(`${p.name} has no email address.`, { body });
       const key = `auto-${createHash("sha1").update(`${orgId}/${t.id}`).digest("hex")}`;
-      await sendAutomatic(orgId, { key, to: p.email, subject: subject || `A note from ${s.org.name}`, text: body, threadId: t.threadId, by });
+      already = (await sendAutomatic(orgId, { key, to: p.email, subject: subject || `A note from ${s.org.name}`, text: body, threadId: t.threadId, by, retry: !!manual })).already;
     } else {
       const house = s.houses.find((h) => h.id === t.houseId);
       const person: PersonDoc = { id: p.id, name: p.name, phone: p.phone, email: p.email, unsubscribed: p.unsubscribed, textOptOut: p.textOptOut, roles: p.roles, mailingAddress: p.mailingAddress };
-      await deliverText(orgId, person, house as unknown as HouseDoc | undefined, body, manual ? manual.by : t.replyTo ? "an AI answer" : "sent by an automation");
+      already = !!(await deliverText(orgId, person, house as unknown as HouseDoc | undefined, body, manual ? manual.by : t.replyTo ? "an AI answer" : "sent by an automation", undefined, { toSendId: t.id, retry: !!manual })).already;
     }
+    if (already) return finish("sent", { note: "It had already gone on an earlier try, so it wasn't sent again." });
     // The same news on the member's phone, if they use the member app (app-push.ts).
     await pushToMember(orgId, p.id, memberPush(s.org.name, { subject, text: body, template: t.template }));
     return finish("sent", { body, ...(subject ? { subject } : {}), note: manual ? `Sent by ${manual.by}.` : t.replyTo ? "The AI answered a routine question." : "Sent by the automation." });
@@ -260,6 +284,29 @@ ${t.body}`, set) });
     logger.warn("Automatic send failed", { orgId, id, error: String(e) });
     return finish("failed", { note: msg });
   }
+}
+
+/** Why a queued message waits (automation-rules queueHold), with its run and workflow read fresh. */
+async function held(orgId: string, s: AppState, t: ToSend): Promise<string | null> {
+  const { run, workflow } = await sourceOf(orgId, t);
+  const fresh = <T extends { id: string }>(list: T[], x: T | undefined) => (x ? [...list.filter((y) => y.id !== x.id), x] : list);
+  return queueHold({ settings: s.settings, workflowRuns: fresh(s.workflowRuns, run && { ...run, id: t.runId! }), workflows: fresh(s.workflows, workflow && { ...workflow, id: t.workflowId! }) }, t);
+}
+
+/** The run and the workflow a message came from, read as it goes (a person may have paused one a moment ago). */
+async function sourceOf(orgId: string, t: ToSend): Promise<{ run?: WorkflowRun; workflow?: Workflow }> {
+  const db = getFirestore();
+  const [run, workflow] = await Promise.all([
+    okId(t.runId) ? db.doc(`orgs/${orgId}/workflowRuns/${t.runId}`).get() : null,
+    okId(t.workflowId) ? db.doc(`orgs/${orgId}/workflows/${t.workflowId}`).get() : null,
+  ]);
+  return { run: run?.data() as WorkflowRun | undefined, workflow: workflow?.data() as Workflow | undefined };
+}
+
+/** Their messages, for "you contacted them yourself": just theirs, not the whole company's. */
+async function messagesOf(orgId: string, personId: string): Promise<Message[]> {
+  const snap = await getFirestore().collection(`orgs/${orgId}/messages`).where("personId", "==", personId).get();
+  return snap.docs.map((d) => d.data() as Message).filter((m) => typeof m.at === "string" && typeof m.body === "string");
 }
 
 /** The step's words, rewritten by the AI in the company's voice. Null when it can't, or what it wrote doesn't pass the checks. */

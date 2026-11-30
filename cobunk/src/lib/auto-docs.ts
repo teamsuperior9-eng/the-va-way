@@ -19,6 +19,7 @@ import { addSource } from "./ops-docs";
 import { docSettings, planSend, prefill, recipientProblem, rolesOf, sendBody, sendPages, signedText, type PlannedSend, type Recipient, type SendContext } from "./esign";
 import { signingLink, type SignRequest } from "./signing";
 import { dayString } from "./ops";
+import { queueHold } from "./automation-rules";
 import { applyLink } from "./member-application";
 import { sendFlags, templateText, templateVersion } from "./doc-flow";
 
@@ -151,7 +152,8 @@ export function staleReason(s: AppState, t: ToSend): string | null {
  * and documents are added as sent, with their signing requests to save in this browser.
  */
 export function sampleAutoSend(s: AppState, now: string, origin: string): { state: AppState; requests: SignRequest[] } {
-  const queued = s.toSend.filter((t) => t.auto && t.status === "queued");
+  // A paused run, workflow or every automation: it waits, queued (automation-rules.ts).
+  const queued = s.toSend.filter((t) => t.auto && t.status === "queued" && !queueHold(s, t));
   const requests: SignRequest[] = [];
   if (!queued.length) return { state: s, requests };
   let state = s;

@@ -7,6 +7,7 @@ import { monthOf, monthSummary } from "./money";
 import { leaseDeal } from "./deal-math";
 import { marketPrice, marketRoomsOf } from "./market";
 import { readListingText } from "../../functions/src/listing-read";
+import { placeholderProblem } from "./placeholders";
 
 // ---------- campaigns ----------
 
@@ -28,6 +29,8 @@ export function audiencePeople(s: AppState, a: Audience) {
 export function blockedFor(p: Person, kind: CampaignStep["kind"]): string | null {
   if (kind === "task") return null;
   if (p.unsubscribed) return "Unsubscribed";
+  if (kind === "text" && p.textOptOut) return "Texted STOP";
+  if (p.autoMode === "off") return "Automations are off for them";
   if (kind === "email" && !p.email) return "No email";
   if (kind === "text" && !p.textOk) return "No text consent";
   if (kind === "text" && !p.phone) return "No phone";
@@ -75,7 +78,12 @@ export function dueSends(s: AppState, today: string): DueSend[] {
     const p = s.people.find((x) => x.id === e.personId);
     const step = c?.steps[e.step];
     if (!c || c.status !== "running" || !p || !step) continue;
-    out.push({ e, c, step, p, subject: step.subject ? render(s, step.subject, p) : undefined, body: render(s, step.body, p) + (step.kind === "email" ? emailFooter(s) : ""), blocked: blockedFor(p, step.kind) });
+    const subject = step.subject ? render(s, step.subject, p) : undefined;
+    const body = render(s, step.body, p);
+    // Anything left to fill in ({first name} with no name, [date]) waits for a person to fix the step.
+    const both = `${subject ?? ""}\n${body}`;
+    const left = placeholderProblem(both) ?? (/\{[a-z ]+\}/i.test(both) ? "Fill in the {placeholders} in this step first." : null);
+    out.push({ e, c, step, p, subject, body: body + (step.kind === "email" ? emailFooter(s) : ""), blocked: blockedFor(p, step.kind) ?? left });
   }
   return out.sort((a, b) => (a.e.nextOn ?? "").localeCompare(b.e.nextOn ?? "") || a.p.name.localeCompare(b.p.name));
 }

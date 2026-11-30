@@ -19,6 +19,7 @@ import {
   type ComposeMode, type EmailMessageDoc, type EmailThreadDoc, type MailboxDoc, type MailStatusDoc,
 } from "./mail-model";
 import { TWILIO_CRED_KEY, clientFor, compact, loadAccount, member, mustBeWritable, resendFail, statusRef } from "./mail-server";
+import { EMAIL_ATTEMPTS, MAYBE_EMAIL, attemptKey, emailAttempt } from "./send-checks";
 
 type Rec = Record<string, unknown>;
 const okRequest = (x: unknown): x is string => typeof x === "string" && /^[A-Za-z0-9-]{8,64}$/.test(x);
@@ -129,10 +130,35 @@ async function sendOne(s: Send): Promise<{ id: string; threadId: string; status:
 
 /**
  * An email an automation sends from the company's default mailbox: a new conversation, or a reply
- * in `threadId`. `key` makes a retry send once. Throws an HttpsError with the reason when it can't go.
+ * in `threadId`. `key` makes it send once: each try has its own record and Resend key (key, key-2…),
+ * so a try after a failed one sends the words as they are now, and one that went is never sent again.
+ * `already`: it had gone on an earlier try. Throws an HttpsError with the reason when it can't go.
+ * `retry`: a person pressed Send after being told an earlier try may have gone; it goes again.
  */
-export function sendAutomatic(orgId: string, e: { key: string; to: string; subject: string; text: string; threadId?: string; by: string }) {
-  return sendOne({ system: e.by, orgId, uid: undefined, mode: e.threadId ? "reply" : "new", threadId: e.threadId, requestId: e.key, text: e.text, subject: e.subject, to: [e.to] });
+export async function sendAutomatic(orgId: string, e: { key: string; to: string; subject: string; text: string; threadId?: string; by: string; retry?: boolean }): Promise<{ already: boolean; emailId?: string }> {
+  const db = getFirestore();
+  for (let n = 1; n <= EMAIL_ATTEMPTS; n++) {
+    const requestId = attemptKey(e.key, n);
+    const ref = db.doc(`orgs/${orgId}/emailMessages/out-${requestId}`);
+    const rec = (await ref.get()).data() as (EmailMessageDoc & { retried?: boolean }) | undefined;
+    const was = emailAttempt(rec);
+    if (was === "next") continue;
+    if (was === "went") return { already: true, emailId: rec?.emailId };
+    if (was === "unknown") {
+      if (!e.retry) throw new HttpsError("failed-precondition", MAYBE_EMAIL);
+      await ref.update({ retried: true });
+      continue;
+    }
+    const out = await sendOne({ system: e.by, orgId, uid: undefined, mode: e.threadId ? "reply" : "new", threadId: e.threadId, requestId, text: e.text, subject: e.subject, to: [e.to] });
+    // Another server made this try's record first: it's that one's send.
+    if (!out.emailId) {
+      const now = emailAttempt((await ref.get()).data() as EmailMessageDoc | undefined);
+      if (now === "went") return { already: true };
+      throw new HttpsError("failed-precondition", now === "next" ? "It didn't send." : MAYBE_EMAIL);
+    }
+    return { already: false, emailId: out.emailId };
+  }
+  throw new HttpsError("failed-precondition", "This email failed too many times. Check Settings → Integrations → Email, then send it yourself.");
 }
 
 /** A new email, a reply, a reply to everyone, or a forward. */
