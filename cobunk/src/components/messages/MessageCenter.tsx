@@ -14,7 +14,7 @@ import { CHANNEL_LABEL, GROUP_LABEL, houseFor, suggestedReplies, type InboxGroup
 import type { AutoMode, Channel, Person } from "@/lib/types";
 import type { ToSend } from "@/lib/workflow-types";
 import { HouseLink, PersonLink, ROLE_LABEL, TextField, useToast } from "@/components/ui";
-import { MailChip, MailNote } from "@/components/Email";
+import { FromLine, MailChip, useFrom } from "@/components/Email";
 import { useMail } from "@/lib/mail";
 import { useOutreach, useTwilio } from "@/lib/contact";
 import { useAccount } from "@/lib/cloud/auth";
@@ -242,6 +242,7 @@ function AutoBubble({ t, onDone }: { t: ToSend; onDone: (m: string) => void }) {
 function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone: (m: string) => void }) {
   const { state, act, mode: storeMode } = useStore();
   const mail = useMail();
+  const from = useFrom();
   const api = useOutreach();
   const tw = useTwilio();
   const acc = useAccount();
@@ -294,9 +295,11 @@ function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone:
   const sendEmail = async () => {
     setBusy(true); setError(null);
     try {
-      await mail.email(p, subject, body, { houseId, ...(tpl ? { template: tpl } : {}) });
+      const about = { houseId, ...(tpl ? { template: tpl } : {}) };
+      if (from.live) await from.email(p, subject, body, about);
+      else await mail.email(p, subject, body, about);
       done("email"); reset();
-      onDone(mail.mode === "local" ? `Shown as sent to ${p.name}. Sample mode doesn't really send email.` : `Sending to ${p.email}…`);
+      onDone(from.live ? `Sending to ${p.email} from ${from.box!.address}…` : mail.mode === "local" ? `Shown as sent to ${p.name}. Sample mode doesn't really send email.` : `Sending to ${p.email}…`);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
@@ -377,10 +380,10 @@ function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone:
           </label>
           {aiNote ? <p className="mc-why">✦ {aiNote}</p> : null}
           {missing.length ? <p className="text-[12.5px] font-semibold text-[#9a5b00]">Fill in {missing.join(", ")} before you send.</p> : null}
-          {mode === "text" ? <p className="faint text-[12.5px]">{body.length} characters{body.length > 160 ? ` · ${Math.ceil(body.length / 153)} texts` : ""}. Texts go 8 AM to 9 PM their time, and never to someone who texted STOP.</p> : <MailNote />}
+          {mode === "text" ? <p className="faint text-[12.5px]">{body.length} characters{body.length > 160 ? ` · ${Math.ceil(body.length / 153)} texts` : ""}. Texts go 8 AM to 9 PM their time, and never to someone who texted STOP.</p> : <FromLine f={from} id={`mc-${p.id}`} />}
           {error ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{error}</p> : null}
           <div className="flex flex-wrap gap-2">
-            {mode === "email" ? <button className="btn pri" disabled={cantSend || !subject.trim() || !mail.can("message")} title={subject.trim() ? undefined : "Add a subject"} onClick={sendEmail}>{busy ? "Sending…" : "Send email"}</button> : null}
+            {mode === "email" ? <button className="btn pri" disabled={cantSend || !subject.trim() || (!from.live && !mail.can("message"))} title={subject.trim() ? undefined : "Add a subject"} onClick={sendEmail}>{busy ? "Sending…" : "Send email"}</button> : null}
             {mode === "text" && twilioOn ? <button className="btn pri" disabled={cantSend} onClick={sendText}>{busy ? "Sending…" : "Send text"}</button> : null}
             <button className={`btn ${mode === "text" && !twilioOn ? "pri" : ""}`} disabled={!body.trim() || stopNow || repeat} onClick={copy}>{mode === "email" ? "Copy instead" : twilioOn ? "Copy, I'll text from my phone" : "Copy & log as sent"}</button>
           </div>

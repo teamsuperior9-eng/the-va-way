@@ -3,8 +3,9 @@
 // Settings → Integrations → Email (Resend): the company sends from its own domain through its own
 // Resend account. The simple setup is one form: the domain, the address, and a Full access key.
 // CoBunk then does the rest (mail-account.ts, autoSetup) and shows only the DNS records left to
-// add, with where to add them and a Check again button. Everything else (the checklist, domains,
-// receiving, the webhook, mailboxes) stays under Advanced.
+// add, with where to add them and a Check again button. Once ready, it shows what's connected
+// (sending, replies, the webhook) and every sending address, with a way to add another.
+// The by-hand controls (the checklist, domains, receiving routes) stay under Advanced.
 // CoBunk never changes DNS and never makes API keys in the company's account.
 
 import { useState } from "react";
@@ -12,7 +13,7 @@ import { useResend } from "@/lib/resend-store";
 import { useStore } from "@/lib/store";
 import { profileOf } from "@/lib/company-profile";
 import {
-  checklist, cleanDomain, isRootDomain, okLocalPart, receivingRecords, registrableDomain, sendingRecords, setupRecords, setupStage, verified,
+  checklist, cleanDomain, isRootDomain, okLocalPart, ownDomains, receivingRecords, registrableDomain, sendingRecords, setupRecords, setupStage, verified,
   type DnsRecord, type MailboxDoc, type MailDomain, type MailStatusDoc, type SetupRecord,
 } from "../../functions/src/mail-model";
 
@@ -235,6 +236,7 @@ function EmailSetup({ r, owner, st }: { r: R; owner: boolean; st: MailStatusDoc 
           <p className="muted text-[13px]">{receivingLine}</p>
         </div>
       )}
+      {stage === "ready" ? <Connected r={r} owner={owner} st={s} home={setup.domain} /> : null}
       {s.problem && stage !== "ready" ? <p className="text-[13px] text-[#9a5b00]">{s.problem}</p> : null}
       {noteEl}
       {recs.length ? (
@@ -243,6 +245,77 @@ function EmailSetup({ r, owner, st }: { r: R; owner: boolean; st: MailStatusDoc 
           : <SetupRecords list={recs} />
       ) : null}
       {owner ? <button type="button" className="btn sm ghost self-start" onClick={() => { setForm((f) => ({ ...f, domain: setup.domain, local: setup.address.split("@")[0], name: setup.name })); setChanging(true); }}>Change domain or address</button> : null}
+    </div>
+  );
+}
+
+/** Once email is ready: what's connected (sending, receiving, the webhook) and every address the
+ *  team sends from, with a way to add another. The same saveMailbox and setup calls as Advanced. */
+function Connected({ r, owner, st, home }: { r: R; owner: boolean; st: MailStatusDoc; home: string }) {
+  const own = ownDomains(r.boxes, st.setup);
+  const domains = st.domains.filter((d) => own.includes(d.name) && d.sending === "enabled" && verified(d.status)).map((d) => d.name);
+  const [add, setAdd] = useState({ open: false, local: "", domain: domains.includes(home) ? home : domains[0] ?? home, name: "" });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const run: Run = async (id, fn) => {
+    setBusy(id);
+    setNote(null);
+    try { const msg = await fn(); if (msg) setNote({ text: msg }); } catch (e) { setNote({ text: (e as Error).message, bad: true }); } finally { setBusy(null); }
+  };
+  const hook = st.webhook?.state;
+  const recv = st.domains.some((d) => own.includes(d.name) && d.receiving === "enabled" && verified(d.status)) || r.boxes.some((b) => b.kind === "receiving" && b.verifiedAt);
+  const tiles = [
+    { label: "Sending", on: domains.length > 0, text: domains.length ? `From ${domains.join(", ")}` : "No verified domain sends yet" },
+    { label: "Replies in", on: recv, text: recv ? "Land in Inbox → Email" : "Go to your usual inbox" },
+    { label: "Webhook", on: hook === "on", text: hook === "on" ? "Resend tells CoBunk about every email in, and whether each one was delivered" : hook === "off" ? "In Resend, but turned off or missing events" : "Not set up yet" },
+  ];
+  const ids = r.boxes.filter((b) => b.kind === "identity");
+  const local = add.local.trim().toLowerCase();
+  const problem = !local ? null : !okLocalPart(local) ? "The part before @ can have letters, numbers, dots and dashes." : ids.some((b) => b.address === `${local}@${add.domain}`) ? "That address is already here." : null;
+  return (
+    <div className="flex flex-col gap-3">
+      <ul className="grid gap-2 sm:grid-cols-3" aria-label="What's connected">
+        {tiles.map((t) => (
+          <li key={t.label} className={`flex items-start gap-2 rounded-[12px] border p-2.5 text-[13px] ${t.on ? "border-[#bfe3d2] bg-[#f6fcf9]" : "border-[#f1d9a8] bg-[#fffaf0]"}`}>
+            <span aria-hidden className={`mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded-full text-[11px] font-bold text-white ${t.on ? "bg-[#0b7a55]" : "bg-[#b7791f]"}`}>{t.on ? "✓" : "!"}</span>
+            <span className="min-w-0"><b>{t.label}</b><span className="sr-only">{t.on ? " (on)" : " (needs a look)"}</span><span className="muted block [overflow-wrap:anywhere]">{t.text}</span></span>
+          </li>
+        ))}
+      </ul>
+      {owner && hook !== "on" ? <button type="button" className="btn pri sm self-start" disabled={!!busy} onClick={() => run("webhook", async () => { await r.setup({ action: "webhook" }); return "Done: CoBunk's webhook is in your Resend account."; })}>{busy === "webhook" ? "Setting it up…" : "Set up the webhook for me"}</button> : null}
+
+      <div className="flex flex-col gap-2 rounded-[12px] border border-[var(--line)] p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <b className="mr-auto text-[14px]">Addresses your team sends from ({ids.length})</b>
+          {owner && domains.length && !add.open ? <button type="button" className="btn sm" onClick={() => setAdd({ ...add, open: true })}>+ Add another address</button> : null}
+        </div>
+        <ul className="flex flex-col gap-1.5">
+          {ids.map((b) => <MailboxRow key={b.id} b={b} owner={owner} busy={busy} run={run} save={r.saveMailbox} />)}
+        </ul>
+        {add.open ? (
+          <form className="flex flex-col gap-2 rounded-[10px] bg-[#f6f8f7] p-2.5" onSubmit={(e) => { e.preventDefault(); run("add", async () => { const out = await r.saveMailbox({ action: "add", kind: "identity", address: `${local}@${add.domain}`, name: add.name.trim() }); setAdd({ ...add, open: false, local: "", name: "" }); return out.warning ?? `Added ${local}@${add.domain}. Anyone on your team can pick it when they send.`; }); }}>
+            <div className="grid gap-2 md:grid-cols-2">
+              <label className="field">Address
+                <span className="flex items-center gap-1">
+                  <input className="input min-w-0 flex-1" autoComplete="off" spellCheck={false} placeholder="team" value={add.local} onChange={(e) => setAdd({ ...add, local: e.target.value })} />
+                  {domains.length > 1 ? (
+                    <select className="input w-auto" aria-label="Domain" value={add.domain} onChange={(e) => setAdd({ ...add, domain: e.target.value })}>{domains.map((d) => <option key={d} value={d}>@{d}</option>)}</select>
+                  ) : <span className="muted text-[13.5px] font-normal">@{add.domain}</span>}
+                </span>
+              </label>
+              <label className="field">Name people see
+                <input className="input" placeholder="A person's name or your company's" value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} />
+              </label>
+            </div>
+            {problem ? <p className="text-[13px] text-[#9a5b00]">{problem}</p> : null}
+            <div className="flex flex-wrap gap-2">
+              <button className="btn pri sm" disabled={!!busy || !local || !!problem || !add.name.trim()}>{busy === "add" ? "Adding…" : "Add address"}</button>
+              <button type="button" className="btn sm ghost" onClick={() => setAdd({ ...add, open: false })}>Cancel</button>
+            </div>
+          </form>
+        ) : null}
+      </div>
+      {note ? <p role={note.bad ? "alert" : "status"} className={`text-[13.5px] font-semibold ${note.bad ? "text-[#b42318]" : "text-[#0b7a55]"}`}>{note.text}</p> : null}
     </div>
   );
 }
@@ -286,7 +359,10 @@ function AdvancedEmail({ r, owner }: { r: R; owner: boolean }) {
     }
   };
 
-  const st = r.status;
+  // Only the company's own domains: a Resend account can hold other businesses' domains too.
+  const own = r.status ? ownDomains(r.boxes, r.status.setup) : [];
+  const st = r.status && own.length ? { ...r.status, domains: r.status.domains.filter((d) => own.includes(d.name)) } : r.status;
+  const others = (r.status?.domains.length ?? 0) - (st?.domains.length ?? 0);
   const connected = !!st?.connected;
   const steps = checklist(st ?? null, r.boxes);
 
@@ -334,6 +410,7 @@ function AdvancedEmail({ r, owner }: { r: R; owner: boolean }) {
             </div>
             <p className="muted text-[13px]">Add your domain in Resend → <a className="underline" href={DOCS.domains} target="_blank" rel="noreferrer">Domains</a>, then add the records below at your DNS provider. CoBunk never changes your DNS.</p>
             {!st?.domains.length ? <p className="faint text-[13px]">No domains in this Resend account yet.</p> : null}
+            {others > 0 ? <p className="faint text-[12.5px]">Your Resend account has {others === 1 ? "1 other domain" : `${others} other domains`} too. CoBunk doesn&apos;t show, send from or receive for {others === 1 ? "it" : "them"}.</p> : null}
             {st?.domains.map((d) => <DomainBox key={d.id} d={d} owner={owner} busy={busy} sub={sub[d.id] ?? ""} setSub={(v) => setSub({ ...sub, [d.id]: v })} run={run} setup={r.setup} />)}
             <div className="rounded-[10px] bg-[#f6f8f7] p-2.5 text-[13px]">
               <b>No new domain needed:</b> your Resend account already receives at <code>anything@&lt;id&gt;.resend.app</code>. Find it in Resend → Emails → Receiving → ⋯ → Receiving address (<a className="underline" href={DOCS.resendApp} target="_blank" rel="noreferrer">how</a>), then add it under Mailboxes as a receiving address. If your plan is at its domain limit, use this.

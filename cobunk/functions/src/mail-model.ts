@@ -462,6 +462,22 @@ export function tagged(address: string, threadId: string): string {
   return `${address.slice(0, at).split("+")[0]}+t_${threadId}${address.slice(at)}`;
 }
 
+/**
+ * The domains a company's email is on: its sending and receiving addresses, and the domain (and
+ * receiving subdomain) its setup chose. A Resend account can hold other businesses' domains too;
+ * those are not the company's, so CoBunk neither shows nor receives for them.
+ */
+export function ownDomains(boxes: MailboxDoc[], setup?: Pick<MailSetup, "domain" | "receivingDomain"> | null): string[] {
+  const all = [...boxes.map((b) => b.domain), setup?.domain, setup?.receivingDomain];
+  return [...new Set(all.map((d) => String(d ?? "").trim().toLowerCase()).filter(Boolean))];
+}
+
+/** Whether a received email is for this company: one of its recipients is on one of the company's domains. */
+export function forCompany(recipients: unknown[], domains: string[]): boolean {
+  if (!domains.length) return true; // nothing set up yet to tell by: as before
+  return recipients.map(baseAddress).some((a) => domains.includes(a.slice(a.lastIndexOf("@") + 1)));
+}
+
 /** The mailbox an email was sent to: the exact address first, then a receiving route's domain (resend.app takes any name). */
 export function findMailbox(boxes: MailboxDoc[], recipients: unknown[]): MailboxDoc | null {
   const bases = recipients.map(baseAddress).filter(Boolean);

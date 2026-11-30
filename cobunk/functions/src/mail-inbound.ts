@@ -15,10 +15,10 @@ import * as logger from "firebase-functions/logger";
 import { onSchedule } from "firebase-functions/scheduler";
 import { attachmentNames, gmailConfirmation, htmlToText, inboundId, okEmailId, tidy, toInboundDoc, type ReceivedEmail } from "./inbound";
 import {
-  MAIL_LIMITS, baseAddress, findMailbox, header, messageIdsIn, nextStatus, normalizeMessageId, retryDelay, snippetOf, suspicious, threadTokenOf, verifyTokenIn,
+  MAIL_LIMITS, baseAddress, findMailbox, forCompany, header, ownDomains, type MailStatusDoc, messageIdsIn, nextStatus, normalizeMessageId, retryDelay, snippetOf, suspicious, threadTokenOf, verifyTokenIn,
   type EmailMessageDoc, type EmailThreadDoc, type MailboxDoc, type MailFolder,
 } from "./mail-model";
-import { TWILIO_CRED_KEY, clientFor, compact, emulated, loadAccount, okId } from "./mail-server";
+import { TWILIO_CRED_KEY, clientFor, compact, emulated, loadAccount, okId, statusRef } from "./mail-server";
 import type { ResendReceived } from "./resend-api";
 import { verifySvix } from "./svix";
 import { withAlert } from "./zillow-alert";
@@ -164,6 +164,9 @@ async function received(orgId: string, d: Rec, key: string): Promise<string> {
   const spam = suspicious(full.authentication);
   const boxesSnap = await db.collection(`orgs/${orgId}/mailboxes`).get();
   const boxes = boxesSnap.docs.map((x) => x.data() as MailboxDoc);
+  // A shared Resend account receives for other businesses' domains too: only this company's is kept.
+  const setup = ((await statusRef(orgId).get()).data() as MailStatusDoc | undefined)?.setup;
+  if (!forCompany(recipients, ownDomains(boxes, setup))) return "ignored";
 
   // A receiving test: its code marks the route verified. It isn't kept as an email.
   const token = verifyTokenIn(subject, rawText);

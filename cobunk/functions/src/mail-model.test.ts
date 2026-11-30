@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  WEBHOOK_EVENTS, baseAddress, checklist, findMailbox, friendlyResend, isRootDomain, messageIdsIn, nextStatus, normalizeMessageId, okResendKey, okSigningSecret,
+  WEBHOOK_EVENTS, baseAddress, checklist, findMailbox, forCompany, ownDomains, friendlyResend, isRootDomain, messageIdsIn, nextStatus, normalizeMessageId, okResendKey, okSigningSecret,
   receivingName, receivingRecords, replyHeaders, replySubject, replyToFor, retryDelay, sendingRecords, suspicious, tagged, threadTokenOf, toDomain, verifyTokenIn,
   webhookEndpoint, webhookPlan, composeProblem, forwardSubject, newThreadId, quoteOf, replyRecipients, splitAddresses, type MailboxDoc,
   cleanDomain, dnsHostOf, hostIn, okLocalPart, receivingChoice, registrableDomain, resendMx, setupDomains, setupRecords, setupStage,
@@ -71,6 +71,19 @@ describe("the checklist", () => {
     const steps = checklist(status, [box({}), route]);
     expect(steps.map((s) => [s.id, s.done])).toEqual([["key", true], ["domain", true], ["dns", true], ["sending", true], ["receiving", true], ["webhook", true], ["mailboxes", true]]);
     expect(checklist(status, [box({})]).find((s) => s.id === "receiving")?.done).toBe(false);
+  });
+});
+
+describe("a Resend account shared with other businesses", () => {
+  it("keeps only email for the company's own domains", () => {
+    const boxes = [box({ address: "marvel@fortwell.test", domain: "fortwell.test" }), box({ id: "mb-2", kind: "receiving", address: "replies@abc.resend.app", domain: "abc.resend.app" })];
+    const own = ownDomains(boxes, { domain: "Fortwell.test", receivingDomain: "mail.fortwell.test" });
+    expect(own).toEqual(["fortwell.test", "abc.resend.app", "mail.fortwell.test"]);
+    expect(forCompany(["Marvel <marvel+t_t-1@fortwell.test>"], own)).toBe(true);
+    expect(forCompany(["x@abc.resend.app"], own)).toBe(true);
+    expect(forCompany(["sales@otherbusiness.test", "info@crm.test"], own)).toBe(false);
+    expect(forCompany(["a@sub.otherbusiness.test"], own)).toBe(false);
+    expect(forCompany(["anyone@x.test"], [])).toBe(true);
   });
 });
 

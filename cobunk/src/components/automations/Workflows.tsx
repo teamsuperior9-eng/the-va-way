@@ -47,7 +47,7 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
       return r.state;
     });
     const name = BUILT_INS.find((b) => b.key === key)?.name ?? "It";
-    toast.show(problems.length ? `Couldn't turn it on: ${problems[0]}` : on ? `${name} is on. Only what happens from now on starts it, and every message waits in To send.` : `${name} is off. People part-way through stay where they are.`);
+    toast.show(problems.length ? `Couldn't turn it on: ${problems[0]}` : on ? `${name} is on. Only what happens from now on starts it. Emails to anyone already working with you go by themselves; anything for someone new waits in To send.` : `${name} is off. Anyone part-way through stays where they are.`);
   };
 
   const create = (key: string | null) => {
