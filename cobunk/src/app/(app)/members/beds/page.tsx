@@ -21,12 +21,10 @@ import { Icon } from "@/components/Icon";
 import { EndMembership } from "@/components/EndMembership";
 import { fmtDate, money, useToast } from "@/components/ui";
 
-type Filter = "all" | "direct" | "padsplit";
 const ini = (n: string) => n.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
 export default function MembersBeds() {
   const { state } = useStore();
-  const [filter, setFilter] = useState<Filter>("all");
   const [sel, setSel] = useState<{ houseId: string; bedId: string } | null>(null);
   const panel = useRef<HTMLElement>(null);
   const now = useMemo(() => new Date().toISOString(), []);
@@ -41,7 +39,7 @@ export default function MembersBeds() {
     setSel({ houseId, bedId });
     if (window.matchMedia("(max-width: 1279px)").matches) requestAnimationFrame(() => panel.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }));
   };
-  const houses = [...new Map(beds.map((b) => [b.house.id, b.house])).values()].filter((h) => filter === "all" || (h.channel ?? "direct") === filter);
+  const houses = [...new Map(beds.map((b) => [b.house.id, b.house])).values()];
   const picked = sel ? findBed(beds, sel.houseId, sel.bedId) : undefined;
 
   return (
@@ -64,11 +62,6 @@ export default function MembersBeds() {
       <MovingIn rows={rows} />
 
       <h2 className="-mb-2 text-[20px]">Every bed</h2>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Which houses">
-        {(["all", "direct", "padsplit"] as Filter[]).map((f) => (
-          <button key={f} className={`btn sm ${filter === f ? "pri" : ""}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All houses" : f === "direct" ? "Direct" : "PadSplit"}</button>
-        ))}
-      </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-5">
@@ -97,7 +90,7 @@ function HouseCard({ h, beds, sel, onPick, waiting }: { h: House; beds: BedRow[]
     <section className="card flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <Link href={`/houses/${h.id}`} className="h text-[19px] no-underline hover:underline">{h.address}</Link>
-        <span className="muted text-[13px]">{deal?.mode === "buy" ? "Owned" : "Leased"} · {h.channel === "padsplit" ? "PadSplit" : "Direct"}</span>
+        <span className="muted text-[13px]">{deal?.mode === "buy" ? "Owned" : "Leased"}</span>
         {h.status === "launching" ? <Link className="chip y no-underline" href={launch ? `/launch/${launch.id}` : "/launch"}>Launching · opens {fmtDate(launch?.fields.openDate)}</Link> : null}
         <span className="ml-auto text-[13px] font-bold">{filled} / {beds.length} beds</span>
       </div>
@@ -124,7 +117,7 @@ function HouseCard({ h, beds, sel, onPick, waiting }: { h: House; beds: BedRow[]
 
 function BedTile({ b, on, onClick, waiting }: { b: BedRow; on: boolean; onClick: () => void; waiting: number }) {
   const ring = on ? "ring-2 ring-[var(--acc)] ring-offset-2" : "";
-  const who = b.house.channel === "padsplit" && b.bed.memberId ? "Via PadSplit" : b.person?.name ?? "";
+  const who = b.person?.name ?? "";
   const base = `flex items-center gap-2 rounded-[11px] p-2 text-left ${ring}`;
   const label = `${b.room.name} bed ${b.bed.label}: ${BED_STATE[b.state].label}${who ? `, ${who}` : ""}`;
   if (b.state === "filled" || b.state === "leaving") {
@@ -177,7 +170,6 @@ function BedPanel({ b, onClose }: { b: BedRow; onClose: () => void }) {
   const now = useMemo(() => new Date().toISOString(), []);
   const today = dayString(new Date());
   const { house: h, bed } = b;
-  const padsplit = h.channel === "padsplit";
   const launch = state.launches.find((l) => l.houseId === h.id);
   const free = opensOn(b, today) ?? (b.state === "setup" ? launch?.fields.openDate || today : undefined);
   const ranked = free ? nextForBed(state, now, free).slice(0, 6) : [];
@@ -195,7 +187,7 @@ function BedPanel({ b, onClose }: { b: BedRow; onClose: () => void }) {
         <button className="btn sm ghost !px-2" onClick={onClose} aria-label="Close bed details"><Icon name="close" size={16} /></button>
       </div>
 
-      {b.person && !padsplit ? (
+      {b.person ? (
         <Link href={`/members/${b.person.id}`} className="flex items-center gap-3 rounded-[14px] border border-[var(--line)] p-3 no-underline hover:border-[var(--acc)]">
           <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[var(--gold)] text-[12px] font-extrabold text-[#4a3300]">{ini(b.person.name)}</span>
           <span className="min-w-0 flex-1">
@@ -205,13 +197,12 @@ function BedPanel({ b, onClose }: { b: BedRow; onClose: () => void }) {
           {stage ? <span className={`chip ${stage.tone}`}>{stage.status}</span> : null}
         </Link>
       ) : null}
-      {padsplit && bed.memberId ? <p className="text-[14px] font-semibold">Booked through PadSplit</p> : null}
 
       {b.late ? (
         <Link className="flex items-center justify-between rounded-[12px] bg-[#fdecea] px-3 py-2 text-[13.5px] font-semibold text-[#b42318] no-underline" href="/money">Rent is late (from Rent &amp; bills) <span aria-hidden>→</span></Link>
       ) : null}
 
-      {(b.state === "filled" || b.state === "leaving") && b.person && !padsplit ? <EndMembership p={b.person} /> : null}
+      {(b.state === "filled" || b.state === "leaving") && b.person ? <EndMembership p={b.person} /> : null}
 
       {b.state === "turnover" ? (
         <div className="flex flex-col gap-2">

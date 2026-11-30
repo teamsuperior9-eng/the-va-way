@@ -41,7 +41,6 @@ export function Research({ h }: { h: House }) {
       <p className="muted text-[13px]">
         Search &ldquo;room for rent&rdquo; on Facebook Marketplace in your area and write down every price. Price with the nicer rooms: never undercut.
         {" "}<a className="font-semibold text-[var(--acc-ink)]" href={`https://www.facebook.com/marketplace/search/?query=${city}`} target="_blank" rel="noreferrer">Search Marketplace</a>
-        {" · "}<a className="font-semibold text-[var(--acc-ink)]" href="https://www.padsplit.com/" target="_blank" rel="noreferrer">PadSplit weekly prices</a>
       </p>
 
       {st ? (

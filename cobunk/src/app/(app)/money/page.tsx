@@ -14,7 +14,7 @@ import { CleaningFees } from "@/components/cleaning/CleaningFees";
 type View = "rent" | "bills" | "profit" | "deposits";
 type Filter = "all" | "late" | "unpaid";
 
-const PAYER_LABEL = { member: "Member", agency: "Agency", payee: "Payee for member", padsplit: "PadSplit" } as const;
+const PAYER_LABEL = { member: "Member", agency: "Agency", payee: "Payee for member" } as const;
 
 export default function MoneyPage() {
   const { state, act } = useStore();
@@ -125,7 +125,7 @@ function statusChip(r: RentRow) {
 
 function RentLine({ r, fee, onPay, onRemind, onWaive, onLateFee }: { r: RentRow; fee: number; onPay: () => void; onRemind: () => void; onWaive: () => void; onLateFee: () => void }) {
   const a = r.account;
-  const name = r.person?.name ?? (r.house.channel === "padsplit" ? "PadSplit payout" : "Rent");
+  const name = r.person?.name ?? "Rent";
   // Late rent the member pays themselves, with no late fee added (or waived) for it yet.
   const canFee = r.status === "late" && !r.charge && fee > 0 && a?.payer === "member" && !a.charges?.some((c) => c.id === lateId(r.due));
   const paidBy = r.payments.length ? r.payments.map((p) => (p.online ? `${METHOD_LABEL[p.method]}, online` : METHOD_LABEL[p.method])).filter((v, i, x) => x.indexOf(v) === i).join(" + ") : a ? (a.autopay ? "Autopay" : PAYER_LABEL[a.payer]) : "";
@@ -158,8 +158,8 @@ function PaymentForm({ row, rows, onPick, onDone }: { row: RentRow; rows: RentRo
   const { act } = useStore();
   const [amount, setAmount] = useState(row.amount - row.paid);
   const [on, setOn] = useState(dayString(new Date()));
-  const [method, setMethod] = useState<PayMethod>(row.account?.payer === "agency" ? "agency" : row.account?.payer === "padsplit" ? "padsplit" : row.account?.payBy ?? "cash");
-  const who = row.person?.name ?? (row.house.channel === "padsplit" ? "PadSplit" : "Rent");
+  const [method, setMethod] = useState<PayMethod>(row.account?.payer === "agency" ? "agency" : row.account?.payBy ?? "cash");
+  const who = row.person?.name ?? "Rent";
   return (
     <section className="card flex flex-col gap-4 border-[var(--acc)]" aria-label="Record a payment">
       <div className="flex flex-wrap items-center gap-3">
@@ -170,7 +170,7 @@ function PaymentForm({ row, rows, onPick, onDone }: { row: RentRow; rows: RentRo
         <label className="field">
           For
           <select className="input" value={row.key} onChange={(e) => { const r = rows.find((x) => x.key === e.target.value); if (r) onPick(r); }}>
-            {rows.map((r) => <option key={r.key} value={r.key}>{r.person?.name ?? (r.house.channel === "padsplit" ? "PadSplit" : "Rent")} · {r.house.address} {r.bed} · due {fmtDate(r.due)} · {money(r.amount - r.paid)}</option>)}
+            {rows.map((r) => <option key={r.key} value={r.key}>{r.person?.name ?? "Rent"} · {r.house.address} {r.bed} · due {fmtDate(r.due)} · {money(r.amount - r.paid)}</option>)}
           </select>
         </label>
         <NumberField label="Amount" prefix="$" value={amount} onChange={setAmount} />
@@ -331,7 +331,7 @@ function ProfitView({ ym }: { ym: string }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.house?.id ?? "shared"}>
-                <td className="font-semibold">{r.house ? <Link className="underline-offset-2 hover:underline" href={`/houses/${r.house.id}`}>{r.house.address}</Link> : "Shared by all houses"}{r.house?.channel === "padsplit" ? <span className="chip ml-2">PadSplit</span> : null}</td>
+                <td className="font-semibold">{r.house ? <Link className="underline-offset-2 hover:underline" href={`/houses/${r.house.id}`}>{r.house.address}</Link> : "Shared by all houses"}</td>
                 <td>{money(r.income)}</td>
                 <td>{money(r.collected)}</td>
                 <td>{money(r.rent)}</td>

@@ -2,7 +2,7 @@
 
 // Open & fill houses › Step 2, Fill the waitlist. It starts with the signed lease and runs beside step 1
 // (the book's part 4, "Fill the waitlist before you open"): a coming-soon listing on Facebook Marketplace,
-// caseworkers and agencies, PadSplit, Furnished Finder and Craigslist, the photos and the ad once the rooms
+// caseworkers and agencies, Furnished Finder and Craigslist, the photos and the ad once the rooms
 // are set up, then announcing the opening to caseworkers. Step 5 sends you back here when a bed opens.
 // /launch/listing and /members/listings both land here.
 
@@ -22,7 +22,7 @@ import { fmtDate, Windows } from "@/components/ui";
 const PARTS = [
   { id: "facebook", k: "A", t: "Coming-soon listing", d: "Facebook Marketplace and local groups" },
   { id: "partners", k: "B", t: "Caseworkers and agencies", d: "The people who refer members to you" },
-  { id: "sites", k: "C", t: "PadSplit, Furnished Finder, Craigslist", d: "Single renters and travel professionals" },
+  { id: "sites", k: "C", t: "Furnished Finder and Craigslist", d: "Single renters and travel professionals" },
   { id: "photos", k: "D", t: "Photos and the ad", d: "Once the rooms are set up" },
   { id: "announce", k: "E", t: "Announce the opening", d: "Caseworkers reserve rooms for clients" },
 ];
@@ -89,7 +89,7 @@ export default function FillTheWaitlist() {
         </div>
       </Part>
 
-      <Part id="sites" k="C" title="PadSplit, Furnished Finder and Craigslist" note="PadSplit if it's in your city, Furnished Finder for travel nurses and flight attendants, and Craigslist for single renters.">
+      <Part id="sites" k="C" title="Furnished Finder and Craigslist" note="Furnished Finder for travel nurses and flight attendants, and Craigslist for single renters.">
         {listable.length ? (
           <div className="card flex flex-col gap-4">
             <label className="field !flex-row items-center gap-2">

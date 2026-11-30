@@ -146,7 +146,6 @@ export function openRooms(s: AppState, today: string): RoomFacts[] {
   const out: RoomFacts[] = [];
   for (const h of s.houses) {
     if (h.status !== "open" && h.status !== "full") continue;
-    if ((h.channel ?? "direct") === "padsplit") continue;
     const beds = h.rooms.flatMap((r) => r.beds)
       .map((b) => ({ id: b.id, price: b.price, moveIn: bedMoveIn(b, today) }))
       .filter((b): b is { id: ID; price: number; moveIn: string } => !!b.moveIn && b.moveIn <= soon && b.price > 0)

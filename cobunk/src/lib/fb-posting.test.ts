@@ -22,13 +22,11 @@ describe("the company's real data", () => {
     expect(streetArea("Birch Ln")).toBe("Birch Ln");
   });
 
-  it("finds the open rooms, cheapest first, and leaves PadSplit houses out", () => {
+  it("finds the open rooms, cheapest first", () => {
     const s = seed();
     const rooms = openRooms(s, TODAY);
     expect(rooms.length).toBeGreaterThan(0);
     for (const r of rooms) {
-      const h = s.houses.find((x) => x.id === r.houseId)!;
-      expect(h.channel ?? "direct").toBe("direct");
       expect(r.price).toBe(Math.min(...r.beds.map((b) => b.price)));
       expect(r.beds.every((b) => b.moveIn >= TODAY)).toBe(true);
     }

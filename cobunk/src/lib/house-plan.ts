@@ -13,7 +13,7 @@ import { profileOf } from "./company-profile";
 
 export type CompRent = { id: ID; where: string; price: number; per: "month" | "week"; link?: string; on: string };
 export type Research = {
-  /** Rooms for rent nearby, one price per listing (2.4: search "room for rent" on Marketplace; PadSplit by the week). */
+  /** Rooms for rent nearby, one price per listing (2.4: search "room for rent" on Marketplace). */
   comps: CompRent[];
   demand?: string;
   /** Programs and caseworkers in the area (2.1). */

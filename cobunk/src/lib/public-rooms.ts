@@ -1,7 +1,7 @@
 // The open rooms a company's own website shows (functions openRooms → the site's Rooms section).
 // One card per room that has a bed someone could take: open now, ready after a turnover, or in a house
 // that's launching. Only what a renter needs: no street number, no members, no owner, no lease.
-// A bed held for someone (matched) isn't open. PadSplit houses are filled on PadSplit, so they're left out.
+// A bed held for someone (matched) isn't open.
 
 import type { House, Launch } from "./types";
 
@@ -34,7 +34,7 @@ const day = (x: unknown) => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}/.test(
 export function publicRooms(houses: House[], launches: Launch[], today: string): PublicRoom[] {
   const out: (PublicRoom & { sort: string })[] = [];
   for (const h of houses) {
-    if (!LIVE.includes(h.status) || h.channel === "padsplit" || h.listing?.sample) continue;
+    if (!LIVE.includes(h.status) || h.listing?.sample) continue;
     const opens = day(launches.find((l) => l.houseId === h.id)?.fields.openDate);
     const street = streetOf(h.address);
     for (const r of h.rooms ?? []) {

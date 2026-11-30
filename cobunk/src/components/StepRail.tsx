@@ -24,14 +24,6 @@ export function StepHeader({ at }: { at: StepAt }) {
   return (
     <header className="mb-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav className="stages" aria-label="Business stages">
-          {STAGES.map((s) => (
-            <Link key={s.key} href={s.href} className={`stage ${m.area === s.key ? "on" : ""}`} aria-current={m.area === s.key ? "true" : undefined}>
-              <span className="n">{s.n}</span>
-              {s.label}
-            </Link>
-          ))}
-        </nav>
         <div className="flex items-center gap-2 text-[13px]">
           <span className="chip">Run by: {tab.owner ?? m.owner}</span>
           <NextChip at={at} />

@@ -80,7 +80,6 @@ export type House = {
   dealId?: ID;
   managerId?: ID;
   monthlyProfit?: number; // from the deal check
-  channel?: "direct" | "padsplit"; // who fills the rooms
   launchId?: ID;
   /** The company lease with the landlord (leased houses). Owned houses have a mortgage instead. */
   lease?: { start: string; end: string; rent: number; increase?: string };
@@ -390,13 +389,13 @@ export type NoticeSettings = { days?: number };
 // ---------- Stage 3: run homes ----------
 
 export type RentPlanKind = "weekly" | "biweekly" | "monthly";
-export type Payer = "member" | "agency" | "payee" | "padsplit";
-export type PayMethod = "card" | "bank" | "autopay" | "cash" | "square" | "cashapp" | "venmo" | "zelle" | "paypal" | "money_order" | "check" | "agency" | "padsplit" | "other";
+export type Payer = "member" | "agency" | "payee";
+export type PayMethod = "card" | "bank" | "autopay" | "cash" | "square" | "cashapp" | "venmo" | "zelle" | "paypal" | "money_order" | "check" | "agency" | "other";
 
 /**
  * Who pays rent for a bed and on what schedule. Weekly and every-two-weeks plans fall on a
  * weekday (dueDay 0-6, Sunday = 0); monthly plans on a day of the month (dueDay 1-28).
- * A PadSplit house has one account for the whole house and no personId.
+ * An account with no personId covers the whole house.
  */
 export type RentAccount = {
   id: ID;

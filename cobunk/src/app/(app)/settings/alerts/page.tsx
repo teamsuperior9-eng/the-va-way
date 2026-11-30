@@ -20,6 +20,7 @@ import {
 } from "@/lib/alerts";
 import type { TaskOwner } from "@/lib/types";
 import { TextField } from "@/components/ui";
+import { playAlertSound, useAlertSoundSetting } from "@/lib/alert-sound";
 
 const CH: { k: AlertChannel; label: string }[] = [
   { k: "app", label: "In the app" },
@@ -92,6 +93,7 @@ export default function AlertsPage() {
       </section>
 
       <aside className="flex flex-col gap-4">
+        <AlertSound />
         <YourPhone />
         {cloud ? <TeamReach /> : null}
         <section className="card flex flex-col gap-3">
@@ -114,6 +116,23 @@ export default function AlertsPage() {
         </section>
       </aside>
     </div>
+  );
+}
+
+/** The chime when an alert comes in, on this computer. */
+function AlertSound() {
+  const [on, setOn] = useAlertSoundSetting();
+  return (
+    <section className="card flex flex-col gap-2">
+      <h3>Sound</h3>
+      <label className="flex items-center gap-2 text-[14px] font-semibold">
+        <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--acc)]" checked={on} onChange={(e) => setOn(e.target.checked)} />
+        Play a chime when an alert comes in
+      </label>
+      <p className="faint text-[12.5px]">On this computer, while CoBunk is open in a tab. Urgent alerts get a stronger chime. Your browser plays sound only after you&apos;ve clicked somewhere in CoBunk once.</p>
+      <button type="button" className="btn sm self-start" onClick={() => playAlertSound(false)}>▶ Play the chime</button>
+      <button type="button" className="btn sm ghost self-start" onClick={() => playAlertSound(true)}>▶ Play the urgent chime</button>
+    </section>
   );
 }
 

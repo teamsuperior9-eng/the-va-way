@@ -199,7 +199,7 @@ export function monthCsv(s: AppState, ym: string) {
   const rows: (string | number | undefined)[][] = [["Date", "Type", "Name", "House", "Category", "Amount", "Method", "Memo"]];
   for (const p of s.payments.filter((x) => monthOf(x.on) === ym).sort((a, b) => a.on.localeCompare(b.on))) {
     const h = s.houses.find((x) => x.id === p.houseId);
-    const who = s.people.find((x) => x.id === p.personId)?.name ?? (h?.channel === "padsplit" ? "PadSplit" : "");
+    const who = s.people.find((x) => x.id === p.personId)?.name ?? "";
     rows.push([p.on, "Deposit", who, h?.address, "Rent income", p.amount.toFixed(2), p.method, p.label ?? `Rent due ${p.forDue}`]);
   }
   for (const b of billsFor(s, ym).filter((x) => x.paidOn)) {
@@ -232,7 +232,7 @@ export function todayString() {
   return dayString(new Date());
 }
 
-export const METHOD_LABEL: Record<PayMethod, string> = { card: "Card", bank: "Bank transfer", autopay: "Autopay", cash: "Cash", square: "Square (card reader)", cashapp: "Cash App", venmo: "Venmo", zelle: "Zelle", paypal: "PayPal", money_order: "Money order", check: "Check", agency: "Agency", padsplit: "PadSplit payout", other: "Other" };
+export const METHOD_LABEL: Record<PayMethod, string> = { card: "Card", bank: "Bank transfer", autopay: "Autopay", cash: "Cash", square: "Square (card reader)", cashapp: "Cash App", venmo: "Venmo", zelle: "Zelle", paypal: "PayPal", money_order: "Money order", check: "Check", agency: "Agency", other: "Other" };
 
 /** Ways a member can choose to pay you (the rest are how a payment happened to arrive). */
 export const MEMBER_METHODS: PayMethod[] = ["cash", "cashapp", "venmo", "zelle", "paypal", "square", "card", "bank", "check", "money_order"];

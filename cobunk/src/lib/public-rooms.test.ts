@@ -22,11 +22,10 @@ describe("open rooms on the website", () => {
     expect(JSON.stringify(r)).not.toMatch(/1234|p1|Unit/);
   });
 
-  it("leaves out full rooms, held beds, PadSplit houses, leads and sample listings", () => {
+  it("leaves out full rooms, held beds, leads and sample listings", () => {
     const rooms = [{ id: "r1", name: "Room 1", beds: [bed("a", { status: "open" })] }];
     expect(publicRooms([house({ rooms: [{ id: "r", name: "R", beds: [bed("a")] }] })], [], TODAY)).toEqual([]);
     expect(publicRooms([house({ rooms: [{ id: "r", name: "R", beds: [bed("a", { status: "open", matchedId: "p9" })] }] })], [], TODAY)).toEqual([]);
-    expect(publicRooms([house({ rooms, channel: "padsplit" })], [], TODAY)).toEqual([]);
     expect(publicRooms([house({ rooms, status: "lead" })], [], TODAY)).toEqual([]);
     expect(publicRooms([house({ rooms, listing: { rentcastId: "x", sample: true } })], [], TODAY)).toEqual([]);
   });

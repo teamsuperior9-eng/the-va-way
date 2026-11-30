@@ -21,7 +21,7 @@ export default function LaunchesPage() {
           <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-[var(--acc)] text-[20px] font-extrabold text-white" aria-hidden="true">+</span>
           <span className="min-w-0 flex-1">
             <b className="block text-[16px] text-[var(--ink)]">While you launch, fill the waitlist (step 2)</b>
-            <span className="block text-[13.5px] text-[var(--acc-ink)]">The lease is signed, so start now: a coming-soon listing on Facebook Marketplace, your caseworkers and agencies, PadSplit and Furnished Finder.</span>
+            <span className="block text-[13.5px] text-[var(--acc-ink)]">The lease is signed, so start now: a coming-soon listing on Facebook Marketplace, your caseworkers and agencies, and Furnished Finder.</span>
           </span>
           <span className="btn pri transition group-hover:translate-x-1">Open step 2 →</span>
         </Link>

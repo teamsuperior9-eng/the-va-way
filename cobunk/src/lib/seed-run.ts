@@ -45,7 +45,7 @@ export function runSeed(base: Base): Run {
     "oak-2b": { autopay: true },
     "birch-4a": { autopay: true },
   };
-  for (const id of ["oak", "birch", "elm"]) {
+  for (const id of ["oak", "birch", "elm", "maple"]) {
     for (const b of bedsOf(house(id))) {
       if (b.status !== "filled" || !b.memberId) continue;
       const x = special[b.id] ?? {};
@@ -53,8 +53,6 @@ export function runSeed(base: Base): Run {
       accounts.push({ id: `ra-${b.id}`, orgId: org, personId: b.memberId, houseId: id, bedId: b.id, plan, amount: planAmount(b.price, plan), dueDay: x.dueDay ?? 1, startOn: x.startOn ?? SINCE, payer: x.payer ?? "member", agencyId: x.agencyId, autopay: x.autopay ?? false, createdAt: at(SINCE) });
     }
   }
-  const maple = house("maple");
-  accounts.push({ id: "ra-maple", orgId: org, houseId: "maple", plan: "weekly", amount: Math.ceil((bedsOf(maple).reduce((a, b) => a + b.price, 0) * 12) / 52), dueDay: 2, startOn: SINCE, payer: "padsplit", autopay: true, createdAt: at(SINCE) });
 
   // ---------- payments: everything paid on time since June, except a few ----------
   const payments: Payment[] = [];
@@ -65,7 +63,7 @@ export function runSeed(base: Base): Run {
     for (const due of dueDates(a, SINCE, SEED_DAY)) {
       const key = `${a.id}|${due}`;
       if (unpaid.has(key)) continue;
-      const method: PayMethod = a.payer === "padsplit" ? "padsplit" : a.payer === "agency" ? "agency" : a.autopay ? "autopay" : methods[n % methods.length];
+      const method: PayMethod = a.payer === "agency" ? "agency" : a.autopay ? "autopay" : methods[n % methods.length];
       const pay = (amount: number, on: string) => payments.push({ id: `pay-${++n}`, orgId: org, accountId: a.id, personId: a.personId, houseId: a.houseId, amount, on, forDue: due, method, createdAt: at(on) });
       if (a.id === "ra-birch-2a" && due === "2026-11-01") {
         pay(500, "2026-11-01");
@@ -159,7 +157,7 @@ export function runSeed(base: Base): Run {
     ["elm", ["Company lease (signed)", "Move-in photos · 8 beds", "Move-out inspection · bed 4B", "Smoke alarm test log", "Utility account setup"]],
     ["birch", ["Promissory note", "Deed of trust (recorded)", "Closing statement", "Property insurance policy", "2026 tax bill"]],
     ["oak", ["Company lease (signed)", "Move-in photos · 10 beds", "Fan repair invoice"]],
-    ["maple", ["Company lease (signed)", "PadSplit host agreement"]],
+    ["maple", ["Company lease (signed)", "House rules (signed)"]],
   ];
   const files: FileRecord[] = fileSet.flatMap(([h, names]) => names.map((name, j) => ({ id: `file-${h}-${j}`, orgId: org, houseId: h, name, kind: /photo|inspection/i.test(name) ? "Photos" : /lease|note|deed|permission|agreement/i.test(name) ? "Signed" : "Record", addedOn: "2026-11-01", createdAt: at("2026-11-01") })));
 

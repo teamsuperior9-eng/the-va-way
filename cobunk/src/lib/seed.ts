@@ -95,7 +95,7 @@ export function seed(): AppState {
 
   const houses: House[] = [
     { id: "oak", orgId: ORG_ID, address: "77 Oak Ct", city: "Riverside", ownerId: undefined, bedrooms: 5, bathrooms: 3, askingRent: 2400, status: "full", source: "listing", rooms: fullHouse("oak", 10, 900, people), managerId: "p-jordan", monthlyProfit: 5200, createdAt: at(400) },
-    { id: "maple", orgId: ORG_ID, address: "1420 Maple Ave", city: "Riverside", bedrooms: 2, bathrooms: 1, askingRent: 1500, status: "full", source: "mailer", channel: "padsplit", rooms: fullHouse("maple", 4, 900, people), managerId: "p-jordan", monthlyProfit: 1650, createdAt: at(300) },
+    { id: "maple", orgId: ORG_ID, address: "1420 Maple Ave", city: "Riverside", bedrooms: 2, bathrooms: 1, askingRent: 1500, status: "full", source: "mailer", rooms: fullHouse("maple", 4, 900, people), managerId: "p-jordan", monthlyProfit: 1650, createdAt: at(300) },
     { id: "birch", orgId: ORG_ID, address: "9 Birch Ln", city: "Riverside", bedrooms: 6, bathrooms: 3, askingRent: 2900, status: "open", source: "records", rooms: birchRooms, managerId: "p-jordan", monthlyProfit: 4900, createdAt: at(250) },
     { id: "elm", orgId: ORG_ID, address: "305 Elm St", city: "Riverside", ownerId: "p-harold", bedrooms: 4, bathrooms: 2, askingRent: 1800, status: "open", source: "listing", rooms: elmRooms, managerId: "p-jordan", monthlyProfit: 4100, createdAt: at(260) },
     { id: "pine", orgId: ORG_ID, address: "418 Pine St", city: "Riverside", ownerId: "p-gloria", bedrooms: 6, bathrooms: 2, askingRent: 1500, status: "launching", source: "listing", rooms: pineRooms, managerId: "p-jordan", monthlyProfit: 3950, dealId: "d-pine", launchId: "ln-pine", createdAt: at(40) },
@@ -227,7 +227,6 @@ export function seed(): AppState {
     ev("e6", "2026-12-21", "Chore chart resets", "care"),
     ev("e7", "2026-12-28", "House meeting · 305 Elm St", "care", { time: "18:00", houseId: "elm" }),
     ev("e8", "2026-12-28", "Renewal talk · 77 Oak Ct", "tour", { houseId: "oak" }),
-    ev("e9", "2026-12-31", "PadSplit payout · 1420 Maple Ave", "money", { houseId: "maple" }),
   ];
 
   const settings = defaultSettings();

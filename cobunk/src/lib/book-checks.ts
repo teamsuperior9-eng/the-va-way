@@ -84,7 +84,7 @@ export const LAUNCH_BOOK: Record<string, BookCheck<LaunchCtx>[]> = {
     { key: "bk_addressPrivate", label: "\"Keep rental address private\" on", ch: "4.1" },
     { key: "bk_flyer", label: "Flyer edited and ready for any flyer board", ch: "4.1" },
     { key: "bk_tourLink", label: "Tour video link pasted into the two-minute tour message", ch: "4.2" },
-    { key: "bk_padsplit", label: "Rooms listed on PadSplit, or for travel nurses or flight attendants, if you are near a hospital or airport", ch: "4.7", optional: true },
+    { key: "bk_travel", label: "Rooms listed for travel nurses or flight attendants, if you are near a hospital or airport", ch: "4.7", optional: true },
   ],
   open: [
     { key: "bk_scarcity", label: "Scarcity script sent once tours were scheduled", ch: "4.8" },

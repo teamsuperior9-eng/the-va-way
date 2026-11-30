@@ -60,7 +60,7 @@ export function recordPayment(s: AppState, input: NewPayment, now: string): AppS
   let state: AppState = { ...s, payments: [...s.payments, p] };
   const who = s.people.find((x) => x.id === a.personId);
   const h = s.houses.find((x) => x.id === a.houseId);
-  state = activity(state, { at: now, kind: "note", text: `Payment recorded: $${p.amount.toLocaleString()} from ${who?.name ?? (h?.channel === "padsplit" ? "PadSplit" : "a member")} for ${h?.address ?? "rent"}.`, personId: who?.id, houseId: a.houseId });
+  state = activity(state, { at: now, kind: "note", text: `Payment recorded: $${p.amount.toLocaleString()} from ${who?.name ?? "a member"} for ${h?.address ?? "rent"}.`, personId: who?.id, houseId: a.houseId });
   return syncLate(state, a.id, now);
 }
 
