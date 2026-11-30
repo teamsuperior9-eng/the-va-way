@@ -68,6 +68,15 @@ export function updateSource(s: AppState, id: string, patch: Partial<Pick<DocSou
   });
 }
 
+/** A landlord document of your own (say the landlord's lease as a PDF): which deal answer it fills in when signed. */
+export function setSourceKind(s: AppState, id: string, kind: "lease" | "permission" | null, now: string): AppState {
+  return changeSource(s, id, now, (x) => {
+    const { template: _t, ...rest } = x;
+    void _t;
+    return kind ? { ...rest, template: kind } : rest;
+  });
+}
+
 /** Puts fields on signature blocks that are only printed on the page (see missingBlockFields). */
 export function addBlockFields(s: AppState, id: string, now: string, idFn: () => string = () => uid("fld")): AppState {
   const src = s.docSources.find((x) => x.id === id);

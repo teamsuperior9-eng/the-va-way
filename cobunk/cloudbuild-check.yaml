@@ -1,0 +1,33 @@
+# Checks CoBunk in Google Cloud Build instead of on this PC: type checks for the app and the
+# functions, then tests. Nothing is deployed. Run it from a clean copy of the code you want checked:
+#
+#   gcloud builds submit --config cloudbuild-check.yaml --project cobunk-app --substitutions="^~^_TESTS=src/lib/deal-docs.test.ts src/lib/doc-flow.test.ts" .
+#
+# _TESTS: test files or folders, space-separated ("none" skips the tests). It fails if any check fails.
+steps:
+  - name: node:24
+    entrypoint: bash
+    env:
+      - NODE_OPTIONS=--max-old-space-size=6144
+      - CI=true
+    args:
+      - -c
+      - |
+        set -e
+        npm ci --no-audit --no-fund
+        npm --prefix functions ci --no-audit --no-fund
+        echo "== Type check: app"
+        npx tsc --noEmit -p .
+        echo "== Type check: functions"
+        (cd functions && npx tsc --noEmit -p .)
+        if [ "${_TESTS}" != "none" ]; then
+          echo "== Tests: ${_TESTS}"
+          npx vitest run ${_TESTS}
+        fi
+        echo "== All checks passed"
+substitutions:
+  _TESTS: src/lib
+options:
+  machineType: E2_HIGHCPU_8
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1800s

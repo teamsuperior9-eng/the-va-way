@@ -9,6 +9,7 @@ import { isLate, monthOf } from "./money";
 import { monthlyPayment } from "./deal-math";
 import { DOC_TEMPLATES, deadlineFrom } from "./run-data";
 import { setUnsubscribed, stopOnReply } from "./ops-grow";
+import { signedDealDoc, tickDealFromDoc } from "./deal-docs";
 
 const today = (now: string) => dayString(new Date(now));
 const bedsMap = (h: House, fn: (b: Bed) => Bed): House => ({ ...h, rooms: h.rooms.map((r) => ({ ...r, beds: r.beds.map(fn) })) });
@@ -274,6 +275,7 @@ export function setDocStatus(s: AppState, id: string, status: Doc["status"], now
   if (status === "signed" || status === "signed_both") {
     const who = s.people.find((p) => p.id === d.personId);
     state = activity(state, { at: now, kind: "note", text: `${d.title} signed${who ? ` by ${who.name}` : ""}.`, personId: d.personId, houseId: d.houseId, dealId: d.dealId, placementId: d.placementId });
+    state = tickDealFromDoc(state, id, now);
   }
   return state;
 }
@@ -359,8 +361,11 @@ export function startMembership(s: AppState, input: { personId: string; houseId:
 /** A lease is signed: the documents, the lease dates for renewals, and the rent bill in Money. */
 export function recordSignedLease(s: AppState, input: { houseId: string; dealId: string; ownerId: string; start: string; termMonths: number; rent: number }, now: string): AppState {
   const on = today(now);
-  let state = addDoc(s, { template: "lease", personId: input.ownerId, houseId: input.houseId, dealId: input.dealId, status: "signed_both", sentOn: on, signedOn: on }, now).state;
-  state = addDoc(state, { template: "permission", personId: input.ownerId, houseId: input.houseId, dealId: input.dealId, status: "signed", sentOn: on, signedOn: on }, now).state;
+  // Signed in CoBunk already: that's the record. Otherwise (paper, or the landlord's own system) note it here.
+  const deal = s.deals.find((x) => x.id === input.dealId);
+  let state = s;
+  if (!deal || !signedDealDoc(s, deal, "lease")) state = addDoc(state, { template: "lease", personId: input.ownerId, houseId: input.houseId, dealId: input.dealId, status: "signed_both", sentOn: on, signedOn: on }, now).state;
+  if (!deal || !signedDealDoc(s, deal, "permission")) state = addDoc(state, { template: "permission", personId: input.ownerId, houseId: input.houseId, dealId: input.dealId, status: "signed", sentOn: on, signedOn: on }, now).state;
   const end = addDays(input.start, Math.round(input.termMonths * 30.44) - 1);
   state = updateHouse(state, input.houseId, { lease: { start: input.start, end, rent: input.rent } });
   if (input.rent > 0) {

@@ -26,8 +26,9 @@ import { lpTemplates } from "@/lib/launch-pack-docs";
 import { MAX_TEXT, TOKEN_BINDING, brandOf, emptyBlocks, layoutFor, newField, readiness, readinessWarnings, rolesOf, sourcePages, tokensIn, wordingFlags } from "@/lib/esign";
 import {
   addBlockFields, addField, alignFields, duplicateField, duplicateSource, initialsEveryPage, markReviewed, moveRole, nudgeFields, putSource,
-  removeField, removeRole, removeSource, restoreSource, updateField, updateSource, type Align,
+  removeField, removeRole, removeSource, restoreSource, setSourceKind, updateField, updateSource, type Align,
 } from "@/lib/ops-docs";
+import { dealDocKind, type DealDocKind } from "@/lib/deal-docs";
 import { Empty, ago, useToast } from "@/components/ui";
 import { DocPage } from "./DocPage";
 import { Thumbs, usePageBgs } from "./DocPages";
@@ -208,6 +209,13 @@ export function SourceEditor({ id }: { id: string }) {
         <select className="input !min-h-[34px] !w-auto !py-0 text-[13px]" aria-label="Category" value={src.category} onChange={(e) => edit((s, at) => updateSource(s, id, { category: e.target.value as DocCategory }, at))}>
           {(Object.keys(CATEGORY_LABEL) as DocCategory[]).map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
         </select>
+        {src.category === "landlords" && !src.builtIn && (!src.template || dealDocKind(src)) ? (
+          <select className="input !min-h-[34px] !w-auto !py-0 text-[13px]" aria-label="On the deal, this is" title="When the landlord signs it here, the deal's answer ticks itself" value={dealDocKind(src) ?? ""} onChange={(e) => edit((s, at) => setSourceKind(s, id, (e.target.value || null) as DealDocKind | null, at))}>
+            <option value="">Not the lease or permission</option>
+            <option value="lease">Counts as the lease</option>
+            <option value="permission">Counts as the permission letter</option>
+          </select>
+        ) : null}
         {src.imported ? <span className="chip b">Your template</span> : null}
         {src.pdf ? <span className="chip">PDF · {src.pdf.pages} {src.pdf.pages === 1 ? "page" : "pages"}</span> : null}
         <span className={`chip ${problems.length ? "y" : "g"}`}>{problems.length ? `${problems.length} to fix before sending` : "Ready to send"}</span>
