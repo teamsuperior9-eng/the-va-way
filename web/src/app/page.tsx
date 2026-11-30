@@ -1,10 +1,8 @@
 import { WordmarkInline } from "@/components/brand";
-import CostCompare from "@/components/CostCompare";
 import Image from "next/image";
 import Faq from "@/components/Faq";
 import DoorHero from "@/components/DoorHero";
 import HeroVideo from "@/components/HeroVideo";
-import LandlordEstimator from "@/components/LandlordEstimator";
 import { Reveal } from "@/components/motion";
 import ReferralTracker from "@/components/ReferralTracker";
 import ContactForm from "@/components/ContactForm";
@@ -22,7 +20,6 @@ import {
   HOUSE_LAYOUTS,
   HOUSE_RULES,
   INCLUDED,
-  LANDLORD_POINTS,
   LISTINGS,
   NAV,
   NOT_A_FIT,
@@ -36,8 +33,8 @@ import {
 } from "@/content/site";
 
 // Fortwell Living's home page: full-width bands, edge to edge. Each animated piece uses exactly one animation tool:
-// DoorHero, StepsRail: GSAP + ScrollTrigger · RoomTags, CostCompare, ReferralTracker, Faq, Reveal: Motion
-// 3D door: React Three Fiber's frame loop · header, landlord doors, logo hover: CSS · hero: a plain looping <video>.
+// DoorHero, StepsRail: GSAP + ScrollTrigger · RoomTags, ReferralTracker, Faq, Reveal: Motion
+// 3D door: React Three Fiber's frame loop · header, logo hover: CSS · hero: a plain looping <video>.
 
 const lowest = Math.min(...SAMPLE_ROOMS.map((r) => r.weekly));
 const TILE = "rounded-[28px] p-7 sm:p-8";
@@ -48,7 +45,7 @@ const delay = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 
 function Hero() {
   // Centered over the video: one line of headline, one line of promise, and one bar that is both the
-  // price receipt and the way in. Caseworkers get a quiet link; landlords wait further down the page.
+  // price receipt and the way in. Caseworkers get a quiet link.
   const facts = [
     ["From", `$${lowest}/wk`],
     ["Included", "Power, water, Wi-Fi"],
@@ -431,29 +428,6 @@ function Included() {
   );
 }
 
-function Compare() {
-  const sample =
-    SAMPLE_ROOMS.find((r) => r.weekly === lowest) ?? SAMPLE_ROOMS[0];
-  return (
-    <section
-      id="compare"
-      className="mt-24 scroll-mt-28 bg-paper-2 py-20 lg:mt-32 lg:py-28"
-    >
-      <div className="wrap">
-        <SectionHead
-          kicker="The math"
-          title="One price vs."
-          accent="the apartment hunt."
-          intro="A lease, a couch, a mattress, three utility accounts and a Wi-Fi install add up fast. Slide to your own numbers."
-        />
-        <div className="mt-12">
-          <CostCompare weekly={sample.weekly} moveInFee={sample.moveInFee} />
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function Partners() {
   return (
     <section id="partners" className="scroll-mt-28 bg-sky py-20 lg:py-28">
@@ -633,38 +607,6 @@ function RulesAndPay() {
         </div>
         <div className="lg:col-span-12">
           <CtaStrip tone="dark" />
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Landlords() {
-  return (
-    <section id="landlords" className="wrap scroll-mt-28 pt-24 lg:pt-32">
-      <div className="grid gap-10 lg:grid-cols-12 lg:gap-6">
-        <div className="lg:col-span-7 lg:pr-10">
-          <p className="eyebrow text-forest">For homeowners</p>
-          <h2 className="mt-4 text-[clamp(2.6rem,5vw,4.4rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-            Lease us your house.{" "}
-            <span className="text-terra">Keep it simple.</span>
-          </h2>
-          <ol className="mt-10 grid gap-6 sm:grid-cols-3">
-            {LANDLORD_POINTS.map((p, i) => (
-              <li key={p.t}>
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-terra text-sm font-bold text-paper">
-                  {i + 1}
-                </span>
-                <span className="mt-3 block text-lg font-bold tracking-[-0.02em]">
-                  {p.t}
-                </span>
-                <span className="mt-1 block text-sm text-muted">{p.d}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <div className="lg:col-span-5">
-          <LandlordEstimator />
         </div>
       </div>
     </section>
@@ -888,13 +830,11 @@ export default function Home() {
       <main>
         <Hero />
         <Rooms />
-        <Compare />
         <Included />
         <StepsRail />
         <RightFit />
         <RulesAndPay />
         <Partners />
-        <Landlords />
         <Questions />
         <Ask />
         <Contact />

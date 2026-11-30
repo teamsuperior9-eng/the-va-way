@@ -18,11 +18,9 @@ export const BRAND = {
 
 export const NAV = [
   { href: "#rooms", label: "Rooms" },
-  { href: "#compare", label: "Compare" },
   { href: "#how", label: "How it works" },
   { href: "#fit", label: "Right fit" },
   { href: "#partners", label: "Caseworkers" },
-  { href: "#landlords", label: "Landlords" },
   { href: "#contact", label: "Contact" },
 ];
 
@@ -156,12 +154,6 @@ export const FAQ = [
   { q: "Do you check backgrounds?", a: "We use written screening criteria and look at each application individually. A past record doesn't automatically rule you out. Ask us for the criteria before you apply." },
   { q: "Are the rooms furnished?", a: "Yes: bed, mattress, dresser, desk and lamp. Kitchens have cookware and the houses have laundry." },
   { q: "Can I see the room first?", a: "Yes. Tours are by appointment, in person or by video. We share the street address when the tour is booked." },
-];
-
-export const LANDLORD_POINTS = [
-  { t: "Fixed rent, every month", d: "We lease the whole house and pay you the same amount on the same day, in writing, whether rooms are full or not." },
-  { t: "We handle the residents", d: "Screening, rent, house rules and day-to-day repairs are ours. You get one contact and a monthly report." },
-  { t: "Your house, cared for", d: "Regular inspections, cleaning on a schedule, and the house returned in the condition the lease says." },
 ];
 
 // The hero's background. Files go in public/hero/: `poster` is a wide still (it shows first, and on big screens it

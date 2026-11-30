@@ -27,20 +27,22 @@ function cobunk() {
   }
 }
 
+// The same choices as the referral form partners already know (hoathousing.com), in our wording.
 const ORG_TYPES = [
   "Hospital",
   "Shelter",
   "Behavioral health provider",
-  "Social services agency",
+  "Social work agency",
   "Reentry program",
-  "Veteran organization or VA",
+  "Veterans organization or VA",
   "Government agency",
   "Community organization",
   "Employer or staffing agency",
-  "Family or friend",
+  "Family referral",
+  "Self referral",
   "Other",
 ];
-const STAYING = ["Shelter", "Hospital", "Transitional housing", "With family or friends", "Their own place", "A program or facility", "No steady place", "Other"];
+const STAYING = ["Shelter", "Hospital", "Transitional housing", "Reentry program", "With family or friends", "Homeless", "Their own place", "Other"];
 const ROOM = ["Private room", "Shared room", "Either"];
 const WHEN = ["As soon as possible", "Within 7 days", "Within 30 days", "Flexible"];
 const AREA = ["Rock Hill", "Charlotte", "Either"];
@@ -67,7 +69,7 @@ type Fields = {
   first: string;
   last: string;
   clientPhone: string;
-  staying: string;
+  staying: string[];
   room: string;
   when: string;
   area: string;
@@ -78,7 +80,7 @@ type Fields = {
 };
 const BLANK: Fields = {
   org: "", orgType: "", name: "", title: "", phone: "", email: "", first: "", last: "", clientPhone: "",
-  staying: "", room: "", when: "", area: "", funding: [], income: "", notes: "", website: "",
+  staying: [], room: "", when: "", area: "", funding: [], income: "", notes: "", website: "",
 };
 
 const digits = (s: string) => s.replace(/\D/g, "");
@@ -109,7 +111,7 @@ function message(f: Fields) {
   const head = [
     `Referral from ${f.org.trim()} (${f.orgType})${f.title.trim() ? `, ${f.title.trim()}` : ""}`,
     line("Client", `${f.first.trim()} ${f.last.toUpperCase()}.${f.clientPhone.trim() ? `, ${f.clientPhone.trim()}` : ""}`),
-    line("Staying now", f.staying),
+    line("Staying now", f.staying.join(", ")),
     line("Wants", [f.room, f.when, f.area && `area: ${f.area}`].filter(Boolean).join(", ")),
     line("Rent from", [f.funding.join(", "), f.income && `about $${Number(f.income).toLocaleString("en-US")}/month`].filter(Boolean).join("; ")),
     "Confirmed: 18+, client consent, shared living, house rules, housing only, info accurate",
@@ -238,6 +240,7 @@ export default function ReferralForm() {
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => { setF((x) => ({ ...x, [k]: v })); setBad(null); };
   const toggleFunding = (v: string) => set("funding", f.funding.includes(v) ? f.funding.filter((x) => x !== v) : [...f.funding, v]);
+  const toggleStaying = (v: string) => set("staying", f.staying.includes(v) ? f.staying.filter((x) => x !== v) : [...f.staying, v]);
   const isBad = (k: string) => bad?.[0] === k || undefined;
   const fid = (k: string) => `${id}-${k}`;
 
@@ -364,11 +367,11 @@ export default function ReferralForm() {
           </div>
         </Part>
 
-        <Part n={3} title="Where they're staying now" hint="Optional. It helps us plan the move.">
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Where they're staying now">
+        <Part n={3} title="Where they're staying now" hint="Optional. Tick all that apply. It helps us plan the move.">
+          <div className="flex flex-wrap gap-2">
             {STAYING.map((o) => (
               <label key={o} className={CHIP}>
-                <input type="radio" name="staying" value={o} checked={f.staying === o} onChange={() => set("staying", o)} onClick={() => f.staying === o && set("staying", "")} className="sr-only" />
+                <input type="checkbox" checked={f.staying.includes(o)} onChange={() => toggleStaying(o)} className="sr-only" />
                 {o}
               </label>
             ))}
