@@ -1,7 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { StageAutomations } from "@/components/automations/StagePage";
-
-export default function Page() {
-  return <StageAutomations scope="applicants" />;
+// Members › Automations & AI.
+export default function AutomationsPage() {
+  redirect("/members/automations");
 }

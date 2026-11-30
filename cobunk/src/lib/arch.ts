@@ -11,7 +11,7 @@ export type Role = "Everyone" | "Owner" | "VA" | "House manager" | "Bookkeeper";
 export const STAGES: { key: StageKey; n: string; label: string; href: string }[] = [
   { key: "find", n: "1", label: "Find houses", href: "/leads" },
   { key: "members", n: "2", label: "Find members", href: "/partners" },
-  { key: "applicants", n: "3", label: "Sign up members", href: "/placements" },
+  { key: "applicants", n: "3", label: "Sign up members", href: "/members" },
   { key: "fill", n: "4", label: "Open a house", href: "/rooms" },
   { key: "run", n: "5", label: "Run houses", href: "/houses" },
 ];
@@ -67,8 +67,9 @@ export const MODULES: Record<ModuleKey, Module> = {
   rooms: { key: "rooms", area: "fill", label: "Beds to fill", purpose: "Launch each house from signed lease to open beds, then fill every bed", owner: "Owner", next: "house", buildStage: 2,
     tabs: [{ key: "board", label: "Room board", href: "/rooms" }, { key: "launchflow", label: "Launch steps", href: "/launch" }, { key: "facebook", label: "Post on Facebook", href: "/rooms/facebook" }],
     plan: ["8 guided launch steps: lease, city rules & insurance, utilities, furnishing, safety, house rules poster, photos & listing, open beds", "Every bed as a window: lit when filled, pulsing when open", "Turnover and late-rent flags on each bed"] },
-  placement: { key: "placement", area: "applicants", label: "Waitlist", purpose: "Guided steps from inquiry to move-in, the same rules for everyone", owner: "VA", next: "house", buildStage: 2,
-    tabs: [{ key: "waitlist", label: "Waitlist", href: "/placements" }, { key: "screen", label: "Screening rules", href: "/placements/rules" }, { key: "auto", label: "Automations & AI", href: "/placements/automations" }],
+  // Members: everyone from the first inquiry to moving out (lifecycle.ts). The key stays "placement" for old links and badges.
+  placement: { key: "placement", area: "applicants", label: "Members", purpose: "Everyone from the first inquiry to moving out, with the same rules for everyone", owner: "VA", next: "house", buildStage: 2,
+    tabs: [{ key: "flow", label: "Flow", href: "/members" }, { key: "rules", label: "Rules", href: "/members/rules" }, { key: "auto", label: "Automations & AI", href: "/members/automations" }],
     plan: ["6 guided steps: inquiry, application, documents, screening, agreement & deposit, move-in", "Same written screening rules for every applicant", "Move-in starts the rent plan and tells the caseworker"] },
   partners: { key: "partners", area: "members", label: "Referral partners", purpose: "Caseworkers and agencies who send residents", owner: "VA", next: "placement", buildStage: 2,
     tabs: [{ key: "partnerlist", label: "Partners", href: "/partners" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }, { key: "auto", label: "Automations & AI", href: "/partners/automations" }],
@@ -103,10 +104,9 @@ export const MODULES: Record<ModuleKey, Module> = {
 };
 
 export const NAV: { label: string; keys: ModuleKey[] }[] = [
-  { label: "", keys: ["home", "inbox", "calendar"] },
+  { label: "", keys: ["home", "inbox", "placement", "calendar"] },
   { label: "1 · Find houses", keys: ["leads", "deal"] },
   { label: "2 · Find members", keys: ["partners"] },
-  { label: "3 · Sign up members", keys: ["placement"] },
   { label: "4 · Open a house", keys: ["rooms"] },
   { label: "5 · Run houses", keys: ["house", "money", "upkeep"] },
   { label: "Business", keys: ["documents", "scale"] },

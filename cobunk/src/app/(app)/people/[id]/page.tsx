@@ -13,6 +13,8 @@ import { appMembers } from "@/lib/portal";
 import { PersonJourney } from "@/components/automations/PersonJourney";
 import { PersonDocs } from "@/components/documents/PersonDocs";
 import { EndMembership } from "@/components/EndMembership";
+import { rowFor } from "@/lib/lifecycle";
+import { STAGE } from "@/lib/stages";
 
 export default function PersonRecord() {
   const { id } = useParams<{ id: string }>();
@@ -34,6 +36,7 @@ export default function PersonRecord() {
   const log = state.activities.filter((a) => a.personId === p.id);
   const set = (patch: Parameters<typeof updatePerson>[2]) => act((s) => updatePerson(s, p.id, patch));
   const livesHere = appMembers(state).some((x) => x.id === p.id);
+  const member = rowFor(state, p, new Date().toISOString());
 
   return (
     <div className="flex flex-col gap-5">
@@ -44,6 +47,7 @@ export default function PersonRecord() {
           <div className="mt-1 flex flex-wrap gap-1">{p.roles.map((r) => <span key={r} className="chip">{ROLE_LABEL[r]}</span>)}{p.company ? <span className="chip b">{p.company}</span> : null}</div>
           <p className="faint mt-2 text-[12.5px]">One record for this person, whatever their role. Every house, deal, task and note about them shows here.</p>
         </div>
+        {member ? <Link className="btn" href={`/members/${p.id}`}>Member record · {STAGE[member.stage].label}</Link> : null}
         <Link className="btn pri" href={`/inbox?p=${p.id}`}>Message</Link>
         {p.phone ? <a className="btn" href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>Call {p.phone}</a> : null}
       </section>

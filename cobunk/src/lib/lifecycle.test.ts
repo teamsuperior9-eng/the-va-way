@@ -39,7 +39,7 @@ describe("member rows", () => {
     for (const id of ["p-derrick", "p-marcus", "p-tanya", "p-sam"]) expect(rows.some((r) => r.personId === id)).toBe(true);
     const living = rows.filter((r) => r.stage === "living");
     expect(living.length).toBeGreaterThan(0);
-    expect(living.every((r) => r.href.startsWith("/people/") && r.bedId)).toBe(true);
+    expect(living.every((r) => r.href.startsWith("/members/") && r.bedId)).toBe(true);
     const counts = stageCounts(rows);
     expect(counts.reduce((n, c) => n + c.count, 0)).toBe(rows.length);
   });
@@ -49,7 +49,7 @@ describe("member rows", () => {
     const r = rowFor(s, s.people.find((p) => p.id === "p-tanya")!, NOW)!;
     expect(r.stage).toBe("decision");
     expect(r.waitingOn).toContain("A bed");
-    expect(r.href).toBe("/placements/pl-tanya");
+    expect(r.href).toBe("/members/p-tanya");
   });
 
   it("shows someone as stuck past the days you set for the stage", () => {
