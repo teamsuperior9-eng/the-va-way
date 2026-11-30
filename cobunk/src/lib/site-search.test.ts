@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
-import { COURSE_FILTERS, addSearchArea, areaName, areaProblem, craigslistSite, craigslistUrl, facebookPlace, facebookUrl, isCourse, removeSearchArea, setSiteFilters, siteLinks, siteSearchOf, updateSearchArea, zillowUrl } from "./site-search";
+import { COURSE_FILTERS, addSearchArea, areaName, areaProblem, craigslistSite, craigslistUrl, facebookPlace, facebookUrl, isCourse, markLookStep, removeSearchArea, setSiteFilters, siteLinks, siteSearchOf, updateSearchArea, zillowUrl } from "./site-search";
 import type { SearchArea } from "./types";
 
 const SA: SearchArea = { id: "a1", city: "San Antonio", state: "TX", zip: "" };
@@ -96,5 +96,18 @@ describe("saved areas and filters", () => {
     expect(isCourse(siteSearchOf(s).filters)).toBe(true);
     s = removeSearchArea(s, a.id);
     expect(siteSearchOf(s).areas).toEqual([]);
+  });
+
+  it("ticks the steps of What to look for once each, and unticks them", () => {
+    let s = markLookStep(seed(), "ring");
+    expect(siteSearchOf(s).done).toEqual(["ring"]);
+    expect(markLookStep(s, "ring")).toBe(s);
+    s = markLookStep(s, "hunt");
+    s = setSiteFilters(s, { maxRent: "1800" });
+    expect(siteSearchOf(s).done).toEqual(["ring", "hunt"]);
+    s = markLookStep(s, "ring", false);
+    expect(siteSearchOf(s).done).toEqual(["hunt"]);
+    expect(markLookStep(s, "pins" as never)).toBe(s);
+    expect(siteSearchOf(markLookStep(s, "hunt", false)).done).toBeUndefined();
   });
 });

@@ -705,7 +705,8 @@ export type FinderSearch = { id: ID; words: string; where: "marketplace" | "grou
 export type SiteFilters = { minBeds: string; minSqft: string; maxRent: string; housesOnly: boolean; ownersOnly: boolean };
 /** One area: a city and state, or a ZIP. craigslist: the site's subdomain (inlandempire); facebook: the Marketplace place in its links (sanantonio). */
 export type SearchArea = { id: ID; city: string; state: string; zip: string; craigslist?: string; facebook?: string };
-export type SiteSearch = { filters: SiteFilters; areas: SearchArea[] };
+/** done: the steps of Leads › What to look for the person ticked ("ring", "house", "helpers", "hunt"). */
+export type SiteSearch = { filters: SiteFilters; areas: SearchArea[]; done?: string[] };
 /** A room for rent seen nearby (Leads › Market check). utilities: the price includes the bills. */
 export type MarketRoom = { id: ID; where: string; price: number; utilities: boolean };
 export type FbPost = {

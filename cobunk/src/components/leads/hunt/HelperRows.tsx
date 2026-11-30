@@ -17,6 +17,7 @@ import { areaName, facebookUrl, siteSearchOf, zillowUrl } from "@/lib/site-searc
 import { Spark, savedByDay, useMinute } from "./parts";
 
 const DAY_CAP = 25;
+export const HELPERS_LEDE = "The helpers save listings and fill in your scripts. You read every message and press Send yourself. Any warning from a site stops that helper until you turn it back on.";
 const ZILLOW_NEEDS = "1.1.0";
 const jobId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const ping = () => window.postMessage({ source: "cobunk", type: "ping" }, window.location.origin);
@@ -30,9 +31,8 @@ function siteState(helper: ZillowHelperState, site: Site) {
   return { installed, current, halted, on: current && !halted, left: s?.messagesLeft, busy: !!s?.busy };
 }
 
-export function HelperRows() {
-  const office = useHelperOffice();
-  const { helper } = useZillowHelper();
+/** bare: no heading of its own (What to look for's step 4 gives it one). office and helper come from the page, which reads them too. */
+export function HelperRows({ office, helper, bare = false }: { office: ReturnType<typeof useHelperOffice>; helper: ZillowHelperState; bare?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (k: string) => setOpen((o) => (o === k ? null : k));
   const team = mayDo(office.role, "stop");
@@ -55,13 +55,15 @@ export function HelperRows() {
       : { title: "Add the CoBunk helper to Chrome", sub: "A small extension: it saves listings in one click and fills in your scripts. You always press Send.", dot: { tone: "grey", text: "Not installed" } };
 
   return (
-    <section className="hn-sec" aria-labelledby="hn-helpers">
+    <section className={bare ? "hn-bare" : "hn-sec"} aria-labelledby="hn-helpers">
       <div className="hn-sec-h">
-        <div>
-          <p className="hn-eyebrow">Your helpers</p>
-          <h2 id="hn-helpers">Turn on where CoBunk helps you look</h2>
-          <p>The helpers save listings and fill in your scripts. You read every message and press Send yourself. Any warning from a site stops that helper until you turn it back on.</p>
-        </div>
+        {bare ? <h3 id="hn-helpers" className="sr-only">Your helpers</h3> : (
+          <div>
+            <p className="hn-eyebrow">Your helpers</p>
+            <h2 id="hn-helpers">Turn on where CoBunk helps you look</h2>
+            <p>{HELPERS_LEDE}</p>
+          </div>
+        )}
         <button type="button" className="btn" disabled={!anyOn || pausing} onClick={pauseAll}>Pause every helper</button>
       </div>
 

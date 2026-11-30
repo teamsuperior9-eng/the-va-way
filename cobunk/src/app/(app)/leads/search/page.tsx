@@ -1,15 +1,8 @@
 "use client";
 
-import { SearchPanel } from "@/components/leads/hunt/SearchPanel";
-import { HelperRows } from "@/components/leads/hunt/HelperRows";
-import "@/components/leads/hunt/hunt.css";
+import { LookFor } from "@/components/leads/look/LookFor";
 
-/** Leads › What to look for: the search every site opens with, and the helpers turned on and off. */
+/** Leads › What to look for: five steps from the part of town to every site opened already set, with the helpers. */
 export default function WhatToLookForPage() {
-  return (
-    <div className="hn hn-first">
-      <SearchPanel />
-      <HelperRows />
-    </div>
-  );
+  return <LookFor />;
 }

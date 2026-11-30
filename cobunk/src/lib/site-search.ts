@@ -23,7 +23,7 @@ export const isCourse = (f: SiteFilters) => (Object.keys(COURSE_FILTERS) as (key
 
 export function siteSearchOf(s: AppState): SiteSearch {
   const x = s.settings.siteSearch;
-  return { filters: { ...COURSE_FILTERS, ...x?.filters }, areas: x?.areas ?? [] };
+  return { filters: { ...COURSE_FILTERS, ...x?.filters }, areas: x?.areas ?? [], ...(x?.done?.length ? { done: x.done } : {}) };
 }
 
 const n = (v: string) => {
@@ -189,6 +189,19 @@ export function updateSearchArea(s: AppState, id: string, a: Omit<SearchArea, "i
   if (areaProblem(a)) return s;
   const x = siteSearchOf(s);
   return save(s, { ...x, areas: x.areas.map((y) => (y.id === id ? { ...tidy(a), id } : y)) });
+}
+
+/** The steps of What to look for a person ticks off. Pinning a ZIP counts by itself, so it isn't one. */
+export const LOOK_STEPS = ["ring", "house", "helpers", "hunt"] as const;
+export type LookStep = (typeof LOOK_STEPS)[number];
+
+/** Ticks a step of What to look for done, or unticks it. */
+export function markLookStep(s: AppState, step: LookStep, on = true): AppState {
+  if (!LOOK_STEPS.includes(step)) return s;
+  const x = siteSearchOf(s);
+  const had = x.done ?? [];
+  if (had.includes(step) === on) return s;
+  return save(s, { ...x, done: on ? [...had, step] : had.filter((d) => d !== step) });
 }
 
 export function removeSearchArea(s: AppState, id: string): AppState {
