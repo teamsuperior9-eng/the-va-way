@@ -231,6 +231,9 @@ export type ToSend = {
   doc?: string;
   dealId?: ID;
   placementId?: ID;
+  /** A campaign step (`camp~${enrollmentId}~${step}`): the campaign and the contact's place in it. */
+  campaignId?: ID;
+  enrollmentId?: ID;
   /** An AI answer to an email: the conversation it answers, so it goes as a reply. */
   threadId?: ID;
   /** The message an AI answer is for. */

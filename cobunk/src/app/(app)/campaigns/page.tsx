@@ -7,6 +7,7 @@ import { dayString, uid } from "@/lib/ops";
 import { AUDIENCE_LABEL, PLACEHOLDERS, audiencePeople, blockedFor, campaignStats, dueSends, emailFooter, sentToday, stepWhen, type DueSend } from "@/lib/grow";
 import { addCampaign, announce, enroll, removeCampaign, sendStep, setUnsubscribed, skipStep, stopEnrollment, updateCampaign, updateOutreach } from "@/lib/ops-grow";
 import type { Audience, Campaign, CampaignStep, Enrollment } from "@/lib/types";
+import { autoStateOf, type AutoState } from "@/lib/campaign-send";
 import { Empty, NumberField, PersonLink, Stat, TextField, fmtDate, useToast } from "@/components/ui";
 
 const STATUS: Record<Campaign["status"], { text: string; tone: string }> = { running: { text: "Running", tone: "g" }, paused: { text: "Paused", tone: "y" }, draft: { text: "Draft", tone: "" } };
@@ -39,7 +40,7 @@ export default function CampaignsPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Due today" value={due.length} sub={`${sent} of ${limit} sent today`} tone={due.length ? "y" : undefined} />
-        <Stat label="People in a sequence" value={state.enrollments.filter((e) => e.status === "active").length} sub={`${state.campaigns.filter((c) => c.status === "running").length} sequences running`} />
+        <Stat label="Contacts in a sequence" value={state.enrollments.filter((e) => e.status === "active").length} sub={`${state.campaigns.filter((c) => c.status === "running").length} sequences running`} />
         <Stat label="Reply rate" value={reached ? `${Math.round((replied / reached) * 100)}%` : "—"} sub={`${replied} of ${reached} replied`} tone="g" />
         <Stat label="Unsubscribed" value={state.people.filter((p) => p.unsubscribed).length} sub="Never emailed again" />
       </div>
@@ -50,13 +51,14 @@ export default function CampaignsPage() {
         <h3>Sequences</h3>
         <div className="overflow-x-auto">
           <table className="tbl">
-            <thead><tr><th>Sequence</th><th>Who gets it</th><th>Steps</th><th>Active</th><th>Sent</th><th>Replied</th><th>Status</th></tr></thead>
+            <thead><tr><th>Sequence</th><th>Who gets it</th><th>Steps</th><th>Sends</th><th>Active</th><th>Sent</th><th>Replied</th><th>Status</th></tr></thead>
             <tbody>
               {all.map(({ c, st }) => (
                 <tr key={c.id} className={`cursor-pointer ${current?.id === c.id ? "sel" : ""}`} onClick={() => setSel(c.id)}>
                   <td><button className="text-left font-semibold" onClick={() => setSel(c.id)}>{c.name}</button></td>
                   <td>{AUDIENCE_LABEL[c.audience]}</td>
                   <td>{c.steps.length}</td>
+                  <td>{c.autoSend ? <span className="chip b">By itself</span> : <span className="chip">By hand</span>}</td>
                   <td>{st.active}</td>
                   <td>{st.sent}</td>
                   <td>{st.replyRate === null ? "—" : `${st.replyRate}%`}</td>
@@ -78,18 +80,23 @@ export default function CampaignsPage() {
   );
 }
 
+const AUTO_TONE: Record<AutoState["kind"], string> = { goes: "g", waits: "y", draft: "b", skip: "", hand: "" };
+const AUTO_LABEL: Record<AutoState["kind"], string> = { goes: "Going out by itself", waits: "Waiting", draft: "Becomes a draft in To send", skip: "Skipped", hand: "" };
+
 function DueToday({ due, left, onDone }: { due: DueSend[]; left: number; onDone: (m: string) => void }) {
-  const { act } = useStore();
+  const { state, act } = useStore();
+  const now = new Date().toISOString();
   const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="card flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-2">
         <h3 className="mr-auto">Due today</h3>
-        <span className="muted text-[13px]">CoBunk copies each message. You paste it into your email or phone and send it yourself. CoBunk sends only the single emails you write and send from the Inbox.</span>
+        <span className="muted text-[13px]">In a sequence that sends by itself, each step goes out on its own from your email or Twilio number, with the same rules as your workflows. In the others, CoBunk copies each message and you send it yourself.</span>
       </div>
       {due.map((d) => {
         const msg = d.step.kind === "email" ? `Subject: ${d.subject ?? ""}\n\n${d.body}` : d.body;
         const capped = d.step.kind !== "task" && left <= 0;
+        const auto = d.c.autoSend ? autoStateOf(state, d, now, left) : null;
         return (
           <div key={d.e.id} className="rounded-[14px] border border-[var(--line)] p-3">
             <div className="flex flex-wrap items-center gap-2 text-[14px]">
@@ -97,7 +104,12 @@ function DueToday({ due, left, onDone }: { due: DueSend[]; left: number; onDone:
                 <PersonLink p={d.p} /> <span className="muted">· {d.c.name} · step {d.e.step + 1} of {d.c.steps.length} · {KIND_LABEL[d.step.kind]}{d.e.nextOn && d.e.nextOn < dayString(new Date()) ? ` · due ${fmtDate(d.e.nextOn)}` : ""}</span>
               </span>
               <button className="btn sm ghost" onClick={() => setOpen(open === d.e.id ? null : d.e.id)} aria-expanded={open === d.e.id}>{open === d.e.id ? "Hide" : "Preview"}</button>
-              {d.blocked ? (
+              {auto && auto.kind !== "hand" ? (
+                <>
+                  <span className={`chip ${AUTO_TONE[auto.kind]}`} title={auto.why}>{AUTO_LABEL[auto.kind]}</span>
+                  <button className="btn sm ghost" onClick={() => { act((s, n) => skipStep(s, d.e.id, n)); onDone(`Skipped this step for ${d.p.name}.`); }}>Skip step</button>
+                </>
+              ) : d.blocked ? (
                 <>
                   <span className="chip r">{d.blocked}</span>
                   <button className="btn sm" onClick={() => { act((s, now) => skipStep(s, d.e.id, now)); onDone(`Skipped this step for ${d.p.name}.`); }}>Skip step</button>
@@ -115,6 +127,7 @@ function DueToday({ due, left, onDone }: { due: DueSend[]; left: number; onDone:
                 </>
               )}
             </div>
+            {auto && auto.kind !== "hand" && auto.kind !== "goes" ? <p className="faint mt-1 text-[12.5px]">{auto.why}</p> : null}
             {open === d.e.id ? <p className="mt-2 whitespace-pre-line rounded-[12px] bg-[#f6f8f7] p-3 text-[13.5px]">{msg}</p> : null}
           </div>
         );
@@ -147,6 +160,15 @@ function SequenceEditor({ c, onDone, onRemoved }: { c: Campaign; onDone: (m: str
         )}
       </div>
       <p className="muted -mt-2 text-[13.5px]">To {AUDIENCE_LABEL[c.audience].toLowerCase()}. Stops as soon as they reply or say stop. Use {PLACEHOLDERS.join(", ")} in any step.</p>
+      <div className={`flex flex-wrap items-center gap-3 rounded-[14px] border px-3 py-2.5 ${c.autoSend ? "border-[var(--acc)] bg-[var(--mint)]" : "border-[var(--line)]"}`}>
+        <div className="pj-seg w-[300px] max-w-full" role="radiogroup" aria-label="How this sequence sends">
+          <button type="button" role="radio" aria-checked={!c.autoSend} className={!c.autoSend ? "on" : ""} onClick={() => act((s) => updateCampaign(s, c.id, { autoSend: false }))}>You send each one</button>
+          <button type="button" role="radio" aria-checked={!!c.autoSend} className={c.autoSend ? "on" : ""} onClick={() => { act((s) => updateCampaign(s, c.id, { autoSend: true })); onDone("Sends by itself now. Due steps go out during your sending hours."); }}>Sends by itself</button>
+        </div>
+        <span className="faint min-w-[220px] flex-1 text-[12.5px]">{c.autoSend
+          ? `Due emails${textInLandlord ? "" : " and texts"} go out on their own during your sending hours, within the daily limit, to contacts already working with you. New owners and cold leads get a draft in To send. Nothing goes for 2 days after your own call or message, or after they reply or opt out.`
+          : "Due steps wait in Due today. CoBunk copies each message and you send it from your own email or phone."}</span>
+      </div>
 
       <ol className="flex flex-col gap-3">
         {c.steps.map((st, i) => (
@@ -178,8 +200,8 @@ function SequenceEditor({ c, onDone, onRemoved }: { c: Campaign; onDone: (m: str
 
       <div className="flex flex-col gap-2 border-t border-[var(--line)] pt-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h4 className="mr-auto text-[15px] font-bold">People in this sequence</h4>
-          <button className="btn sm" onClick={() => setAdding(!adding)}>{adding ? "Done" : "Add people"}</button>
+          <h4 className="mr-auto text-[15px] font-bold">Contacts in this sequence</h4>
+          <button className="btn sm" onClick={() => setAdding(!adding)}>{adding ? "Done" : "Add contacts"}</button>
           {!list.length ? <button className="btn sm ghost" onClick={() => { if (confirm(`Delete "${c.name}"?`)) { act((s) => removeCampaign(s, c.id)); onRemoved(); } }}>Delete sequence</button> : null}
         </div>
         {adding ? <AddPeople c={c} onDone={(m) => { setAdding(false); onDone(m); }} /> : null}
@@ -223,8 +245,8 @@ function AddPeople({ c, onDone }: { c: Campaign; onDone: (m: string) => void }) 
       <button className="btn sm pri self-start" disabled={!picked.length} onClick={() => {
         let added = 0;
         act((s, now) => { const r = enroll(s, c.id, picked, now); added = r.added; return r.state; });
-        onDone(`${added} added.${c.status !== "running" ? " Start the sequence to send step 1." : " Step 1 is in Due today."}`);
-      }}>Add {picked.length || ""} {picked.length === 1 ? "person" : "people"}</button>
+        onDone(`${added} added.${c.status !== "running" ? " Start the sequence to send step 1." : c.autoSend ? " Step 1 goes out during your sending hours." : " Step 1 is in Due today."}`);
+      }}>Add {picked.length || ""} {picked.length === 1 ? "contact" : "contacts"}</button>
     </div>
   );
 }
@@ -308,6 +330,7 @@ function Safeguards() {
         <li className="flex justify-between"><span>How to stop, in every email</span><span className="chip g">Always</span></li>
         <li className="flex justify-between"><span>Skip unsubscribed people</span><span className="chip g">Always</span></li>
         <li className="flex justify-between"><span>Texts only with a yes to texts</span><span className="chip g">Always</span></li>
+        <li className="flex justify-between"><span>Sequences that send by themselves keep to these hours and the limit, their time</span><span className="chip g">Always</span></li>
         <li className="flex justify-between"><span>Sends from your own domain</span><span className="chip">With cloud accounts</span></li>
       </ul>
       {unsub.length ? (

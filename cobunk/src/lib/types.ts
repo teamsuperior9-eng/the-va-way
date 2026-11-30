@@ -683,6 +683,8 @@ export type Campaign = {
   name: string;
   audience: Audience;
   status: "draft" | "running" | "paused";
+  /** Due emails and texts go out by themselves (through To send) instead of being copied and sent by hand. */
+  autoSend?: boolean;
   steps: CampaignStep[];
   createdAt: ISO;
 };

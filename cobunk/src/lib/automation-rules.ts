@@ -95,9 +95,11 @@ export function cantReach(p: Person, channel: "text" | "email"): string | null {
  * your own call or message), or its workflow or every automation is paused. It stays queued and
  * goes when that ends; taking them out or archiving the workflow skips it instead.
  */
-export function queueHold(s: Pick<AppState, "workflowRuns" | "workflows" | "settings">, t: Pick<ToSend, "runId" | "workflowId" | "replyTo">): string | null {
+export function queueHold(s: Pick<AppState, "workflowRuns" | "workflows" | "settings"> & Partial<Pick<AppState, "campaigns">>, t: Pick<ToSend, "runId" | "workflowId" | "replyTo" | "campaignId">): string | null {
   if (t.replyTo) return null;
   if (s.settings.automations?.paused) return "Every automation is paused.";
+  const c = t.campaignId ? s.campaigns?.find((x) => x.id === t.campaignId) : undefined;
+  if (c && c.status !== "running") return `The campaign “${c.name}” is paused.`;
   const w = t.workflowId ? s.workflows.find((x) => x.id === t.workflowId) : undefined;
   if (w && w.status === "paused") return `“${w.name}” is paused.`;
   const r = t.runId ? s.workflowRuns.find((x) => x.id === t.runId) : undefined;

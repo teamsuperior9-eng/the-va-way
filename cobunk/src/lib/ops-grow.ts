@@ -66,7 +66,8 @@ export function enroll(s: AppState, campaignId: string, personIds: string[], now
   return { state: { ...s, enrollments: [...s.enrollments, ...add] }, added: add.length, skipped: personIds.length - add.length };
 }
 
-function advance(s: AppState, e: Enrollment, sent: boolean, now: string): AppState {
+/** Moves an enrollment to its next step (or done). */
+export function advance(s: AppState, e: Enrollment, sent: boolean, now: string): AppState {
   const c = s.campaigns.find((x) => x.id === e.campaignId);
   const next = e.step + 1;
   const done = !c || next >= c.steps.length;

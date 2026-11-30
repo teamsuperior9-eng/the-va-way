@@ -125,7 +125,10 @@ export function dueSends(s: AppState, today: string): DueSend[] {
 
 /** Campaign emails and texts already sent today, for the daily limit. */
 export function sentToday(s: AppState, today: string) {
-  return s.messages.filter((m) => m.campaignId && m.dir === "out" && m.at.slice(0, 10) === today).length;
+  // Copied and sent by hand (a message with the campaign), and going out by itself (To send).
+  const byHand = s.messages.filter((m) => m.campaignId && m.dir === "out" && m.at.slice(0, 10) === today).length;
+  const byItself = s.toSend.filter((t) => t.campaignId && (t.status === "queued" || t.status === "sent") && t.createdAt.slice(0, 10) === today).length;
+  return byHand + byItself;
 }
 
 export function campaignStats(s: AppState, c: Campaign) {

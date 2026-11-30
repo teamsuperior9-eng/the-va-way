@@ -22,6 +22,7 @@ import { sampleText } from "@/lib/ops-contact";
 import { holdToSend, sendProblem, sendToSendSample, skipToSend } from "@/lib/ops-automations";
 import { sampleReply } from "@/lib/ai-replies";
 import { AUTO_MODE_LABEL, TEMPLATE_MODE_LABEL, inProcess } from "@/lib/workflows";
+import { sourceOf } from "@/lib/campaign-send";
 import { afterHandSend, blocksSend, fillTemplate, groupsFor, inLane, missingIn, peopleRows, templateChoices, templateConflicts, templateMode, timeline, type Lane, type PersonRow } from "@/lib/message-center";
 import { snippetOf } from "@/lib/message-library";
 import { GROUP_LABEL as TPL_GROUP } from "@/components/automations/content-groups";
@@ -210,7 +211,7 @@ function AutoBubble({ t, onDone }: { t: ToSend; onDone: (m: string) => void }) {
   const { state, act, mode } = useStore();
   const api = useOutreach();
   const [busy, setBusy] = useState(false);
-  const wf = state.workflows.find((w) => w.id === t.workflowId);
+  const wf = sourceOf(state, t);
   const label = t.status === "queued" ? "Going out by itself" : t.status === "failed" ? "Didn't send" : t.replyTo ? "The AI wrote an answer for you to check" : "Draft waiting for you";
   const problem = sendProblem(state, t);
   const send = async () => {

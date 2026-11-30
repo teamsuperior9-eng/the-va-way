@@ -37,6 +37,7 @@ import { voiceOf } from "../../src/lib/ai-voice";
 import { loadState, saveState } from "./org-state";
 import { tickAlerts } from "../../src/lib/alerts";
 import { settleEnrollments } from "../../src/lib/grow";
+import { queueCampaigns } from "../../src/lib/campaign-send";
 import { RESEND_API_KEY, sendAlerts } from "./alerts-send";
 import { TWILIO_CRED_KEY, member, mustBeWritable } from "./mail-server";
 import { sendAutomatic } from "./mail-reply";
@@ -84,7 +85,8 @@ export async function tickOrg(orgId: string, now = new Date().toISOString()) {
   const web = await takeWebInquiries(orgId, state, now);
   const ready = await inviteReferrers(orgId, await markPortal(orgId, web.state), now);
   // Campaigns that a reply or opt-out ended stay ended, even if an older copy saved them as active.
-  const next = tickAlerts(tickWorkflows(settleEnrollments(ready), now), now);
+  // Due steps in campaigns that send by themselves go into To send (campaign-send.ts), and out below.
+  const next = tickAlerts(tickWorkflows(queueCampaigns(settleEnrollments(ready), now), now), now);
   const wrote = await saveState(orgId, state, next, orders);
   await clearWebInquiries(orgId, web.taken);
   // Held ones (a paused run or workflow) stay queued and don't take a place in this tick.
@@ -297,7 +299,7 @@ ${t.body}`, set) });
 async function held(orgId: string, s: AppState, t: ToSend): Promise<string | null> {
   const { run, workflow } = await sourceOf(orgId, t);
   const fresh = <T extends { id: string }>(list: T[], x: T | undefined) => (x ? [...list.filter((y) => y.id !== x.id), x] : list);
-  return queueHold({ settings: s.settings, workflowRuns: fresh(s.workflowRuns, run && { ...run, id: t.runId! }), workflows: fresh(s.workflows, workflow && { ...workflow, id: t.workflowId! }) }, t);
+  return queueHold({ settings: s.settings, campaigns: s.campaigns, workflowRuns: fresh(s.workflowRuns, run && { ...run, id: t.runId! }), workflows: fresh(s.workflows, workflow && { ...workflow, id: t.workflowId! }) }, t);
 }
 
 /** The run and the workflow a message came from, read as it goes (a person may have paused one a moment ago). */
