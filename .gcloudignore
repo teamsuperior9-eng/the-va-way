@@ -1,0 +1,15 @@
+# What `gcloud builds submit --config web-cloudbuild.yaml` uploads from the repo root: the website only.
+# web/.env.local goes up: it holds only the site's public NEXT_PUBLIC_ settings.
+.git
+.gitignore
+.claude/
+.firebase/
+*.log
+/app/
+/cobunk/
+/design/
+/playbook/
+web/node_modules/
+web/.next/
+web/out/
+web/tsconfig.tsbuildinfo

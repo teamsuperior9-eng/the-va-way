@@ -1,0 +1,23 @@
+# Builds and deploys the website (web/) from Google Cloud Build instead of this PC, which runs out of memory.
+# Run from the repo root:
+#
+#   gcloud builds submit --config web-cloudbuild.yaml --project the-va-way .
+#
+# .gcloudignore keeps everything but the website out of the upload (the playbook never goes up).
+steps:
+  - name: node:24
+    entrypoint: bash
+    env:
+      - FIREBASE_CLI_EXPERIMENTS=webframeworks
+      - NODE_OPTIONS=--max-old-space-size=6144
+      - CI=true
+    args:
+      - -c
+      - |
+        set -e
+        npm --prefix web ci --no-audit --no-fund
+        npx -y firebase-tools@15.32.1 deploy --only hosting --project the-va-way --non-interactive
+options:
+  machineType: E2_HIGHCPU_8
+  logging: CLOUD_LOGGING_ONLY
+timeout: 3600s
