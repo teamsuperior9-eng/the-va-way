@@ -537,13 +537,13 @@ async function runCraigslistJob(job, senderTabId) {
 // ---- LinkedIn ----------------------------------------------------------------------------------------------------
 //
 // CoBunk's Referral network asks for one job: open a LinkedIn people search (or a profile) in the helper's window,
-// for one place (Chapter 4.4). The LinkedIn panel (linkedin.js) saves the person you click to that place, and fills
-// Email 1 into a message box you opened (Chapter 4.6). Saves and "I sent it" go to CoBunk as events, like Zillow's.
-// Its own pace and stop: lpace in storage, the caps in lrules.js. It never presses Send, Connect or Follow.
+// for one place (Chapter 4.4). The LinkedIn panel (linkedin.js) saves the person you click to that place; saves go
+// to CoBunk as events, like Zillow's. It never messages anyone on LinkedIn: Email 1 goes by email or text from CoBunk.
+// Its own pace and stop: lpace in storage, the caps in lrules.js. It never presses a button on LinkedIn.
 
 const LI = globalThis.CoBunkLinkedInRules;
 let lBusy = null;
-const lStatus = (lpace) => ({ halted: (lpace && lpace.halted) || null, messagesLeft: LI.leftToday(lpace, Date.now(), 'message'), savesLeft: LI.leftToday(lpace, Date.now(), 'save'), searchesLeft: LI.leftToday(lpace, Date.now(), 'open'), busy: !!lBusy });
+const lStatus = (lpace) => ({ halted: (lpace && lpace.halted) || null, savesLeft: LI.leftToday(lpace, Date.now(), 'save'), searchesLeft: LI.leftToday(lpace, Date.now(), 'open'), busy: !!lBusy });
 
 async function lHalt(reason) {
   const { lpace } = await get(['lpace']);
@@ -569,15 +569,13 @@ function cleanPerson(p) {
 }
 const okPlace = (places, id) => (typeof id === 'string' && (places || []).some((x) => x.id === id) ? id : undefined);
 
-/** Email 1, the company's details for its brackets, and the places in the Referral network (for "save to"). */
+/** The places in the Referral network (for "save to"). */
 function linkedInConfig(l) {
   const x = l && typeof l === 'object' ? l : {};
-  const okText = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
-  const v = x.vars || {};
   const places = (Array.isArray(x.places) ? x.places : [])
     .filter((p) => p && typeof p.id === 'string' && p.id.length <= 60 && typeof p.name === 'string' && p.name.trim())
     .slice(0, 300).map((p) => ({ id: p.id, name: p.name.slice(0, 120) }));
-  return { template: okText(x.template, 3000), subject: okText(x.subject, 160), vars: { city: okText(v.city, 80), contact: okText(v.contact, 80), website: okText(v.website, 200) }, places };
+  return { places };
 }
 
 function onLinkedInPanel(msg, sender, reply) {
@@ -585,7 +583,6 @@ function onLinkedInPanel(msg, sender, reply) {
     const { lpace, zconfig } = await get(['lpace', 'zconfig']);
     const li = (zconfig && zconfig.linkedin) || {};
     const places = Array.isArray(li.places) ? li.places : [];
-    const vars = { ...((zconfig && zconfig.vars) || {}), ...(li.vars || {}) };
     const now = Date.now();
     if (msg.type === 'l-hello') {
       const { lplace } = await chrome.storage.session.get(['lplace']);
@@ -603,24 +600,6 @@ function onLinkedInPanel(msg, sender, reply) {
       await set({ lpace: LI.paceAfter(lpace, now, 'save') });
       const agencyId = okPlace(places, msg.agencyId) || (LI.matchPlace(places, person.workplace) || {}).id;
       const event = { id: eventId(), site: 'linkedin', kind: 'save', person, agencyId, at: now };
-      const r = await deliver(event);
-      if (!r) { await queue(event); return reply({ queued: true }); }
-      return reply(r);
-    }
-    if (msg.type === 'l-note-ask') {
-      const slow = LI.paceProblem(lpace, now, 'message');
-      if (slow) return reply({ refused: slow });
-      if (!li.template) return reply({ refused: 'Open CoBunk once (Referral network) so the helper has Email 1.' });
-      const filled = LI.fillEmail1(li.template, cleanPerson(msg.person) || {}, vars);
-      await set({ lpace: LI.paceAfter(lpace, now, 'message') });
-      return reply({ text: filled.text, missing: filled.missing, subject: li.subject });
-    }
-    if (msg.type === 'l-sent') {
-      const person = cleanPerson(msg.person);
-      if (!person) return reply({ refused: 'CoBunk could not read this person.' });
-      const agencyId = okPlace(places, msg.agencyId) || (LI.matchPlace(places, person.workplace) || {}).id;
-      const text = LI.fillEmail1(li.template || '', person, vars).text;
-      const event = { id: eventId(), site: 'linkedin', kind: 'message', person, agencyId, text, at: now };
       const r = await deliver(event);
       if (!r) { await queue(event); return reply({ queued: true }); }
       return reply(r);

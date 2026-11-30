@@ -1,9 +1,10 @@
-// The CoBunk helper on LinkedIn, CoBunk's side: the person you clicked goes to the place, once, and Email 1 is
-// logged with its follow-up.
+// The CoBunk helper on LinkedIn, CoBunk's side: the person you clicked goes to the place, once. LinkedIn is only
+// for finding them: Email 1 goes by email or text from Message center.
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
 import { addAgency } from "./ops-fill";
-import { EMAIL_1, applyLinkedInEvent, findLinkedIn, liKey, linkedInContacts, linkedinConfig, saveLinkedInContact, type LiPerson } from "./linkedin-helper";
+import { EMAIL_1, EMAIL_1_KEY, applyLinkedInEvent, findLinkedIn, liKey, linkedInContacts, linkedinConfig, saveLinkedInContact, type LiPerson } from "./linkedin-helper";
+import { snippetOf } from "./message-library";
 import type { AppState } from "./types";
 
 const NOW = new Date("2026-11-29T15:00:00").toISOString();
@@ -22,12 +23,15 @@ describe("Email 1", () => {
     expect(EMAIL_1.body.endsWith("Warmly,\n[Your Name]\n[Phone] | [Website or Profile]")).toBe(true);
   });
 
-  it("goes to the helper with the company's details and the places to save to", () => {
+  it("is Message center's Email 1 template, word for word", () => {
+    expect(snippetOf(EMAIL_1_KEY)).toMatchObject({ channel: "email", subject: EMAIL_1.subject, body: EMAIL_1.body });
+  });
+
+  it("never goes to the helper: it gets only the places to save to", () => {
     const { s, id } = withPlace();
     const c = linkedinConfig(s);
-    expect(c.template).toBe(EMAIL_1.body);
+    expect(Object.keys(c)).toEqual(["places"]);
     expect(c.places).toContainEqual({ id, name: "Baptist Health" });
-    expect(Object.keys(c.vars)).toEqual(["city", "contact", "website"]);
   });
 });
 
@@ -64,20 +68,14 @@ describe("saving the person you clicked", () => {
   });
 });
 
-describe("Email 1 sent on LinkedIn", () => {
-  it("is logged on them once, with an Email 2 follow-up 4 days on", () => {
+describe("events from the helper", () => {
+  it("an older helper's \"I sent it on LinkedIn\" only saves the person, and logs nothing", () => {
     const { s, id } = withPlace();
-    const r = applyLinkedInEvent(s, { id: "e1", site: "linkedin", kind: "message", person: lindsey, agencyId: id, text: "Hi Lindsey,\nMy name is Sam Lee…" }, NOW);
-    expect(r.result.outcome).toBe("marked");
-    expect(r.result.detail).toBe("Logged Email 1 to Lindsey Brown. A follow-up is set for 4 days from now.");
-    const note = r.state.activities.find((a) => a.text.startsWith("Sent Email 1 on LinkedIn"));
-    expect(note).toMatchObject({ personId: r.result.personId, agencyId: id });
-    const t = r.state.tasks.find((x) => x.personId === r.result.personId)!;
-    expect(t.title).toBe("Follow up with Lindsey: Email 2 if no answer to Email 1");
-    expect(t.due).toBe("2026-12-03");
-    const again = applyLinkedInEvent(r.state, { id: "e2", site: "linkedin", kind: "message", person: lindsey, agencyId: id, text: "x" }, NOW);
-    expect(again.result.outcome).toBe("already");
-    expect(again.state.tasks.length).toBe(r.state.tasks.length);
+    const r = applyLinkedInEvent(s, { id: "e1", site: "linkedin", kind: "message", person: lindsey, agencyId: id, text: "Hi Lindsey, my name is Sam Lee…" }, NOW);
+    expect(r.result.outcome).toBe("saved");
+    expect(r.result.detail).toMatch(/doesn't message on LinkedIn: send Email 1 by email or text from Message center, or call\.$/);
+    expect(r.state.activities.some((a) => /on LinkedIn/.test(a.text))).toBe(false);
+    expect(r.state.tasks.length).toBe(s.tasks.length);
   });
 
   it("saves on a save event, and says why when it can't", () => {

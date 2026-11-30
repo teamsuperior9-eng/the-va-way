@@ -1,15 +1,13 @@
 /*
- * CoBunk helper on linkedin.com (The Open Door, Chapter 4.4 and 4.6).
+ * CoBunk helper on linkedin.com (The Open Door, Chapter 4.4).
  *
  * On a people search, each result gets a small "Save to CoBunk" button. On a profile, a CoBunk panel in the corner
- * has "Save to Referral network" and "Fill in Email 1". Only the person you click is saved: name, title, workplace
- * and profile link, to the place you picked (the one you opened the search from in CoBunk, by default).
+ * has "Save to Referral network". Only the person you click is saved: name, title, workplace and profile link, to
+ * the place you picked (the one you opened the search from in CoBunk, by default).
  *
- * Fill in Email 1 writes the intro message into a LinkedIn message box, word for word, with Brandi's brackets filled.
- * If no message box is open, it presses the profile's "Message" button, which only opens one. You read it and press
- * Send yourself, then "Yes, I sent it" on the panel, and CoBunk logs it and sets the follow-up.
+ * LinkedIn is only for finding who to ask for. Email 1 and every follow-up go by email, call or text from CoBunk.
  *
- * It never presses Send, Connect or Follow, never pages through results or opens profiles by itself, and never runs
+ * It never presses a button on LinkedIn (no Message, Send, Connect or Follow), never pages through results or opens profiles by itself, and never runs
  * on the sign-in, messages or settings pages (manifest.json). Any LinkedIn warning, limit or security check stops
  * LinkedIn work until someone presses Resume in CoBunk.
  */
@@ -20,15 +18,6 @@
   const R = globalThis.CoBunkLinkedInRules;
   if (!R) return;
 
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function waitFor(fn, timeoutMs, everyMs = 300) {
-    const end = Date.now() + timeoutMs;
-    while (Date.now() < end) {
-      try { const v = fn(); if (v) return v; } catch { /* keep waiting */ }
-      await sleep(everyMs);
-    }
-    return null;
-  }
   const visible = (el) => {
     if (!el || !el.isConnected) return false;
     const r = el.getBoundingClientRect();
@@ -37,8 +26,6 @@
   const ask = (msg) => new Promise((resolve) => {
     try { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; resolve(r || null); }); } catch { resolve(null); }
   });
-  const copyText = (t) => { if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {}); };
-  const labelOf = (b) => String(b.getAttribute('aria-label') || b.innerText || '').replace(/\s+/g, ' ').trim();
 
   /** LinkedIn's warnings show in dialogs, banners and the page title; a profile's own words are not read. */
   function checkStop() {
@@ -91,7 +78,6 @@
   let ui = null;
   let state = { halted: null, connected: false, places: [], place: null };
   let lastMsg = null;
-  let sentAsk = null;
   let working = false;
   let shown = false;
   const STYLE = `
@@ -171,26 +157,13 @@
       const p = readProfile();
       shown = !!p;
       body.append(el('div', 'facts', p ? [p.name, [p.title, p.workplace].filter(Boolean).join(' at ')].filter(Boolean).join(' · ') : 'Reading this profile…'));
-      if (sentAsk) {
-        body.append(el('div', 'note', 'Sent Email 1 on LinkedIn?'));
-        const row = el('div', 'row');
-        const yes = el('button', 'b', 'Yes, I sent it');
-        const no = el('button', 'b sec', 'Not yet');
-        yes.addEventListener('click', () => sent(true));
-        no.addEventListener('click', () => sent(false));
-        row.append(yes, no);
-        body.append(row);
-      } else {
-        const row = el('div', 'row');
-        const save = el('button', 'b', 'Save to Referral network');
-        const fill = el('button', 'b sec', 'Fill in Email 1');
-        save.disabled = working || !p;
-        fill.disabled = working || !p;
-        save.addEventListener('click', () => p && savePerson(p));
-        fill.addEventListener('click', () => p && fillEmail(p));
-        row.append(save, fill);
-        body.append(row);
-      }
+      const row = el('div', 'row');
+      const save = el('button', 'b', 'Save to Referral network');
+      save.disabled = working || !p;
+      save.addEventListener('click', () => p && savePerson(p));
+      row.append(save);
+      body.append(row);
+      body.append(el('div', 'note', 'Reach them by email, call or text from CoBunk, not on LinkedIn.'));
     }
     if (!state.connected) body.append(el('div', 'note', 'Open CoBunk in a tab so saves go straight in. Until then they wait in the helper.'));
     if (lastMsg) body.append(el('div', lastMsg.err ? 'msg err' : 'msg', lastMsg.text));
@@ -237,70 +210,6 @@
     say(text, bad);
   }
 
-  function messageBox() {
-    const boxes = [...document.querySelectorAll('.msg-form__contenteditable[contenteditable="true"], div[role="textbox"][contenteditable="true"]')].filter(visible);
-    return boxes.find((b) => b.closest('.msg-overlay-conversation-bubble, .msg-form, aside, [role="dialog"]')) || null;
-  }
-  const noteBox = () => [...document.querySelectorAll('textarea#custom-message, textarea[name="message"]')].find(visible) || null;
-
-  async function fillEmail(p) {
-    if (working) return;
-    if (await stopIfWarned()) return;
-    if (noteBox()) return say(`LinkedIn's connection note holds ${R.NOTE_MAX} characters, and Email 1 is longer. Close the invitation, and send Email 1 as a message or an email instead.`, true);
-    working = true;
-    say('Getting Email 1 ready…');
-    try {
-      const r = await ask({ type: 'l-note-ask', person: p });
-      if (!r || r.refused) return say((r && r.refused) || 'The helper did not answer. Reload this page.', true);
-      let box = messageBox();
-      if (!box) {
-        const main = document.querySelector('main') || document.body;
-        const top = (main.querySelector('h1') || main).closest('section') || main;
-        const btn = [...top.querySelectorAll('button, a')].find((b) => visible(b) && R.mayPress(b.innerText) && !R.isSendLike(labelOf(b)));
-        if (!btn) {
-          copyText(r.text);
-          return say('There is no Message button here (you may need to connect first). Email 1 is copied, so you can send it by email.', true);
-        }
-        btn.click();
-        box = await waitFor(messageBox, 8000);
-      }
-      if (await stopIfWarned()) return;
-      if (!box) {
-        copyText(r.text);
-        return say("LinkedIn didn't open a message box (it may ask for Premium). Email 1 is copied, so you can send it by email.", true);
-      }
-      if (box.innerText.trim()) return say('The message box already has words in it. Clear it, then press Fill in Email 1 again.', true);
-      const form = box.closest('form') || box.closest('.msg-overlay-conversation-bubble') || document;
-      const subject = [...form.querySelectorAll('input[name="subject"], input[placeholder="Subject"]')].find(visible);
-      if (subject && r.subject) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-        setter.call(subject, r.subject);
-        subject.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      box.focus();
-      document.execCommand('insertText', false, r.text);
-      if (!box.innerText.trim()) {
-        copyText(r.text);
-        return say('LinkedIn would not take the text. Email 1 is copied: click in the message box and paste it.', true);
-      }
-      const send = [...form.querySelectorAll('button')].find((b) => /^send$/i.test(labelOf(b)) || b.classList.contains('msg-form__send-button'));
-      if (send) { send.style.outline = '3px solid #e8a33d'; send.style.outlineOffset = '3px'; }
-      sentAsk = { person: p };
-      say(r.missing && r.missing.length ? `Filled in. Fill in ${r.missing.join(', ')} before you press Send.` : 'Filled in. Read it, then press Send yourself.', !!(r.missing && r.missing.length));
-    } finally {
-      working = false;
-      render();
-    }
-  }
-
-  async function sent(yes) {
-    const p = sentAsk && sentAsk.person;
-    sentAsk = null;
-    if (!yes || !p) return say('OK. Nothing was logged.');
-    const r = await ask({ type: 'l-sent', person: p, agencyId: state.place });
-    say(!r ? 'The helper did not answer. Reload this page.' : r.refused || (r.queued ? 'Logged in the helper. It goes into CoBunk the next time CoBunk is open.' : r.detail || 'Logged.'), !r || !!r.refused);
-  }
-
   // ---- talking to the helper -----------------------------------------------------------------------------------
 
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
@@ -327,7 +236,7 @@
   // LinkedIn changes pages without reloading: look again when the address or the results change.
   let lastUrl = location.href;
   let timer = null;
-  const again = () => { clearTimeout(timer); timer = setTimeout(() => { if (location.href !== lastUrl) { lastUrl = location.href; sentAsk = null; lastMsg = null; shown = false; hello(); } else { decorate(); if (!shown && R.pageKind(location.href) === 'profile') render(); } }, 600); };
+  const again = () => { clearTimeout(timer); timer = setTimeout(() => { if (location.href !== lastUrl) { lastUrl = location.href; lastMsg = null; shown = false; hello(); } else { decorate(); if (!shown && R.pageKind(location.href) === 'profile') render(); } }, 600); };
   new MutationObserver(again).observe(document.documentElement, { childList: true, subtree: true });
   hello();
 })();

@@ -2,7 +2,7 @@
 // globalThis.CoBunkLinkedInRules). Result cards are read from their lines of text (LinkedIn's class names change
 // often): the name twice, the connection degree, the headline, the location, and sometimes a "Current:" line.
 import { beforeAll, describe, expect, it } from "vitest";
-import { EMAIL_1, liQueries } from "./linkedin-helper";
+import { liQueries } from "./linkedin-helper";
 
 type Person = { url: string; name: string; firstName: string; title: string; workplace: string; headline: string; location: string };
 type Rules = {
@@ -21,9 +21,6 @@ type Rules = {
   parseResult: (snap: unknown) => Person | null;
   parseProfile: (snap: unknown) => Person | null;
   matchPlace: (places: { id: string; name: string }[], workplace: string) => { id: string; name: string } | null;
-  fillEmail1: (template: string, person: Partial<Person>, vars: Record<string, string>) => { text: string; missing: string[] };
-  mayPress: (label: string) => boolean;
-  isSendLike: (label: string) => boolean;
   jobProblem: (job: unknown) => string | null;
   paceProblem: (pace: unknown, now: number, kind: string) => string | null;
   paceAfter: (pace: unknown, now: number, kind: string, n?: number) => Record<string, unknown>;
@@ -107,31 +104,11 @@ describe("reading a person", () => {
   });
 });
 
-describe("Email 1 (Chapter 4.6)", () => {
-  it("fills Brandi's brackets word for word, and drops her note to you after the greeting", () => {
-    const r = R.fillEmail1(EMAIL_1.body, { firstName: "Lindsey" }, { yourName: "Sam Lee", city: "Jacksonville", contact: "(904) 555-0142", website: "brighthomes.example" });
-    expect(r.text.startsWith("Hi Lindsey,\nMy name is Sam Lee, and I run shared co-living homes in Jacksonville designed specifically")).toBe(true);
-    expect(r.text).toContain("📍 Located in Jacksonville\n");
-    expect(r.text.endsWith("Warmly,\nSam Lee\n(904) 555-0142 | brighthomes.example")).toBe(true);
-    expect(r.text).not.toContain("(if you know the first name)");
-    expect(r.missing).toEqual(["[veterans / reentry clients / shelter referrals]", "[insert org if applicable]"]);
-    const back = EMAIL_1.body.replace("[First Name], (if you know the first name)", "Lindsey,").replace(/\[Your Name\]/g, "Sam Lee").replace(/\[City\/Neighborhood\]|\[City\]/g, "Jacksonville").replace("[Phone]", "(904) 555-0142").replace("[Website or Profile]", "brighthomes.example");
-    expect(r.text).toBe(back);
-  });
-
-  it("leaves the first name for you when LinkedIn didn't give one", () => {
-    const r = R.fillEmail1(EMAIL_1.body, {}, { yourName: "Sam Lee" });
-    expect(r.text.startsWith("Hi [First Name],\nMy name is Sam Lee")).toBe(true);
-    expect(r.missing).toContain("[First Name]");
-  });
-});
-
 describe("staying safe", () => {
-  it("presses only Message, never Send, Connect or Follow", () => {
-    expect(R.mayPress("Message")).toBe(true);
-    for (const l of ["Send", "Connect", "Follow", "Send without a note", "Add a note", "Message Lindsey"]) expect(R.mayPress(l)).toBe(false);
-    for (const l of ["Send", "Connect", "Follow", "Send invitation", "Send without a note"]) expect(R.isSendLike(l)).toBe(true);
-    expect(R.isSendLike("Message")).toBe(false);
+  it("never messages anyone on LinkedIn: no message filling, and no message pace", () => {
+    const rules = R as unknown as Record<string, unknown>;
+    for (const k of ["fillEmail1", "mayPress", "isSendLike", "NOTE_MAX"]) expect(rules[k]).toBeUndefined();
+    expect(Object.keys(R.CAPS).sort()).toEqual(["open", "save"]);
   });
 
   it("stops on LinkedIn's warnings, limits and security checks", () => {
@@ -154,8 +131,8 @@ describe("staying safe", () => {
 
   it("keeps a slow pace with daily caps, and stays stopped until Resume", () => {
     const t = new Date("2026-11-29T15:00:00Z").getTime();
-    const p = R.paceAfter(undefined, t, "message");
-    expect(R.paceProblem(p, t + 30_000, "message")).toMatch(/Wait 60 more seconds/);
+    const p = R.paceAfter(undefined, t, "open");
+    expect(R.paceProblem(p, t + 10_000, "open")).toMatch(/Wait 20 more seconds/);
     let full: unknown = undefined;
     for (let i = 0; i < R.CAPS.save.day; i++) full = R.paceAfter(full, t, "save");
     expect(R.paceProblem(full, t + 60_000, "save")).toMatch(/40 on LinkedIn today/);

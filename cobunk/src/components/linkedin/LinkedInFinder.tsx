@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useZillowHelper, type ZillowResult } from "@/lib/zillow-bridge";
 import { helperNewer } from "@/lib/craigslist-helper";
-import { EMAIL_1, linkedInContacts, liQueries } from "@/lib/linkedin-helper";
+import { EMAIL_1, EMAIL_1_KEY, linkedInContacts, liQueries } from "@/lib/linkedin-helper";
 import type { Agency } from "@/lib/types";
 
 const NEEDS = "1.3.0";
@@ -13,7 +14,8 @@ const jobId = () => `lj-${Date.now().toString(36)}${Math.random().toString(36).s
 /**
  * Referral network › an agency › Find them on LinkedIn. The Open Door, Chapter 4.4: the book's four searches for
  * this place, opened in the CoBunk helper's window. You press "Save to CoBunk" on the people you want there, and
- * they show up here as caseworkers at this place. Email 1 (Chapter 4.6) can go to each one as a LinkedIn message.
+ * they show up here as caseworkers at this place. LinkedIn is only for finding them: Email 1 (Chapter 4.6) goes to
+ * each one by email or text from Message center, or you call.
  */
 export function LinkedInFinder({ a }: { a: Agency }) {
   const { state } = useStore();
@@ -69,13 +71,16 @@ export function LinkedInFinder({ a }: { a: Agency }) {
             <li key={p.id}>
               <b>{p.name}</b>{p.title ? <span> · {p.title}</span> : null}
               <a href={p.linkedin} target="_blank" rel="noopener noreferrer">Profile</a>
+              {p.email || p.phone
+                ? <Link className="btn sm" href={`/inbox?p=${p.id}&t=${EMAIL_1_KEY}`}>Reach out with Email 1 ›</Link>
+                : <Link className="btn sm ghost" href={`/people/${p.id}`}>Add their email or phone ›</Link>}
             </li>
           ))}
         </ul>
       ) : null}
       <details className="li-email">
         <summary>Email 1, the intro message (Chapter 4.6)</summary>
-        <p className="pp-dv-note">On a profile, the CoBunk panel&apos;s &quot;Fill in Email 1&quot; writes it into a LinkedIn message box with their first name, your name, city, phone and website filled in. You fill in who you&apos;ve placed, then press Send yourself. It never presses Send, Connect or Follow.</p>
+        <p className="pp-dv-note">Send it by email or text, or call, never on LinkedIn. Press &quot;Reach out with Email 1&quot; next to a caseworker: Message center opens with it filled in from their record, ready to send from your own address. LinkedIn rarely shows an email or phone, so find theirs on the agency&apos;s website or ask the front desk, and add it to their record first.</p>
         <p className="li-subj">Subject: {EMAIL_1.subject}</p>
         <blockquote className="zh-script cl-script">{EMAIL_1.body}</blockquote>
         <button type="button" className="btn sm ghost" onClick={copy}>{copied ? "Copied" : "Copy Email 1"}</button>

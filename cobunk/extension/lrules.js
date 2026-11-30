@@ -5,16 +5,16 @@
  * The Open Door, Chapter 4.4: before you call a hospital or agency, search LinkedIn for "[Hospital name] discharge
  * planner" (and homeless housing navigator, housing navigator, caseworker), and write down each name and title. The
  * helper opens those searches from CoBunk's Referral network, and saves the one person you click, with their name,
- * title, workplace and profile link, to that place. Chapter 4.6: Email 1 is the intro message to each one; the helper
- * can write it into a LinkedIn message box you opened, word for word. You press Send.
+ * title, workplace and profile link, to that place. LinkedIn is only for finding them: Email 1 and every follow-up go
+ * by email, call or text from CoBunk.
  *
  * Never on its own: no paging through results, no visiting profiles in the background, no bulk saving. It never
- * presses Send, Connect or Follow, and it never touches the sign-in page or the password.
+ * presses a button on LinkedIn (no Message, Send, Connect or Follow), and never touches the sign-in page or the password.
  */
 (function (root) {
   'use strict';
   const C = root.CoBunkCommon;
-  const { norm, fillScript } = C;
+  const { norm } = C;
 
   // ---- stopping ------------------------------------------------------------------------------------------------
 
@@ -179,27 +179,6 @@
     return list.find((p) => norm(p.name) === w) || list.find((p) => { const n = norm(p.name); return n.length >= 4 && (w.includes(n) || n.includes(w)); }) || null;
   }
 
-  // ---- Email 1 (Chapter 4.6) -----------------------------------------------------------------------------------
-
-  /**
-   * Email 1, word for word, with Brandi's brackets filled: their first name, your name, your city, your phone and
-   * website. Her note to you after the greeting ("(if you know the first name)") is for you, not them, so it goes;
-   * when the first name isn't known, the bracket stays for you to fill. Brackets CoBunk can't know (who you've
-   * placed, from which org) stay too, and are listed.
-   */
-  function fillEmail1(template, person, vars) {
-    const v = vars || {};
-    const t = String(template || '').replace(/(\[first name\],?)\s*\(if you know the first name\)/i, '$1');
-    return fillScript(t, { ...v, ownerName: (person && person.firstName) || '' });
-  }
-
-  /** The only button the helper ever presses on LinkedIn: "Message", which opens an empty message box. */
-  const mayPress = (label) => /^message$/i.test(String(label || '').trim());
-  /** Buttons it never presses. */
-  const isSendLike = (label) => /^(?:send|send now|connect|follow|invite|send invitation|send without a note|add a note|post|submit)$/i.test(String(label || '').trim());
-  /** LinkedIn's connection note holds 300 characters; Email 1 does not fit. */
-  const NOTE_MAX = 300;
-
   // ---- jobs from CoBunk ----------------------------------------------------------------------------------------
 
   function jobProblem(job) {
@@ -214,17 +193,16 @@
 
   /**
    * The helper's own pace on LinkedIn. Searches it opens: 30 seconds apart, 30 a day. Contacts saved: 8 seconds
-   * apart, 40 a day. Intro messages filled in: 90 seconds apart, 10 a day.
+   * apart, 40 a day.
    */
   const CAPS = {
     open: { gapMs: 30_000, day: 30, word: 'opened' },
     save: { gapMs: 8_000, day: 40, word: 'saved' },
-    message: { gapMs: 90_000, day: 10, word: 'filled in' },
   };
   const { paceProblem, paceAfter, leftToday } = C.pacer(CAPS, 'LinkedIn');
 
   root.CoBunkLinkedInRules = {
     norm, detectBlock, isLinkedIn, pageKind, profileUrl, profileKey, TITLES, searchUrl, queriesFor, isSearchUrl, cleanName, firstName, splitHeadline,
-    parseResult, parseProfile, matchPlace, fillEmail1, mayPress, isSendLike, NOTE_MAX, jobProblem, paceProblem, paceAfter, leftToday, CAPS,
+    parseResult, parseProfile, matchPlace, jobProblem, paceProblem, paceAfter, leftToday, CAPS,
   };
 })(globalThis);

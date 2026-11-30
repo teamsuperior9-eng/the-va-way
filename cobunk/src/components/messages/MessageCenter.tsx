@@ -241,6 +241,10 @@ function AutoBubble({ t, onDone }: { t: ToSend; onDone: (m: string) => void }) {
 
 function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone: (m: string) => void }) {
   const { state, act, mode: storeMode } = useStore();
+  // A link can open this person with a template filled in: /inbox?p={id}&t={template key}.
+  const params = useSearchParams();
+  const askedFor = params.get("p") === p.id ? params.get("t") ?? undefined : undefined;
+  const [start] = useState(() => (askedFor && snippetOf(askedFor) ? { key: askedFor, ...fillTemplate(state, p, askedFor, new Date().toISOString()) } : null));
   const mail = useMail();
   const from = useFrom();
   const api = useOutreach();
@@ -250,9 +254,9 @@ function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"email" | "text" | "call" | "got">(p.email ? "email" : p.textOk ? "text" : "call");
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
-  const [tpl, setTpl] = useState<string | undefined>();
+  const [subject, setSubject] = useState(start?.subject ?? "");
+  const [body, setBody] = useState(start?.body ?? "");
+  const [tpl, setTpl] = useState<string | undefined>(start?.key);
   const [picking, setPicking] = useState(false);
   const [say, setSay] = useState("");
   const [aiNote, setAiNote] = useState<string | null>(null);

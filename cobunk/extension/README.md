@@ -40,13 +40,12 @@ It never presses publish, send or the form's continue, never opens your Craigsli
 
 ## LinkedIn (Referral network, and a CoBunk panel on linkedin.com)
 
-It follows The Open Door, Chapter 4.4 (find who to ask for by name before you call) and 4.6 (Email 1, the intro).
+It follows The Open Door, Chapter 4.4: find who to ask for by name before you call. LinkedIn is only for finding them. Email 1 (Chapter 4.6) and every follow-up go by email, call or text from CoBunk's Message center.
 
 - **The book's searches**: in the Referral network, open an agency and use **Find them on LinkedIn**. Each of the four buttons opens a LinkedIn people search in the helper's window: "[place] discharge planner", "homeless housing navigator", "housing navigator" and "caseworker".
 - **Save to CoBunk**: each search result gets a small "Save to CoBunk" button. Only the people you press it on are saved, as caseworkers at that place, with their name, title, workplace and LinkedIn profile. The CoBunk panel in the corner shows which place they go to, and you can change it. People already there are skipped.
-- **Fill in Email 1**: on a profile, the panel writes Email 1 into a LinkedIn message box, word for word, with their first name, your name, city, phone and website filled in. If no message box is open, it presses the profile's **Message** button, which only opens one. You fill in who you've placed, read it and press Send yourself. Then press **Yes, I sent it**, and CoBunk logs it and sets an Email 2 follow-up 4 days later. LinkedIn's connection note holds 300 characters, too few for Email 1, so the helper doesn't use it.
 
-It saves only the people you click. It never pages through results, never opens profiles by itself, never presses Send, Connect or Follow, and never runs on LinkedIn's sign-in, messages or settings pages.
+It saves only the people you click. It never pages through results, never opens profiles by itself, never presses a button on LinkedIn (no Message, Send, Connect or Follow), and never runs on LinkedIn's sign-in, messages or settings pages.
 
 ## Safety
 
@@ -56,7 +55,7 @@ It saves only the people you click. It never pages through results, never opens 
 - Zillow: at least 45 seconds between messages and 25 a day, 20 seconds between pages it opens and 80 a day, and 150 saved listings a day (`zrules.js`).
 - Any Facebook warning (blocked, limited, "confirm it's you", a removed post, signed out) stops Facebook work on every computer, and CoBunk adds a task for the owner. Only an owner can press **Resume**, and for 24 hours after that the helper does only what the team asked for or approved, nothing on its own.
 - Craigslist: at least 45 seconds between replies and 25 a day, room posts 30 minutes apart and 3 a day, 20 seconds between pages it opens and 60 a day, and 100 saved listings a day (`crules.js`).
-- LinkedIn: searches 30 seconds apart and 30 a day, saves 8 seconds apart and 40 a day, Email 1 filled in 90 seconds apart and 10 a day (`lrules.js`).
+- LinkedIn: searches 30 seconds apart and 30 a day, saves 8 seconds apart and 40 a day (`lrules.js`).
 - Any Zillow check or block page ("Press & Hold to confirm you are a human", "Access to this page has been denied", too many requests, a message limit) stops Zillow work until someone presses **Resume** in Leads › Find leads.
 - Any Craigslist block, flag or check (a blocked IP, a flagged post, "verify your phone", "are you a human", a posting limit) stops Craigslist work until someone presses **Resume** in Leads › Find leads or Post on Facebook.
 - Any LinkedIn warning, restriction, limit, security check or sign-in page stops LinkedIn work until someone presses **Resume** in the Referral network.

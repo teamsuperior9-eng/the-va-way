@@ -1,0 +1,19 @@
+# What `gcloud builds submit` leaves out when it uploads CoBunk to Cloud Build (cloudbuild.yaml).
+# The build installs its own packages. .env.production (the public NEXT_PUBLIC_ settings) and
+# functions/.env.cobunk-app (plain settings) go up; local-only secrets never do.
+.git
+.gitignore
+node_modules/
+.next/
+functions/node_modules/
+functions/lib/
+android/
+ios/
+screenshots/
+docs/
+*.log
+tsconfig.tsbuildinfo
+.env.local
+functions/.env.local
+functions/.secret.local
+.firebase/
