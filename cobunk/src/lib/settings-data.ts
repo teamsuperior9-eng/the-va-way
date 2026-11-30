@@ -1,6 +1,6 @@
 // Fixed content for Settings and the house rules: checklists, defaults and the list of connections.
 
-import type { AlertRule, AppState, HouseRule, Settings } from "./types";
+import type { AppState, HouseRule, Settings } from "./types";
 
 export const RULE_ICON: Record<string, string> = {
   "Quiet hours": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
@@ -38,15 +38,6 @@ export const SCREENING: string[] = [
   "Can move in by the date",
 ];
 
-const ALERTS: Omit<AlertRule, "id">[] = [
-  { label: "Rent is late", when: "1 day after the due date", who: "Bookkeeper", app: true, email: true, text: false },
-  { label: "New applicant or referral", when: "Right away", who: "VA", app: true, email: true, text: false },
-  { label: "Step waiting on you", when: "Morning digest", who: "Whoever owns the step", app: true, email: true, text: false },
-  { label: "Move-in tomorrow", when: "Day before, 9am", who: "House manager", app: true, email: false, text: true },
-  { label: "Safety check or renewal due", when: "30 and 7 days before", who: "Owner", app: true, email: true, text: false },
-  { label: "Emergency from a house", when: "Right away, even in quiet hours", who: "Owner and backup", app: true, email: true, text: true },
-];
-
 /** Shown to members in the member app under "How to pay". Owners and VAs change it in Settings. */
 export const DEFAULT_PAY_HOW = "Pay the way you agreed at move-in. Not sure? Ask your house manager.";
 
@@ -58,10 +49,8 @@ export function defaultSettings(): Settings {
     screeningRules: SCREENING.map((text, i) => ({ id: `sr${i + 1}`, text })),
     houseRules: rules,
     deposit: 300,
-    alerts: ALERTS.map((a, i) => ({ ...a, id: `al${i + 1}` })),
     quietFrom: "21:00",
     quietTo: "07:00",
-    digest: true,
     money: { graceDays: 2, lateFee: 25, returnedFee: 35 },
     supportServices: false,
     outreach: { mailingAddress: "", dailyLimit: 40, sendFrom: "", windowFrom: "08:00", windowTo: "18:00", weekdaysOnly: true },

@@ -1,6 +1,6 @@
 // Ending a membership (the book's chapter 6.4). A member, or the company, gives written notice;
 // CoBunk keeps the notice on the member (Person.notices), counts down to the move-out date, and on
-// that day hands off to the move-out the Room board already runs (startTurnover: the bed's
+// that day hands off to the move-out Members › Beds already runs (startTurnover: the bed's
 // turnover, the end of their rent, the deposit's return-by date, and the Move-out automation).
 //
 //   The notice period is the number of days written into the company's Member Agreement
@@ -13,7 +13,7 @@
 //   Either way there's a Today task to call the caseworker: the book says to call them when a
 //   member needs to leave, so they can find them somewhere else.
 
-import type { AppState, EndNotice, House, Person } from "./types";
+import type { AppNotice, AppState, EndNotice, House, Person } from "./types";
 import type { ToSend } from "./workflow-types";
 import { activity, addDays, dayString, task, uid, updatePerson } from "./ops";
 import { startTurnover } from "./ops-launch";
@@ -195,11 +195,11 @@ export function noticesAt(s: AppState, houseId: string): { member: Person; notic
   }).sort((a, b) => a.notice.moveOutOn.localeCompare(b.notice.moveOutOn));
 }
 
-/** How long the bed's turnover gets before it's ready again. The Room board's default. */
+/** How long the bed's turnover gets before it's ready again. The Members › Beds's default. */
 export const TURNOVER_DAYS = 3;
 
 /**
- * The move-out date has come: hand off to the Room board's move-out (startTurnover), which turns
+ * The move-out date has come: hand off to the Beds page's move-out (startTurnover), which turns
  * the bed over with a cleaning task, ends their rent and sets the deposit's return-by date.
  */
 export function startMoveOut(s: AppState, personId: string, id: string, now: string): AppState {
@@ -213,3 +213,31 @@ export function startMoveOut(s: AppState, personId: string, id: string, now: str
   state = editNotice(state, personId, id, { movedOutAt: now });
   return closeLoose(state, state.people.find((p) => p.id === personId)!, n, now, "The member moved out.");
 }
+
+/**
+ * Notices members send from the member app (Message.notice). Each is saved as their written notice,
+ * given the day they sent it, with the same countdown, tasks and caseworker call as one the team
+ * records. If it can't be saved (too little notice, say), the team gets a task to write back.
+ */
+export function noticesFromApp(s: AppState, now: string): AppState {
+  let state = s;
+  for (const m of s.messages) {
+    const ask = m.notice;
+    if (m.dir !== "in" || m.channel !== "app" || !ask || ask.noticeId || ask.problem) continue;
+    const member = state.people.find((p) => p.id === m.personId);
+    if (!member) continue;
+    const r = giveNotice(state, { personId: member.id, by: "member", reason: ask.reason.trim() || "No reason given", givenOn: dayString(new Date(m.at)), moveOutOn: ask.moveOutOn }, now);
+    const mark = (x: AppState, patch: Partial<AppNotice>): AppState => ({ ...x, messages: x.messages.map((y) => (y.id === m.id ? { ...y, notice: { ...ask, ...patch } } : y)) });
+    if (r.noticeId) {
+      state = editNotice(mark(r.state, { noticeId: r.noticeId }), member.id, r.noticeId, { messageId: m.id });
+      state = activity(state, { at: now, kind: "system", text: `${member.name}'s notice came in from the member app.`, personId: member.id, houseId: m.houseId });
+    } else {
+      state = mark(state, { problem: r.problem });
+      state = task(state, { title: `Write back to ${member.name}: the notice they sent from the member app (move-out ${ask.moveOutOn}) can't be saved yet. ${r.problem}`, owner: "VA", due: dayString(new Date(now)), personId: member.id, houseId: m.houseId, fromWorkflow: "Ending a membership" }, now);
+    }
+  }
+  return state;
+}
+
+/** A member-app notice is waiting to be saved. */
+export const appNoticesWaiting = (s: AppState) => s.messages.some((m) => m.dir === "in" && m.channel === "app" && !!m.notice && !m.notice.noticeId && !m.notice.problem);

@@ -264,6 +264,16 @@ export type Placement = {
 export type PlacementApplication = { id: ID; at: ISO; answers: import("../../functions/src/member-application").ApplicationAnswers; propertyName: string; propertyAddress: string; caseworker: import("../../functions/src/member-application").Filler | null };
 
 /** Written notice that a membership ends (membership-end.ts). by: who gave it. */
+/** Written notice a member sends from the member app: the move-out date and, if they like, why. */
+export type AppNotice = {
+  moveOutOn: string;
+  reason: string;
+  /** Saved as this notice. */
+  noticeId?: ID;
+  /** Or why it couldn't be saved; the team has a task to write back. */
+  problem?: string;
+};
+
 export type EndNotice = {
   id: ID;
   houseId: ID;
@@ -276,6 +286,8 @@ export type EndNotice = {
   days: number;
   moveOutOn: string;
   createdAt: ISO;
+  /** Sent from the member app, as this message. */
+  messageId?: ID;
   /** The move-out was started (the bed's turnover, the end of rent, the deposit deadline). */
   movedOutAt?: ISO;
   /** Taken back before the move-out. */
@@ -305,20 +317,18 @@ export type CalKind = "money" | "tour" | "move" | "safe" | "care";
 export type CalEvent = { id: ID; orgId: ID; date: string; time?: string; title: string; kind: CalKind; houseId?: ID; personId?: ID };
 
 export type HouseRule = { id: ID; t: string; d: string; on: boolean };
-export type AlertRule = { id: ID; label: string; when: string; who: string; app: boolean; email: boolean; text: boolean };
 
 export type Settings = {
   setup: Record<string, boolean>; // setup guide steps ticked by hand
   business: Record<string, boolean>; // business setup checklist
   /** Written screening rules, each a kind of check (screening.ts). Older ones are plain sentences. */
   screeningRules: import("./screening").ScreeningRule[];
-  /** Members › Rules: days with no change before someone shows as stuck at a stage (stages.ts has the defaults). */
+  /** Settings › Member rules: days with no change before someone shows as stuck at a stage (stages.ts has the defaults). */
   stageDays?: Partial<Record<import("./stages").StageKey, number>>;
   houseRules: HouseRule[];
   deposit: number;
   /** What holds a bed once someone is approved. None: their first payment on their rent plan (the book: the first month's rent). */
   holdAmount?: number;
-  alerts: AlertRule[];
   /** Settings › Alerts: your changes to who gets each alert and how (alerts.ts ALERT_DEFS has the defaults). */
   alertRules?: Partial<Record<import("./alerts").AlertKey, import("./alerts").AlertChoice>>;
   /** When alerts were first switched on: nothing from before then becomes an alert. */
@@ -327,7 +337,6 @@ export type Settings = {
   alertsTimeZone?: string;
   quietFrom: string;
   quietTo: string;
-  digest: boolean;
   money: MoneySettings;
   /** Non-medical assessment for a licensed care or support program. Off unless they are one. */
   supportServices: boolean;
@@ -614,6 +623,8 @@ export type Message = {
   simulated?: true;
   /** Sent by CoBunk: its email in orgs/{orgId}/outbox, which says whether it went. */
   mailId?: ID;
+  /** A member's written notice, sent from the member app. The team's app saves it as their notice (membership-end.ts › noticesFromApp). */
+  notice?: AppNotice;
   seconds?: number; // calls and voicemails
   campaignId?: ID; // sent as a campaign step or announcement
   /** Emails forwarded to the company's CoBunk address: who sent it (a listing site's relay address, say). */

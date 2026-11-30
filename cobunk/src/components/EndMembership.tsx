@@ -2,7 +2,7 @@
 
 // On a member's page: ending their membership. Record the written notice (who gave it and why),
 // count down to the move-out date, send the notice and the caseworker's copy, and on the day start
-// the move-out the Room board runs. The notice period is the one in the company's Member Agreement.
+// the move-out Members › Beds runs. The notice period is the one in the company's Member Agreement.
 
 import Link from "next/link";
 import { useState } from "react";

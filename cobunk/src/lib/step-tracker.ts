@@ -103,7 +103,7 @@ export function skipRhythm(s: AppState, houseId: string, ym: string, key: string
 export type TrackSkip = { step: string; reason: string; at: string; missing: string[] };
 export type TrackRow = {
   key: string;
-  kind: "Deal" | "Launch" | "Placement" | "House";
+  kind: "Deal" | "Launch" | "Member" | "House";
   title: string;
   sub: string;
   href: string;
@@ -146,7 +146,7 @@ export function trackerRows(s: AppState, today: string): TrackRow[] {
   for (const p of s.placements) {
     if (p.status === "declined" || p.status === "withdrawn") continue;
     const who = s.people.find((x) => x.id === p.personId);
-    rows.push({ key: p.id, kind: "Placement", title: who?.name ?? "Applicant", sub: "Placement", href: `/placements/${p.id}`, skipped: skipsOf("placement", p), overdue: p.status === "active" ? late((t) => t.placementId === p.id) : [], next: nextOf(s, "placement", p, p.status === "moved_in", "Moved in") });
+    rows.push({ key: p.id, kind: "Member", title: who?.name ?? "Applicant", sub: "Joining steps", href: `/members/${p.personId}`, skipped: skipsOf("placement", p), overdue: p.status === "active" ? late((t) => t.placementId === p.id) : [], next: nextOf(s, "placement", p, p.status === "moved_in", "Moved in") });
   }
 
   const ym = ymOf(today);

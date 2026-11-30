@@ -50,7 +50,6 @@ export function PlacementWork({ id }: { id: string }) {
   const revisiting = p.completed.includes(stepIdx);
   const lab = placementLabel(p);
   const tasks = state.tasks.filter((t) => t.placementId === p.id || (t.personId === person.id && !t.dealId));
-  const log = state.activities.filter((a) => a.placementId === p.id || a.personId === person.id);
   const patch = (fn: (x: Placement) => Placement) => act((s, now) => updatePlacement(s, p.id, fn, now));
 
   async function finish() {
@@ -155,7 +154,8 @@ export function PlacementWork({ id }: { id: string }) {
       )}
 
       <DocsFor placementId={p.id} />
-      <NotesHistory log={log} savedText="Saved on their record." onSave={(text) => act((s, now) => addNote(s, text, { personId: person.id }, now))} />
+      {/* The record below shows the full history, so this is notes only. */}
+      <NotesHistory savedText="Saved on their record." onSave={(text) => act((s, now) => addNote(s, text, { personId: person.id }, now))} />
       {toast.node}
       {skip.node}
     </div>

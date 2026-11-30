@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useMember } from "@/lib/member";
-import { applicationStatus, MOVE_IN_STEPS, noticeCountdown, stepDone } from "@/lib/member-home";
+import { applicationStatus, earliestMoveOutFor, MOVE_IN_STEPS, moveOutProblem, noticeCountdown, noticeWords, stepDone } from "@/lib/member-home";
 import { GettingStarted } from "@/components/member/Cards";
 import { SpotArt } from "@/components/member/art";
 import { MIcon, PageHeader, Ring } from "@/components/member/kit";
@@ -66,6 +67,67 @@ function Application() {
   );
 }
 
+/** Written notice, from here: the move-out date, a reason if they like, and a second tap to send it. */
+function GiveNotice() {
+  const { portal, today, sendMessage, mode } = useMember();
+  const first = earliestMoveOutFor(portal, today);
+  const [day, setDay] = useState("");
+  const [reason, setReason] = useState("");
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const problem = day ? moveOutProblem(portal, today, day) : null;
+  const send = async () => {
+    const p = moveOutProblem(portal, today, day);
+    if (p) { setError(p); setSure(false); return; }
+    setBusy(true);
+    setError("");
+    try {
+      await sendMessage(noticeWords(day, reason), { moveOutOn: day, reason });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "It didn't send. Try again.");
+      setSure(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="flex flex-col gap-3 border-t border-[var(--line)] pt-4" onSubmit={(e) => { e.preventDefault(); if (sure) void send(); else if (!moveOutProblem(portal, today, day)) setSure(true); else setError(moveOutProblem(portal, today, day)!); }} noValidate>
+      <h3 className="mp-title text-[16px]">Give your written notice</h3>
+      <label className="field">
+        Your move-out date
+        <input className="input !min-h-[48px] !rounded-[14px]" type="date" min={first} value={day} onChange={(e) => { setDay(e.target.value); setSure(false); setError(""); }} aria-describedby="notice-first" />
+        <span id="notice-first" className="text-[12.5px] font-semibold text-[var(--faint)]">The earliest is {fmtDate(first, long)}.</span>
+      </label>
+      <label className="field">
+        <span>Why you&apos;re leaving <span className="font-semibold text-[var(--faint)]">(optional)</span></span>
+        <input className="input !min-h-[48px] !rounded-[14px]" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Like: moving closer to work" />
+      </label>
+      {error || problem ? <p role="alert" className="rounded-[12px] bg-[var(--red-l)] px-3 py-2 text-[13.5px] font-semibold text-[#9b1c1c]">{error || problem}</p> : null}
+      {sure ? <p className="mp-pop rounded-[12px] bg-[var(--blue-l)] px-3 py-2 text-[13.5px] font-semibold text-[var(--blue-ink)]">This is your written notice to {portal.orgName}: you move out on {fmtDate(day, long)}. Send it?</p> : null}
+      <button className="mp-big mp-tap" type="submit" disabled={busy || !day || !!problem || mode === "preview"}>
+        <MIcon name="send" size={17} /> {busy ? "Sending…" : sure ? "Yes, send my notice" : "Send my notice"}
+      </button>
+      {sure ? <button type="button" className="btn mp-tap" onClick={() => setSure(false)}>Not yet</button> : null}
+      <Link href="/my/messages" className="text-center text-[13px] font-semibold text-[var(--acc-ink)] underline">Rather talk it over first? Message the team</Link>
+    </form>
+  );
+}
+
+/** Sent from here, and waiting for the team to confirm it. */
+function NoticeSent() {
+  const { portal } = useMember();
+  const s = portal.noticeSent!;
+  return (
+    <div className="mp-pop flex flex-col gap-2 rounded-[14px] bg-[var(--mint)] p-4 text-[13.5px] text-[var(--acc-ink)]" role="status">
+      <b className="flex items-center gap-2 text-[14.5px]"><MIcon name="checkCircle" size={18} /> Your notice is sent</b>
+      <span>Move-out on {fmtDate(s.moveOutOn, long)}. Sent {fmtDate(s.at.slice(0, 10), { month: "short", day: "numeric" })}.</span>
+      <span className="text-[var(--muted)]">{s.held ? `${portal.orgName} will write to you about the date.` : "Your countdown shows here once the team has it."}</span>
+      <Link href="/my/messages" className="font-semibold underline">Message the team</Link>
+    </div>
+  );
+}
+
 /** The move-out countdown once notice is given; otherwise how to give notice. */
 function MoveOut() {
   const { portal, today } = useMember();
@@ -73,7 +135,6 @@ function MoveOut() {
   const n = portal.notice;
   if (!n || !c) {
     const days = portal.noticeDays;
-    const say = `I'd like to give notice that I'm moving out. My move-out date would be: `;
     return (
       <section className="mp-card mp-rise flex flex-col overflow-hidden" aria-label="Moving out">
         <div className="flex items-center gap-4 bg-[linear-gradient(120deg,#eef3fd,#f8faff)] px-5 py-4">
@@ -97,7 +158,7 @@ function MoveOut() {
               </li>
             ))}
           </ol>
-          <Link href={`/my/messages?say=${encodeURIComponent(say)}`} className="mp-big mp-tap no-underline"><MIcon name="send" size={17} /> Message the team</Link>
+          {portal.noticeSent ? <NoticeSent /> : <GiveNotice />}
         </div>
       </section>
     );

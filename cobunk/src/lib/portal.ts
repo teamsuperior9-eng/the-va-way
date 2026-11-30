@@ -39,6 +39,8 @@ export type Portal = {
   /** Written notice running now (membership-end.ts), and the days of notice the Member Agreement asks for. */
   notice?: PortalNotice;
   noticeDays?: number;
+  /** Notice they sent from the member app that the team hasn't saved yet. `held`: the team will write to them about it. */
+  noticeSent?: { moveOutOn: string; at: string; held: boolean };
   /** Their way in: the Member Application and the placement steps to a bed (placement-steps.ts). */
   moveIn?: PortalMoveIn;
   /** Documents they've signed, newest first. */
@@ -105,6 +107,7 @@ export function buildPortal(s: AppState, personId: string, links: PayLink[] = []
   const cleaning = portalCleaning(s, personId, dayString(new Date()));
   const n = p.notices?.filter((x) => !x.movedOutAt && !x.cancelledAt).at(-1);
   const noticeDays = s.settings.notice?.days;
+  const sent = n ? undefined : s.messages.filter((m) => m.personId === personId && m.dir === "in" && m.notice && !m.notice.noticeId).sort((x, y) => x.at.localeCompare(y.at)).at(-1);
   const pl = s.placements.filter((x) => x.personId === personId && x.status !== "withdrawn").sort((x, y) => y.createdAt.localeCompare(x.createdAt))[0];
   const signed = s.docs
     .filter((d) => d.personId === personId && (d.status === "signed" || d.status === "signed_both") && d.signedOn)
@@ -135,6 +138,7 @@ export function buildPortal(s: AppState, personId: string, links: PayLink[] = []
     cleaning,
     notice: n ? { by: n.by, givenOn: n.givenOn, moveOutOn: n.moveOutOn, days: n.days } : undefined,
     noticeDays: typeof noticeDays === "number" && noticeDays > 0 ? noticeDays : undefined,
+    noticeSent: sent?.notice ? { moveOutOn: sent.notice.moveOutOn, at: sent.at, held: !!sent.notice.problem } : undefined,
     moveIn: pl ? { status: pl.status, step: pl.step, completed: pl.completed, appliedOn: pl.application?.at.slice(0, 10), movedInOn: pl.movedInAt?.slice(0, 10), decision: pl.decision } : undefined,
     signed: signed.length ? signed : undefined,
     messages: messages.length ? messages : undefined,
@@ -239,7 +243,8 @@ export function addMemberRepair(s: AppState, personId: string, input: RepairInpu
 export const MESSAGE_MAX = 2000;
 
 /** A message a member sends the team from the member app. It lands in the Message center, unread. */
-export function memberMessage(p: Portal, orgId: string, body: string, now: string): Message {
+/** `notice`: their written notice (the move-out date and why), sent with the message that says it. */
+export function memberMessage(p: Portal, orgId: string, body: string, now: string, notice?: { moveOutOn: string; reason: string }): Message {
   return clean({
     id: uid("msg"),
     orgId,
@@ -251,14 +256,15 @@ export function memberMessage(p: Portal, orgId: string, body: string, now: strin
     houseId: p.house?.id || undefined,
     read: false,
     via: "received" as const,
+    notice: notice ? { moveOutOn: notice.moveOutOn, reason: notice.reason.trim().slice(0, 200) } : undefined,
   });
 }
 
 /** Sample mode: the message goes straight into the sample company's messages. */
-export function addMemberMessage(s: AppState, personId: string, body: string, now: string): AppState {
+export function addMemberMessage(s: AppState, personId: string, body: string, now: string, notice?: { moveOutOn: string; reason: string }): AppState {
   const p = buildPortal(s, personId);
   if (!p || !body.trim()) return s;
-  return { ...s, messages: [...s.messages, memberMessage(p, s.org.id, body, now)] };
+  return { ...s, messages: [...s.messages, memberMessage(p, s.org.id, body, now, notice)] };
 }
 
 export const REPAIR_STATUS: Record<RepairStatus, { label: string; tone: string }> = {

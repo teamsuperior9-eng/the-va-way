@@ -147,14 +147,14 @@ function events(s: AppState, key: AlertKey, now: string): Ev[] {
       return s.placements.filter((p) => (key === "partner_referral") === !!p.caseworkerId).map((p) => ({
         key: `app:${p.id}`, at: p.createdAt,
         title: key === "partner_referral" ? `${nameOf(s, p.caseworkerId) || "A partner"} referred ${nameOf(s, p.personId) || "someone"}` : `New application: ${nameOf(s, p.personId) || "someone"}`,
-        body: houseOf(s, p.houseId) ? `For ${street(houseOf(s, p.houseId))}` : undefined, url: `/placements/${p.id}`,
+        body: houseOf(s, p.houseId) ? `For ${street(houseOf(s, p.houseId))}` : undefined, url: `/members/${p.personId}`,
       }));
     case "owner_replied":
       return ev(s, "owner_replied", now).map((e) => ({ key: e.key, at: e.at, title: `${nameOf(s, e.subject.personId) || "A landlord"} replied${e.label ? ` about ${e.label}` : ""}`, body: s.messages.find((m) => `reply:${m.id}` === e.key)?.body.slice(0, 200), url: "/inbox" }));
     case "rent_late":
       return ev(s, "rent_late", now).map((e) => ({ key: e.key, at: e.at, title: `Rent is late: ${e.label}`, url: "/money" }));
     case "move_in_soon":
-      return ev(s, "move_in_soon", now).map((e) => ({ key: e.key, at: e.at, title: `${e.label || "A member"} moves in on ${e.key.split(":").pop()}`, body: street(houseOf(s, e.subject.houseId)) || undefined, url: e.subject.placementId ? `/placements/${e.subject.placementId}` : "/placements" }));
+      return ev(s, "move_in_soon", now).map((e) => ({ key: e.key, at: e.at, title: `${e.label || "A member"} moves in on ${e.key.split(":").pop()}`, body: street(houseOf(s, e.subject.houseId)) || undefined, url: e.subject.personId ? `/members/${e.subject.personId}` : "/members" }));
     case "move_out":
       return ev(s, "move_out", now).map((e) => ({ key: e.key, at: e.at, title: `Move-out today: ${e.label}`, url: e.subject.houseId ? `/houses/${e.subject.houseId}` : "/houses" }));
     case "bed_open":

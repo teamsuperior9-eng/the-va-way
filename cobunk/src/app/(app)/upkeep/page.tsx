@@ -190,7 +190,7 @@ function TurnoverCard({ t, onDone }: { t: Turnover; onDone: (m: string) => void 
             ) : c.key === "deposit" ? (
               deposit ? <span className="mt-1 block text-[12.5px]">{money(deposit.amount)} held · due back {fmtDate(deposit.returnBy)} · <Link className="underline" href="/money">Settle in Money › Deposits</Link></span> : who ? <span className="faint mt-1 block text-[12.5px]">No deposit held for {who.name}.</span> : null
             ) : c.key === "reopen" ? (
-              <span className="faint mt-1 block text-[12.5px]">{waiting} {waiting === 1 ? "person" : "people"} on the waitlist without a bed. <Link className="underline" href="/placements">Waitlist</Link></span>
+              <span className="faint mt-1 block text-[12.5px]">{waiting} {waiting === 1 ? "person" : "people"} on the waitlist without a bed. <Link className="underline" href="/members">Members</Link></span>
             ) : c.hint ? <span className="faint mt-1 block text-[12.5px]">{c.hint}</span> : null;
           return (
             <li key={c.key} className={`rounded-[14px] border p-3 ${on ? "border-[#bfe7d4] bg-[#f2fbf7]" : "border-[var(--line)]"}`}>

@@ -191,6 +191,22 @@ none; lease end date tracked).
 **Remove:** `Settings.alerts` (old alert rules, replaced by `alertRules`), `Settings.digest` (never used), the three
 duplicate step lists and status functions (replaced by `lifecycle.ts`).
 
+**Done in phase 5:**
+- The Member Agreement step no longer files a signed agreement on its own. If a signed one is on record it adds
+  nothing; if not, it files "Member Agreement · signed on paper", which is what the tick means.
+- Duplicate tasks: with the built-in "Approved" automation on, the screening step doesn't also add "Send the Member
+  Agreement"; with "Declined" on, a decline doesn't also add "Send the written notice".
+- Every old `/placements` link goes to the member record or Members; the joining steps lost their own History box
+  (the record's timeline shows everything).
+- `Settings.alerts`, `AlertRule` and `Settings.digest` are gone; "Room board" is "Members › Beds" everywhere.
+- Notice from the member app: Moving in & out › "Give your written notice" (date no sooner than the agreement's
+  days, a reason if they like, a second tap to send). It goes as a message with `notice`; the team's app saves it
+  as their notice (`membership-end.ts › noticesFromApp`), or adds a task to write back if it can't be saved. The
+  Firestore rules let a member add `notice` (a date and a 200-character reason) to their own message.
+
+**Still open:** the partner portal and the member app reading `lifecycle.ts`; the `/form` vs `/apply` link; referral
+income in the accommodations note; member automations with no tab; referral intake only in cloud mode.
+
 ---
 
 ## 8. Build order (each phase ships on its own)

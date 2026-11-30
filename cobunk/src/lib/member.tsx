@@ -36,7 +36,7 @@ type Member = {
   /** Their conversation with the team, oldest first: from the portal, plus ones sent here that it doesn't show yet. */
   messages: PortalMessage[];
   /** Sends the team a message from the member app. */
-  sendMessage: (body: string) => Promise<void>;
+  sendMessage: (body: string, notice?: { moveOutOn: string; reason: string }) => Promise<void>;
   /** Uploads a photo for a repair request and returns where it's stored. */
   savePhoto: (file: File) => Promise<string>;
   /** Paying rent online: on when the house has connected Stripe. Test means no money moves. */
@@ -124,8 +124,8 @@ function SampleMember({ mode, children }: { mode: "sample" | "preview"; children
     if (id) act((s, now) => addMemberRepair(s, id, input, now), { member: true });
   }, [act, id]);
 
-  const sendMessage = useCallback(async (body: string) => {
-    if (id) act((s, now) => addMemberMessage(s, id, body, now), { member: true });
+  const sendMessage = useCallback(async (body: string, notice?: { moveOutOn: string; reason: string }) => {
+    if (id) act((s, now) => addMemberMessage(s, id, body, now, notice), { member: true });
   }, [act, id]);
 
   const savePhoto = useCallback((file: File) => storePhoto("local", state.org.id, `sample-${id}`, file), [state.org.id, id]);
@@ -307,9 +307,9 @@ function HomeMember({ home, switchHome, children }: { home: Home; switchHome: (o
     return [...(portal?.messages ?? []), ...said.filter((m) => !shown.has(m.id))].sort((a, b) => a.at.localeCompare(b.at));
   }, [portal, said]);
 
-  const sendMessage = useCallback(async (body: string) => {
+  const sendMessage = useCallback(async (body: string, notice?: { moveOutOn: string; reason: string }) => {
     if (!portal || !body.trim()) return;
-    const m = memberMessage(portal, home.orgId, body, new Date().toISOString());
+    const m = memberMessage(portal, home.orgId, body, new Date().toISOString(), notice);
     await sendMemberMessage(firebase().db, home.orgId, m);
     const key = pendingMsgKey(uid, home.orgId);
     const next = [...readPendingMessages(key), portalMessage(m)].slice(-20);

@@ -37,7 +37,7 @@ export function changePlan(s: AppState, id: string, plan: RentPlanKind, dueDay: 
   return state;
 }
 
-/** The Room board's late light follows Money. Reminder tasks close once they're caught up. */
+/** The Beds page's late light follows Money. Reminder tasks close once they're caught up. */
 export function syncLate(s: AppState, accountId: string, now: string): AppState {
   const a = s.accounts.find((x) => x.id === accountId);
   if (!a?.bedId) return s;

@@ -304,7 +304,7 @@ function AgencyView({ a, placements, onToast }: { a: Agency; placements: Placeme
               const done = p.status === "moved_in" ? PLACEMENT_STEPS.length : Math.min(p.step, PLACEMENT_STEPS.length);
               return (
                 <li key={p.id}>
-                  <Link href={`/placements/${p.id}`}>{state.people.find((x) => x.id === p.personId)?.name ?? "Applicant"}</Link>
+                  <Link href={`/members/${p.personId}`}>{state.people.find((x) => x.id === p.personId)?.name ?? "Applicant"}</Link>
                   <span className="pp-dv-note">{PLACEMENT_LABEL[p.status] ?? PLACEMENT_STEPS[p.step]?.title ?? "Moved in"}</span>
                   <span className="pp-bar6" aria-hidden="true">{PLACEMENT_STEPS.map((st, i) => <i key={st.key} className={i < done ? "on" : ""} />)}</span>
                 </li>

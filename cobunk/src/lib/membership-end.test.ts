@@ -99,7 +99,7 @@ describe("giving notice", () => {
 });
 
 describe("the move-out", () => {
-  it("is due on the date, and hands off to the Room board's move-out", () => {
+  it("is due on the date, and hands off to the Beds page's move-out", () => {
     const { state, noticeId } = giveNotice(base(), input(), NOW);
     expect(moveOutsDue(state, "2026-12-28")).toEqual([]);
     expect(moveOutsDue(state, "2026-12-29").map((x) => x.member.id)).toEqual([MEMBER]);

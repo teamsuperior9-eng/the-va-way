@@ -286,7 +286,7 @@ function StepForm({ c, patch }: { c: LaunchCtx; patch: (fn: (x: Launch) => Launc
                 <li key={b.id} className="flex items-center gap-3 rounded-[12px] border border-[var(--line)] p-3 text-[14px]">
                   <span className="win open" style={{ width: 14 }} aria-hidden="true" />
                   <span className="flex-1">Bed {b.label}: <PersonLink p={p} /></span>
-                  {pl ? <Link className="text-[13px] font-bold text-[var(--acc-ink)]" href={`/placements/${pl.id}`}>Placement →</Link> : null}
+                  {pl ? <Link className="text-[13px] font-bold text-[var(--acc-ink)]" href={`/members/${pl.personId}`}>Joining steps →</Link> : null}
                 </li>
               );
             })}
@@ -309,7 +309,7 @@ function Opened({ c }: { c: LaunchCtx }) {
       <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">Every bed is on Members › Beds. Match people from the waitlist and each one moves in through their placement steps.</p>
       <div className="flex flex-wrap gap-2">
         <Link className="btn gold" href="/members/beds">Open Beds</Link>
-        <Link className="btn" href="/placements">Waitlist &amp; applicants</Link>
+        <Link className="btn" href="/members">Members</Link>
       </div>
     </section>
   );

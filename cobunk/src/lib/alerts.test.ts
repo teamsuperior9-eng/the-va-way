@@ -61,7 +61,7 @@ describe("what becomes an alert", () => {
     s = tickAlerts(s, NOW);
     expect(s.alerts.find((x) => x.id.includes("pl-new"))?.kind).toBe("new_application");
     expect(s.alerts.find((x) => x.id.includes("pl-ref"))?.kind).toBe("partner_referral");
-    expect(s.alerts.find((x) => x.id.includes("pl-new"))?.url).toBe("/placements/pl-new");
+    expect(s.alerts.find((x) => x.id.includes("pl-new"))?.url).toBe(`/members/${s.placements.find((x) => x.id === "pl-new")!.personId}`);
   });
 
   it("follows Settings › Alerts: who, and how", () => {

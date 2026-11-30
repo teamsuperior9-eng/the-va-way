@@ -9,6 +9,10 @@ import { noteSkip } from "./step-skips";
 import { approveProblem, screeningOf, snapshot } from "./screening";
 import { applyHold, released } from "./joining";
 
+/** A built-in automation (workflows.ts › BUILT_INS, id bi-{key}) that is switched on. When it is,
+ *  the step leaves that job to it instead of adding the same task twice. */
+const autoOn = (s: AppState, key: string) => !s.settings.automations?.paused && s.workflows.some((w) => w.id === `bi-${key}` && w.status === "live" && !!w.published);
+
 const norm = (s?: string) => (s ?? "").toLowerCase().trim();
 const digits = (s?: string) => (s ?? "").replace(/\D/g, "");
 
@@ -78,7 +82,7 @@ export function goToPlacementStep(s: AppState, id: string, step: number, now: st
   return updatePlacement(s, id, (p) => ({ ...p, step: Math.max(0, Math.min(step, PLACEMENT_STEPS.length - 1)) }), now);
 }
 
-/** Choosing a bed holds it for this person (the Room board shows it as matched). */
+/** Choosing a bed holds it for this person (Members › Beds shows it as matched). */
 export function holdBed(s: AppState, id: string, houseId: string, bedId: string, now: string): AppState {
   const p = s.placements.find((x) => x.id === id);
   const h = s.houses.find((x) => x.id === houseId);
@@ -150,11 +154,14 @@ export function completePlacementStep(s: AppState, id: string, now: string, skip
       state = task(state, { title: `Screen ${who.name} with your written rules`, owner: "Owner", due: addDays(now, 1), ...links, fromWorkflow: wf }, now);
       break;
     case "screening":
-      state = task(state, { title: `Send ${who.name} the Member Agreement`, owner: "VA", due: today, ...links, fromWorkflow: wf }, now);
+      if (!autoOn(s, "applicant-approved")) state = task(state, { title: `Send ${who.name} the Member Agreement`, owner: "VA", due: today, ...links, fromWorkflow: wf }, now);
       if (c.caseworker) state = activity(state, { at: now, kind: "system", text: released(p) ? `${c.caseworker.name} was told ${who.name} is approved.` : `${c.caseworker.name} wasn't told: ${who.name} hasn't said yes to updates yet.`, personId: c.caseworker.id, placementId: id });
       break;
     case "agreement":
-      state = addDoc(state, { template: "lp-11", title: "Member Agreement", personId: who.id, houseId: p.houseId, placementId: id, status: "signed", sentOn: today, signedOn: today }, now).state;
+      // Ticking this step says the agreement is signed. If it was signed online, that record already
+      // tells the truth; if not, it was signed on paper, so the record says so.
+      if (!state.docs.some((d) => d.template === "lp-11" && (d.status === "signed" || d.status === "signed_both") && (d.placementId === id || d.personId === who.id)))
+        state = addDoc(state, { template: "lp-11", title: "Member Agreement · signed on paper", personId: who.id, houseId: p.houseId, placementId: id, status: "signed", sentOn: today, signedOn: today }, now).state;
       state = task(state, { title: `Move in ${who.name} · ${bedName(c.house, c.bed)}${p.fields.moveInTime ? " at " + p.fields.moveInTime : ""}`, owner: "House manager", due: p.fields.moveIn || today, ...links, fromWorkflow: wf, cal: "move" }, now);
       break;
     case "movein": {
@@ -193,7 +200,7 @@ export function declinePlacement(s: AppState, id: string, ruleId: string, now: s
   let state = releaseBed(s, p);
   state = updatePlacement(state, id, (x) => ({ ...x, status: "declined", decision: "declined", declineRule: rule.text, screenedWith: sc, houseId: undefined, bedId: undefined }), now);
   state = activity(state, { at: now, kind: "note", text: `${who?.name ?? "Applicant"} not approved, based on the written rule: "${rule.text}".`, personId: p.personId, placementId: id });
-  state = task(state, { title: `Send ${who?.name ?? "the applicant"} the written notice with the reason`, owner: "VA", due: dayString(new Date(now)), personId: p.personId, placementId: id, fromWorkflow: "Placement · Screening decision" }, now);
+  if (!autoOn(s, "applicant-declined")) state = task(state, { title: `Send ${who?.name ?? "the applicant"} the written notice with the reason`, owner: "VA", due: dayString(new Date(now)), personId: p.personId, placementId: id, fromWorkflow: "Placement · Screening decision" }, now);
   return state;
 }
 

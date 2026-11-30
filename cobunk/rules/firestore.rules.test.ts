@@ -263,8 +263,14 @@ describe("the member app", () => {
       { body: "" },
       { body: "x".repeat(2001) },
       { template: "lp-01" },
+      { notice: { moveOutOn: "Dec 31", reason: "" } },
+      { notice: { moveOutOn: "2026-12-31", reason: "x".repeat(201) } },
+      { notice: { moveOutOn: "2026-12-31", reason: "", noticeId: "nt1" } },
+      { notice: "2026-12-31" },
     ];
     for (const extra of bad) await assertFails(setDoc(doc(d, "orgs", ORG, "messages", "m2"), msg("m2", extra)));
+    // Their written notice from the member app: a move-out date and a short reason.
+    await assertSucceeds(setDoc(doc(d, "orgs", ORG, "messages", "m4"), msg("m4", { notice: { moveOutOn: "2026-12-31", reason: "moving closer to work" } })));
     await assertFails(getDoc(doc(d, "orgs", ORG, "messages", "m1")));
     await assertFails(setDoc(doc(d, "orgs", ORG, "messages", "m1"), msg("m1", { body: "Changed" })));
     await assertFails(deleteDoc(doc(d, "orgs", ORG, "messages", "m1")));

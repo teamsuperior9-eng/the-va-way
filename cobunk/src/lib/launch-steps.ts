@@ -132,7 +132,7 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = withBook("launch", [
     owner: "Owner",
     what: "Turn the beds on. People already matched to a bed move on in their placement steps.",
     automatic: ["Beds open on Members › Beds", "The house moves to Open beds", "Matched people's caseworkers are told the beds are open"],
-    link: { href: () => "/placements", label: "Open Applicants" },
+    link: { href: () => "/members", label: "Open Members" },
     needs: ({ l, h }) => {
       const matched = bedsIn(h).filter((b) => b.matchedId).length;
       return [

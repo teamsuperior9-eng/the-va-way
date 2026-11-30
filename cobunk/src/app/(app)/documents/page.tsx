@@ -285,7 +285,7 @@ function ForCell({ d }: { d: Doc }) {
   const placement = state.placements.find((x) => x.id === d.placementId);
   const bed = h?.rooms.flatMap((r) => r.beds).find((b) => b.memberId === d.personId);
   if (h) return <><HouseLink h={h} />{bed ? <span className="muted"> · {bed.label}</span> : null}</>;
-  if (placement) return <Link className="underline" href={`/placements/${placement.id}`}>Application</Link>;
+  if (placement) return <Link className="underline" href={`/members/${placement.personId}`}>Application</Link>;
   return <>{d.template === "consent" ? <span className="muted">Application</span> : "—"}</>;
 }
 

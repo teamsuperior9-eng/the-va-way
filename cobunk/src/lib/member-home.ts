@@ -207,6 +207,24 @@ export function noticeCountdown(p: Portal, today: string): { left: number; progr
   return { left, total, progress: Math.min(1, Math.max(0, 1 - left / total)) };
 }
 
+/** The first move-out date written notice sent today can give: the Member Agreement's days, or tomorrow if the team hasn't set them. */
+export const earliestMoveOutFor = (p: Portal, today: string) => addDays(today, p.noticeDays ?? 1);
+
+/** Why this move-out date can't go in their notice yet, or null. */
+export function moveOutProblem(p: Portal, today: string, moveOutOn: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(moveOutOn)) return "Pick the day you'll move out.";
+  const first = earliestMoveOutFor(p, today);
+  if (moveOutOn < first) return p.noticeDays ? `Your Member Agreement asks for ${p.noticeDays} days of notice, so the earliest is ${shortDay(first)}.` : "Pick a day after today.";
+  return null;
+}
+
+/** Their written notice, in the words the team reads in the Message center. */
+export function noticeWords(moveOutOn: string, reason: string): string {
+  const day = new Date(`${moveOutOn}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const why = reason.trim();
+  return `This is my written notice that I'm moving out. My move-out date is ${day}.${why ? ` Reason: ${why}` : ""}`;
+}
+
 // ---------- what needs you now ----------
 
 export type Attention = { key: string; text: string; href: string; tone: "r" | "y" | "b" };

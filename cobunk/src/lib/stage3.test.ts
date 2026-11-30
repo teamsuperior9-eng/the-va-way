@@ -134,7 +134,7 @@ describe("move-in, turnover and deposits", () => {
     expect(s.turnovers.find((x) => x.id === t.id)!.status).toBe("done");
   });
 
-  it("finishes the turnover when the bed is reopened from the Room board", () => {
+  it("finishes the turnover when the bed is reopened from Members › Beds", () => {
     const s = bedReady(seed(), "elm", "elm-4b", NOW);
     expect(s.turnovers.find((x) => x.id === "to-elm-4b")!.status).toBe("done");
   });

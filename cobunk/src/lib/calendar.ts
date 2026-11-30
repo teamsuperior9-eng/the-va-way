@@ -36,7 +36,7 @@ export function calendarItems(s: AppState, from: string, to: string): CalItem[] 
 
   for (const t of s.tasks) {
     if (!inRange(t.due)) continue;
-    const href = t.dealId ? `/deals/${t.dealId}` : t.launchId ? `/launch/${t.launchId}` : t.placementId ? `/placements/${t.placementId}` : t.houseId ? `/houses/${t.houseId}` : undefined;
+    const href = t.dealId ? `/deals/${t.dealId}` : t.launchId ? `/launch/${t.launchId}` : t.placementId && t.personId ? `/members/${t.personId}` : t.houseId ? `/houses/${t.houseId}` : undefined;
     out.push({ id: t.id, date: t.due!, title: t.title, kind: t.cal ?? guessKind(t.title), href, from: "task", done: t.done, owner: t.owner });
   }
   for (const e of s.events) {

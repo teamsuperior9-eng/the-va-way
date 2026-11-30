@@ -11,6 +11,7 @@ import { tickWorkflows, workflowsDue } from "./workflows";
 import { sampleAutoSend } from "./auto-docs";
 import { saveSignRequest } from "./signing-store";
 import { tickAlerts } from "./alerts";
+import { appNoticesWaiting, noticesFromApp } from "./membership-end";
 
 export function useWorkflowTick(state: AppState | null, act: (fn: (s: AppState, now: string) => AppState) => void, writable: boolean) {
   const [minute, setMinute] = useState(0);
@@ -45,6 +46,16 @@ export function useAlertTick(state: AppState | null, act: (fn: (s: AppState, now
     const t = setTimeout(() => act(tickAlerts), 1200);
     return () => clearTimeout(t);
   }, [due, minute, act]);
+}
+
+/** Written notice members send from the member app becomes their notice (membership-end.ts › noticesFromApp). */
+export function useAppNoticeTick(state: AppState | null, act: (fn: (s: AppState, now: string) => AppState) => void, writable: boolean) {
+  const due = !!state && writable && appNoticesWaiting(state);
+  useEffect(() => {
+    if (!due) return;
+    const t = setTimeout(() => act(noticesFromApp), 1000);
+    return () => clearTimeout(t);
+  }, [due, act]);
 }
 
 /**
