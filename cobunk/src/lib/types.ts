@@ -331,7 +331,9 @@ export type Settings = {
   /** Fill rooms › Post on Facebook: the company's groups, the posts and listings that went up, the pace (fb-posting.ts). */
   fbPosting?: FbPosting;
   /** Listing templates per platform (listing-templates.ts). Post on Facebook reads the Marketplace and groups ones. */
-  listingTemplates?: Partial<Record<import("./listing-templates").ListingPlatform, import("./listing-templates").ListingTemplate>>;
+  listingTemplates?: Partial<Record<import("./listing-templates").TemplateKey, import("./listing-templates").ListingTemplate>>;
+  /** Fill rooms › Post on Facebook: the book's Marketplace form, the parts that are the company's (listing-templates.ts). */
+  marketplaceForm?: import("./listing-templates").MarketplaceForm;
   /** Money › Funding & goals: the quit-your-9-5 numbers (house-plan.ts). */
   quit?: import("./house-plan").QuitInputs;
 };

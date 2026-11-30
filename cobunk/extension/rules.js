@@ -79,11 +79,28 @@
     ['sqft', /^square (?:feet|footage)$|^sq ?ft$/],
     ['date', /^date available$|^available (?:from|date)$/],
     ['title', /^title$|^listing title$/],
+    ['people', /^how many people live here$|^number of people(?: living here)?$|^people living here$|^occupants$/],
+    ['furnished', /^(?:is the room |is this room |is it )?furnished$|^furnishing$|^furnished or unfurnished$/],
   ];
 
   function fieldOf(label) {
     const l = norm(label);
     for (const [key, re] of FIELDS) if (re.test(l)) return key;
+    return null;
+  }
+
+  /**
+   * The form's on/off switches the book turns on (Chapter 4.1): "Private room in a shared property" and "Keep
+   * rental address private". Some forms ask "furnished" as a switch too.
+   */
+  const TOGGLES = [
+    ['privateRoom', /private room in (?:a )?shared (?:property|home|house|space)/],
+    ['addressPrivate', /(?:keep|make) (?:the |my |your )?(?:rental |exact )?address private|hide (?:the |my )?(?:exact )?address/],
+    ['furnished', /^(?:is the room )?furnished$/],
+  ];
+  function toggleOf(label) {
+    const l = norm(label);
+    for (const [key, re] of TOGGLES) if (re.test(l)) return key;
     return null;
   }
 
@@ -108,6 +125,13 @@
     if (job.kind === 'group' && !GROUP_URL.test(String(job.url || ''))) return 'That is not a Facebook group link';
     if (typeof job.text !== 'string' || !job.text.trim() || job.text.length > 2000) return 'The post must be 1 to 2000 characters';
     if (job.title !== undefined && (typeof job.title !== 'string' || job.title.length > 100)) return 'The title is too long';
+    if (job.form !== undefined) {
+      const f = job.form;
+      if (!f || typeof f !== 'object' || job.kind !== 'marketplace') return 'The form is for Marketplace listings';
+      if (f.people !== undefined && !(Number.isInteger(f.people) && f.people >= 1 && f.people <= 20)) return 'People living here: 1 to 20';
+      if (f.address !== undefined && (typeof f.address !== 'string' || !f.address.trim() || f.address.length > 200)) return 'The address must be 1 to 200 characters';
+      if (f.bedrooms !== undefined && !(Number.isInteger(f.bedrooms) && f.bedrooms >= 1 && f.bedrooms <= 20)) return 'Bedrooms: 1 to 20';
+    }
     const images = job.images || [];
     if (!Array.isArray(images) || images.length > 10) return 'Up to 10 photos';
     for (const im of images) {
@@ -134,7 +158,7 @@
   }
 
   root.CoBunkFbRules = {
-    norm, detectBlock, isLoginPage, isPendingApproval, LABELS, labelIs, labelStarts, fieldOf, snippetOf, jobProblem, paceProblem, paceAfter,
+    norm, detectBlock, isLoginPage, isPendingApproval, LABELS, labelIs, labelStarts, fieldOf, toggleOf, snippetOf, jobProblem, paceProblem, paceAfter,
     GROUP_URL, MARKETPLACE_CREATE, LISTING_URL, MIN_GAP_MS, DAY_CAP,
   };
 })(globalThis);

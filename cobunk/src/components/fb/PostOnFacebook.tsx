@@ -20,11 +20,13 @@ import { fileUrl } from "@/lib/files";
 import { useFbPage } from "@/lib/fb-page";
 import { photoForHelper, useFbHelper, type HelperJob, type HelperResult } from "@/lib/fb-helper";
 import {
-  CAP_LIMITS, KIND_LABEL, WHERE_LABEL, capsOf, fillBlock, haltPosting, housePhotos, listingUrl, markListingFilled, markRenewed, noteFill, postFactsFor, postFlags,
+  CAP_LIMITS, KIND_LABEL, WHERE_LABEL, capsOf, fillBlock, haltPosting, photosFor, listingUrl, markListingFilled, markRenewed, noteFill, postFactsFor, postFlags,
   postedToday, postingOf, recordPublish, resumePosting, setCaps, todayPlan, topics, updatePublish, writePost,
   type Draft, type FbCaps, type FbGroup, type FbPostKind, type FbWhere, type TodayItem, type Topic,
 } from "@/lib/fb-posting";
 import { FbGroups } from "./FbGroups";
+import { MarketplaceForm } from "./MarketplaceForm";
+import { marketplaceFields } from "@/lib/listing-templates";
 import { useHelperOffice, waiting } from "@/lib/helper-office";
 import { Dot } from "@/components/helper/HelperSettings";
 import { HelperFacebook } from "@/components/helper/HelperFacebook";
@@ -99,7 +101,7 @@ export function PostOnFacebook() {
     // The server keeps the pace for posts a paired computer makes; only a stop holds them here.
     const block = where === "group" && serverPosts && !postingOf(state).halted ? null : fillBlock(state, where, new Date());
     if (block) { toast.show(block.reason); return; }
-    const photos = withPhotos && (where === "marketplace" || group?.photos) ? housePhotos(state, draft.houseId ?? topic.houseId).slice(0, where === "group" ? 4 : 6) : [];
+    const photos = withPhotos && (where === "marketplace" || group?.photos) ? photosFor(state, draft.houseId ?? topic.houseId, where).slice(0, where === "group" ? 4 : 6) : [];
     const j: Pending = { key, where, topic, group, draft, photos: photos.length };
     if (where === "group" && serverPosts && group) {
       try {
@@ -130,7 +132,7 @@ export function PostOnFacebook() {
       toast.show("The photos couldn't be read in this browser, so the helper fills in the text only.");
     }
     const h = state.houses.find((x) => x.id === (draft.houseId ?? topic.houseId));
-    fill({ id, kind: where, url: group?.url, text: draft.text, title: where === "marketplace" ? draft.title : undefined, price: draft.price, bathrooms: h?.bathrooms, images });
+    fill({ id, kind: where, url: group?.url, text: draft.text, title: where === "marketplace" ? draft.title : undefined, price: draft.price, bathrooms: h?.bathrooms, form: where === "marketplace" ? marketplaceFields(state, h?.id) : undefined, images });
   };
 
   // Stopped here, or on CoBunk's server (a warning on a paired computer, or Stop in Settings › CoBunk helper).
@@ -190,6 +192,7 @@ export function PostOnFacebook() {
 
         <div className="flex flex-col gap-5">
           <FbGroups onToast={toast.show} />
+          <MarketplaceForm onToast={toast.show} />
           <Pace caps={caps} />
         </div>
       </div>
@@ -299,19 +302,21 @@ function Composer({ it, where, group, today, block, helperReady, serverPosts = f
   const first = useMemo(() => writePost(state, topic, where, today, start), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [d, setD] = useState<Draft>(first);
   const [busy, setBusy] = useState<"ai" | "post" | null>(null);
-  const photos = housePhotos(state, d.houseId ?? topic.houseId);
+  const photos = photosFor(state, d.houseId ?? topic.houseId, where);
   const photoOk = where !== "group" || !!group?.photos;
   const [withPhotos, setWithPhotos] = useState(photos.length > 0 && photoOk);
-  const flags = postFlags(state, d, where, group);
+  const flags = postFlags(state, d, where, group, topic.kind);
+  const soon = topic.kind === "coming_soon";
 
   const again = async () => {
     const next = variant + 1;
     const base = writePost(state, topic, where, today, next);
     setVariant(next);
-    if (mode === "local") { setD(base); return; }
+    // The coming-soon wording is the book's: only the first line changes, never by the AI.
+    if (mode === "local" || topic.kind === "coming_soon") { setD(base); return; }
     setBusy("ai");
     try {
-      const ai = await page.aiDraft(postFactsFor(state, topic, where, today, base.text, group));
+      const ai = await page.aiDraft(postFactsFor(state, { kind: topic.kind, houseId: topic.houseId }, where, today, base.text, group));
       setD(ai ? { ...base, text: ai.text, title: where === "marketplace" ? ai.title || base.title : base.title } : base);
     } catch (e) {
       setD(base);
@@ -353,7 +358,9 @@ function Composer({ it, where, group, today, block, helperReady, serverPosts = f
       ) : <p className="text-[12.5px] font-semibold text-[var(--acc-ink)]">Passes the fair housing wording check.</p>}
 
       <div className="flex flex-wrap items-center gap-3 text-[13px]">
-        {photos.length ? (
+        {soon && where === "marketplace" ? (
+          <span className="faint">Add the photos on Facebook. The book: one bedroom, the living room, the kitchen and a bathroom, from your own home or a Zillow home you contacted. Nothing of the outside, nothing that shows whose home it is.</span>
+        ) : photos.length ? (
           <label className="flex items-center gap-1.5 font-semibold">
             <input type="checkbox" checked={withPhotos && photoOk} disabled={!photoOk} onChange={(e) => setWithPhotos(e.target.checked)} />
             {photoOk ? `Add ${Math.min(photos.length, where === "marketplace" ? 6 : 4)} listing photos` : "This group doesn't allow photos"}
@@ -363,7 +370,7 @@ function Composer({ it, where, group, today, block, helperReady, serverPosts = f
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn sm" disabled={!!busy} onClick={again}>{busy === "ai" ? "Writing…" : mode === "local" ? "Write it another way" : "Have the AI write it again"}</button>
+        <button className="btn sm" disabled={!!busy} onClick={again}>{busy === "ai" ? "Writing…" : soon ? "Another first line" : mode === "local" ? "Write it another way" : "Have the AI write it again"}</button>
         <span className="ml-auto flex flex-wrap items-center gap-2">
           {block && where !== "page" ? <span className="faint text-[12.5px]">{block.reason}</span> : null}
           {where === "page" ? (

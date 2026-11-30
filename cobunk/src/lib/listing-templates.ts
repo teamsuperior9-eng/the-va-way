@@ -11,10 +11,13 @@
 import type { AppState, House, ID } from "./types";
 import { profileOf } from "./company-profile";
 import { automationSettings, draftFlags } from "./workflows";
+import { uid } from "./ops";
 
 export type ListingPlatform = "marketplace" | "fb_group" | "craigslist" | "zillow";
 /** `heads`: first lines to choose from, one per line; each post uses the next one, so no two groups get the same post. */
 export type ListingTemplate = { title: string; heads: string; body: string };
+/** The templates CoBunk keeps: one per platform, plus the book's coming-soon Marketplace listing (Chapter 4.1). */
+export type TemplateKey = ListingPlatform | "coming_soon";
 
 export const PLATFORMS: { key: ListingPlatform; label: string; site: string; post?: string; links: boolean }[] = [
   { key: "marketplace", label: "Facebook Marketplace", site: "Marketplace › Property for rent", links: false },
@@ -41,7 +44,19 @@ export const LISTING_FIELDS: Record<string, string> = {
 
 const NO_PETS = "✅ Move-in Ready\n✅ Fully Furnished\n🚫 No Pets Allowed (Allergy-Safe Home)";
 
-export const DEFAULT_TEMPLATES: Record<ListingPlatform, ListingTemplate> = {
+export const DEFAULT_TEMPLATES: Record<TemplateKey, ListingTemplate> = {
+  // Chapter 4.1, the listing you post before you have the house. The title is her power-words example
+  // (lesson 28); the description is her "Dummy listing description", word for word, disclaimer last.
+  coming_soon: {
+    title: "Quiet, Private Room – Furnished + All Bills Included",
+    heads: "Private, furnished room in {city}: coming soon\nQuiet, private room in {city}: all bills and Wi-Fi included\nFurnished private room in {city}: safe, quiet home",
+    body: `Large room available
+Room fully furnished
+Coming soon
+Contact me now
+Please no pets
+Photos are of a similar property`,
+  },
   marketplace: {
     title: "Quiet, Private Room – Furnished + All Bills Included",
     heads: "Private, furnished room in {city}: move-in ready\nQuiet, private room near {house_area}: Wi-Fi included\nFurnished room for rent in {city}: all bills included",
@@ -91,10 +106,10 @@ ${NO_PETS}`,
   },
 };
 
-export const templateOf = (s: AppState, p: ListingPlatform): ListingTemplate => s.settings.listingTemplates?.[p] ?? DEFAULT_TEMPLATES[p];
-export const savedTemplate = (s: AppState, p: ListingPlatform): ListingTemplate | undefined => s.settings.listingTemplates?.[p];
+export const templateOf = (s: AppState, p: TemplateKey): ListingTemplate => s.settings.listingTemplates?.[p] ?? DEFAULT_TEMPLATES[p];
+export const savedTemplate = (s: AppState, p: TemplateKey): ListingTemplate | undefined => s.settings.listingTemplates?.[p];
 
-export function saveTemplate(s: AppState, p: ListingPlatform, t: ListingTemplate | null): AppState {
+export function saveTemplate(s: AppState, p: TemplateKey, t: ListingTemplate | null): AppState {
   const cur = { ...(s.settings.listingTemplates ?? {}) };
   if (t) cur[p] = { title: t.title.trim(), heads: t.heads.trim(), body: t.body.trim() };
   else delete cur[p];
@@ -198,4 +213,97 @@ export function listingFlags(s: AppState, d: Pick<ListingDraft, "title" | "text"
   if (p === "marketplace" && d.title.length > 100) out.push({ text: "Long title", why: "Marketplace titles stop at 100 characters.", fix: "Make the title shorter." });
   if (p === "craigslist" && d.title.length > 70) out.push({ text: "Long title", why: "Craigslist titles stop at 70 characters.", fix: "Make the title shorter." });
   return out;
+}
+
+// ---------- the book's Marketplace form (Chapter 4.1) ----------
+//
+// Field by field, as the book lists them: For rent · Rental type: House · Private room in a shared property: on ·
+// How many people live here · Price per month (never under $1,000) · Furnished: yes · Rental address: the nearest
+// post office or Kroger, never the house · Keep rental address private: on. The fixed ones are the book's; the
+// address for each city, and the coming-soon listing's price and people, are the company's.
+
+export type PublicAddress = { id: ID; city: string; address: string };
+export type MarketplaceForm = {
+  /** The address Marketplace shows for each city: the nearest post office or Kroger. */
+  addresses: PublicAddress[];
+  /** The coming-soon listing's price a month. */
+  soonPrice?: number;
+  /** "How many people live here" on the coming-soon listing. */
+  soonPeople?: number;
+};
+export const SOON_PRICE = 1100;
+export const MIN_PRICE = 1000;
+export const BOOK_FORM = { saleOrRent: "For rent", rentalType: "House", privateRoom: true, furnished: true, addressPrivate: true } as const;
+
+export const formOf = (s: AppState): MarketplaceForm => s.settings.marketplaceForm ?? { addresses: [] };
+const putForm = (s: AppState, f: MarketplaceForm): AppState => ({ ...s, settings: { ...s.settings, marketplaceForm: f } });
+
+/** The coming-soon price: $1,100 unless you set another, and never under $1,000. */
+export const soonPriceOf = (s: AppState) => Math.max(MIN_PRICE, Math.round(formOf(s).soonPrice ?? SOON_PRICE));
+export const soonPeopleOf = (s: AppState) => Math.min(20, Math.max(1, Math.round(formOf(s).soonPeople ?? 1)));
+
+export function setSoon(s: AppState, patch: { price?: number; people?: number }): AppState {
+  const f = formOf(s);
+  return putForm(s, {
+    ...f,
+    ...(patch.price !== undefined ? { soonPrice: Math.max(MIN_PRICE, Math.round(patch.price) || SOON_PRICE) } : {}),
+    ...(patch.people !== undefined ? { soonPeople: Math.min(20, Math.max(1, Math.round(patch.people) || 1)) } : {}),
+  });
+}
+
+export function publicAddressProblem(a: { city: string; address: string }): string | null {
+  if (!a.city.trim()) return "Add the city this address is for.";
+  if (a.address.trim().length < 6) return "Add the address of the nearest post office or Kroger.";
+  return null;
+}
+/** Saves the address for a city (one per city: a new one replaces the old). */
+export function addPublicAddress(s: AppState, a: { city: string; address: string }): AppState {
+  const f = formOf(s);
+  const city = a.city.trim().slice(0, 80);
+  const rest = f.addresses.filter((x) => x.city.trim().toLowerCase() !== city.toLowerCase());
+  return putForm(s, { ...f, addresses: [...rest, { id: uid("pad"), city, address: a.address.trim().slice(0, 200) }] });
+}
+export const removePublicAddress = (s: AppState, id: ID): AppState => putForm(s, { ...formOf(s), addresses: formOf(s).addresses.filter((x) => x.id !== id) });
+
+/** The address to put on a listing in this city: that city's, or the first one saved. */
+export function publicAddressFor(s: AppState, city?: string): string | undefined {
+  const all = formOf(s).addresses;
+  const c = (city ?? "").trim().toLowerCase();
+  return (all.find((x) => x.city.trim().toLowerCase() === c) ?? all[0])?.address;
+}
+
+/** "How many people live here": the members living in the house now (at least 1). */
+export const peopleLivingIn = (h: House) => Math.max(1, h.rooms.flatMap((r) => r.beds).filter((b) => !!b.memberId).length);
+
+/** The city a coming-soon listing is for: your company's, or the first city you set an address for. */
+export const soonCity = (s: AppState) => profileOf(s).city || formOf(s).addresses[0]?.city || undefined;
+
+/** What the helper puts in Facebook's form besides the title, description and price. */
+export type MarketplaceFields = { rentalType: "House"; privateRoom: true; furnished: true; addressPrivate: true; people: number; address?: string; bedrooms?: number };
+export function marketplaceFields(s: AppState, houseId?: ID): MarketplaceFields {
+  const h = houseId ? s.houses.find((x) => x.id === houseId) : undefined;
+  const address = publicAddressFor(s, h ? h.city : soonCity(s));
+  return {
+    rentalType: BOOK_FORM.rentalType, privateRoom: true, furnished: true, addressPrivate: true,
+    people: h ? peopleLivingIn(h) : soonPeopleOf(s),
+    ...(address ? { address } : {}),
+    ...(h?.bedrooms ? { bedrooms: h.bedrooms } : {}),
+  };
+}
+
+/** The coming-soon Marketplace listing, from the saved (or the book's) template. */
+export function comingSoonListing(s: AppState, variant = 0): { title: string; text: string; price: number; missing: string[] } {
+  const p = profileOf(s);
+  const t = templateOf(s, "coming_soon");
+  const price = soonPriceOf(s);
+  const f: ListingFacts = {
+    fields: {
+      city: soonCity(s),
+      room_price: usd(price),
+      contact: p.phone ? `Call or text ${p.phone}` : "Send me a message",
+      company: p.displayName || s.org.name,
+    },
+    price,
+  };
+  return { ...fillListing(t, f, variant), price, missing: missingFields(t, f) };
 }

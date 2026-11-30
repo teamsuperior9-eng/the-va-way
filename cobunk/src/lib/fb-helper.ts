@@ -16,6 +16,8 @@ export type HelperJob = {
   title?: string;
   price?: number;
   bathrooms?: number;
+  /** Marketplace: the book's form (Chapter 4.1), filled in field by field. An older helper ignores it. */
+  form?: import("./listing-templates").MarketplaceFields;
   images?: { name: string; type: string; base64: string }[];
 };
 export type HelperOutcome = "ready" | "refused" | "failed" | "not_member" | "blocked" | "posted" | "pending" | "closed" | "open";

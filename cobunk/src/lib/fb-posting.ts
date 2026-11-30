@@ -16,10 +16,10 @@ import type { AppState, Bed, House, ID, ISO } from "./types";
 import { addDays, dayString, uid } from "./ops";
 import { automationSettings, draftFlags } from "./workflows";
 import { profileOf } from "./company-profile";
-import { fillListing, listingFacts, savedTemplate } from "./listing-templates";
+import { MIN_PRICE, comingSoonListing, fillListing, listingFacts, savedTemplate, soonCity } from "./listing-templates";
 
 export type FbWhere = "page" | "group" | "marketplace";
-export type FbPostKind = "rooms_open" | "house_opening" | "waitlist";
+export type FbPostKind = "rooms_open" | "house_opening" | "waitlist" | "coming_soon";
 
 export type FbGroup = {
   id: ID;
@@ -99,7 +99,7 @@ export const GROUP_DAYS_DEFAULT = 7;
 export const TITLE_MAX = 100;
 export const TEXT_MAX = 2000;
 
-export const KIND_LABEL: Record<FbPostKind, string> = { rooms_open: "Rooms open", house_opening: "New house opening", waitlist: "Waitlist open" };
+export const KIND_LABEL: Record<FbPostKind, string> = { rooms_open: "Rooms open", house_opening: "New house opening", waitlist: "Waitlist open", coming_soon: "Coming soon" };
 export const WHERE_LABEL: Record<FbWhere, string> = { page: "Your Page", group: "Group", marketplace: "Marketplace" };
 
 export const emptyPosting = (): FbPosting => ({ groups: [], log: [] });
@@ -159,11 +159,16 @@ export function openRooms(s: AppState, today: string): RoomFacts[] {
 
 export type Topic = { kind: FbPostKind; houseId?: ID; label: string };
 
-/** What there is to post about today: open rooms first, then houses about to open, then the waitlist. */
+/**
+ * What there is to post about today: open rooms first, then houses about to open, then the waitlist. Before
+ * any house is open or opening: the book's coming-soon listing (Chapter 4.1), to build the waitlist while
+ * you talk to landlords.
+ */
 export function topics(s: AppState, today: string): Topic[] {
   const out: Topic[] = openRooms(s, today).map((r) => ({ kind: "rooms_open" as const, houseId: r.houseId, label: `${r.beds.length} ${r.beds.length === 1 ? "room" : "rooms"} open · ${r.area}` }));
   for (const h of s.houses.filter((x) => x.status === "launching")) out.push({ kind: "house_opening", houseId: h.id, label: `Opening soon · ${streetArea(h.address)}` });
   if (s.houses.some((h) => h.status === "open" || h.status === "full")) out.push({ kind: "waitlist", label: "Waitlist open" });
+  if (!out.length) out.push({ kind: "coming_soon", label: "Coming soon · build your waitlist" });
   return out;
 }
 
@@ -196,6 +201,14 @@ export function writePost(s: AppState, t: Pick<Topic, "kind" | "houseId">, where
   const rules = s.settings.houseRules.filter((r) => r.on).slice(0, 3).map((r) => r.t.replace(/\.$/, ""));
   const ruleLine = rules.length ? `House rules everyone signs: ${rules.join(", ").toLowerCase()}.` : "Every member signs the same house rules.";
   const v = Math.abs(variant) % 3;
+
+  if (t.kind === "coming_soon") {
+    // Marketplace: the book's coming-soon listing. Groups and the Page: her Way 1 waitlist ad (lesson 48),
+    // word for word with your city.
+    if (where === "marketplace") { const l = comingSoonListing(s, variant); return { title: l.title.slice(0, TITLE_MAX), text: l.text, price: l.price }; }
+    const city = soonCity(s) ?? "[City]";
+    return { text: `Affordable furnished rooms available soon in ${city}. Utilities + WiFi included. Safe, quiet home. Reply here or DM me to join the waitlist for early access.` };
+  }
 
   if (t.kind === "rooms_open") {
     const r = openRooms(s, today).find((x) => x.houseId === t.houseId) ?? openRooms(s, today)[0];
@@ -268,7 +281,7 @@ export type PostFlag = { text: string; why: string; fix: string };
  * The fair housing wording check and CoBunk's claims check (draftFlags), plus what this place allows.
  * Nothing can be posted or filled in while a flag is left.
  */
-export function postFlags(s: AppState, d: Pick<Draft, "text" | "title">, where: FbWhere, group?: FbGroup): PostFlag[] {
+export function postFlags(s: AppState, d: Pick<Draft, "text" | "title" | "price">, where: FbWhere, group?: FbGroup, kind?: FbPostKind): PostFlag[] {
   const text = `${d.title ? `${d.title}\n` : ""}${d.text}`;
   const out: PostFlag[] = draftFlags(text, automationSettings(s));
   if (!d.text.trim()) out.push({ text: "Empty", why: "There's nothing to post yet.", fix: "Write the post." });
@@ -278,6 +291,7 @@ export function postFlags(s: AppState, d: Pick<Draft, "text" | "title">, where: 
   const link = /\bhttps?:\/\/\S+|\bwww\.\S+/i.exec(d.text);
   if (where === "group" && group && !group.links && link) out.push({ text: link[0], why: `${group.name} doesn't allow links in posts.`, fix: "Take the link out. People can message you instead." });
   if (where === "marketplace" && link) out.push({ text: link[0], why: "Marketplace takes down listings that send people to other sites.", fix: "Take the link out." });
+  if (where === "marketplace" && kind === "coming_soon" && d.price !== undefined && d.price < MIN_PRICE) out.push({ text: `$${d.price} a month`, why: "The book: never put a coming-soon listing under $1,000.", fix: "Set the price under Marketplace form ($1,100 in the book)." });
   return out;
 }
 
@@ -393,6 +407,9 @@ export function todayPlan(s: AppState, now: Date, opts: { page: boolean }): Toda
     out.push({ key: `list:${t.houseId}`, where: "marketplace", action: "list", topic: t, why: "No live Marketplace listing for these rooms." });
   }
 
+  const soon = all.find((x) => x.kind === "coming_soon");
+  if (soon && !live.some((l) => l.kind === "coming_soon")) out.push({ key: "list:coming_soon", where: "marketplace", action: "list", topic: soon, why: "The book's coming-soon listing builds your waitlist before you have the house." });
+
   for (const l of live) if (!listingFilled(s, l, today) && renewDue(p, l, today)) out.push({ key: `renew:${l.id}`, where: "marketplace", action: "renew", listing: l, why: `Up since ${localDay(l.renewedAt ?? l.postedAt)}. Renew it so it shows near the top again.` });
 
   return out;
@@ -477,7 +494,8 @@ export function setCaps(s: AppState, caps: Partial<FbCaps>): AppState {
 // ---------- for the AI and the photos ----------
 
 /** The company's real data for the AI (functions/src/facebook-model.ts reads and checks it again). */
-export function postFactsFor(s: AppState, t: Pick<Topic, "kind" | "houseId">, where: FbWhere, today: string, draft: string, group?: FbGroup) {
+/** The AI writes every kind but the coming-soon listing, whose wording is the book's. */
+export function postFactsFor(s: AppState, t: { kind: Exclude<FbPostKind, "coming_soon">; houseId?: ID }, where: FbWhere, today: string, draft: string, group?: FbGroup) {
   const p = profileOf(s);
   const r = t.kind === "rooms_open" ? openRooms(s, today).find((x) => x.houseId === t.houseId) : undefined;
   const h = s.houses.find((x) => x.id === t.houseId);
@@ -501,6 +519,12 @@ export function postFactsFor(s: AppState, t: Pick<Topic, "kind" | "houseId">, wh
     draft,
   };
 }
+
+/** Shots of the outside. The book: no photos of the outside on Marketplace, and a listing never shows a member's front door. */
+export const OUTSIDE_SHOTS = new Set(["front", "parking", "patio", "nearby"]);
+
+/** The photos for a post here: the house's listing photos, without the outside on Marketplace. */
+export const photosFor = (s: AppState, houseId: ID | undefined, where: FbWhere) => housePhotos(s, houseId).filter((f) => where !== "marketplace" || !OUTSIDE_SHOTS.has(f.shot ?? ""));
 
 /** The house's listing photos (Photos & listing shots), best first: the room, then the shared spaces. */
 export function housePhotos(s: AppState, houseId?: ID) {

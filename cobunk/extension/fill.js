@@ -4,7 +4,9 @@
  * CoBunkFill.watch(job).
  *
  * The helper fills in. The person publishes. It opens a group's post box, adds the photos and the text, and
- * outlines the Post button. On Marketplace it fills in the "Property for rent" fields it recognises and outlines
+ * outlines the Post button. On Marketplace it fills in the "Property for rent" fields it recognises, as the book
+ * lists them (For rent, House, Private room in a shared property on, people, price, furnished, the public address
+ * with Keep rental address private on), and outlines
  * Next / Publish. It never presses Post, Publish, Join or Send, and never comments or messages anyone.
  *
  * Facebook's page has no stable ids, so every step finds controls by their visible or ARIA label and waits for
@@ -191,7 +193,8 @@
 
   function labelledFields() {
     const out = [];
-    const els = [...document.querySelectorAll('input, textarea, [role="combobox"], [contenteditable="true"]')].filter(visible);
+    // Not the switches: choose() would click one off. labelledToggles() handles those.
+    const els = [...document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, [role="combobox"], [contenteditable="true"]')].filter(visible);
     for (const el of els) {
       let label = el.getAttribute('aria-label') || '';
       if (!label && el.id) { const l = document.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (l) label = l.innerText; }
@@ -201,6 +204,48 @@
       if (key && !out.some((x) => x.key === key)) out.push({ key, el, label });
     }
     return out;
+  }
+
+  /** The form's on/off switches, with the label each sits next to. */
+  function labelledToggles() {
+    const out = [];
+    const els = [...document.querySelectorAll('[role="switch"], [role="checkbox"], input[type="checkbox"]')];
+    for (const el of els) {
+      const box = visible(el) ? el : el.closest('label') || el.parentElement;
+      if (!visible(box)) continue;
+      let label = el.getAttribute('aria-label') || '';
+      if (!label && el.getAttribute('aria-labelledby')) { const l = document.getElementById(el.getAttribute('aria-labelledby').split(' ')[0]); if (l) label = l.innerText; }
+      // Otherwise the nearest row's own short text.
+      for (let up = el.parentElement, i = 0; !label && up && i < 5; up = up.parentElement, i++) {
+        const t = (up.innerText || '').trim();
+        if (t && t.length < 160) label = t.split('\n')[0];
+      }
+      const key = R.toggleOf(label);
+      if (key && !out.some((x) => x.key === key)) out.push({ key, el, box, label });
+    }
+    return out;
+  }
+  const isOn = (el) => el.getAttribute('aria-checked') === 'true' || el.checked === true;
+
+  /** Turns a switch on (never off). True when it is on. */
+  async function switchOn(t) {
+    if (isOn(t.el)) return true;
+    open(t.box);
+    await pause(500, 900);
+    return isOn(t.el);
+  }
+
+  /** The address box suggests places as you type: type it, then take Facebook's first suggestion. */
+  async function pickPlace(el, text) {
+    open(el);
+    await pause(300, 600);
+    setNativeValue(el, text);
+    const opt = await waitFor(() => [...document.querySelectorAll('[role="option"]')].filter(visible)[0], 6000);
+    if (!opt) return false;
+    await pause(400, 800);
+    open(opt);
+    await pause(600, 1000);
+    return true;
   }
 
   async function choose(el, wanted) {
@@ -221,7 +266,19 @@
     if (!/\/marketplace\/create/.test(location.pathname)) return { outcome: 'failed', detail: 'Facebook did not open the "Property for rent" form' };
     await waitFor(() => labelledFields().length >= 2, 15000);
     const filled = [];
-    const want = {
+    const form = job.form || null;
+    // With the book's form (CoBunk 2.0.6 and later): a house, with a private room in it. Without: a room.
+    const want = form ? {
+      saleOrRent: { choose: ['For rent', 'Rent'] },
+      rentalType: { choose: ['House'] },
+      bedrooms: { value: form.bedrooms ? String(form.bedrooms) : '' },
+      bathrooms: { value: job.bathrooms ? String(job.bathrooms) : '' },
+      people: { value: form.people ? String(form.people) : '' },
+      price: { value: job.price ? String(job.price) : '' },
+      furnished: { choose: ['Yes', 'Furnished'] },
+      description: { value: job.text },
+      title: { value: job.title || '' },
+    } : {
       saleOrRent: { choose: ['Rent', 'For rent'] },
       rentalType: { choose: ['Room only', 'Room', 'Private room'] },
       bedrooms: { value: '1' },
@@ -242,14 +299,33 @@
       else { f.el.focus(); setNativeValue(f.el, w.value); filled.push(key); }
       await pause(400, 900);
     }
+    if (form) {
+      // The switches the book turns on, then the public address (the nearest post office or Kroger).
+      for (const key of ['privateRoom', 'furnished', 'addressPrivate']) {
+        if (filled.includes(key)) continue;
+        const t = labelledToggles().find((x) => x.key === key);
+        if (t && (await switchOn(t))) filled.push(key);
+      }
+      const a = form.address && labelledFields().find((x) => x.key === 'address');
+      if (a && (await pickPlace(a.el, form.address))) filled.push('address');
+      const t = labelledToggles().find((x) => x.key === 'addressPrivate');
+      if (t && !filled.includes('addressPrivate') && (await switchOn(t))) filled.push('addressPrivate');
+    }
     const stopAfter = checkStop();
     if (stopAfter) return stopAfter;
-    const names = { saleOrRent: 'Sale or rent', rentalType: 'Rental type', bedrooms: 'Bedrooms', bathrooms: 'Bathrooms', price: 'Price', description: 'Description', title: 'Title', photos: 'Photos' };
-    const left = ['address', 'date', 'photos', 'price', 'description', 'rentalType'].filter((k) => !filled.includes(k) && (k !== 'photos' || (job.images && job.images.length)));
-    outline(findByLabel(document, 'publish'), 'CoBunk filled in what it could. Add the address and anything missing, then press Next and Publish yourself.');
+    const names = {
+      saleOrRent: 'For rent', rentalType: 'Rental type', bedrooms: 'Bedrooms', bathrooms: 'Bathrooms', people: 'People living here', price: 'Price',
+      furnished: 'Furnished', privateRoom: 'Private room in a shared property', address: 'The address', addressPrivate: 'Keep rental address private',
+      description: 'Description', title: 'Title', photos: 'Photos', date: 'The move-in date',
+    };
+    const must = form ? ['photos', 'rentalType', 'privateRoom', 'people', 'price', 'furnished', 'address', 'addressPrivate', 'description', 'date']
+      : ['address', 'date', 'photos', 'price', 'description', 'rentalType'];
+    const left = must.filter((k) => !filled.includes(k) && (form || k !== 'photos' || (job.images && job.images.length)));
+    outline(findByLabel(document, 'publish'), 'CoBunk filled in what it could. Check every field, add anything missing, then press Next and Publish yourself.');
+    const list = (ks) => ks.map((k) => names[k] || k).join(', ');
     return {
       outcome: 'ready',
-      detail: `Filled in: ${filled.filter((k) => names[k]).map((k) => names[k]).join(', ') || 'nothing'}. Left for you: the address${left.filter((k) => k !== 'address').map((k) => `, ${k === 'date' ? 'the move-in date' : (names[k] || k).toLowerCase()}`).join('')}.`,
+      detail: `Filled in: ${list(filled.filter((k) => names[k])) || 'nothing'}. Left for you: ${list(left) || 'nothing'}.`,
       filled,
     };
   }
