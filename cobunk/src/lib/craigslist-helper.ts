@@ -2,7 +2,7 @@
 //
 // The Open Door uses Craigslist twice:
 //   Chapter 3.2  a house for rent on Craigslist goes into Leads, and its owner gets Brandi's outreach script for
-//                landlords outside Zillow, word for word, sent from the person's own email. It counts in 20 on 20.
+//                landlords outside Zillow, word for word, sent from the person's own email. It counts in today's owners reached.
 //   Chapter 5.5  the open room is posted on Craigslist (rooms & shares), written from the real room like the
 //                Facebook posts. The person adds their contact details and presses publish.
 
@@ -125,7 +125,7 @@ export function applyCraigslistEvent(s: AppState, e: CEvent, now: string): { sta
     if (!saved.leadId) return { state: s, result: { outcome: "failed", detail: "CoBunk could not file this Craigslist post" } };
     const r = markZillowMessaged(saved.state, { leadId: saved.leadId, text: e.text || OUTSIDE_SCRIPT.body }, now);
     const where = craigslistAddress(e.listing);
-    return { state: r.state, result: { outcome: r.outcome, detail: r.outcome === "marked" ? `Logged your email to ${where}. It counts in your 20 on 20.` : `${where} was already logged.`, leadIds: [saved.leadId] } };
+    return { state: r.state, result: { outcome: r.outcome, detail: r.outcome === "marked" ? `Logged your email to ${where}. It counts in today's owners.` : `${where} was already logged.`, leadIds: [saved.leadId] } };
   }
   return { state: s, result: { outcome: "failed", detail: "Unknown event" } };
 }

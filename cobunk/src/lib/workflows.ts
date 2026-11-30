@@ -57,7 +57,7 @@ export type Audience = "owner" | "member" | "applicant" | "house" | "partner";
 
 export const TRIGGERS: Record<TriggerKind, { label: string; group: string; audience: Audience; hint: string }> = {
   lead_added: { label: "A lead is added", group: "Leads", audience: "owner", hint: "From Facebook, Zillow, Craigslist, HotPads, your website form or a referral." },
-  lead_messaged: { label: "A lead is marked Messaged", group: "Leads", audience: "owner", hint: "Your first text, email, call or Facebook message to the owner (20 on 20)." },
+  lead_messaged: { label: "A lead is marked Messaged", group: "Leads", audience: "owner", hint: "Your first text, email, call or Facebook message to the owner (it counts in today's owners)." },
   owner_replied: { label: "An owner replies", group: "Leads", audience: "owner", hint: "A text, email or a reply you marked." },
   owner_answered: { label: "An owner answers", group: "Leads", audience: "owner", hint: "Interested, Not now or Not interested." },
   deal_started: { label: "A deal starts", group: "Deals", audience: "owner", hint: "A lead moves into Deals." },

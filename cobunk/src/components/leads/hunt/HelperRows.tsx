@@ -148,7 +148,7 @@ function ZillowRow({ helper, open, onOpen }: { helper: ZillowHelperState; open: 
   const onResult = useCallback((r: ZillowResult) => {
     const err = ["refused", "failed", "blocked"].includes(r.outcome);
     if (err || r.stage === "watch" || r.detail === "Opened on Zillow") setWorking(null);
-    setStatus({ text: r.outcome === "sent" ? "Sent. The lead is marked messaged and counts in your 20 in 20." : r.outcome === "closed" ? "The message box closed. If you sent it, press I sent it." : r.detail || r.outcome, err });
+    setStatus({ text: r.outcome === "sent" ? "Sent. The lead is marked messaged and counts in today's owners." : r.outcome === "closed" ? "The message box closed. If you sent it, press I sent it." : r.detail || r.outcome, err });
   }, []);
   const { job } = useZillowHelper(onResult, "zj-", "zillow");
   const sw = useSiteSwitch("zillow", helper);
@@ -182,7 +182,7 @@ function ZillowRow({ helper, open, onOpen }: { helper: ZillowHelperState; open: 
                 {usable
                   ? <button type="button" className="btn sm pri" disabled={!!working} onClick={() => { setWorking(r.leadId); setStatus({ text: "Opening the listing and filling in the landlord script…" }); job({ id: jobId("zj-"), kind: "zillow-message", url: r.url, text: LANDLORD_SCRIPT, leadId: r.leadId }); }}>{working === r.leadId ? "Filling in…" : "Fill in on Zillow"}</button>
                   : <a className="btn sm pri" href={r.url} target="_blank" rel="noopener noreferrer" onClick={copy}>Copy and open</a>}
-                <button type="button" className="btn sm ghost" onClick={() => { act((s, at) => markSentByHand(s, r.leadId, at)); setStatus({ text: `Marked ${r.address} messaged. It counts in your 20 in 20.` }); }}>I sent it</button>
+                <button type="button" className="btn sm ghost" onClick={() => { act((s, at) => markSentByHand(s, r.leadId, at)); setStatus({ text: `Marked ${r.address} messaged. It counts in today's owners.` }); }}>I sent it</button>
               </li>
             ))}
           </ul>

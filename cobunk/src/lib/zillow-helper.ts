@@ -1,8 +1,8 @@
 // The CoBunk helper on Zillow, CoBunk's side (pure functions, tested in zillow-helper.test.ts).
 //
-// The Open Door, Chapter 3.1 and 3.2: search Zillow the right way, then send the landlord script to 20 owners in
-// 20 minutes. The helper (extension/zillow.js) reads a listing and sends it here; CoBunk files it in Leads (once per
-// home), and when Zillow says the landlord message went, marks the lead messaged so it counts in the 20 on 20.
+// The Open Door, Chapter 3.1 and 3.2: search Zillow the right way, then send the landlord script to as many owners as you
+// can (the course suggests 20 in 20 minutes; your daily goal is your own). The helper (extension/zillow.js) reads a listing and sends it here; CoBunk files it in Leads (once per
+// home), and when Zillow says the landlord message went, marks the lead messaged so it counts in today's owners reached.
 
 import type { AppState } from "./types";
 import { addPastedListing, savePost, updatePost } from "./ops-grow";
@@ -146,7 +146,7 @@ export function saveZillowListings(s: AppState, list: ZListing[], now: string) {
 const messagesFor = (s: AppState, houseId: string) => s.activities.filter((a) => a.kind === "listing-message" && a.houseId === houseId).sort((a, b) => b.at.localeCompare(a.at));
 
 /**
- * Zillow said the landlord message went: the lead is marked messaged (it counts in the 20 on 20, see outreachToday
+ * Zillow said the landlord message went: the lead is marked messaged (it counts in today's owners reached, see outreachToday
  * in leads.ts) and the day 2 and day 5 nudges are set, as for any first message. A home not yet in Leads is saved
  * first. The same message reported twice in 30 minutes is logged once.
  */
@@ -179,7 +179,7 @@ export function applyZillowEvent(s: AppState, e: ZEvent, now: string): { state: 
     const r = markZillowMessaged(s, { listing: e.listing, leadId: e.leadId, text: e.text }, now);
     const where = e.listing?.address ?? "this home";
     if (r.outcome === "missing") return { state: s, result: { outcome: "failed", detail: `CoBunk could not find ${where} in Leads` } };
-    return { state: r.state, result: { outcome: r.outcome, detail: r.outcome === "marked" ? `Marked ${where} messaged. It counts in your 20 on 20.` : `${where} was already marked messaged.`, leadIds: r.leadId ? [r.leadId] : [] } };
+    return { state: r.state, result: { outcome: r.outcome, detail: r.outcome === "marked" ? `Marked ${where} messaged. It counts in today's owners.` : `${where} was already marked messaged.`, leadIds: r.leadId ? [r.leadId] : [] } };
   }
   return { state: s, result: { outcome: "failed", detail: "Unknown event" } };
 }
@@ -187,7 +187,7 @@ export function applyZillowEvent(s: AppState, e: ZEvent, now: string): { state: 
 export type ZRow = { leadId: string; houseId: string; address: string; url: string; sub: string; who: ZListing["who"]; messagedAt?: string };
 
 /**
- * The 20 in 20 list: Zillow homes in Leads that haven't had the landlord script yet (owners first), then the ones
+ * The send list: Zillow homes in Leads that haven't had the landlord script yet (owners first), then the ones
  * messaged today. Homes whose owner answered, or that are in a deal, are left out.
  */
 export function zillowQueue(s: AppState, now: string): { toMessage: ZRow[]; messagedToday: ZRow[] } {

@@ -69,7 +69,7 @@ describe("saving Zillow listings to Leads", () => {
   });
 });
 
-describe("the landlord message and 20 in 20", () => {
+describe("the landlord message and today's owners", () => {
   it("hands the helper the book's script and the company's details", () => {
     const c = zillowConfig(clean());
     expect(c.template).toBe("Hi, I run an organization that houses veterans. This property looks perfect for our needs. Are you open to an organization being the leaseholder?");
@@ -77,7 +77,7 @@ describe("the landlord message and 20 in 20", () => {
     expect(c.filters).toEqual({ minBeds: 3, minSqft: 1100, maxRent: 2000, housesOnly: true, ownersOnly: true });
   });
 
-  it("marks the lead messaged, counts it in the 20 on 20 and sets the nudges, once", () => {
+  it("marks the lead messaged, counts it in today's owners and sets the nudges, once", () => {
     const s0 = clean();
     const before = outreachToday(s0, NOW).count;
     const r = markZillowMessaged(s0, { listing: birch, text: LANDLORD_SCRIPT }, NOW);

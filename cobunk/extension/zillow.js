@@ -5,7 +5,7 @@
  *   - Save to Leads: reads the listing on screen (address, rent, beds, baths, size, who listed it) and adds it to
  *     CoBunk Leads. On a search page it saves the homes in the results. Listings already in Leads are skipped.
  *   - Fill in the landlord message: opens Zillow's message box and puts in Brandi's landlord script, word for word.
- *     You read it and press Send yourself. When Zillow says it went, CoBunk marks the lead messaged (20 in 20).
+ *     You read it and press Send yourself. When Zillow says it went, CoBunk marks the lead messaged (it counts in today's owners).
  *
  * It acts only when you press one of its buttons (or press a button in CoBunk). It never presses Send, never opens
  * your Zillow messages or account pages, and never reads a password box. Zillow's "Press & Hold" check stops it and
@@ -317,7 +317,7 @@
       const done = await watchSend(go.text);
       if (done.outcome === 'blocked') { await ask({ type: 'z-block', detail: done.detail }); await refresh(); return; }
       await ask({ type: 'z-messaged', listing: l, text: go.text, outcome: done.outcome });
-      say(done.outcome === 'sent' ? 'Sent. CoBunk marks this lead messaged and counts it in your 20 in 20.' : done.outcome === 'closed' ? 'If you sent it, press "I sent it" on the lead in CoBunk.' : done.detail, done.outcome === 'open');
+      say(done.outcome === 'sent' ? "Sent. CoBunk marks this lead messaged and counts it in today's owners." : done.outcome === 'closed' ? 'If you sent it, press "I sent it" on the lead in CoBunk.' : done.detail, done.outcome === 'open');
     } finally {
       filling = false;
       if (btn) btn.disabled = false;

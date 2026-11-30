@@ -3,6 +3,7 @@
 import { useStore } from "@/lib/store";
 import { STAGES, outreachToday, type LeadRow, type Stage } from "@/lib/leads";
 import { outreachFunnel, outreachStreak, FUNNEL_DAYS } from "@/lib/scoreboard";
+import { GoalPicker } from "./GoalPicker";
 import { dueFollowUps } from "@/lib/follow-ups";
 import { fmtDate } from "@/components/ui";
 
@@ -46,7 +47,7 @@ export function Pipeline({ rows, now, stage, onStage }: { rows: LeadRow[]; now: 
 
   const notes: Record<string, string> = {
     found: "to look at",
-    contact: today ? (today.count >= today.goal ? "20 reached today" : `${today.goal - today.count} owners left today`) : "to reach out to",
+    contact: !today ? "to reach out to" : !today.goal ? `${today.count} reached today` : today.count >= today.goal ? "Goal hit today" : `${today.goal - today.count} owners left today`,
     waiting: due ? `${due} ${due === 1 ? "nudge" : "nudges"} due` : "waiting on owners",
     interested: "said yes: start the deal",
     deal: "tours, offers and leases",
@@ -100,20 +101,35 @@ export function Pipeline({ rows, now, stage, onStage }: { rows: LeadRow[]; now: 
   );
 }
 
-/** 20 in 20: one tick per owner reached today, and the streak. */
+/** Owners reached today: toward your daily goal, or with no limit toward your best day, and the streak. */
 export function TodayLine({ now }: { now: string | null }) {
   const { state } = useStore();
   if (!now) return null;
   const { count, goal } = outreachToday(state, now);
   const streak = outreachStreak(state, now, goal);
+  // The bar's end: your goal, or with no limit your best day (at least 20, and past today's count).
+  const end = goal || Math.max(20, streak.bestDay, count + 1);
+  const label = goal ? `${count} of ${goal} owners` : `${count} ${count === 1 ? "owner" : "owners"}`;
   return (
     <section className="hn-todayline" aria-label="Owners contacted today">
-      <div><p className="hn-eyebrow">20 in 20 · today</p><b>{count} of {goal} owners</b></div>
-      <div className="hn-ticks" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={count} aria-label="Owners contacted today">
-        {Array.from({ length: goal }, (_, i) => <i key={i} className={i < count ? "on" : i === count ? "now" : ""} />)}
+      <div>
+        <p className="hn-eyebrow">Owners reached · today</p>
+        <b>{label}</b>
+        <GoalPicker />
       </div>
+      {end <= 30 ? (
+        <div className="hn-ticks" style={{ gridTemplateColumns: `repeat(${end}, minmax(0, 1fr))` }} role="progressbar" aria-valuemin={0} aria-valuemax={end} aria-valuenow={count} aria-label="Owners contacted today">
+          {Array.from({ length: end }, (_, i) => <i key={i} className={i < count ? "on" : i === count ? "now" : ""} />)}
+        </div>
+      ) : (
+        <div className="hn-meter" role="progressbar" aria-valuemin={0} aria-valuemax={end} aria-valuenow={count} aria-label="Owners contacted today">
+          <i style={{ width: `${Math.min(100, (count / end) * 100)}%` }} />
+        </div>
+      )}
       <span className="hn-streak" title={streak.best > streak.days ? `Best: ${streak.best} days` : undefined}>
-        {streak.days ? `${streak.days}-day streak${streak.hitToday ? "" : ": keep it going"}` : "Message 20 owners in 20 minutes"}
+        {streak.days ? `${streak.days}-day streak${streak.hitToday ? "" : ": keep it going"}`
+          : !goal && streak.bestDay ? `Best day: ${streak.bestDay} owners`
+          : goal ? `Message ${goal} owners today` : "Message as many owners as you can"}
       </span>
     </section>
   );

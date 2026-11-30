@@ -10,11 +10,12 @@ import { areaName, siteSearchOf } from "@/lib/site-search";
 import { money } from "@/components/ui";
 import { hashOf, useMinute } from "./parts";
 import { freshRows } from "./FreshFinds";
+import { GoalPicker } from "./GoalPicker";
 
-const FLOW = ["Search the sites", "Save a listing", "Run the deal check", "Private owners only", "Message 20 owners a day"];
+const FLOW = ["Search the sites", "Save a listing", "Run the deal check", "Private owners only", "Message owners every day"];
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Find leads, top: today's new finds, the 20-in-20 ring, and the search areas as a radar with the new finds on it. */
+/** Find leads, top: today's new finds, the owners-reached ring (toward your daily goal, or your best day), and the search areas as a radar with the new finds on it. */
 export function HuntHero() {
   const { state } = useStore();
   const now = useMinute();
@@ -27,10 +28,19 @@ export function HuntHero() {
   const whoOf = (r: LeadRow) => r.post?.who ?? (r.house?.listing?.contactKind ? "agent" : r.lead ? "owner" : undefined);
   const works = shown.filter((r) => r.check.tone === "g" && whoOf(r) !== "agent");
   const owners = shown.filter((r) => whoOf(r) === "owner").length;
-  const { count, goal } = now ? outreachToday(state, now) : { count: 0, goal: 20 };
+  const { count, goal } = now ? outreachToday(state, now) : { count: 0, goal: 0 };
   const streak = now ? outreachStreak(state, now, goal) : null;
   const due = now ? dueFollowUps(state, now).length : 0;
   const left = Math.max(0, goal - count);
+  // With no limit the ring fills toward your best day so far.
+  const best = streak?.bestDay ?? 0;
+  const fill = goal ? count / goal : count ? count / Math.max(best, count) : 0;
+  const headline = goal
+    ? left ? `${plural(left, "more owner")} today` : `${plural(count, "owner")} today. Goal hit!`
+    : !count ? "No owners messaged yet today"
+    : best && count < best ? `${plural(count, "owner")} today. ${best - count + 1} more beats your best day.`
+    : best && count > best ? `${plural(count, "owner")} today. Your best day yet!`
+    : `${plural(count, "owner")} today`;
   const C = 2 * Math.PI * 50;
   const where = search.areas.slice(0, 2).map(areaName).join(" & ");
 
@@ -60,14 +70,15 @@ export function HuntHero() {
               <svg width="116" height="116" aria-hidden="true">
                 <defs><linearGradient id="hn-rg"><stop offset="0" stopColor="#ffd45e" /><stop offset="1" stopColor="#4fd1a1" /></linearGradient></defs>
                 <circle cx="58" cy="58" r="50" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="10" />
-                <circle cx="58" cy="58" r="50" fill="none" stroke="url(#hn-rg)" strokeWidth="10" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - Math.min(1, count / goal))} />
+                <circle cx="58" cy="58" r="50" fill="none" stroke="url(#hn-rg)" strokeWidth="10" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - Math.min(1, fill))} />
               </svg>
-              <div className="hn-ring-n" role="img" aria-label={`${count} of ${goal} owners contacted today`}><b>{count}</b><span>of {goal} owners</span></div>
+              <div className="hn-ring-n" role="img" aria-label={goal ? `${count} of ${goal} owners contacted today` : `${count} owners contacted today`}><b>{count}</b><span>{goal ? `of ${goal} owners` : count === 1 ? "owner today" : "owners today"}</span></div>
             </div>
             <div className="hn-today-t">
-              <b>{left ? `${plural(left, "more owner")} today` : "20 owners today. Done!"}</b>
-              <p>Message 20 owners in 20 minutes. About 9 in 10 say no or never reply: you need one yes.</p>
+              <b>{headline}</b>
+              <p>Reach as many owners as you can. About 9 in 10 say no or never reply, so every message is another shot at a yes.</p>
               <div className="hn-pills">
+                <GoalPicker dark />
                 {streak?.days ? <span className="hn-pill">{streak.days}-day streak</span> : null}
                 {due ? <Link className="hn-pill" href="/leads?stage=waiting">{plural(due, "nudge")} due</Link> : null}
                 <Link className="btn gold sm" href="/leads?stage=contact">Message the next owner</Link>

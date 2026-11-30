@@ -84,13 +84,13 @@ describe("saving Craigslist listings to Leads", () => {
   });
 });
 
-describe("the outreach email (counts in 20 on 20)", () => {
+describe("the outreach email (counts in today's owners)", () => {
   it("logs it once, sets the follow-ups, and counts it", () => {
     const s = clean();
     const before = outreachToday(s, NOW).count;
     const r = applyCraigslistEvent(s, { id: "e1", site: "craigslist", kind: "message", listing: peach, text: "Hi Dana, …" }, NOW);
     expect(r.result.outcome).toBe("marked");
-    expect(r.result.detail).toMatch(/counts in your 20 on 20/);
+    expect(r.result.detail).toMatch(/counts in today's owners/);
     expect(outreachToday(r.state, NOW).count).toBe(before + 1);
     expect(r.state.activities.filter((a) => a.kind === "listing-message")).toHaveLength(1);
     expect(r.state.tasks.length).toBeGreaterThan(0);

@@ -275,7 +275,7 @@ function nextMove(s: Parameters<typeof leadRows>[0], rows: LeadRow[], now: strin
   if (yes) return { key: yes.key, title: `start the deal on ${yes.title}`, why: `${yes.person?.name ?? "The owner"} is interested. Start the deal to book the tour and run the numbers.`, button: "Open it" };
   const { count, goal } = outreachToday(s, now);
   const reach = rows.find((r) => r.stage === "contact");
-  if (count < goal && reach) return { key: reach.key, title: `reach out about ${reach.title}`, why: `${count} of ${goal} owners so far today. ${isPlaceholder(reach.person) ? "Find the owner first." : `Call, text or email ${reach.person?.name ?? "the owner"}.`}`, button: "Reach out" };
+  if ((!goal || count < goal) && reach) return { key: reach.key, title: `reach out about ${reach.title}`, why: `${goal ? `${count} of ${goal}` : count} ${!goal && count === 1 ? "owner" : "owners"} so far today. ${isPlaceholder(reach.person) ? "Find the owner first." : `Call, text or email ${reach.person?.name ?? "the owner"}.`}`, button: "Reach out" };
   const look = rows.find((r) => r.stage === "found");
   if (look) return { key: look.key, title: `look at ${look.title}`, why: "A new find. Check who listed it and the deal check, then message the owner or skip it.", button: "Look at it" };
   return null;

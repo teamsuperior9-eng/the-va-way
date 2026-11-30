@@ -98,8 +98,9 @@ export function rowFor(rows: LeadRow[], key: string | null) {
   return rows.find((r) => r.key === key || r.post?.id === key || r.lead?.id === key);
 }
 
-// ---------- 20 on 20 ----------
-// The course: message 20 owners in 20 minutes a day, and expect about 9 in 10 to say no.
+// ---------- owners reached today ----------
+// The course suggests 20 owners in 20 minutes a day, and to expect about 9 in 10 to say no. CoBunk has no
+// cap: you set your own daily goal (Settings.leadGoal), or leave it at no limit and reach as many as you can.
 //
 // Who counts today: each lead (an owner, or whoever you reach about the house) counts once a day
 // when, today (your own time zone), any of these is logged on its person or house:
@@ -109,11 +110,23 @@ export function rowFor(rows: LeadRow[], key: string | null) {
 //   - an outbound message (Inbox) to the lead's person.
 // A Facebook post you messaged before it was a lead counts once by itself.
 
-export const DAILY_GOAL = 20;
+/** Your daily goal for owners reached: a whole number, or 0 for no limit (the default). */
+export function dailyGoalOf(s: AppState): number {
+  const g = Number(s.settings.leadGoal);
+  return Number.isFinite(g) && g > 0 ? Math.min(MAX_GOAL, Math.floor(g)) : 0;
+}
+export const MAX_GOAL = 500;
+
+/** Set the daily goal; 0 (or anything not a positive number) means no limit. */
+export function setDailyGoal(s: AppState, goal: number): AppState {
+  const g = Number.isFinite(goal) && goal > 0 ? Math.min(MAX_GOAL, Math.floor(goal)) : 0;
+  return { ...s, settings: { ...s.settings, leadGoal: g } };
+}
+
 export const OUTREACH_KINDS = new Set(["call", "text", "email", "listing-message"]);
 export const SENT_NOTE = /^(Text|Email|Call) to |^Messaged .+ on Facebook/;
 
-/** How many owners you've reached out to today, toward 20, and which leads. */
+/** How many owners you've reached out to today, your daily goal (0: no limit), and which leads. */
 export function outreachToday(s: AppState, now: string): { count: number; goal: number; leadIds: string[] } {
   const today = dayString(new Date(now));
   const onDay = (at?: string) => !!at && dayString(new Date(at)) === today;
@@ -137,7 +150,7 @@ export function outreachToday(s: AppState, now: string): { count: number; goal: 
     const id = byPerson.get(m.personId) || (m.houseId && byHouse.get(m.houseId));
     if (id) seen.add(id);
   }
-  return { count: seen.size + loose.size, goal: DAILY_GOAL, leadIds: [...seen] };
+  return { count: seen.size + loose.size, goal: dailyGoalOf(s), leadIds: [...seen] };
 }
 
 // ---------- standby ----------

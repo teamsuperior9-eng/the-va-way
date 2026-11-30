@@ -1,4 +1,4 @@
-// The Leads scoreboard: today's 20 on 20, the streak, and a 30-day funnel by city. Pure functions
+// The Leads scoreboard: today's owners reached (toward your daily goal), the streak, and a 30-day funnel by city. Pure functions
 // with tests (scoreboard.test.ts). Days are your own local day, like outreachToday in leads.ts.
 //
 //   contacted   a lead whose first outreach (outreachToday's rules: a call, text, email, listing
@@ -12,7 +12,7 @@
 // Each stage counts the leads that got at least that far, so the numbers only go down.
 
 import type { AppState, Deal, LeadStatus } from "./types";
-import { DAILY_GOAL, OUTREACH_KINDS, SENT_NOTE } from "./leads";
+import { OUTREACH_KINDS, SENT_NOTE, dailyGoalOf } from "./leads";
 import { DEAL_STEPS } from "./deal-steps";
 import { addDays, dayString } from "./ops";
 
@@ -52,13 +52,15 @@ export function outreachByDay(s: AppState): Map<string, Set<string>> {
 }
 
 /**
- * Days in a row with 20 owners reached. Today counts once you hit 20; until then the streak is
- * the run up to yesterday, still alive.
+ * Days in a row hitting your daily goal (with no limit: reaching at least one owner). Today counts once
+ * you hit it; until then the streak is the run up to yesterday, still alive. bestDay: the most owners
+ * reached in one day before today.
  */
-export function outreachStreak(s: AppState, now: string, goal = DAILY_GOAL): { days: number; today: number; hitToday: boolean; best: number } {
+export function outreachStreak(s: AppState, now: string, goal = dailyGoalOf(s)): { days: number; today: number; hitToday: boolean; best: number; bestDay: number } {
   const by = outreachByDay(s);
   const today = dayOf(now);
   const n = (d: string) => by.get(d)?.size ?? 0;
+  goal = Math.max(1, goal);
   const hitToday = n(today) >= goal;
   let d = hitToday ? today : addDays(today, -1);
   let days = 0;
@@ -75,7 +77,8 @@ export function outreachStreak(s: AppState, now: string, goal = DAILY_GOAL): { d
     best = Math.max(best, run);
     prev = day;
   }
-  return { days, today: n(today), hitToday, best };
+  const bestDay = Math.max(0, ...[...by.keys()].filter((k) => k < today).map(n));
+  return { days, today: n(today), hitToday, best, bestDay };
 }
 
 export type FunnelRow = { area: string; contacted: number; replied: number; saw: number; signed: number };

@@ -314,6 +314,8 @@ export type Settings = {
   finder: FinderSearch[];
   /** Find leads › Course search links: the areas and filters for one-click Zillow, Facebook and Craigslist searches. */
   siteSearch?: SiteSearch;
+  /** Find leads: owners to reach each day. 0 or unset means no limit (leads.ts dailyGoalOf). */
+  leadGoal?: number;
   /** Leads › Market check: rooms for rent you found nearby. Until you run houses of your own, the deal check prices a room from them. */
   marketRooms?: MarketRoom[];
   /** What members see in the member app. */

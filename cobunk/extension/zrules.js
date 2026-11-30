@@ -3,7 +3,7 @@
  * and the tests (src/lib/zillow-helper-rules.test.ts). A classic script that sets globalThis.CoBunkZillowRules,
  * so it works in a Zillow tab, in the service worker, and when a test imports it.
  *
- * It follows The Open Door, Chapter 3.1 (search Zillow the right way) and 3.2 (the landlord script, 20 in 20).
+ * It follows The Open Door, Chapter 3.1 (search Zillow the right way) and 3.2 (the landlord script).
  * Zillow's page text is read in English. Anything not recognised counts as "not sure", never as success.
  */
 (function (root) {
