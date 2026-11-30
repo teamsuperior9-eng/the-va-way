@@ -1,13 +1,12 @@
 // Plan & fund a house: saved market research, the two-minute tour video, the furnishing budget,
-// add-on income, where the money to open it comes from, and the quit-your-9-5 numbers.
-// Pure functions. Everything for one house lives on house.plan; the quit numbers in settings.quit.
+// add-on income and where the money to open it comes from.
+// Pure functions. Everything for one house lives on house.plan.
 //
 // The book: 2.4 (find your city's price), 3.4 (film your two-minute tour), 5.2 (furnish and stock
-// the house), 6.6 (find hidden money in the house), 7.2 (know when to quit your 9-5), 7.3 to 7.8 (funding).
+// the house), 6.6 (find hidden money in the house), 7.3 to 7.8 (funding).
 
-import type { AppState, House, ID, Loan, Person } from "./types";
+import type { AppState, House, ID, Person } from "./types";
 import { uid, updateHouse } from "./ops";
-import { loanBalance, loanMonthly, monthOf, profitByHouse } from "./money";
 import { profileOf } from "./company-profile";
 
 // ---------- the data ----------
@@ -29,7 +28,7 @@ export type FurnishItem = { id: ID; area: FurnishArea; item: string; why?: strin
 export type AddOnPer = "week" | "month";
 export type AddOn = { id: ID; name: string; hint?: string; per: AddOnPer; price: number; takers: number; on: boolean };
 export type FundingKind = "own" | "deposits" | "vendor_credit" | "bank_card" | "group" | "seller_finance" | "organization" | "loan" | "other";
-export type FundingSource = { id: ID; kind: FundingKind; from: string; amount: number; owed?: number; loanId?: ID; note?: string };
+export type FundingSource = { id: ID; kind: FundingKind; from: string; amount: number; owed?: number; note?: string };
 export type HousePlan = {
   research?: Research;
   tour?: TourVideo;
@@ -40,8 +39,6 @@ export type HousePlan = {
   need?: number;
   funding?: FundingSource[];
 };
-export type QuitSign = { yes?: boolean; proof?: string };
-export type QuitInputs = { budget?: number; savings?: number; sign2?: QuitSign; sign3?: QuitSign };
 
 export const planOf = (h: House): HousePlan => h.plan ?? {};
 
@@ -248,9 +245,6 @@ export const FUNDING_KINDS: Record<FundingKind, { label: string; ch?: string; ow
   other: { label: "Other", owes: false },
 };
 
-/** Money's loan kinds as funding kinds. */
-const LOAN_KIND: Record<Loan["kind"], FundingKind> = { seller_note: "seller_finance", card: "bank_card", credit_line: "vendor_credit", private: "loan" };
-
 /** First month's rent plus the furnishing list, unless a number was set. */
 export function openingNeed(s: AppState, h: House): { need: number; set: boolean; rent: number; furnish: number } {
   const p = planOf(h);
@@ -261,30 +255,19 @@ export function openingNeed(s: AppState, h: House): { need: number; set: boolean
   return { need: Math.round(rent + furnish), set: false, rent, furnish };
 }
 
-export type FundingRow = FundingSource & { label: string; owedNow: number; monthly: number; loan?: Loan };
+export type FundingRow = FundingSource & { label: string; owedNow: number };
 
-/** Each source with what's owed today; a source linked to a loan in Money reads that loan. */
+/** Each source with what's still owed on it. */
 export function fundingRows(s: AppState, h: House): FundingRow[] {
-  return (planOf(h).funding ?? []).map((f) => {
-    const loan = f.loanId ? s.loans.find((l) => l.id === f.loanId) : undefined;
-    const owedNow = loan ? loanBalance(loan) : f.owed ?? 0;
-    return { ...f, label: FUNDING_KINDS[f.kind].label, owedNow: Math.round(owedNow), monthly: loan ? Math.round(loanMonthly(loan)) : 0, ...(loan ? { loan } : {}) };
-  });
+  return (planOf(h).funding ?? []).map((f) => ({ ...f, label: FUNDING_KINDS[f.kind].label, owedNow: Math.round(f.owed ?? 0) }));
 }
 
 export function fundingTotals(s: AppState, h: House) {
   const rows = fundingRows(s, h);
   const raised = rows.reduce((a, r) => a + r.amount, 0);
   const owed = rows.reduce((a, r) => a + r.owedNow, 0);
-  const monthly = rows.reduce((a, r) => a + r.monthly, 0);
   const { need } = openingNeed(s, h);
-  return { raised, owed, monthly, need, gap: Math.max(0, need - raised) };
-}
-
-/** Loans in Money for this house that aren't on its funding list yet. */
-export function unlinkedLoans(s: AppState, h: House): Loan[] {
-  const linked = new Set((planOf(h).funding ?? []).map((f) => f.loanId).filter(Boolean));
-  return s.loans.filter((l) => l.houseId === h.id && !linked.has(l.id));
+  return { raised, owed, need, gap: Math.max(0, need - raised) };
 }
 
 /** Deposits held for members at this house. */
@@ -293,12 +276,6 @@ export const depositsHeld = (s: AppState, houseId: ID) => s.deposits.filter((d) 
 export function addFunding(s: AppState, houseId: ID, f: Omit<FundingSource, "id">): AppState {
   return updatePlan(s, houseId, (p) => ({ ...p, funding: [...(p.funding ?? []), { ...f, id: uid("fund") }] }));
 }
-export function addLoanFunding(s: AppState, houseId: ID, loanId: ID): AppState {
-  const l = s.loans.find((x) => x.id === loanId);
-  if (!l) return s;
-  const amount = l.kind === "seller_note" ? l.principal : l.balance ?? l.principal;
-  return addFunding(s, houseId, { kind: LOAN_KIND[l.kind], from: l.lender || l.name, amount: Math.round(amount), loanId: l.id });
-}
 export function updateFunding(s: AppState, houseId: ID, id: ID, patch: Partial<Omit<FundingSource, "id">>): AppState {
   return updatePlan(s, houseId, (p) => ({ ...p, funding: (p.funding ?? []).map((f) => (f.id === id ? { ...f, ...patch, id: f.id } : f)) }));
 }
@@ -306,77 +283,3 @@ export function removeFunding(s: AppState, houseId: ID, id: ID): AppState {
   return updatePlan(s, houseId, (p) => ({ ...p, funding: (p.funding ?? []).filter((f) => f.id !== id) }));
 }
 
-// ---------- quit your 9-5 (7.2) ----------
-
-/** Her four signs (Launch Pack lesson 27), headings in her words. */
-export const QUIT_SIGNS = [
-  "Your 3 Houses Are Covering Your Lifestyle Expenses",
-  "Your Systems Run Smoothly Without You",
-  "You're Turning Away Opportunities",
-  "You Have Savings & a Safety Net",
-] as const;
-export const QUIT_HOUSES = 3;
-export const QUIT_STEADY_MONTHS = 3;
-export const QUIT_SAVED_MONTHS = 3;
-
-const prevYm = (ym: string, n = 1) => {
-  const [y, m] = ym.split("-").map(Number);
-  const d = new Date(Date.UTC(y, m - 1 - n, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-};
-
-export const quitOf = (s: AppState): QuitInputs => s.settings.quit ?? {};
-export function setQuit(s: AppState, patch: Partial<QuitInputs>): AppState {
-  return { ...s, settings: { ...s.settings, quit: { ...quitOf(s), ...patch } } };
-}
-
-/** Months in a row, back from last month, that rent came in from at least `houses` houses. */
-export function steadyMonths(s: AppState, today: string, houses = QUIT_HOUSES, max = 24): number {
-  let n = 0;
-  let ym = prevYm(monthOf(today));
-  for (let i = 0; i < max; i += 1) {
-    const ids = new Set(s.payments.filter((p) => monthOf(p.on) === ym && p.amount > 0).map((p) => p.houseId));
-    if (ids.size < houses) break;
-    n += 1;
-    ym = prevYm(ym);
-  }
-  return n;
-}
-
-export type QuitCheck = {
-  houses: number;
-  month: string;
-  /** Last month's real profit by house: rent collected minus the house's rent and bills. */
-  byHouse: { house: House; profit: number }[];
-  income: number;
-  budget: number;
-  savings: number;
-  steady: number;
-  signs: { n: 1 | 2 | 3 | 4; title: string; yes: boolean | null; proof: string }[];
-  ready: boolean;
-};
-
-const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
-
-export function quitCheck(s: AppState, today: string): QuitCheck {
-  const q = quitOf(s);
-  const month = prevYm(monthOf(today));
-  const running = s.houses.filter((h) => h.status === "open" || h.status === "full");
-  const byHouse = profitByHouse(s, month, today)
-    .filter((x): x is typeof x & { house: House } => !!x.house)
-    .map((x) => ({ house: x.house, profit: Math.round(x.collected - x.rent - x.other) }));
-  const shared = profitByHouse(s, month, today).filter((x) => !x.house).reduce((a, x) => a + x.profit, 0);
-  const income = Math.round(byHouse.reduce((a, x) => a + x.profit, 0) + shared);
-  const budget = q.budget ?? 0;
-  const savings = q.savings ?? 0;
-  const steady = steadyMonths(s, today);
-  const s1 = budget > 0 ? income >= budget : null;
-  const s4 = budget > 0 ? steady >= QUIT_STEADY_MONTHS && savings >= budget * QUIT_SAVED_MONTHS : null;
-  const signs: QuitCheck["signs"] = [
-    { n: 1, title: QUIT_SIGNS[0], yes: s1, proof: budget > 0 ? `${usd(income)} profit last month from the houses, against a ${usd(budget)} personal budget` : "Add your personal budget for the month" },
-    { n: 2, title: QUIT_SIGNS[1], yes: q.sign2?.yes ?? null, proof: q.sign2?.proof ?? "" },
-    { n: 3, title: QUIT_SIGNS[2], yes: q.sign3?.yes ?? null, proof: q.sign3?.proof ?? "" },
-    { n: 4, title: QUIT_SIGNS[3], yes: s4, proof: budget > 0 ? `${steady} ${steady === 1 ? "month" : "months"} in a row of rent from ${QUIT_HOUSES} houses · ${usd(savings)} saved, ${Math.floor((savings / budget) * 10) / 10} months of your budget` : "Add your personal budget and savings" },
-  ];
-  return { houses: running.length, month, byHouse, income, budget, savings, steady, signs, ready: running.length >= QUIT_HOUSES && signs.every((x) => x.yes === true) };
-}

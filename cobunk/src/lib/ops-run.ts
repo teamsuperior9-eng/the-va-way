@@ -1,11 +1,12 @@
 // Stage 3 changes: money, upkeep & safety, documents and the inbox.
 // Pure functions like the rest of ops: take the state, return a new one.
 
-import type { AppState, Bed, Bill, Deposit, Doc, FileRecord, House, Incident, Loan, Message, MoveInFee, Payment, PayMethod, Policy, RentAccount, RentCharge, RentPlanKind, Repair, SafetyItem, Turnover, TurnoverCheck, Vendor } from "./types";
+import type { AppState, Bed, Bill, Deposit, Doc, FileRecord, House, Incident, Message, MoveInFee, Payment, PayMethod, Policy, RentAccount, RentCharge, RentPlanKind, Repair, SafetyItem, Turnover, TurnoverCheck, Vendor } from "./types";
 import { activity, addDays, dayString, task, uid, updateHouse } from "./ops";
 import { addEvent, bedReady } from "./ops-launch";
 import { DEFAULT_DUE, dueDayFor, firstPayment, planAmount } from "./placement-steps";
-import { isLate, loanMonthly, monthOf, nextLoanDue } from "./money";
+import { isLate, monthOf } from "./money";
+import { monthlyPayment } from "./deal-math";
 import { DOC_TEMPLATES, deadlineFrom } from "./run-data";
 import { setUnsubscribed, stopOnReply } from "./ops-grow";
 
@@ -120,44 +121,6 @@ export function settleDeposit(s: AppState, id: string, charges: { what: string; 
   state = activity(state, { at: now, kind: "note", text: kept <= 0 ? `Deposit of $${d.amount.toLocaleString()} returned to ${who?.name ?? "the member"} in full.` : `Deposit settled for ${who?.name ?? "the member"}: $${(d.amount - kept).toLocaleString()} returned, $${kept.toLocaleString()} kept for itemized charges.`, personId: d.personId, houseId: d.houseId });
   state = { ...state, turnovers: state.turnovers.map((t) => (t.status === "active" && t.fromPersonId === d.personId ? { ...t, checks: { ...t.checks, deposit: true } } : t)) };
   return state;
-}
-
-// ---------- loans ----------
-
-export function addLoan(s: AppState, l: Omit<Loan, "id" | "orgId" | "createdAt" | "paidCount"> & { paidCount?: number }, now: string): { state: AppState; loanId: string } {
-  const loan: Loan = { paidCount: 0, ...l, id: uid("loan"), orgId: s.org.id, createdAt: now };
-  let state: AppState = { ...s, loans: [...s.loans, loan] };
-  if (loan.kind === "seller_note" && loan.firstDue) {
-    state = addBill(state, { houseId: loan.houseId, payee: `${loan.lender} · seller note${loan.escrowMonthly ? " + taxes & insurance" : ""}`, kind: "mortgage", amount: Math.round(loanMonthly(loan) * 100) / 100, dueDay: Number(loan.firstDue.slice(8)), repeat: "monthly", from: monthOf(loan.firstDue), estimated: false, loanId: loan.id }, now).state;
-  }
-  if (loan.promoEnds) {
-    for (const before of [60, 30]) {
-      const due = addDays(loan.promoEnds, -before);
-      if (due >= today(now)) state = task(state, { title: `${loan.name}: 0% ends in ${before} days ($${(loan.balance ?? 0).toLocaleString()} owed)`, owner: "Bookkeeper", due, houseId: loan.houseId, fromWorkflow: "Money · Loans", cal: "money" }, now);
-    }
-  }
-  if (loan.balloonOn) {
-    for (const months of [24, 12, 6]) {
-      const due = addDays(loan.balloonOn, -Math.round(months * 30.4));
-      if (due >= today(now)) state = task(state, { title: `${loan.name}: balloon due in ${months} months · plan the refinance`, owner: "Owner", due, houseId: loan.houseId, fromWorkflow: "Money · Loans", cal: "money" }, now);
-    }
-  }
-  return { state, loanId: loan.id };
-}
-
-export function updateLoan(s: AppState, id: string, patch: Partial<Loan>): AppState {
-  return { ...s, loans: s.loans.map((l) => (l.id === id ? { ...l, ...patch } : l)) };
-}
-
-/** Record the next seller-note payment and tick that month's bill. */
-export function recordLoanPayment(s: AppState, id: string, now: string): AppState {
-  const l = s.loans.find((x) => x.id === id);
-  if (!l || l.kind !== "seller_note") return s;
-  const due = nextLoanDue(l);
-  let state = updateLoan(s, id, { paidCount: l.paidCount + 1 });
-  const bill = s.bills.find((b) => b.loanId === id);
-  if (bill && due) state = setBillPaid(state, bill.id, monthOf(due), today(now));
-  return activity(state, { at: now, kind: "note", text: `${l.name} payment ${l.paidCount + 1} recorded${due ? ` (due ${due})` : ""}.`, houseId: l.houseId });
 }
 
 // ---------- repairs and vendors ----------
@@ -407,12 +370,13 @@ export function recordSignedLease(s: AppState, input: { houseId: string; dealId:
   return addEvent(state, { date: addDays(end, -60), title: `Lease renewal talk · ${s.houses.find((h) => h.id === input.houseId)?.address ?? ""}`, kind: "tour", houseId: input.houseId });
 }
 
-/** A seller-financed purchase closes: the note, its payment bill and balloon reminders. */
+/** A seller-financed purchase closes: the signed agreement and the monthly payment to the seller as a bill. */
 export function recordSellerNote(s: AppState, input: { houseId: string; dealId: string; ownerId: string; closing: string; price: number; down: number; ratePct: number; years: number; balloonYears: number; taxesInsurance: number }, now: string): AppState {
   const owner = s.people.find((p) => p.id === input.ownerId);
   const firstDue = addDays(input.closing, 31).slice(0, 8) + "01";
-  const balloonOn = input.balloonYears > 0 ? `${Number(input.closing.slice(0, 4)) + input.balloonYears}${input.closing.slice(4, 8)}01` : undefined;
-  let state = addLoan(s, { kind: "seller_note", name: "Seller-finance note", lender: owner?.name ?? "Seller", houseId: input.houseId, principal: Math.max(0, input.price - input.down), ratePct: input.ratePct, years: input.years, interestOnly: false, firstDue, balloonOn, price: input.price, down: input.down, escrowMonthly: input.taxesInsurance || undefined }, now).state;
+  const monthly = monthlyPayment(Math.max(0, input.price - input.down), input.ratePct, input.years) + (input.taxesInsurance || 0);
+  let state = s;
+  if (monthly > 0) state = addBill(state, { houseId: input.houseId, payee: `${owner?.name ?? "Seller"} · seller note${input.taxesInsurance ? " + taxes & insurance" : ""}`, kind: "mortgage", amount: Math.round(monthly * 100) / 100, dueDay: 1, repeat: "monthly", from: monthOf(firstDue), estimated: false }, now).state;
   state = addDoc(state, { template: "loi", title: "Purchase agreement & promissory note", personId: input.ownerId, houseId: input.houseId, dealId: input.dealId, status: "signed_both", sentOn: today(now), signedOn: today(now) }, now).state;
   return state;
 }

@@ -13,7 +13,7 @@ const CAL_TITLE: Partial<Record<MilestoneKey, string>> = { lease_start: "Lease s
 export type CalItem = { id: string; date: string; time?: string; title: string; kind: CalKind; href?: string; from: "task" | "event" | "launch" | "move-in" | "move-out" | "lease" | "rent" | "bill"; done?: boolean; owner?: string };
 
 export const CAL_KIND: Record<CalKind, { label: string; tone: string }> = {
-  money: { label: "Rent, bills & loans", tone: "y" },
+  money: { label: "Rent & bills", tone: "y" },
   tour: { label: "Tours, meetings & offers", tone: "b" },
   move: { label: "Move-ins, move-outs & launches", tone: "g" },
   safe: { label: "Safety checks & deadlines", tone: "r" },
@@ -75,7 +75,7 @@ export function calendarItems(s: AppState, from: string, to: string): CalItem[] 
     }
   }
   for (const [d, r] of rent) out.push({ id: `rent-${d}`, date: d, title: `Rent due · ${r.n} ${r.n === 1 ? "member" : "members"} · $${Math.round(r.total).toLocaleString()}`, kind: "money", href: "/money", from: "rent" });
-  // Bills you pay: landlord rent, loan payments, utilities.
+  // Bills you pay: landlord rent, mortgages, utilities.
   for (let ym = from.slice(0, 7); ym <= to.slice(0, 7); ym = addDays(ym + "-28", 7).slice(0, 7)) {
     for (const b of billsFor(s, ym)) {
       if (inRange(b.due)) out.push({ id: `bill-${b.bill.id}-${ym}`, date: b.due, title: `Pay ${b.bill.payee} · $${Math.round(b.bill.amount).toLocaleString()}${b.house ? ` · ${b.house.address}` : ""}`, kind: "money", href: "/money", from: "bill", done: !!b.paidOn });

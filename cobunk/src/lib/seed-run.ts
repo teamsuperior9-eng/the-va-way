@@ -1,13 +1,13 @@
-// Stage 3 sample data for Sunrise Co-Living: rent since June, bills, deposits, loans, upkeep,
+// Stage 3 sample data for Sunrise Co-Living: rent since June, bills, deposits, upkeep,
 // documents and messages. Everything is made up. Dates are fixed around Nov 26, 2026.
 
-import type { AppState, Bill, Deposit, Doc, FileRecord, House, Loan, Message, Payment, PayMethod, Person, Policy, RentAccount, Repair, SafetyLog, Task, Turnover, Vendor } from "./types";
+import type { AppState, Bill, Deposit, Doc, FileRecord, House, Message, Payment, PayMethod, Person, Policy, RentAccount, Repair, SafetyLog, Task, Turnover, Vendor } from "./types";
 import { dueDates } from "./money";
 import { planAmount } from "./placement-steps";
 import { sampleCleaning } from "./cleaning";
 
 type Base = Pick<AppState, "people" | "houses" | "org">;
-type Run = Pick<AppState, "accounts" | "payments" | "bills" | "deposits" | "loans" | "repairs" | "vendors" | "turnovers" | "safety" | "policies" | "incidents" | "docs" | "files" | "messages"> & { tasks: Task[] };
+type Run = Pick<AppState, "accounts" | "payments" | "bills" | "deposits" | "repairs" | "vendors" | "turnovers" | "safety" | "policies" | "incidents" | "docs" | "files" | "messages"> & { tasks: Task[] };
 
 const SEED_DAY = "2026-11-26";
 const SINCE = "2026-06-01";
@@ -91,7 +91,7 @@ export function runSeed(base: Base): Run {
     bill("bill-elm-rent", { houseId: "elm", payee: "Rent · Harold W.", kind: "rent", amount: 1800, dueDay: 1, repeat: "monthly", estimated: false }),
     bill("bill-maple-rent", { houseId: "maple", payee: "Rent · 1420 Maple Ave landlord", kind: "rent", amount: 1500, dueDay: 1, repeat: "monthly", estimated: false }),
     bill("bill-pine-rent", { houseId: "pine", payee: "Rent · Gloria T.", kind: "rent", amount: 1500, dueDay: 1, repeat: "monthly", from: "2026-12", estimated: false }),
-    bill("bill-birch-note", { houseId: "birch", payee: "Ruth A. · seller note + taxes & insurance", kind: "mortgage", amount: 2100, dueDay: 1, repeat: "monthly", estimated: false, loanId: "loan-birch" }),
+    bill("bill-birch-note", { houseId: "birch", payee: "Ruth A. · seller note + taxes & insurance", kind: "mortgage", amount: 2100, dueDay: 1, repeat: "monthly", estimated: false }),
     bill("bill-oak-util", { houseId: "oak", payee: "Riverside Power & Water", kind: "utilities", amount: 280, dueDay: 15, repeat: "monthly", estimated: true }),
     bill("bill-birch-util", { houseId: "birch", payee: "Riverside Power & Water", kind: "utilities", amount: 320, dueDay: 15, repeat: "monthly", estimated: true }),
     bill("bill-elm-util", { houseId: "elm", payee: "Riverside Power & Water", kind: "utilities", amount: 240, dueDay: 15, repeat: "monthly", estimated: true }),
@@ -105,14 +105,6 @@ export function runSeed(base: Base): Run {
     .filter((a) => a.personId && a.payer !== "agency")
     .map((a) => ({ id: `dep-${a.id.slice(3)}`, orgId: org, personId: a.personId!, houseId: a.houseId, amount: 300, heldOn: a.startOn, status: "held" as const, charges: [], createdAt: at(a.startOn) }));
   deposits.push({ id: "dep-marco", orgId: org, personId: "p-marco", houseId: "elm", amount: 300, heldOn: "2026-03-02", status: "held", charges: [], returnBy: "2026-12-09", createdAt: at("2026-03-02") });
-
-  // ---------- loans ----------
-  const loans: Loan[] = [
-    { id: "loan-birch", orgId: org, kind: "seller_note", name: "Seller-finance note", lender: "Ruth A.", houseId: "birch", principal: 330000, ratePct: 4.5, years: 30, interestOnly: false, firstDue: "2026-04-01", balloonOn: "2033-03-01", price: 345000, down: 15000, escrowMonthly: 427.94, paidCount: 8, notes: "Recorded deed of trust. Paid through a loan servicer.", createdAt: at("2026-03-01") },
-    { id: "loan-card", orgId: org, kind: "card", name: "Business card · 0%", lender: "Business card", purpose: "Furniture for 418 Pine St", principal: 6400, ratePct: 0, years: 0, interestOnly: false, balance: 6400, monthly: 64, promoEnds: "2027-02-14", promoRatePct: 24.99, paidCount: 0, createdAt: at("2026-11-10") },
-    { id: "loan-line", orgId: org, kind: "credit_line", name: "Vendor credit line", lender: "Riverside Furniture Supply", purpose: "Paid in 30 days, no interest", principal: 1180, ratePct: 0, years: 0, interestOnly: false, balance: 1180, dueOn: "2026-12-09", paidCount: 0, createdAt: at("2026-11-09") },
-    { id: "loan-carter", orgId: org, kind: "private", name: "Private loan · J. Carter", lender: "J. Carter", purpose: "8% · interest only · signed note", principal: 15000, ratePct: 8, years: 0, interestOnly: true, balance: 15000, monthly: 100, paidCount: 0, createdAt: at("2026-05-01") },
-  ];
 
   // ---------- upkeep ----------
   const vendors: Vendor[] = [
@@ -188,5 +180,5 @@ export function runSeed(base: Base): Run {
     { id: "t11", orgId: org, title: "Dryer not heating · Mike's Handyman · 9 Birch Ln", owner: "House manager", due: "2026-11-27", done: false, houseId: "birch", fromWorkflow: "Upkeep · Repairs", cal: "care", createdAt: at("2026-11-23") },
   ];
 
-  return { accounts, payments, bills, deposits, loans, repairs, vendors, turnovers, safety, policies, incidents, docs, files, messages, tasks };
+  return { accounts, payments, bills, deposits, repairs, vendors, turnovers, safety, policies, incidents, docs, files, messages, tasks };
 }

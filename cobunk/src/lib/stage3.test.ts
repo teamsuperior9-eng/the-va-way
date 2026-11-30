@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
 import type { AppState, RentAccount } from "./types";
-import { balloonAmount, billsFor, dueDates, incomeSummary, lateRows, loanBalance, loanPayment, monthCsv, monthSummary, profitByHouse, rentRows, schedule } from "./money";
-import { addRepair, assignSafetyChecks, changePlan, finishRepair, leadReplied, logMessage, logSafety, markThreadRead, recordLoanPayment, recordPayment, recordSignedLease, scheduleRepair, settleDeposit, tickTurnover } from "./ops-run";
+import { billsFor, dueDates, incomeSummary, lateRows, monthCsv, monthSummary, profitByHouse, rentRows } from "./money";
+import { addRepair, assignSafetyChecks, changePlan, finishRepair, leadReplied, logMessage, logSafety, markThreadRead, recordPayment, recordSignedLease, scheduleRepair, settleDeposit, tickTurnover } from "./ops-run";
 import { bedReady, startTurnover } from "./ops-launch";
 import { completePlacementStep, updatePlacement } from "./ops-fill";
 import { firstPayment } from "./placement-steps";
@@ -86,21 +86,6 @@ describe("money in the sample company", () => {
     expect(sum).toHaveLength(12);
     expect(sum[0].collected).toBe(0); // December 2025: before any records
     expect(sum.at(-1)!.collected).toBeGreaterThan(0);
-  });
-});
-
-describe("loans", () => {
-  it("works out the Birch Ln seller note", () => {
-    const s = seed();
-    const l = s.loans.find((x) => x.id === "loan-birch")!;
-    expect(loanPayment(l)).toBeCloseTo(1672.06, 2);
-    expect(Math.round(loanBalance(l))).toBe(326478);
-    expect(schedule(l, 9, 9)[0].due).toBe("2026-12-01");
-    expect(balloonAmount(l)).toBeGreaterThan(280000);
-    expect(balloonAmount(l)).toBeLessThan(295000);
-    const after = recordLoanPayment(s, l.id, NOW);
-    expect(after.loans.find((x) => x.id === l.id)!.paidCount).toBe(9);
-    expect(after.bills.find((b) => b.id === "bill-birch-note")!.paid["2026-12"]).toBe(TODAY);
   });
 });
 
@@ -199,7 +184,7 @@ describe("saved data", () => {
   it("upgrades stage 2 data and keeps what the operator changed", () => {
     const fresh = seed();
     const v2: Record<string, unknown> = { ...fresh };
-    for (const k of ["accounts", "payments", "bills", "deposits", "loans", "repairs", "vendors", "turnovers", "safety", "policies", "incidents", "docs", "files", "messages"]) delete v2[k];
+    for (const k of ["accounts", "payments", "bills", "deposits", "repairs", "vendors", "turnovers", "safety", "policies", "incidents", "docs", "files", "messages"]) delete v2[k];
     const old = { ...v2, version: 2, org: { ...fresh.org, name: "My Co-Living" }, settings: { ...fresh.settings, money: undefined, supportServices: undefined } };
     const up = fromSaved(JSON.parse(JSON.stringify(old)))!;
     expect(up.version).toBe(4);

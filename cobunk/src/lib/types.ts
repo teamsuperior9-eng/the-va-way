@@ -80,7 +80,7 @@ export type House = {
   monthlyProfit?: number; // from the deal check
   channel?: "direct" | "padsplit"; // who fills the rooms
   launchId?: ID;
-  /** The company lease with the landlord (leased houses). Owned houses have a loan instead. */
+  /** The company lease with the landlord (leased houses). Owned houses have a mortgage instead. */
   lease?: { start: string; end: string; rent: number; increase?: string };
   /** Rent plan new members at this house start on, from Money › Rent plans. */
   defaultPlan?: { plan: RentPlanKind; dueDay: number };
@@ -379,8 +379,6 @@ export type Settings = {
   listingTemplates?: Partial<Record<import("./listing-templates").TemplateKey, import("./listing-templates").ListingTemplate>>;
   /** Fill rooms › Post on Facebook: the book's Marketplace form, the parts that are the company's (listing-templates.ts). */
   marketplaceForm?: import("./listing-templates").MarketplaceForm;
-  /** Money › Funding & goals: the quit-your-9-5 numbers (house-plan.ts). */
-  quit?: import("./house-plan").QuitInputs;
 };
 
 export type MemberAppSettings = { payHow: string };
@@ -456,7 +454,6 @@ export type Bill = {
   from?: string; // yyyy-mm, the first month a monthly bill is due
   estimated: boolean; // amount changes month to month
   paid: Record<string, string>; // yyyy-mm -> date paid
-  loanId?: ID;
   createdAt: ISO;
 };
 
@@ -472,34 +469,6 @@ export type Deposit = {
   charges: { what: string; amount: number }[];
   returnBy?: string; // set when the member moves out
   closedOn?: string;
-  createdAt: ISO;
-};
-
-export type LoanKind = "seller_note" | "card" | "credit_line" | "private";
-export type Loan = {
-  id: ID;
-  orgId: ID;
-  kind: LoanKind;
-  name: string; // "Seller-finance note", "Business card"
-  lender: string;
-  houseId?: ID;
-  purpose?: string;
-  principal: number; // amount borrowed (seller note: price minus down)
-  ratePct: number;
-  years: number; // amortization, 0 for cards and lines
-  interestOnly: boolean;
-  firstDue?: string; // first payment date
-  balloonOn?: string;
-  price?: number;
-  down?: number;
-  escrowMonthly?: number;
-  balance?: number; // cards, lines and private loans: what's owed today
-  monthly?: number; // cards, lines and private loans: the usual payment
-  promoEnds?: string;
-  promoRatePct?: number; // the rate after the promo
-  dueOn?: string; // credit lines: pay by
-  paidCount: number; // seller notes: payments made
-  notes?: string;
   createdAt: ISO;
 };
 
@@ -676,7 +645,6 @@ export type AppState = {
   payments: Payment[];
   bills: Bill[];
   deposits: Deposit[];
-  loans: Loan[];
   repairs: Repair[];
   vendors: Vendor[];
   turnovers: Turnover[];

@@ -6,7 +6,7 @@ export const ROLES: { key: TeamRole; label: string; does: string }[] = [
   { key: "owner", label: "Owner", does: "Everything, including the team, settings and the company details" },
   { key: "va", label: "VA", does: "Leads, deals, placements, the inbox, campaigns and settings" },
   { key: "manager", label: "House manager", does: "Houses, rooms, upkeep, safety and move-ins" },
-  { key: "bookkeeper", label: "Bookkeeper", does: "Rent, bills, deposits and loans" },
+  { key: "bookkeeper", label: "Bookkeeper", does: "Rent, bills and deposits" },
 ];
 
 /** The task owner names used across the app ("Owner", "VA", "House manager", "Bookkeeper"). */

@@ -11,6 +11,15 @@ const nextConfig: NextConfig = {
       { source: "/form/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors *" }] },
     ];
   },
+  // Pages that moved or were removed, so old links and bookmarks still land somewhere.
+  async redirects() {
+    return [
+      { source: "/money/import", destination: "/settings/import", permanent: false },
+      { source: "/money/ledger", destination: "/settings/import", permanent: false },
+      { source: "/money/loans", destination: "/money", permanent: false },
+      { source: "/money/funding", destination: "/money", permanent: false },
+    ];
+  },
   turbopack: {
     // Keep Turbopack inside this app, even if other lockfiles sit higher up the disk.
     root: path.resolve(__dirname),

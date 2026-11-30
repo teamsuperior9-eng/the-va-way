@@ -241,12 +241,6 @@ export function IntegrationsHub() {
         facts: [["Sites", "Any listing page"], ["Lands in", "Leads"]],
         logo: { text: "+", bg: "#fff0a6", fg: "#6c4a00" }, href: "/leads/find", cta: "Add a listing",
       },
-      {
-        key: "padsplit", name: "PadSplit", short: "PadSplit", tag: "CSV import", group: "money", tone: "built", label: "Built in",
-        does: "Bring in PadSplit payouts and rooms from the CSV PadSplit gives you. There's no live link to PadSplit.",
-        facts: [["How", "Upload a CSV"], ["Lands in", "Money"]],
-        logo: { text: "PS", bg: "#ff5a5f", fg: "#fff" }, href: "/money/import", cta: "Import a CSV",
-      },
       ...(["hunter", "apollo", "clay"] as const).map((p): Conn => {
         const c = lookup.status?.[p];
         const name = p === "hunter" ? "Hunter" : p === "apollo" ? "Apollo" : "Clay";

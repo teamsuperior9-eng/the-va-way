@@ -1,4 +1,4 @@
-// Money › Import rent ledger: a Rent Ledger workbook (a Dashboard tab plus one tab per tenant)
+// Settings › Import data: a Rent Ledger workbook (a Dashboard tab plus one tab per tenant)
 // into CoBunk. Each tenant tab becomes a member, a monthly rent plan, the payments it logged,
 // the security deposit and the one-time admin fee. Pure functions with tests.
 
@@ -6,7 +6,7 @@ import type { AppState, House, Payment, PayMethod, Person, RentCharge } from "./
 import { activity, dayString, uid, updateHouse } from "./ops";
 import { addAccount, holdDeposit, syncLate } from "./ops-run";
 import { dueDates } from "./money";
-import { matchHouse, parseAmount, parseDate } from "./padsplit";
+import { matchHouse, parseAmount, parseDate } from "./parse";
 import { cellRef, serialDate, type Cell, type Sheet } from "./xlsx";
 
 export type LedgerPayment = { on: string; amount: number; note?: string };

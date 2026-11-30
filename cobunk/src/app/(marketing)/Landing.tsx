@@ -2817,12 +2817,6 @@ export default function Landing() {
               </p>
             </details>
             <details className="lp-faq">
-              <summary>{"Does it work with PadSplit?"}
-              </summary>
-              <p className="lp-lead" style={{ margin: "12px 0 0" }}>{"You can import your PadSplit rooms and payouts from a CSV so every house sits in one report."}
-              </p>
-            </details>
-            <details className="lp-faq">
               <summary>{"Is my data private from other operators?"}
               </summary>
               <p className="lp-lead" style={{ margin: "12px 0 0" }}>{"Yes. Every company has its own locked workspace, and only the people you invite can see it."}

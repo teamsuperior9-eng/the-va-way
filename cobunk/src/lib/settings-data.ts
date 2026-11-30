@@ -109,7 +109,6 @@ export const INTEGRATIONS: Integration[] = [
   { key: "gcal", name: "Google Calendar", does: "Two-way sync for tours, move-ins and inspections" },
   { key: "quickbooks", name: "QuickBooks", does: "Send rent, bills and profit by house" },
   { key: "background", name: "Background checks", does: "Applicant consent and the report, on the placement" },
-  { key: "padsplit", name: "PadSplit", does: "Import payouts and rooms from a CSV in Money › Import PadSplit (no live link)" },
   { key: "lob", name: "Lob", does: "Postcards and letters to owners" },
   { key: "facebook", name: "Facebook finder extension", does: "Searches Facebook in its own window. You send every message yourself." },
 ];

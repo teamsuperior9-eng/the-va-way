@@ -76,9 +76,9 @@ export const MODULES: Record<ModuleKey, Module> = {
     plan: ["Agencies and caseworkers with their referrals", "Agency call sessions", "Caseworker portal with your open beds"] },
   house: { key: "house", area: "run", label: "Houses", purpose: "One record per house: rooms, members, money, upkeep, documents", owner: "House manager", next: "money", buildStage: 1,
     tabs: [{ key: "record", label: "All houses", href: "/houses" }] },
-  money: { key: "money", area: "run", label: "Rent & bills", purpose: "Rent, rent plans, bills, deposits and seller-finance loans", owner: "Bookkeeper", next: "upkeep", buildStage: 3,
-    tabs: [{ key: "rent", label: "Rent & bills", href: "/money" }, { key: "plans", label: "Rent plans", href: "/money/plans" }, { key: "loans", label: "Seller-finance loans", href: "/money/loans" }, { key: "funding", label: "Funding & goals", href: "/money/funding" }, { key: "ledger", label: "Import rent ledger", href: "/money/ledger" }, { key: "import", label: "Import PadSplit", href: "/money/import" }],
-    plan: ["Rent schedules, payments and late rent, with rent paid online into your own Stripe account", "Weekly and every-two-weeks rent plans", "Profit by house, deposits held apart, seller-finance loans", "PadSplit payouts and rooms imported from a CSV"] },
+  money: { key: "money", area: "run", label: "Rent & bills", purpose: "Rent, rent plans, bills and deposits", owner: "Bookkeeper", next: "upkeep", buildStage: 3,
+    tabs: [{ key: "rent", label: "Rent & bills", href: "/money" }, { key: "plans", label: "Rent plans", href: "/money/plans" }],
+    plan: ["Rent schedules, payments and late rent, with rent paid online into your own Stripe account", "Weekly and every-two-weeks rent plans", "Profit by house and deposits held apart"] },
   upkeep: { key: "upkeep", area: "run", label: "Repairs & safety", purpose: "Repairs, turnovers, inspections and renewals", owner: "House manager", buildStage: 3,
     tabs: [{ key: "repairs", label: "Repairs & turnover", href: "/upkeep" }, { key: "safety", label: "Safety & renewals", href: "/upkeep/safety" }],
     plan: ["Repair requests from the member app", "Turnover checklists between members", "Safety checks, insurance and renewal reminders"] },
@@ -98,9 +98,9 @@ export const MODULES: Record<ModuleKey, Module> = {
   scale: { key: "scale", area: "grow", label: "Grow plan", purpose: "How many houses to reach your goal, and when", owner: "Owner", buildStage: 4,
     tabs: [{ key: "grow", label: "Grow plan", href: "/grow" }],
     plan: ["Your income goal turned into houses and beds", "Startup cash needed per house", "A month-by-month plan from your real numbers"] },
-  settings: { key: "settings", area: "settings", label: "Settings", purpose: "Setup guide, business setup, your team, the member app, integrations, alerts and your CoBunk plan", owner: "Owner", buildStage: 2,
-    tabs: [{ key: "guide", label: "Setup guide", href: "/settings" }, { key: "business", label: "Business setup", href: "/settings/business" }, { key: "team", label: "Team", href: "/settings/team" }, { key: "memberrules", label: "Member rules", href: "/settings/member-rules" }, { key: "memberapp", label: "Member app", href: "/settings/member-app" }, { key: "alerts", label: "Alerts", href: "/settings/alerts" }, { key: "integrations", label: "Integrations", href: "/settings/integrations" }, { key: "helper", label: "CoBunk helper", href: "/settings/helper" }, { key: "billing", label: "Billing", href: "/settings/billing" }],
-    plan: ["Setup guide for new operators", "Business setup checklist", "Stripe, Twilio and email connections", "Alerts and reminders"] },
+  settings: { key: "settings", area: "settings", label: "Settings", purpose: "Setup guide, business setup, your team, the member app, integrations, the rent ledger import, alerts and your CoBunk plan", owner: "Owner", buildStage: 2,
+    tabs: [{ key: "guide", label: "Setup guide", href: "/settings" }, { key: "business", label: "Business setup", href: "/settings/business" }, { key: "team", label: "Team", href: "/settings/team" }, { key: "memberrules", label: "Member rules", href: "/settings/member-rules" }, { key: "memberapp", label: "Member app", href: "/settings/member-app" }, { key: "alerts", label: "Alerts", href: "/settings/alerts" }, { key: "integrations", label: "Integrations", href: "/settings/integrations" }, { key: "import", label: "Import data", href: "/settings/import" }, { key: "helper", label: "CoBunk helper", href: "/settings/helper" }, { key: "billing", label: "Billing", href: "/settings/billing" }],
+    plan: ["Setup guide for new operators", "Business setup checklist", "Stripe, Twilio and email connections", "Rent ledger import", "Alerts and reminders"] },
 };
 
 export const NAV: { label: string; keys: ModuleKey[] }[] = [

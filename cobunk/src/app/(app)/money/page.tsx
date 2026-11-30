@@ -59,7 +59,7 @@ export default function MoneyPage() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Stat label="Rent collected" value={money(m.collected)} sub={`of ${money(m.expected)} expected`} tone="g" />
         <Stat label="Late" value={money(m.lateAmount)} sub={m.latePeople ? `${m.latePeople} ${m.latePeople === 1 ? "member" : "members"} · ${state.settings.money.graceDays}-day grace` : "Nobody late"} tone={m.lateAmount ? "r" : undefined} />
-        <Stat label="Bills going out" value={money(m.billTotal)} sub="Rent, loans, utilities, insurance" />
+        <Stat label="Bills going out" value={money(m.billTotal)} sub="Rent, mortgages, utilities, insurance" />
         <Stat label="Profit this month" value={money(m.profit)} sub="If all rent comes in" tone={m.profit >= 0 ? "g" : "r"} />
         <Stat label="Deposits held" value={money(m.deposits)} sub="Kept apart from income" tone="y" />
       </div>
@@ -275,7 +275,7 @@ function BillsView({ ym }: { ym: string }) {
                         <span>{b.paidOn ? fmtDate(b.paidOn) : "Not yet"}</span>
                       </label>
                     </td>
-                    <td className="text-right">{!b.bill.loanId ? <button className="btn sm ghost danger" onClick={() => { if (confirm(`Remove "${b.bill.payee}" from every month?`)) act((s) => removeBill(s, b.bill.id)); }}>Remove</button> : <Link className="text-[13px] font-bold text-[var(--acc-ink)]" href="/money/loans">Loan →</Link>}</td>
+                    <td className="text-right"><button className="btn sm ghost danger" onClick={() => { if (confirm(`Remove "${b.bill.payee}" from every month?`)) act((s) => removeBill(s, b.bill.id)); }}>Remove</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -327,7 +327,7 @@ function ProfitView({ ym }: { ym: string }) {
       <div className="p-4 pb-2"><h3>Profit by house · {monthLabel(ym)}</h3><p className="muted text-[13.5px]">Expected rent minus this month&apos;s bills. Collected shows what has actually come in.</p></div>
       <div className="overflow-x-auto">
         <table className="tbl">
-          <thead><tr><th>House</th><th>Expected rent</th><th>Collected</th><th>Rent or loan</th><th>Utilities &amp; other</th><th>Profit</th></tr></thead>
+          <thead><tr><th>House</th><th>Expected rent</th><th>Collected</th><th>Rent or mortgage</th><th>Utilities &amp; other</th><th>Profit</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.house?.id ?? "shared"}>

@@ -8,8 +8,8 @@ import { readXlsx, XLSX_MAX } from "@/lib/xlsx";
 import { importLedger, planLedger, readLedger, type LedgerChoice, type LedgerTenant } from "@/lib/rent-ledger";
 import { fmtDate, money, useToast } from "@/components/ui";
 
-/** Money › Import rent ledger: a Rent Ledger workbook (one tab per tenant) into members, rent and payments. */
-export default function ImportLedger() {
+/** Settings › Import data: a Rent Ledger workbook (one tab per tenant) into members, rent and payments. */
+export function LedgerImport() {
   const { state, act } = useStore();
   const toast = useToast();
   const today = dayString(new Date());

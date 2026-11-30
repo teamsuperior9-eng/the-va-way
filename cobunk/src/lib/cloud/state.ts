@@ -11,7 +11,7 @@ import { defaultSettings } from "../settings-data";
 
 export const LISTS = [
   "people", "houses", "leads", "deals", "activities", "tasks", "launches", "placements", "agencies", "events",
-  "accounts", "payments", "bills", "deposits", "loans", "repairs", "vendors", "turnovers", "safety", "policies",
+  "accounts", "payments", "bills", "deposits", "repairs", "vendors", "turnovers", "safety", "policies",
   "incidents", "docs", "docSources", "files", "messages", "campaigns", "enrollments", "posts",
   "workflows", "workflowRuns", "toSend", "alerts",
 ] as const satisfies readonly (keyof AppState)[];

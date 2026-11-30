@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
-import type { AppState, House, Loan, Payment } from "./types";
+import type { AppState, House } from "./types";
 import {
-  BOOK_FURNISH, QUIT_SIGNS, addAddOn, addComp, addFunding, addLoanFunding, addOnMonthly, addOnsOf, addOnsTotal, depositsHeld, fundingRows, fundingTotals,
-  furnishStart, furnishTotals, openingNeed, oneRoomRent, planOf, quitCheck, researchStats, setQuit, setTour, startFurnishing, steadyMonths,
-  tourLinkFor, tourProblem, tourRecipients, undercutBeds, unlinkedLoans, updateAddOn, updateFurnishItem,
+  BOOK_FURNISH, addAddOn, addComp, addFunding, addOnMonthly, addOnsOf, addOnsTotal, depositsHeld, fundingRows, fundingTotals,
+  furnishStart, furnishTotals, openingNeed, oneRoomRent, planOf, researchStats, setTour, startFurnishing,
+  tourLinkFor, tourProblem, tourRecipients, undercutBeds, updateAddOn, updateFurnishItem,
 } from "./house-plan";
 import { factsFor, fill } from "./workflows";
 import { fillBrackets } from "./launch-pack";
@@ -136,20 +136,6 @@ describe("funding", () => {
     expect(t.gap).toBe(Math.max(0, need.need - 1600));
   });
 
-  it("reads a linked loan's balance from Money", () => {
-    let s = fresh();
-    const h = openHouse(s);
-    const loan: Loan = { id: "ln-x", orgId: s.org.id, kind: "card", name: "Business card", lender: "Chase", houseId: h.id, principal: 5000, ratePct: 0, years: 0, interestOnly: false, balance: 3200, monthly: 150, paidCount: 0, createdAt: "2026-01-01T00:00:00.000Z" };
-    s = { ...s, loans: [...s.loans, loan] };
-    expect(unlinkedLoans(s, house(s, h.id)).map((l) => l.id)).toContain("ln-x");
-    s = addLoanFunding(s, h.id, "ln-x");
-    const row = fundingRows(s, house(s, h.id)).find((r) => r.loanId === "ln-x")!;
-    expect(row).toMatchObject({ kind: "bank_card", from: "Chase", amount: 3200, owedNow: 3200, monthly: 150 });
-    expect(unlinkedLoans(s, house(s, h.id)).map((l) => l.id)).not.toContain("ln-x");
-    s = { ...s, loans: s.loans.map((l) => (l.id === "ln-x" ? { ...l, balance: 2000 } : l)) };
-    expect(fundingRows(s, house(s, h.id)).find((r) => r.loanId === "ln-x")!.owedNow).toBe(2000);
-  });
-
   it("counts deposits held at the house", () => {
     const s = fresh();
     const d = s.deposits.find((x) => x.status === "held");
@@ -158,29 +144,3 @@ describe("funding", () => {
   });
 });
 
-describe("quit your 9-5", () => {
-  const pay = (s: AppState, houseId: string, on: string, amount: number): Payment => ({ id: `p-${houseId}-${on}`, orgId: s.org.id, houseId, amount, on, forDue: on, method: "cash", createdAt: `${on}T12:00:00.000Z` });
-
-  it("counts months in a row with rent from three houses", () => {
-    let s = fresh();
-    const ids = ["h-a", "h-b", "h-c"];
-    s = { ...s, payments: [] };
-    for (const m of ["2026-08", "2026-09", "2026-10"]) for (const id of ids) s.payments.push(pay(s, id, `${m}-03`, 900));
-    expect(steadyMonths(s, TODAY)).toBe(3);
-    s = { ...s, payments: s.payments.filter((p) => !(p.houseId === "h-c" && p.on.startsWith("2026-09"))) };
-    expect(steadyMonths(s, TODAY)).toBe(1);
-  });
-
-  it("checks the four signs, with her headings", () => {
-    let s = fresh();
-    let c = quitCheck(s, TODAY);
-    expect(c.signs.map((x) => x.title)).toEqual([...QUIT_SIGNS]);
-    expect(c.signs[0].yes).toBeNull(); // no personal budget yet
-    expect(c.ready).toBe(false);
-    s = setQuit(s, { budget: 1, savings: 10, sign2: { yes: true }, sign3: { yes: true } });
-    c = quitCheck(s, TODAY);
-    expect(c.signs[0].yes).toBe(c.income >= 1);
-    expect(c.signs[1].yes).toBe(true);
-    expect(c.ready).toBe(c.houses >= 3 && c.signs.every((x) => x.yes === true));
-  });
-});
