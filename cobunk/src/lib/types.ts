@@ -24,6 +24,8 @@ export type Person = {
   roles: PersonRole[];
   company?: string; // agency or employer
   agencyId?: ID; // caseworkers: the referral partner they work for
+  /** Caseworkers: when they first signed in to the partner portal. Only the server sets it (automations.ts). */
+  portalSince?: ISO;
   title?: string; // e.g. "VA", "House manager"
   /** Caseworkers: their LinkedIn profile, saved with the CoBunk helper (linkedin-helper.ts). */
   linkedin?: string;

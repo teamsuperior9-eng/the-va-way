@@ -37,6 +37,7 @@ import { tickAlerts } from "../../src/lib/alerts";
 import { RESEND_API_KEY, sendAlerts } from "./alerts-send";
 import { TWILIO_CRED_KEY, member, mustBeWritable } from "./mail-server";
 import { sendAutomatic } from "./mail-reply";
+import { clearWebInquiries, inviteReferrers, markPortal, takeWebInquiries } from "./web-intake";
 import { askAi, deliverText, takeAi, type HouseDoc, type PersonDoc } from "./outreach";
 
 const APP_ORIGIN = defineString("APP_ORIGIN", { default: "https://app.cobunk.com", description: "Where the app runs, for the signing links in automatic emails." });
@@ -76,8 +77,12 @@ export const runAutomations = onSchedule({ schedule: "every 5 minutes", timeoutS
 export async function tickOrg(orgId: string, now = new Date().toISOString()) {
   if (!(await writable(orgId))) return { ran: false, wrote: 0, sent: 0, alerts: 0 };
   const { state, orders } = await loadState(orgId);
-  const next = tickAlerts(tickWorkflows(state, now), now);
+  // Website messages and referrals first (web-intake.ts), so their alerts and automations start on this run.
+  const web = await takeWebInquiries(orgId, state, now);
+  const ready = await inviteReferrers(orgId, await markPortal(orgId, web.state), now);
+  const next = tickAlerts(tickWorkflows(ready, now), now);
   const wrote = await saveState(orgId, state, next, orders);
+  await clearWebInquiries(orgId, web.taken);
   const due = next.toSend.filter((t) => t.auto && t.status === "queued" && !(t.claimedAt && Date.parse(t.claimedAt) > Date.now() - CLAIM_MS)).slice(0, PER_TICK);
   let sent = 0;
   for (const t of due) if ((await deliver(orgId, t.id, next)) === "sent") sent++;

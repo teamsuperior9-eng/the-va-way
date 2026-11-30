@@ -269,6 +269,13 @@ export default function ReferralForm() {
           moveIn: "",
           city: "",
           message: message(f),
+          // The same answers, field by field, so CoBunk puts the client on the waitlist from this caseworker.
+          referral: {
+            org: f.org.trim(), orgType: f.orgType, title: f.title.trim(),
+            first: f.first.trim(), last: f.last, clientPhone: f.clientPhone.trim(),
+            staying: f.staying, room: f.room, when: f.when, area: f.area,
+            funding: f.funding, income: Number(f.income) || 0, notes: f.notes.trim(),
+          },
           textOk: false,
           website: f.website,
           elapsed: Date.now() - started.current,

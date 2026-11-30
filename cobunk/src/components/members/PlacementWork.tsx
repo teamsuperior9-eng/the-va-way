@@ -28,6 +28,7 @@ import { bookChecks } from "@/lib/book-checks";
 import { jumpSkips, skipAhead } from "@/lib/step-tracker";
 import { released } from "@/lib/joining";
 import { HoldPayment, Prescreen, ReleaseBox, RoomInventory } from "@/components/members/Joining";
+import { ReferralFit } from "@/components/members/ReferralFit";
 
 export function PlacementWork({ id }: { id: string }) {
   const { state, act } = useStore();
@@ -112,6 +113,8 @@ export function PlacementWork({ id }: { id: string }) {
           </div>
         </div>
       </section>
+
+      {!closed ? <ReferralFit p={p} /> : null}
 
       <StepRail steps={PLACEMENT_STEPS} completed={p.completed} current={closed ? -1 : stepIdx} onPick={async (i) => {
         // Jumping ahead past unfinished steps asks why, and logs a skip for each.

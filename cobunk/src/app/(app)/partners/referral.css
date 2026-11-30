@@ -162,6 +162,10 @@
 .pp-dv-sec { display: flex; flex-direction: column; gap: 10px; }
 .pp-dv-sec h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; color: #6c7b80; display: flex; align-items: center; gap: 8px; }
 .pp-dv-sec h4 span { color: var(--faint); letter-spacing: 0; }
+.pp-rec { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pp-rec div { background: var(--ks, #f1f5f4); border-radius: 14px; padding: 10px 12px; }
+.pp-rec dt { font-size: 11.5px; font-weight: 700; color: #6c7b80; }
+.pp-rec dd { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
 
 .pp-track { display: grid; grid-template-columns: repeat(5, 1fr); list-style: none; margin: 0; padding: 0; position: relative; }
 .pp-track li { display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 700; color: var(--faint); text-align: center; position: relative; }

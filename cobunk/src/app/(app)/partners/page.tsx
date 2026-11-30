@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { AGENCY_CALL_LABEL, addAgency, addCaseworker, updateAgency } from "@/lib/ops-fill";
 import { PLACEMENT_STEPS } from "@/lib/placement-steps";
+import { partnerRecord } from "@/lib/referral-fit";
 import type { Agency, AgencyKind, Placement } from "@/lib/types";
 import { Icon } from "@/components/Icon";
 import { ago, fmtDate, PersonLink, useToast } from "@/components/ui";
@@ -226,6 +227,21 @@ function Network({ agencies, counts, beds, onPick }: { agencies: Agency[]; count
 
 const PLACEMENT_LABEL: Partial<Record<Placement["status"], string>> = { moved_in: "Moved in", declined: "Declined", withdrawn: "Withdrawn" };
 
+/** What a partner has sent you: referrals, moves-in, still on the way, and the average days to a bed. */
+function TrackRecord({ placements }: { placements: Placement[] }) {
+  const r = partnerRecord(placements);
+  const tiles: [string, string][] = [["Referred", String(r.sent)], ["Moved in", String(r.movedIn)], ["On the way", String(r.waiting)], ["Days to a bed", r.days === null ? "–" : String(r.days)]];
+  return (
+    <div className="pp-dv-sec">
+      <h4>Track record</h4>
+      <dl className="pp-rec">
+        {tiles.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+      </dl>
+      <p className="pp-dv-note">{r.movedIn ? `${Math.round((r.movedIn / r.sent) * 100)}% of their referrals moved in${r.days === null ? "" : `, ${r.days} ${r.days === 1 ? "day" : "days"} from referral to a bed on average`}.` : "Nobody they referred has moved in yet."}</p>
+    </div>
+  );
+}
+
 function AgencyView({ a, placements, onToast }: { a: Agency; placements: Placement[]; onToast: (m: string) => void }) {
   const { state, act } = useStore();
   const acc = useAccount();
@@ -256,6 +272,8 @@ function AgencyView({ a, placements, onToast }: { a: Agency; placements: Placeme
         </ol>
         <p className="pp-dv-note">{AGENCY_CALL_LABEL[a.call]}{a.lastCallAt ? `, ${ago(a.lastCallAt)}` : ""}</p>
       </div>
+
+      {placements.length ? <TrackRecord placements={placements} /> : null}
 
       <div className="pp-dv-sec">
         <h4 id="pp-list-label">Provider list</h4>

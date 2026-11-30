@@ -15,6 +15,8 @@ import type { TriggerKind } from "./workflow-types";
 import { eventsFor } from "./workflows";
 import { postingOf } from "./fb-posting";
 import { addDays, dayString } from "./ops";
+import { bedsThatFit, wantsOf } from "./referral-fit";
+import { nextForBed } from "./joining";
 
 export type AlertKey =
   | "emergency"
@@ -147,7 +149,7 @@ function events(s: AppState, key: AlertKey, now: string): Ev[] {
       return s.placements.filter((p) => (key === "partner_referral") === !!p.caseworkerId).map((p) => ({
         key: `app:${p.id}`, at: p.createdAt,
         title: key === "partner_referral" ? `${nameOf(s, p.caseworkerId) || "A partner"} referred ${nameOf(s, p.personId) || "someone"}` : `New application: ${nameOf(s, p.personId) || "someone"}`,
-        body: houseOf(s, p.houseId) ? `For ${street(houseOf(s, p.houseId))}` : undefined, url: `/members/${p.personId}`,
+        body: houseOf(s, p.houseId) ? `For ${street(houseOf(s, p.houseId))}` : referralBody(s, p), url: `/members/${p.personId}`,
       }));
     case "owner_replied":
       return ev(s, "owner_replied", now).map((e) => ({ key: e.key, at: e.at, title: `${nameOf(s, e.subject.personId) || "A landlord"} replied${e.label ? ` about ${e.label}` : ""}`, body: s.messages.find((m) => `reply:${m.id}` === e.key)?.body.slice(0, 200), url: "/inbox" }));
@@ -158,7 +160,7 @@ function events(s: AppState, key: AlertKey, now: string): Ev[] {
     case "move_out":
       return ev(s, "move_out", now).map((e) => ({ key: e.key, at: e.at, title: `Move-out today: ${e.label}`, url: e.subject.houseId ? `/houses/${e.subject.houseId}` : "/houses" }));
     case "bed_open":
-      return ev(s, "room_opens", now).map((e) => ({ key: e.key, at: e.at, title: `A bed is open: ${e.label}`, url: "/members/beds" }));
+      return ev(s, "room_opens", now).map((e) => ({ key: e.key, at: e.at, title: `A bed is open: ${e.label}`, body: nextInLine(s, now, e.at), url: "/members/beds" }));
     case "doc_signed":
       return ev(s, "doc_signed", now).map((e) => ({ key: e.key, at: e.at, title: `Signed: ${e.label}`, url: "/documents" }));
     case "doc_declined":
@@ -172,6 +174,21 @@ function events(s: AppState, key: AlertKey, now: string): Ev[] {
       return h ? [{ key: `fb:${h.at}`, at: h.at, title: "Facebook posting stopped", body: `${h.reason}. Check the Facebook account, then press Resume in Post on Facebook.`, url: "/members/listings" }] : [];
     }
   }
+}
+
+/** A referral with no house yet: what they want and how many beds fit ("Wants a shared room, as soon as possible. 2 beds fit."). */
+function referralBody(s: AppState, p: AppState["placements"][number]): string | undefined {
+  const w = wantsOf(p);
+  const want = [p.fields.room?.toLowerCase(), p.fields.when?.toLowerCase(), p.fields.area && p.fields.area !== "Either" ? `in ${p.fields.area}` : ""].filter(Boolean).join(", ");
+  if (!want) return undefined;
+  const n = bedsThatFit(s, w).length;
+  return `Wants: ${want}. ${n ? `${n} ${n === 1 ? "bed fits" : "beds fit"}.` : "No open bed fits yet: tell their caseworker today."}`;
+}
+
+/** Who's waiting and best fits a bed opening then, up to three ("Next in line: Ana R., Sam T."). */
+function nextInLine(s: AppState, now: ISO, at: ISO): string | undefined {
+  const up = nextForBed(s, now, at.slice(0, 10)).slice(0, 3).map((x) => x.person.name);
+  return up.length ? `Next in line: ${up.join(", ")}.` : undefined;
 }
 
 /** Beds opening, one alert per house and day, for partners: city, street, price, when. Never who lives there. */

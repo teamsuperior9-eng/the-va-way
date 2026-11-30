@@ -45,6 +45,7 @@ import { snippetOf } from "./message-library";
 import { fillBrackets } from "./launch-pack";
 import { LINK_FIELD, docChoice, isSignedDoc } from "./auto-docs";
 import { choreWeekEvents, cleaningFields, monthlyCleanEvents } from "./cleaning";
+import { APP_HOST } from "./hosts";
 
 export const OWNER_DAY_CAP = 20;
 export const WINDOW = { from: "8 AM", to: "9 PM" };
@@ -63,6 +64,7 @@ export const TRIGGERS: Record<TriggerKind, { label: string; group: string; audie
   deal_started: { label: "A deal starts", group: "Deals", audience: "owner", hint: "A lead moves into Deals." },
   lease_signed: { label: "A lease is signed", group: "Deals", audience: "owner", hint: "The company lease and room-rental permission." },
   application_in: { label: "An application comes in", group: "Rooms", audience: "applicant", hint: "A new placement, from a caseworker, your website or a walk-in." },
+  referral_in: { label: "A caseworker refers someone", group: "Rooms", audience: "partner", hint: "From your website's referral form or the partner portal. Write to them with Their caseworker." },
   applicant_placed: { label: "An applicant is placed", group: "Rooms", audience: "applicant", hint: "They moved in." },
   move_in_soon: { label: "A move-in date is 3 days away", group: "Rooms", audience: "applicant", hint: "From the placement's move-in date." },
   rent_due_soon: { label: "Rent is due soon", group: "Money", audience: "member", hint: "From each member's rent plan. How many days before: Money › Plans (5 unless you change it)." },
@@ -129,7 +131,7 @@ export const isTextStep = (t: StepType) => t === "draft_text" || t === "send_tex
 const isEmailStep = (t: StepType) => t === "draft_email" || t === "send_email";
 const sendsItself = (t: StepType) => t === "send_text" || t === "send_email" || t === "send_document";
 
-export const CHECK_LABEL: Record<CheckKind, string> = { text_ok: "They agreed to texts", has_email: "They have an email address", source: "The lead came from", lead_status: "The lead is", beds_empty: "The house still has empty beds", rent_unpaid: "Their rent is still unpaid", doc_signed: "The document is signed", has_caseworker: "They have a caseworker" };
+export const CHECK_LABEL: Record<CheckKind, string> = { text_ok: "They agreed to texts", has_email: "They have an email address", source: "The lead came from", lead_status: "The lead is", beds_empty: "The house still has empty beds", rent_unpaid: "Their rent is still unpaid", doc_signed: "The document is signed", has_caseworker: "They have a caseworker", portal_joined: "Their caseworker is in the partner portal", update_ok: "They said yes to updates for their caseworker" };
 export const DATE_LABEL: Record<DateField, string> = { move_in: "the move-in date", open_date: "the house's open date" };
 export const AUDIENCE_LABEL: Record<DraftAudience, string> = { subject: "The person it's about", caseworker: "Their caseworker", partners: "Every caseworker and partner with an email", waitlist: "People who asked about a room (one each)" };
 export const MOVE_LABEL: Record<LeadMove, string> = { call_back: "Call back (Not now)", interested: "Interested", not_interested: "Not interested", standby: "Standby, check back later" };
@@ -154,6 +156,8 @@ export const TOKENS: { key: string; label: string }[] = [
   { key: "start_date", label: "Their start date" },
   { key: "tour_time", label: "Their tour time" },
   { key: "caseworker_name", label: "Their caseworker" },
+  { key: "member_name", label: "The person referred" },
+  { key: "portal_link", label: "Partner portal sign-in link" },
   { key: "doc_title", label: "The document's name" },
   { key: "signing_link", label: "The signing link" },
   { key: "phone", label: "Your phone number" },
@@ -581,6 +585,9 @@ export function eventsFor(s: AppState, t: Trigger, now: string): TriggerEvent[] 
     case "application_in":
       for (const p of s.placements) out.push({ key: `app:${p.id}`, at: p.createdAt, subject: { placementId: p.id, personId: p.personId, houseId: p.houseId }, label: pname(p.personId) });
       break;
+    case "referral_in":
+      for (const p of s.placements) if (p.caseworkerId && p.source === "referral") out.push({ key: `ref:${p.id}`, at: p.createdAt, subject: { placementId: p.id, personId: p.personId, houseId: p.houseId }, label: pname(p.personId) });
+      break;
     case "applicant_placed":
       for (const p of s.placements) if (p.status === "moved_in" && p.movedInAt) out.push({ key: `placed:${p.id}`, at: p.movedInAt, subject: { placementId: p.id, personId: p.personId, houseId: p.houseId }, label: pname(p.personId) });
       break;
@@ -841,6 +848,9 @@ function check(s: AppState, c: StepConfig, f: Facts, run: Pick<WorkflowRun, "id"
       return !!d && isSignedDoc(d);
     }
     case "has_caseworker": return !!caseworkerFor(s, sub);
+    case "portal_joined": return !!caseworkerFor(s, sub)?.portalSince;
+    // The person's written OK to share their progress with their caseworker (joining.ts released).
+    case "update_ok": { const pl = placementOf(s, sub); return !!pl?.caseworkerId && !!pl.release; }
     case "beds_empty": return !!f.house && f.house.rooms.some((r) => r.beds.some((b) => b.status !== "filled" && !b.matchedId));
     case "rent_unpaid": return !!sub.accountId && lateRows(s, dayString(new Date(now))).some((r) => r.account?.id === sub.accountId);
     case "text_ok": return !!f.person?.textOk && !!f.person.phone && !f.person.textOptOut;
@@ -899,6 +909,7 @@ export function extraFields(s: AppState, sub: RunSubject, now: string): Record<s
   if (person) out.member_name = person.name;
   const cw = caseworkerFor(s, sub);
   if (cw) { out.caseworker_name = cw.name; out.caseworker_first = cw.name.split(" ")[0]; }
+  out.portal_link = `https://${APP_HOST}/signin`;
   const doc = sub.docId ? s.docs.find((d) => d.id === sub.docId) : undefined;
   if (doc) out.doc_title = doc.title;
   out.today = longDay(dayString(new Date(now)));
@@ -1452,6 +1463,41 @@ export const BUILT_INS: Template[] = [
     steps: (id) => [
       st(id("s1"), "task", { title: "Write to {owner_name} about the decision. Use the written rule it was based on, and if a background or credit report was used, include the adverse action notice.", owner: "Owner", dueDays: 1 }),
       st(id("s2"), "draft_email", { subject: "Your application with {company}", body: "Hi {first_name},\n\nThank you for applying with {company}. We reviewed your application against our written standards, which are the same for every applicant, and we aren't able to offer a room at this time.\n\nIf you'd like to know more about the decision, reply to this email and we'll explain in writing.\n\n{sign_off}" }),
+    ],
+  },
+  // ---------- caseworkers who refer ----------
+  {
+    key: "referral-portal", name: "Referral in: thanks and the partner portal", description: "When a caseworker refers someone: a thank-you email right away with the partner portal, where they can see where the referral stands. Not signed in after 2 days: a reminder; 3 more days: a task to call and help them in.",
+    trigger: { kind: "referral_in" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "if_else", { check: "portal_joined" }, {
+        yes: [st(id("s2"), "send_email", { audience: "caseworker", subject: "We got your referral for {member_name}", body: "Hi {first_name},\n\nThanks for referring {member_name} to {company}. We'll call you within one business day to talk about timing, open rooms and funding.\n\nYou can see where {member_name}'s referral stands in your partner portal: {portal_link}\n\n{sign_off}" })],
+        no: [
+          st(id("s3"), "send_email", { audience: "caseworker", subject: "We got your referral for {member_name}", body: "Hi {first_name},\n\nThanks for referring {member_name} to {company}. We'll call you within one business day to talk about timing, open rooms and funding.\n\nYou also have a partner portal with us. In it you can see where {member_name}'s referral stands, see our open beds, and refer your next client in a couple of minutes, without calling.\n\nSign in at {portal_link} with this email address.\n\nPlease don't include diagnoses or medical details in referrals.\n\n{sign_off}" }),
+          st(id("s4"), "wait", { amount: 2, unit: "days", weekdaysOnly: true }),
+          st(id("s5"), "if_else", { check: "portal_joined" }, {
+            yes: [],
+            no: [
+              st(id("s6"), "send_email", { audience: "caseworker", subject: "Follow {member_name}'s referral in your partner portal", body: "Hi {first_name},\n\nA quick reminder: your partner portal with {company} is ready. It shows where {member_name}'s referral stands, our open beds, and a short form for your next referral.\n\nSign in at {portal_link} with this email address. It takes about a minute.\n\n{sign_off}" }),
+              st(id("s7"), "wait", { amount: 3, unit: "days", weekdaysOnly: true }),
+              st(id("s8"), "if_else", { check: "portal_joined" }, {
+                yes: [],
+                no: [st(id("s9"), "task", { title: "Call {caseworker_name} and help them sign in to the partner portal", owner: "VA", dueDays: 0 })],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  },
+  {
+    key: "referral-moved-in", name: "Moved in: thank the caseworker", description: "When someone a caseworker referred moves in, and has said yes to updates for their caseworker: a thank-you to the caseworker, with the partner portal for their next referral.",
+    trigger: { kind: "applicant_placed" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "if_else", { check: "update_ok" }, {
+        yes: [st(id("s2"), "send_email", { audience: "caseworker", subject: "{member_name} has moved in", body: "Hi {first_name},\n\n{member_name} has moved in with {company}. Thank you for the referral. If a program pays part of the rent, we'll send it the paperwork it needs, on time.\n\nHave another client who needs a room? Refer them in a couple of minutes in your partner portal: {portal_link}\n\n{sign_off}" })],
+        no: [],
+      }),
     ],
   },
   // ---------- members ----------

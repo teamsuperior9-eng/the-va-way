@@ -20,6 +20,7 @@ export type TriggerKind =
   | "deal_started"
   | "lease_signed"
   | "application_in"
+  | "referral_in"
   | "applicant_placed"
   | "move_in_soon"
   | "rent_due_soon"
@@ -72,7 +73,7 @@ export type StepType =
 
 export type WaitUnit = "minutes" | "hours" | "days";
 export type WaitForEvent = "reply" | "interested" | "signed";
-export type CheckKind = "text_ok" | "has_email" | "source" | "lead_status" | "beds_empty" | "rent_unpaid" | "doc_signed" | "has_caseworker";
+export type CheckKind = "text_ok" | "has_email" | "source" | "lead_status" | "beds_empty" | "rent_unpaid" | "doc_signed" | "has_caseworker" | "portal_joined" | "update_ok";
 /**
  * Who a message is for: the person the run is about, every partner (caseworkers), everyone on the
  * waitlist, or the caseworker who referred the person the run is about.
