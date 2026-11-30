@@ -28,7 +28,7 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = withBook("launch", [
     title: "Lease & permission",
     owner: "Owner",
     what: "Carried over from the deal. Nothing to enter again.",
-    automatic: ["This launch is linked to the house record and the deal"],
+    automatic: ["This launch is linked to the house record and the deal", "Step 2, Fill the waitlist, starts now, alongside these launch steps"],
     link: { href: (c) => (c.deal ? `/deals/${c.deal.id}` : `/houses/${c.h.id}`), label: "Open the deal" },
     needs: ({ deal }) => {
       if (deal?.mode === "buy") return [{ label: "Purchase agreement", source: "record", value: deal.fields.purchaseSigned === "Yes" ? `Signed · closing ${deal.fields.closingDate || "date not set"}` : "Not signed", ok: deal.fields.purchaseSigned === "Yes" }];
@@ -70,7 +70,7 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = withBook("launch", [
     title: "Furnish rooms",
     owner: "House manager",
     what: "Set up every bed with your standard room kit: bed, dresser, lamp and a lock on the door.",
-    automatic: ["Beds show on Fill the beds as ready, waiting for open day"],
+    automatic: ["Beds show on the bed board as ready, waiting for open day"],
     link: { href: () => "/members/beds", label: "Open Beds" },
     needs: ({ l, h }) => [
       { label: "Rooms and beds", source: "record", value: `${h.rooms.length} rooms · ${bedsIn(h).length} beds`, ok: bedsIn(h).length > 0 },
@@ -131,7 +131,7 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = withBook("launch", [
     title: "Open beds",
     owner: "Owner",
     what: "Turn the beds on. People already matched to a bed move on in their placement steps.",
-    automatic: ["Beds open on Fill the beds", "The house moves to Open beds", "Matched people's caseworkers are told the beds are open"],
+    automatic: ["Beds open on the bed board", "The house moves to Open beds", "Matched people's caseworkers are told the beds are open"],
     link: { href: () => "/members", label: "Open Sign up members" },
     needs: ({ l, h }) => {
       const matched = bedsIn(h).filter((b) => b.matchedId).length;

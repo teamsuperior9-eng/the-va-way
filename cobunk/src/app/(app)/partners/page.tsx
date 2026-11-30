@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { AGENCY_CALL_LABEL, addAgency, addCaseworker, updateAgency } from "@/lib/ops-fill";
 import { PLACEMENT_STEPS } from "@/lib/placement-steps";
@@ -26,6 +26,14 @@ export default function PartnersPage() {
   const [q, setQ] = useState("");
   const show = (v: View) => { setView(v); setOpen(true); };
   const close = useCallback(() => setOpen(false), []);
+  // Fill the waitlist › Announce the opening links here with ?announce=1 to open the announcement. The address
+  // is only known in the browser, so it's read after hydration.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).get("announce")) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setView({ t: "announce" });
+    setOpen(true);
+  }, []);
 
   const agencies = useMemo(() => [...state.agencies].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name)), [state.agencies]);
   const caseworkers = state.people.filter((p) => p.roles.includes("caseworker"));

@@ -72,7 +72,7 @@ export default function LaunchWorkspace() {
     if (miss.length) return toast.show(`Still needed: ${miss.join(", ")}.`);
     setTried(false);
     if (reason) return toast.show(`${step.title} skipped. It's on Today until it's done.`);
-    toast.show(stepIdx === N - 1 ? "Beds are open. They're on Fill the beds and in the caseworker portal." : `${step.title} done. Next: ${LAUNCH_STEPS[stepIdx + 1].title}.`);
+    toast.show(stepIdx === N - 1 ? "Beds are open. They're on the bed board and in the caseworker portal." : `${step.title} done. Next: ${LAUNCH_STEPS[stepIdx + 1].title}.`);
   }
 
   return (
@@ -306,7 +306,7 @@ function Opened({ c }: { c: LaunchCtx }) {
       <div className="flex flex-wrap gap-2" aria-label={`${beds.length} beds`}>
         {beds.map((b, i) => <span key={b.id} className={`win ${b.status === "filled" ? "lit" : "open"}`} style={{ width: 30, animationDelay: `${i * 0.12}s` }} title={`Bed ${b.label}`} />)}
       </div>
-      <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">Every bed is on Fill the beds. Match people from the waitlist and each one moves in through their placement steps.</p>
+      <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">Every bed is on the bed board. Match people from the waitlist and each one moves in through their placement steps.</p>
       <div className="flex flex-wrap gap-2">
         <Link className="btn gold" href="/members/beds">Open Beds</Link>
         <Link className="btn" href="/members">Members</Link>

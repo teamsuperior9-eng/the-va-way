@@ -31,6 +31,10 @@ export type Tab = {
   hint?: string;
   /** A stepped module: who runs this step, when it isn't the module's owner. */
   owner?: Role;
+  /** A stepped module: the step that runs at the same time as this one (key), instead of after it. */
+  alongside?: string;
+  /** A stepped module: the step to go back to (key), and when. */
+  loopTo?: { key: string; when: string };
 };
 
 export type ModuleKey =
@@ -71,13 +75,15 @@ export const MODULES: Record<ModuleKey, Module> = {
     tabs: [{ key: "pipeline", label: "Pipeline", href: "/deals" }, { key: "analyze", label: "Analyze a deal", href: "/deals/analyze" }] },
   // Open & fill houses: one module in five steps, from a signed lease to members living in the house. The
   // key stays "placement" for old links and badges; House launches (/launch) is its first step now.
-  placement: { key: "placement", area: "fill", label: "Open & fill houses", purpose: "Launch a house, list its rooms, sign up members, fill the beds and look after life in the house, one step at a time", owner: "Owner", next: "house", buildStage: 2, home: "/launch", steps: true,
+  // Steps 1 and 2 start together at the signed lease (the book's part 4, "Fill the waitlist before you open"),
+  // and step 5 loops back to step 2 when a bed opens (part 6, "Refill empty beds fast").
+  placement: { key: "placement", area: "fill", label: "Open & fill houses", purpose: "Launch a house while you fill its waitlist, sign up members, move them in and look after life in the house", owner: "Owner", next: "house", buildStage: 2, home: "/launch", steps: true,
     tabs: [
-      { key: "launch", label: "Launch the house", href: "/launch", hint: "From the landlord's signed lease (or your purchase) to open beds, one checklist per house", owner: "Owner" },
-      { key: "listings", label: "List the rooms", href: "/listings", hint: "Photos and the ad, then Facebook and Craigslist", owner: "VA" },
-      { key: "flow", label: "Sign up members", href: "/members", hint: "From the first inquiry to moving in", owner: "VA" },
-      { key: "beds", label: "Fill the beds", href: "/members/beds", hint: "Match people to beds and move them in", owner: "VA" },
-      { key: "living", label: "Life in the house", href: "/members/living", hint: "Members living here, their first month and notices", owner: "House manager" },
+      { key: "launch", label: "Launch the house", href: "/launch", hint: "From the landlord's signed lease (or your purchase) to open beds, one checklist per house", owner: "Owner", alongside: "listings" },
+      { key: "listings", label: "Fill the waitlist", href: "/listings", hint: "Starts with the signed lease, alongside step 1: Facebook Marketplace, caseworkers, PadSplit and Furnished Finder, then the opening", owner: "VA" },
+      { key: "flow", label: "Sign up members", href: "/members", hint: "First reply, the 3 questions, tour, application, then decide and hold a bed", owner: "VA" },
+      { key: "beds", label: "Move in", href: "/members/beds", hint: "Agreement, deposit and move-in day, with every bed in view", owner: "House manager" },
+      { key: "living", label: "Life in the house", href: "/members/living", hint: "The first 30 days, everyday life, and notices. When a bed opens, back to step 2", owner: "House manager", loopTo: { key: "listings", when: "A bed opens" } },
     ] },
   partners: { key: "partners", area: "members", label: "Referral partners", purpose: "Caseworkers and agencies who send residents", owner: "VA", next: "placement", buildStage: 2,
     tabs: [{ key: "partnerlist", label: "Partners", href: "/partners" }, { key: "find", label: "Find partners", href: "/partners/find" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }] },
@@ -136,9 +142,28 @@ export function locate(pathname: string): { module: Module; tab?: Tab } {
 }
 
 
-export type StepAt = { module: Module; n: number; total: number; tab: Tab; prev?: { n: number; tab: Tab }; next?: { n: number; tab: Tab } | { module: Module } };
+export type StepRef = { n: number; tab: Tab };
+export type StepAt = {
+  module: Module;
+  n: number;
+  total: number;
+  tab: Tab;
+  prev?: StepRef;
+  next?: StepRef | { module: Module };
+  /** The step that runs at the same time as this one. */
+  alongside?: StepRef;
+  /** Where this step sends you back to, and when. */
+  loop?: StepRef & { when: string };
+};
 
-/** Where a page sits in a stepped module: its step, the one before and the one after (the next module after the last). */
+/** A step by its key, with its number. */
+export function stepOf(m: Module, key: string): StepRef | undefined {
+  const i = m.tabs.findIndex((t) => t.key === key);
+  return i < 0 ? undefined : { n: i + 1, tab: m.tabs[i] };
+}
+
+/** Where a page sits in a stepped module: its step, the one before and the one after (the next module after
+ *  the last), the step that runs beside it, and the step it loops back to. */
 export function stepAt(pathname: string): StepAt | null {
   const { module: m, tab } = locate(pathname);
   if (!m.steps || !tab) return null;
@@ -146,5 +171,8 @@ export function stepAt(pathname: string): StepAt | null {
   const total = m.tabs.length;
   const prev = i > 0 ? { n: i, tab: m.tabs[i - 1] } : undefined;
   const next = i < total - 1 ? { n: i + 2, tab: m.tabs[i + 1] } : m.next ? { module: MODULES[m.next] } : undefined;
-  return { module: m, n: i + 1, total, tab, prev, next };
+  const pair = m.tabs.find((t) => t.alongside === tab.key)?.key ?? tab.alongside;
+  const alongside = pair ? stepOf(m, pair) : undefined;
+  const back = tab.loopTo ? stepOf(m, tab.loopTo.key) : undefined;
+  return { module: m, n: i + 1, total, tab, prev, next, alongside, loop: back && tab.loopTo ? { ...back, when: tab.loopTo.when } : undefined };
 }

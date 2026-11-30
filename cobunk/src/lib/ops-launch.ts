@@ -1,4 +1,4 @@
-// Stage 2 state changes for launching houses and Fill the beds. Pure functions, like ops.ts.
+// Stage 2 state changes for launching houses and the bed board. Pure functions, like ops.ts.
 
 import type { AppState, Bed, CalEvent, House, Launch } from "./types";
 import { activity, addDays, dayString, task, uid, updateHouse } from "./ops";
@@ -130,7 +130,7 @@ export function launchPrice(s: AppState, l: Launch) {
   return c ? roomPrice(c) : 0;
 }
 
-// ---------- Fill the beds ----------
+// ---------- Bed board ----------
 
 function editBed(s: AppState, houseId: string, bedId: string, fn: (b: Bed) => Bed): AppState {
   return { ...s, houses: s.houses.map((h) => (h.id === houseId ? bedsMap(h, (b) => (b.id === bedId ? fn(b) : b)) : h)) };
@@ -150,7 +150,7 @@ export function setLate(s: AppState, houseId: string, bedId: string, late: boole
   let state = editBed(s, houseId, bedId, (x) => ({ ...x, late }));
   const p = s.people.find((x) => x.id === b.memberId);
   state = activity(state, { at: now, kind: "note", text: late ? `Rent marked late for ${p?.name ?? "bed " + b.label} at ${h.address}.` : `Rent caught up for ${p?.name ?? "bed " + b.label} at ${h.address}.`, houseId, personId: p?.id });
-  if (late) state = task(state, { title: `Remind ${p?.name ?? "the member"} about rent · ${h.address}`, owner: "Bookkeeper", due: dayString(new Date(now)), houseId, personId: p?.id, fromWorkflow: "Fill the beds", cal: "money" }, now);
+  if (late) state = task(state, { title: `Remind ${p?.name ?? "the member"} about rent · ${h.address}`, owner: "Bookkeeper", due: dayString(new Date(now)), houseId, personId: p?.id, fromWorkflow: "Bed board", cal: "money" }, now);
   return state;
 }
 
@@ -164,7 +164,7 @@ export function startTurnover(s: AppState, houseId: string, bedId: string, ready
   if (p) state = { ...state, people: state.people.map((x) => (x.id === p.id ? { ...x, roles: x.roles.filter((r) => r !== "member"), notes: [x.notes, `Moved out of ${h.address} bed ${b.label}.`].filter(Boolean).join(" ") } : x)) };
   state = updateHouse(state, houseId, { status: "open" });
   state = activity(state, { at: now, kind: "system", text: `${p?.name ?? "A member"} moved out of ${h.address}, bed ${b.label}. Turnover until ${readyOn}.`, houseId, personId: p?.id });
-  state = task(state, { title: `Turn over bed ${b.label}: clean, check, new photos · ${h.address}`, owner: "House manager", due: readyOn, houseId, fromWorkflow: "Fill the beds", cal: "care" }, now);
+  state = task(state, { title: `Turn over bed ${b.label}: clean, check, new photos · ${h.address}`, owner: "House manager", due: readyOn, houseId, fromWorkflow: "Bed board", cal: "care" }, now);
   return openTurnover(state, houseId, bedId, p?.id, readyOn, now);
 }
 
@@ -174,7 +174,7 @@ export function bedReady(s: AppState, houseId: string, bedId: string, now: strin
   if (!h || !b || b.status !== "turnover") return s;
   let state = editBed(s, houseId, bedId, (x) => ({ ...x, status: "open", readyOn: undefined }));
   state = refreshHouseStatus(state, houseId);
-  // Reopening from Fill the beds finishes the turnover checklist too.
+  // Reopening from the bed board finishes the turnover checklist too.
   const on = dayString(new Date(now));
   state = { ...state, turnovers: state.turnovers.map((t) => (t.status === "active" && t.houseId === houseId && t.bedId === bedId ? { ...t, status: "done", doneOn: on, checks: { ...t.checks, reopen: true } } : t)) };
   state = { ...state, tasks: state.tasks.map((t) => (!t.done && t.houseId === houseId && t.title.startsWith(`Turn over bed ${b.label}:`) ? { ...t, done: true } : t)) };

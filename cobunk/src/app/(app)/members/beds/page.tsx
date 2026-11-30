@@ -1,10 +1,12 @@
 "use client";
 
-// Members › Beds: every house and bed as a window, the other side of the member flow (bed-flow.ts). A bed's
-// state is read from the person in it; an open bed offers the same "who's next" ranking as Flow, and ending a
-// stay runs the real notice and move-out.
+// Open & fill houses › Step 4, Move in: who is moving in (agreement, deposit, move-in day), then every house
+// and bed as a window, the other side of the member flow (bed-flow.ts). A bed's state is read from the person
+// in it; an open bed offers the same "who's next" ranking as step 3, and ending a stay runs the real notice
+// and move-out.
 
 import Link from "next/link";
+import { MovingIn } from "@/components/members/MovingIn";
 import { useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { dayString } from "@/lib/ops";
@@ -59,6 +61,9 @@ export default function MembersBeds() {
         </ul>
       </section>
 
+      <MovingIn rows={rows} />
+
+      <h2 className="-mb-2 text-[20px]">Every bed</h2>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Which houses">
         {(["all", "direct", "padsplit"] as Filter[]).map((f) => (
           <button key={f} className={`btn sm ${filter === f ? "pri" : ""}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All houses" : f === "direct" ? "Direct" : "PadSplit"}</button>

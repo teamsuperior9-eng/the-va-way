@@ -1,14 +1,15 @@
 "use client";
 
 // Open & fill houses › Step 5, Life in the house: everyone living in a house now, by house, with the first
-// month, notices and late rent called out. Rent, repairs and the house record are the next module, Run houses.
+// month, notices and late rent called out. A bed that opens loops back to step 2, Fill the waitlist (the book's
+// part 6, "Refill empty beds fast"). Rent, repairs and the house record are the next module, Run houses.
 
 import Link from "next/link";
 import { useMemo } from "react";
 import { useStore } from "@/lib/store";
 import { memberRows, type MemberRow } from "@/lib/lifecycle";
 import { STAGE } from "@/lib/stages";
-import { bedRows } from "@/lib/bed-flow";
+import { BED_STATE, bedRows, type BedRow } from "@/lib/bed-flow";
 import { bedsIn } from "@/lib/launch-steps";
 import { Empty, fmtDate, Windows } from "@/components/ui";
 
@@ -27,6 +28,10 @@ export default function LifeInTheHouse() {
     .filter((h) => living.some((r) => r.houseId === h.id))
     .map((h) => ({ h, people: living.filter((r) => r.houseId === h.id).sort(order) }));
   const noHouse = living.filter((r) => !r.houseId);
+  // Beds coming free: open now in a running house, a move-out date set, or turning over.
+  const freeing = beds
+    .filter((b) => b.state === "open" || b.state === "leaving" || b.state === "turnover")
+    .sort((a, b) => (a.state === "open" ? "" : a.on ?? "9").localeCompare(b.state === "open" ? "" : b.on ?? "9"));
 
   return (
     <div className="flex flex-col gap-5">
@@ -34,7 +39,7 @@ export default function LifeInTheHouse() {
         <div className="min-w-0 flex-1 basis-[300px]">
           <div className="text-[13px] font-bold text-[#8fb3b0]">Who lives where</div>
           <h2 className="mt-1 text-[26px] text-white">{living.length} {living.length === 1 ? "member" : "members"} in {houses.length} {houses.length === 1 ? "house" : "houses"}</h2>
-          <p className="mt-1 max-w-[60ch] text-[14px] text-[#bcd2cf]">The first 30 days get extra care. When someone gives notice, their bed goes back to step 4 for the day it opens.</p>
+          <p className="mt-1 max-w-[60ch] text-[14px] text-[#bcd2cf]">The first 30 days get extra care. When someone gives notice, their bed goes back to step 2 to refill for the day it opens.</p>
         </div>
         <ul className="flex flex-wrap gap-6" aria-label="At a glance">
           <Count n={firstMonth} label="in their first month" tone="var(--gold)" />
@@ -42,6 +47,8 @@ export default function LifeInTheHouse() {
           <Count n={lateCount} label="rent late" tone="#ff8f87" />
         </ul>
       </section>
+
+      <Refill beds={freeing} />
 
       {houses.length ? (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -58,7 +65,7 @@ export default function LifeInTheHouse() {
           ))}
         </div>
       ) : (
-        <Empty title="No one lives in a house yet">When someone moves in at step 4, Fill the beds, they show here.</Empty>
+        <Empty title="No one lives in a house yet">When someone moves in at step 4, Move in, they show here.</Empty>
       )}
 
       {noHouse.length ? (
@@ -68,6 +75,36 @@ export default function LifeInTheHouse() {
         </section>
       ) : null}
     </div>
+  );
+}
+
+function Refill({ beds }: { beds: BedRow[] }) {
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <section className="flex flex-wrap items-center gap-5 rounded-[20px] border-2 border-dashed border-[var(--gold-ink)] bg-[var(--gold-l)] p-5" aria-label="Refill empty beds fast">
+      <span className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-[var(--gold)] text-[26px] font-extrabold text-[#4a3300]" aria-hidden="true">↺</span>
+      <div className="min-w-0 flex-1 basis-[280px]">
+        <div className="text-[13px] font-bold text-[var(--gold-ink)]">Refill empty beds fast</div>
+        <h2 className="mt-0.5 text-[22px]">{beds.length ? `${beds.length} ${beds.length === 1 ? "bed opens" : "beds open"}: back to step 2` : "No beds opening right now"}</h2>
+        <p className="mt-1 max-w-[62ch] text-[14px] text-[#5e4a1a]">When someone gives notice or a bed sits empty, go back to step 2: post the room, tell your caseworkers, and invite the waitlist to tour the same day.</p>
+        {beds.length ? (
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {beds.slice(0, 8).map((b) => (
+              <li key={`${b.house.id}:${b.bed.id}`} className="flex items-center gap-2 rounded-full bg-white px-3 py-1 text-[12.5px] font-semibold text-[var(--ink)]">
+                <span className={`win ${BED_STATE[b.state].win}`} style={{ width: 11 }} aria-hidden="true" />
+                {b.house.address} · {b.room.name}, bed {b.bed.label}
+                <span className="faint">{b.state === "open" ? "open now" : b.on ? (b.on <= today ? "opens now" : `opens ${fmtDate(b.on)}`) : BED_STATE[b.state].label.toLowerCase()}</span>
+              </li>
+            ))}
+            {beds.length > 8 ? <li className="faint self-center text-[12.5px]">+{beds.length - 8} more</li> : null}
+          </ul>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-2">
+        <Link className="btn gold" href="/listings">Back to step 2: Fill the waitlist</Link>
+        <Link className="text-center text-[13px] font-bold text-[var(--gold-ink)] no-underline hover:underline" href="/members/beds">Who&apos;s next for a bed →</Link>
+      </div>
+    </section>
   );
 }
 

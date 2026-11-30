@@ -365,7 +365,7 @@ function Composer({ it, where, group, today, block, helperReady, serverPosts = f
             <input type="checkbox" checked={withPhotos && photoOk} disabled={!photoOk} onChange={(e) => setWithPhotos(e.target.checked)} />
             {photoOk ? `Add ${Math.min(photos.length, where === "marketplace" ? 6 : 4)} listing photos` : "This group doesn't allow photos"}
           </label>
-        ) : <span className="faint">No listing photos for this house yet. <a className="underline" href="#photos">Add them above, in Take the photos</a>.</span>}
+        ) : <span className="faint">No listing photos for this house yet. <a className="underline" href="#photos">Add them below, in Photos and the ad</a>.</span>}
         <span className="faint ml-auto">{d.text.length} characters</span>
       </div>
 

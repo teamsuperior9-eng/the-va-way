@@ -82,7 +82,7 @@ export function goToPlacementStep(s: AppState, id: string, step: number, now: st
   return updatePlacement(s, id, (p) => ({ ...p, step: Math.max(0, Math.min(step, PLACEMENT_STEPS.length - 1)) }), now);
 }
 
-/** Choosing a bed holds it for this person (Fill the beds shows it as matched). */
+/** Choosing a bed holds it for this person (the bed board shows it as matched). */
 export function holdBed(s: AppState, id: string, houseId: string, bedId: string, now: string): AppState {
   const p = s.placements.find((x) => x.id === id);
   const h = s.houses.find((x) => x.id === houseId);

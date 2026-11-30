@@ -14,6 +14,7 @@ import { BedBand } from "@/components/flow/BedBand";
 import { bedCounts, bedRows } from "@/lib/bed-flow";
 import { AddApplicant } from "@/components/members/AddApplicant";
 import { NextForBed } from "@/components/members/Joining";
+import { SignUpPath } from "@/components/members/SignUpPath";
 import { ApplicationLink } from "@/components/ApplicationLink";
 import { Icon } from "@/components/Icon";
 import { Empty, fmtDate, useToast } from "@/components/ui";
@@ -44,7 +45,10 @@ export default function MembersFlow() {
   const launching = bc.setup;
   const joining = rows.filter((r) => STAGE[r.stage].part === "joining");
 
-  const needsYou = (r: MemberRow) => STAGE[r.stage].part === "joining" && (r.stuck || r.stage === "decision" || r.stage === "moving_in");
+  // Step 3 runs up to the decision and the held bed; approved people move in on step 4 (Move in).
+  const signingUp = (r: MemberRow) => STAGE[r.stage].part === "joining" && r.stage !== "ready" && r.stage !== "moving_in";
+  const needsYou = (r: MemberRow) => signingUp(r) && (r.stuck || r.stage === "decision");
+  const movingIn = joining.filter((r) => r.stage === "ready" || r.stage === "moving_in").length;
   const term = q.trim().toLowerCase();
   const list = rows
     .filter((r) => (term ? r.name.toLowerCase().includes(term) : lane === "all" ? true : lane === "needs" ? needsYou(r) : r.stage === lane))
@@ -67,6 +71,8 @@ export default function MembersFlow() {
       </div>
 
       {adding ? <AddApplicant onDone={() => setAdding(false)} /> : null}
+
+      <SignUpPath counts={counts} lane={lane} onPick={(k) => setLane(lane === k ? "needs" : k)} movingIn={movingIn} />
 
       <section className="flex flex-col gap-3" aria-label="Members funnel">
         <div className="flex flex-wrap items-end justify-between gap-2">

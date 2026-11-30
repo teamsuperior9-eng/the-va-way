@@ -1,6 +1,6 @@
 // Ending a membership (the book's chapter 6.4). A member, or the company, gives written notice;
 // CoBunk keeps the notice on the member (Person.notices), counts down to the move-out date, and on
-// that day hands off to the move-out Fill the beds already runs (startTurnover: the bed's
+// that day hands off to the move-out the bed board already runs (startTurnover: the bed's
 // turnover, the end of their rent, the deposit's return-by date, and the Move-out automation).
 //
 //   The notice period is the number of days written into the company's Member Agreement
@@ -195,7 +195,7 @@ export function noticesAt(s: AppState, houseId: string): { member: Person; notic
   }).sort((a, b) => a.notice.moveOutOn.localeCompare(b.notice.moveOutOn));
 }
 
-/** How long the bed's turnover gets before it's ready again. The default on Fill the beds. */
+/** How long the bed's turnover gets before it's ready again. The default on the bed board. */
 export const TURNOVER_DAYS = 3;
 
 /**
