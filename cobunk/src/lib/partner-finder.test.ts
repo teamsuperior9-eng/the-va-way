@@ -33,6 +33,8 @@ describe("finding partners", () => {
   it("measures miles, tidies names and phones, and keeps one of each place", () => {
     expect(Math.round(milesBetween({ lat: 40.8487, lng: -73.8529 }, { lat: 40.8669, lng: -73.905 }) * 10) / 10).toBe(3);
     expect(tidyName("BRONX VA MEDICAL CENTER")).toBe("Bronx VA Medical Center");
+    expect(tidyName("W.G. (BILL) HEFNER SALISBURY VA MEDICAL CENTER")).toBe("W.G. (Bill) Hefner Salisbury VA Medical Center");
+    expect(tidyName("WINSTON-SALEM RESCUE MISSION")).toBe("Winston-Salem Rescue Mission");
     expect(tidyPhone("718-518-9007 x7901")).toBe("(718) 518-9007 x7901");
     const two = dedupe([place({ id: "irs:1", phone: undefined, source: "IRS", miles: 2.9 }), place(), place({ id: "x", name: "Jacobi Medical Center", miles: 0.6 })]);
     expect(two.map((p) => p.name)).toEqual(["Jacobi Medical Center", "Bronx VA Medical Center"]);

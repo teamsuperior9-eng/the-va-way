@@ -103,6 +103,8 @@ export type FoundPlace = {
   miles?: number;
   /** Distance from the ZIP code's center rather than the address. */
   milesApprox?: boolean;
+  /** Past the distance picked: the nearest one of its kind, shown because none was closer. */
+  beyond?: boolean;
   about?: string;
   tags: string[];
   /** A named person the source lists (the NPI Registry's authorized official). */
@@ -130,6 +132,9 @@ export function findProblem(q: Partial<FinderQuery>): string | null {
   if (!q.categories?.length || q.categories.some((c) => !FINDER_CATEGORIES[c])) return "Pick at least one kind of place.";
   return null;
 }
+
+/** A kind of place inside a sentence: "VA medical centers", "treatment programs". */
+export const kindWords = (c: FinderCategory) => FINDER_CATEGORIES[c].label.replace(/^(?!VA\b)./, (ch) => ch.toLowerCase());
 
 /** Miles between two points (haversine). */
 export function milesBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
@@ -160,7 +165,7 @@ export function tidyName(s: string): string {
   const t = s.replace(/\s+/g, " ").trim();
   if (t !== t.toUpperCase()) return t;
   const small = new Set(["of", "and", "the", "for", "in", "at", "on", "a"]);
-  return t.toLowerCase().split(" ").map((w, i) => (i && small.has(w) ? w : /^(va|ny|nj|nyc|llc|usa|ymca|ywca|hud|ii|iii|iv|dav|vfw|amvets|ceo|cfo|coo|lcsw|rn|act)$/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
+  return t.toLowerCase().split(" ").map((w, i) => (i && small.has(w) ? w : /^(va|ny|nj|nyc|llc|usa|ymca|ywca|hud|ii|iii|iv|dav|vfw|amvets|ceo|cfo|coo|lcsw|rn|act)$/.test(w) ? w.toUpperCase() : w.replace(/(^|[(\-./])([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()))).join(" ");
 }
 
 /** Pretty phone: (718) 518-9007, keeping an extension. */

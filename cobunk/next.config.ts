@@ -18,6 +18,10 @@ const nextConfig: NextConfig = {
       { source: "/money/ledger", destination: "/settings/import", permanent: false },
       { source: "/money/loans", destination: "/money", permanent: false },
       { source: "/money/funding", destination: "/money", permanent: false },
+      // Automations & AI is one page in the menu now, not a tab in three stages.
+      { source: "/leads/automations", destination: "/automations", permanent: false },
+      { source: "/members/automations", destination: "/automations", permanent: false },
+      { source: "/partners/automations", destination: "/automations", permanent: false },
     ];
   },
   turbopack: {

@@ -14,6 +14,7 @@ import {
 } from "@/lib/partner-finder";
 import { Icon } from "@/components/Icon";
 import { ContactLookup } from "@/components/partners/ContactLookup";
+import { MAPS_KEY, PartnerMap } from "@/components/partners/PartnerMap";
 import { fmtDate, useToast } from "@/components/ui";
 
 const CAT: Record<FinderCategory, { color: string; soft: string }> = {
@@ -27,7 +28,7 @@ const CAT: Record<FinderCategory, { color: string; soft: string }> = {
   jobs: { color: "#d99a12", soft: "#fff1cc" },
   faith: { color: "#8a5cf0", soft: "#eee6fe" },
 };
-const START: FinderCategory[] = ["va", "hospital", "treatment", "veterans", "shelter", "reentry"];
+const COLORS: Record<string, string> = Object.fromEntries(Object.entries(CAT).map(([k, v]) => [k, v.color]));
 
 const initialsOf = (name: string) => name.replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter((w) => w && !/^(of|the|and|for|inc|llc)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "•";
 const mapsUrl = (p: FoundPlace) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name}, ${p.address}, ${p.city}, ${p.state} ${p.zip}`)}`;
@@ -49,7 +50,9 @@ export default function FindPartnersPage() {
   const [where, setWhere] = useState(() => state.houses[0]?.city || state.org.city || "");
   const [st, setSt] = useState(() => homeState(state.houses.map((h) => h.address)));
   const [radius, setRadius] = useState<number>(10);
-  const [cats, setCats] = useState<FinderCategory[]>(START);
+  // Nothing picked at first: you search for exactly the kinds you turn on.
+  const [cats, setCats] = useState<FinderCategory[]>([]);
+  const [searched, setSearched] = useState(10);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<FinderResult | null>(null);
@@ -70,6 +73,7 @@ export default function FindPartnersPage() {
       const j = await r.json();
       if (!r.ok || j.error) { setError(j.error ?? "The search didn't finish. Try again in a minute."); return; }
       setResult(j as FinderResult);
+      setSearched(radius);
       setShow("all");
       setVisit([]);
     } catch {
@@ -86,6 +90,7 @@ export default function FindPartnersPage() {
     return c;
   }, [places]);
   const shown = show === "all" ? places : places.filter((p) => p.category === show);
+  const inside = places.filter((p) => !p.beyond).length;
   const added = places.filter((p) => partnerFor(state, p)).length;
   const stops = useMemo(() => (result ? visitOrder(result.center, places.filter((p) => visit.includes(p.id))) : []), [result, places, visit]);
 
@@ -128,7 +133,7 @@ export default function FindPartnersPage() {
               {RADII.map((r) => <button key={r} type="button" className="pf-chip" aria-pressed={radius === r} onClick={() => setRadius(r)}>{r} mi</button>)}
             </div>
           </div>
-          <div className="pf-field" role="group" aria-label="Kinds of places">Kinds of places
+          <div className="pf-field" role="group" aria-label="Kinds of places">What to look for <span className="pf-hint">Turn on each kind you want. Only those are searched.</span>
             <div className="pf-chips">
               {FINDER_ORDER.map((c) => (
                 <button key={c} type="button" className="pf-chip" aria-pressed={cats.includes(c)} style={{ "--k": CAT[c].color } as React.CSSProperties}
@@ -139,10 +144,15 @@ export default function FindPartnersPage() {
             </div>
           </div>
           {error ? <p role="alert" className="rounded-[12px] bg-[#fde4e7] px-3 py-2 text-[13.5px] font-semibold text-[#9b1c1c]">{error}</p> : null}
-          <button className="btn gold pf-go" type="submit" disabled={busy}><Icon name="search" size={16} /> {busy ? "Searching…" : "Find places"}</button>
+          <button className="btn gold pf-go" type="submit" disabled={busy || !cats.length}><Icon name="search" size={16} /> {busy ? "Searching…" : !cats.length ? "Pick what to look for" : cats.length === 1 ? `Find ${FINDER_CATEGORIES[cats[0]].label}` : `Find ${cats.length} kinds of places`}</button>
           <p className="pf-legal">Directory details are collected from public sources and can change. Call to confirm services, who they serve and how they refer. The first search in a state can take up to a minute.</p>
         </form>
-        <Radar result={result} busy={busy} radius={radius} focus={focus} visit={visit} onPick={pick} />
+        {MAPS_KEY ? (
+          <PartnerMap center={result?.center ?? null} radius={searched} places={shown} colors={COLORS} focus={focus} visit={visit} onPick={pick}
+            caption={result ? `${result.center.label}: tap a dot to see the place.` : busy ? "Looking…" : "Your search area. Places show up here as dots."} />
+        ) : (
+          <Radar result={result ? { ...result, places: shown } : null} busy={busy} radius={radius} focus={focus} visit={visit} onPick={pick} />
+        )}
       </section>
 
       {busy && !result ? (
@@ -151,7 +161,7 @@ export default function FindPartnersPage() {
         <div className="pf-main">
           <section aria-labelledby="pf-results-h">
             <div className="pp-sec-h">
-              <h3 id="pf-results-h">{places.length} {places.length === 1 ? "place" : "places"} within {radius} miles of {result.center.label}</h3>
+              <h3 id="pf-results-h">{inside} {inside === 1 ? "place" : "places"} within {searched} miles of {result.center.label}{places.length > inside ? ` · ${places.length - inside} nearest past that` : ""}</h3>
               <p>Nearest first. {added ? `${added} already in your partners. ` : ""}Pick up to 8 for a visit day.</p>
             </div>
             <div className="pf-tabs" role="group" aria-label="Show one kind of place">
@@ -174,6 +184,7 @@ export default function FindPartnersPage() {
                     <div className="pf-head">
                       <h4>{p.name}</h4>
                       {p.miles != null ? <span className="pf-miles">{p.milesApprox ? "about " : ""}{p.miles} mi</span> : null}
+                      {p.beyond ? <span className="pf-far">Nearest one, past {searched} mi</span> : null}
                     </div>
                     <p className="pf-type">{c.label.replace(/s$/, "")} · {p.type}</p>
                     <div className="pf-body">

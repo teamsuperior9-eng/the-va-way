@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// Members › Automations & AI.
+// Automations & AI.
 export default function AutomationsPage() {
-  redirect("/members/automations");
+  redirect("/automations");
 }

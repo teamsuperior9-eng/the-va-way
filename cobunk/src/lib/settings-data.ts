@@ -99,16 +99,3 @@ export function setupDone(s: AppState, key: string) {
   return !!s.settings.setup[key] || !!step?.auto?.(s);
 }
 
-export type Integration = { key: string; name: string; does: string; note?: string; built?: { href: string; cta: string } };
-
-/** Connections CoBunk offers. Email is built in; the rest connect to your own accounts. */
-export const INTEGRATIONS: Integration[] = [
-  { key: "stripe", name: "Stripe", does: "Members pay rent online by card or bank, straight into your own Stripe account", note: "Money goes from members to your Stripe account. CoBunk never holds it.", built: { href: "/settings/integrations", cta: "Connect Stripe" } },
-  { key: "twilio", name: "Twilio", does: "Texts and calls to house owners from your company's own Twilio number", note: "A person sends every text, one at a time. No bulk or automatic texts, STOP is honored, and texts and calls go out 8am to 9pm their time." },
-  { key: "email", name: "Email", does: "CoBunk sends the emails you write: inbox replies, invites, reminders and caseworker updates", note: "Sent from \"Your company via CoBunk\". Replies go to your own email. Campaigns are still copied and sent by you.", built: { href: "/inbox/sent", cta: "See sent email" } },
-  { key: "gcal", name: "Google Calendar", does: "Two-way sync for tours, move-ins and inspections" },
-  { key: "quickbooks", name: "QuickBooks", does: "Send rent, bills and profit by house" },
-  { key: "background", name: "Background checks", does: "Applicant consent and the report, on the placement" },
-  { key: "lob", name: "Lob", does: "Postcards and letters to owners" },
-  { key: "facebook", name: "Facebook finder extension", does: "Searches Facebook in its own window. You send every message yourself." },
-];

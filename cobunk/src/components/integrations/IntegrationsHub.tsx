@@ -254,10 +254,6 @@ export function IntegrationsHub() {
           logo: LOOKUP_LOGO[p],
         };
       }),
-      { key: "quickbooks", name: "QuickBooks", short: "QuickBooks", tag: "Accounting", group: "money", tone: "soon", label: "Coming soon", does: "Send rent, bills and profit by house to your books.", facts: [], logo: { text: "qb", bg: "#2ca01c", fg: "#fff" } },
-      { key: "background", name: "Background checks", short: "Screening", tag: "Applicants", group: "money", tone: "soon", label: "Coming soon", does: "The applicant's consent and the report, kept on the placement. Every applicant is screened the same way.", facts: [], logo: { text: "✓", bg: "#eef2f0", fg: "#14252e" } },
-      { key: "lob", name: "Lob", short: "Lob", tag: "Mail", group: "money", tone: "soon", label: "Coming soon", does: "Postcards and letters to house owners.", facts: [], logo: { text: "L", bg: "#0b2229", fg: "#fff" } },
-      { key: "gcal", name: "Google Calendar", short: "Calendar", tag: "Two-way sync", group: "calendar", tone: "soon", label: "Coming soon", does: "Tours, move-ins and inspections on your Google Calendar, both ways.", facts: [], logo: { text: "31", bg: "#fff", fg: "#1a73e8" } },
     ];
   }, [resend.status, twilio.status, twilio.counts.texts, stripe.account, form, sending, receiving, sender, route, steps, stepsDone, finderOn, state.settings.finder.length, fbPage.status, fbGroups, lookup.status, lookup.usedToday]);
 

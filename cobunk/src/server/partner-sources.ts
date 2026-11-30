@@ -12,7 +12,7 @@
 
 import placesData from "./places.json";
 import {
-  dedupe, milesBetween, tidyName, tidyPhone,
+  dedupe, kindWords, milesBetween, tidyName, tidyPhone,
   type FinderCategory, type FinderCenter, type FinderQuery, type FinderResult, type FoundPlace,
 } from "@/lib/partner-finder";
 
@@ -120,7 +120,8 @@ const placeKeyId = (name: string, zip: string) => `${name.toLowerCase().replace(
 
 type CmsRow = { facility_id?: string; facility_name?: string; address?: string; citytown?: string; state?: string; zip_code?: string; telephone_number?: string; hospital_type?: string; hospital_ownership?: string; emergency_services?: string };
 
-async function cms(center: FinderCenter, radius: number, state: string, want: Set<FinderCategory>, today: string): Promise<FoundPlace[]> {
+/** CMS lists the whole state, so it also keeps the nearest VA medical center and hospital past the distance, in `nearest`. */
+async function cms(center: FinderCenter, radius: number, state: string, want: Set<FinderCategory>, today: string, nearest: Map<FinderCategory, FoundPlace>): Promise<FoundPlace[]> {
   const qs = new URLSearchParams({ "conditions[0][property]": "state", "conditions[0][value]": state, "conditions[0][operator]": "=", limit: "500" });
   const j = (await getJson(`https://data.cms.gov/provider-data/api/1/datastore/query/xubh-q36u/0?${qs}`, 45_000)) as { results?: CmsRow[] };
   const out: FoundPlace[] = [];
@@ -129,14 +130,20 @@ async function cms(center: FinderCenter, radius: number, state: string, want: Se
     const va = /veterans/i.test(`${r.hospital_ownership} ${type}`);
     const category: FinderCategory = va ? "va" : "hospital";
     if (!want.has(category) || /children/i.test(type)) continue;
-    const p = place(center, radius, {
+    const rec = {
       id: `cms:${str(r.facility_id)}`, name: titleish(str(r.facility_name)), category, type: type || "Hospital",
       address: titleish(str(r.address)), city: titleish(str(r.citytown)), state: str(r.state), zip: str(r.zip_code).slice(0, 5),
       phone: tidyPhone(str(r.telephone_number)), tags: [...(r.emergency_services === "Yes" ? ["Emergency room"] : []), ...(va ? ["VA"] : [])],
       about: va ? "VA medical center. Ask for the social work office or the HUD-VASH team." : "Ask for case management or the discharge planners.",
-      source: "CMS", checkedOn: today,
-    });
+      source: "CMS" as const, checkedOn: today,
+    };
+    const p = place(center, radius, rec);
     if (p) out.push(p);
+    else {
+      const far = place(center, Infinity, rec);
+      const had = nearest.get(category);
+      if (far && (!had || (far.miles ?? 0) < (had.miles ?? 0))) nearest.set(category, { ...far, beyond: true });
+    }
   }
   return out;
 }
@@ -262,16 +269,23 @@ export async function findPlaces(q: FinderQuery, today: string): Promise<FinderR
   const state = q.state;
   const want = new Set(q.categories);
   const notes: string[] = [];
-  const jobs: [string, Promise<FoundPlace[]>][] = [];
-  if (want.has("treatment")) jobs.push(["SAMHSA treatment locator", samhsa(center, q.radius, today)]);
-  if (want.has("va") || want.has("hospital")) jobs.push(["CMS hospital list", cms(center, q.radius, state, want, today)]);
-  if (want.has("services")) jobs.push(["NPI Registry", npi(center, q.radius, state, today)]);
-  if (["veterans", "shelter", "reentry", "services", "jobs", "faith"].some((c) => want.has(c as FinderCategory))) jobs.push(["IRS nonprofit list", irs(center, q.radius, [state], want, today)]);
-  const got = await Promise.allSettled(jobs.map(([, p]) => p));
+  const nearest = new Map<FinderCategory, FoundPlace>();
+  // Each directory, the kinds of places it gives, and the search.
+  const jobs: [string, FinderCategory[], Promise<FoundPlace[]>][] = [];
+  if (want.has("treatment")) jobs.push(["SAMHSA treatment locator", ["treatment"], samhsa(center, q.radius, today)]);
+  if (want.has("va") || want.has("hospital")) jobs.push(["CMS hospital list", ["va", "hospital"], cms(center, q.radius, state, want, today, nearest)]);
+  if (want.has("services")) jobs.push(["NPI Registry", ["services"], npi(center, q.radius, state, today)]);
+  const irsKinds: FinderCategory[] = ["veterans", "shelter", "reentry", "services", "jobs", "faith"];
+  if (irsKinds.some((c) => want.has(c))) jobs.push(["IRS nonprofit list", irsKinds, irs(center, q.radius, [state], want, today)]);
+  const got = await Promise.allSettled(jobs.map(([, , p]) => p));
   const all: FoundPlace[] = [];
+  const failed = new Set<FinderCategory>();
   got.forEach((g, i) => {
     if (g.status === "fulfilled") all.push(...g.value);
-    else notes.push(`The ${jobs[i][0]} didn't answer just now, so those places are missing. Try again in a minute.`);
+    else {
+      notes.push(`The ${jobs[i][0]} didn't answer just now, so those places are missing. Try again in a minute.`);
+      jobs[i][1].forEach((c) => failed.add(c));
+    }
   });
   const places = dedupe(all);
   const kept: FoundPlace[] = [];
@@ -283,6 +297,15 @@ export async function findPlaces(q: FinderQuery, today: string): Promise<FinderR
     kept.push(p);
   }
   if (kept.length < places.length) notes.push(`Showing the nearest ${PER_CATEGORY} of each kind. Make the distance smaller to see a closer list.`);
+  // A kind you asked for with nothing inside the distance says so, and shows the nearest one when the list has it.
+  for (const c of q.categories) {
+    if (failed.has(c) || kept.some((p) => p.category === c)) continue;
+    const far = nearest.get(c);
+    if (far) {
+      kept.push(far);
+      notes.push(`No ${kindWords(c)} within ${q.radius} miles of ${center.label}. The nearest is ${far.name}, about ${Math.round(far.miles ?? 0)} miles away, so it's shown.`);
+    } else notes.push(`No ${kindWords(c)} within ${q.radius} miles of ${center.label}. Try a bigger distance.`);
+  }
   if (kept.some((p) => p.source === "IRS")) notes.push("The IRS list has no phone numbers or websites. Use Look it up to find them.");
   return { center, places: kept, notes };
 }
