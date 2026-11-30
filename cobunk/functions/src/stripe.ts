@@ -106,7 +106,7 @@ export function allowedOrigin(origin: unknown, allowed: string): string | null {
 
 /** Stripe Checkout for a rent payment, made on the company's own account. Amounts in dollars. */
 export function checkoutParams(input: {
-  orgName: string; houseAddress: string; parts: { due: string; amount: number }[]; partsText: string;
+  orgName: string; houseAddress: string; parts: { due: string; amount: number; charge?: string; label?: string }[]; partsText: string;
   meta: { orgId: string; personId: string; accountId: string }; email?: string; returnTo: string;
   /** Paid from the iPhone / Android app: Stripe ends on /back-to-app, which hands the member back to the app. */
   app?: boolean;
@@ -121,7 +121,7 @@ export function checkoutParams(input: {
       price_data: {
         currency: "usd",
         unit_amount: Math.round(p.amount * 100),
-        product_data: { name: `Rent due ${p.due}`, description: input.houseAddress ? `${input.houseAddress}, ${input.orgName}` : input.orgName },
+        product_data: { name: p.charge ? `${(p.label ?? "Fee").slice(0, 60)}, due ${p.due}` : `Rent due ${p.due}`, description: input.houseAddress ? `${input.houseAddress}, ${input.orgName}` : input.orgName },
       },
     })),
     customer_email: input.email,

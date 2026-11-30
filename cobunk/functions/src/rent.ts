@@ -25,8 +25,8 @@ export type Schedule = {
 };
 /** What rent math needs from a payment. `charge`: the charge it pays, not the rent due that day. */
 export type PaidToward = { amount: number; forDue: string; charge?: string };
-/** What one online payment covers on one due date (or one charge). */
-export type Part = { due: string; amount: number; charge?: string };
+/** What one online payment covers on one due date (or one charge, named by `label` on the checkout page). */
+export type Part = { due: string; amount: number; charge?: string; label?: string };
 
 /** yyyy-mm-dd in the local time zone, so "today" matches the calendar. */
 export function dayString(d: Date) {
@@ -148,7 +148,7 @@ export function toPay(rows: DueRow[], today: string): Part[] {
   const left = (r: DueRow) => Math.round((r.amount - r.paid) * 100) / 100;
   const owed = rows.filter((r) => r.due <= today && left(r) > 0);
   const pick = owed.length ? owed.slice(0, MAX_DUES) : rows.filter((r) => r.due > today && left(r) > 0).slice(0, 1);
-  return pick.map((r) => ({ due: r.due, amount: left(r), ...(r.charge ? { charge: r.charge } : {}) }));
+  return pick.map((r) => ({ due: r.due, amount: left(r), ...(r.charge ? { charge: r.charge, label: r.label ?? "Fee" } : {}) }));
 }
 
 export const total = (parts: { amount: number }[]) => Math.round(parts.reduce((n, p) => n + p.amount, 0) * 100) / 100;

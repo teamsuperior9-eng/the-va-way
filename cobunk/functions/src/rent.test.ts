@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { currentAccount, dueDates, dueRows, MAX_DUES, onlinePayments, partsText, readParts, toPay, total, type Schedule } from "./rent";
+import { checkoutParams } from "./stripe";
 
 const monthly: Schedule = { id: "acc-1", plan: "monthly", amount: 900, dueDay: 1, startOn: "2026-06-01" };
 
@@ -79,9 +80,11 @@ describe("charges on the account (late fees, one-time fees)", () => {
   it("are covered by paying online, and the checkout remembers which charge each part pays", () => {
     const rows = dueRows(withFee, [{ amount: 900, forDue: "2026-11-01" }], "2026-11-27", 2);
     const parts = toPay(rows, "2026-11-27");
-    expect(parts).toContainEqual({ due: "2026-11-04", amount: 25, charge: fee.id });
+    expect(parts).toContainEqual({ due: "2026-11-04", amount: 25, charge: fee.id, label: "Late fee" });
     const text = partsText(parts);
-    expect(readParts(text)).toEqual(parts);
+    expect(readParts(text)).toEqual(parts.map((p) => ({ due: p.due, amount: p.amount, ...(p.charge ? { charge: p.charge } : {}) })));
+    expect(checkoutParams({ orgName: "Sunrise", houseAddress: "", parts, partsText: text, meta: { orgId: "o", personId: "p", accountId: "acc-1" }, returnTo: "https://cobunk.com" }).line_items)
+      .toContainEqual(expect.objectContaining({ price_data: expect.objectContaining({ product_data: expect.objectContaining({ name: "Late fee, due 2026-11-04" }) }) }));
     expect(readParts("2026-11-04:25:bad id!")).toEqual([]);
     const pays = onlinePayments({ orgId: "o", account: { id: "acc-1", houseId: "h" }, parts, session: "cs_1", method: "card", now: "2026-11-27T12:00:00.000Z" });
     expect(pays.find((x) => x.forDue === "2026-11-04")).toMatchObject({ charge: fee.id, amount: 25 });
