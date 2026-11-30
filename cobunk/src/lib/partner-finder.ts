@@ -27,17 +27,51 @@ export const FINDER_CATEGORIES: Record<FinderCategory, { label: string; kind: Ag
   jobs: { label: "Job programs", kind: "jobs", ask: "Job coach", why: "People starting work who need a room near it." },
   faith: { label: "Churches and faith groups", kind: "faith", ask: "Pastor or outreach lead", why: "Members of their community who need a place to live." },
 };
-/** The job titles a contact lookup (Hunter, Apollo) asks for at each kind of place, closest first. */
+/**
+ * The job titles a contact lookup (Hunter, Apollo) asks for at each kind of place, closest first: the people
+ * who place someone in housing there, then the ones who run the program and can point you to them. Apollo also
+ * matches similar titles; Hunter returns everyone it knows at the website and these put the right ones first.
+ */
 export const LOOKUP_TITLES: Record<FinderCategory, string[]> = {
-  va: ["HUD-VASH social worker", "Social worker", "Housing coordinator", "Case manager"],
-  hospital: ["Discharge planner", "Social worker", "Case manager", "Care coordinator"],
-  treatment: ["Discharge coordinator", "Aftercare coordinator", "Case manager", "Clinical director"],
-  veterans: ["Case manager", "Program manager", "Service officer", "Executive director"],
-  shelter: ["Housing navigator", "Housing specialist", "Case manager", "Program director"],
-  reentry: ["Reentry coordinator", "Case manager", "Program director"],
-  services: ["Caseworker", "Case manager", "Program director"],
-  jobs: ["Job coach", "Employment specialist", "Program manager"],
-  faith: ["Pastor", "Outreach coordinator", "Administrator"],
+  va: [
+    "HUD-VASH social worker", "HUD-VASH case manager", "Social worker", "Homeless program social worker", "HCHV social worker", "Housing specialist",
+    "Case manager", "Discharge planner", "Veterans Justice Outreach specialist", "Grant and Per Diem liaison", "Peer support specialist",
+    "Homeless program coordinator", "Homeless program manager", "Social work supervisor",
+  ],
+  hospital: [
+    "Discharge planner", "Social worker", "Medical social worker", "Case manager", "RN case manager", "Care coordinator", "Transitional care coordinator",
+    "Care manager", "Patient navigator", "Behavioral health social worker", "Psychiatric social worker", "Emergency department social worker",
+    "Social work supervisor", "Director of case management",
+  ],
+  treatment: [
+    "Discharge coordinator", "Discharge planner", "Aftercare coordinator", "Continuing care coordinator", "Transition coordinator", "Case manager",
+    "Admissions coordinator", "Intake coordinator", "Substance abuse counselor", "Recovery coach", "Peer recovery specialist", "Therapist",
+    "Clinical director", "Program director",
+  ],
+  veterans: [
+    "SSVF case manager", "Case manager", "Housing specialist", "Veteran service officer", "County veterans service officer", "Outreach coordinator",
+    "Peer mentor", "Social worker", "SSVF program director", "Program manager", "Executive director", "Post commander",
+  ],
+  shelter: [
+    "Housing navigator", "Housing specialist", "Housing locator", "Case manager", "Rapid rehousing case manager", "Coordinated entry specialist",
+    "Housing stability coordinator", "Landlord liaison", "Intake coordinator", "Street outreach worker", "Social worker", "Shelter director", "Program director",
+  ],
+  reentry: [
+    "Reentry coordinator", "Reentry case manager", "Reentry specialist", "Transition specialist", "Case manager", "Housing specialist",
+    "Community resource specialist", "Peer mentor", "Workforce development specialist", "Social worker", "Program director",
+  ],
+  services: [
+    "Caseworker", "Case manager", "Housing case manager", "Intensive case manager", "Targeted case manager", "Mental health case manager", "Care coordinator",
+    "Service coordinator", "Support coordinator", "Benefits specialist", "Social worker", "Peer support specialist", "Clinical supervisor", "Program director",
+  ],
+  jobs: [
+    "Job coach", "Employment specialist", "Job developer", "Career counselor", "Employment counselor", "Vocational rehabilitation counselor",
+    "Workforce development specialist", "Placement specialist", "Case manager", "Business services representative", "Program manager",
+  ],
+  faith: [
+    "Pastor", "Outreach pastor", "Outreach coordinator", "Community outreach director", "Benevolence coordinator", "Care ministry leader",
+    "Missions director", "Associate pastor", "Senior pastor", "Deacon", "Church administrator",
+  ],
 };
 
 export const FINDER_ORDER: FinderCategory[] = ["va", "hospital", "treatment", "veterans", "shelter", "reentry", "services", "jobs", "faith"];

@@ -4,6 +4,7 @@ import {
   LOOKUP_TITLES, addFoundPartner, dedupe, directionsUrl, findProblem, lookupPlace, milesBetween, nextVisitDay, partnerFor, planVisits, saveFoundContact, tidyName, tidyPhone, visitOrder, type FoundPlace,
 } from "./partner-finder";
 import { locate } from "../server/partner-sources";
+import { TITLES_MAX } from "../../functions/src/contact-lookup-model";
 
 const NOW = "2026-11-29T15:00:00.000Z";
 const place = (x: Partial<FoundPlace> = {}): FoundPlace => ({
@@ -52,6 +53,11 @@ describe("finding partners", () => {
   it("saves a person from a contact lookup on the partner, once, and fills in an email found later", () => {
     const s = { ...seed(), agencies: [] };
     expect(LOOKUP_TITLES.hospital[0]).toBe("Discharge planner");
+    // Every title is sent: none past the server's limit, none twice.
+    for (const list of Object.values(LOOKUP_TITLES)) {
+      expect(list.length).toBeLessThanOrEqual(TITLES_MAX);
+      expect(new Set(list.map((t) => t.toLowerCase())).size).toBe(list.length);
+    }
     expect(lookupPlace(place())).toMatchObject({ name: "Bronx VA Medical Center", askFor: "HUD-VASH social worker", city: "Bronx" });
     const sam = { id: "p1", name: "Sam Ruiz", title: "Social Worker", provider: "apollo" as const, canReveal: true };
     const r = saveFoundContact(s, place(), sam, NOW);

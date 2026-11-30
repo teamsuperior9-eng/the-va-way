@@ -79,7 +79,7 @@ export function ContactLookup({ place, onSaved }: { place: FoundPlace; onSaved: 
         </p>
       ) : (
         <>
-          <p className="pf-meta">Looking for: {titles.join(", ")}.</p>
+          <p className="pf-meta">Looking for: {titles.slice(0, 4).join(", ")}{titles.length > 4 ? ` and ${titles.length - 4} more titles` : ""}.</p>
           <div className="flex flex-wrap items-center gap-2">
             {can.length > 1 ? (
               <div className="flex gap-1" role="group" aria-label="Look up with">

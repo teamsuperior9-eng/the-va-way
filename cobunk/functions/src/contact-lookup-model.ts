@@ -45,7 +45,7 @@ export const PROVIDER_INFO: Record<LookupProvider, { name: string; where: string
 /** Lookups, Get email presses and Clay sends together, per company per day. */
 export const LOOKUP_DAY_LIMIT = 100;
 export const LOOKUP_MAX = 8;
-export const TITLES_MAX = 6;
+export const TITLES_MAX = 20;
 
 export const HUNTER = "https://api.hunter.io/v2";
 export const APOLLO = "https://api.apollo.io/api/v1";

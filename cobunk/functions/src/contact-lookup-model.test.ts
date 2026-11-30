@@ -31,10 +31,10 @@ describe("what's looked up", () => {
     expect(domainOf(undefined)).toBeUndefined();
   });
 
-  it("cleans the place and keeps at most 6 titles", () => {
-    const r = readLookup({ place: { name: " Jacobi ", website: "jacobi.org", state: "ny" }, titles: ["Discharge planner", "Discharge planner", "a", "b", "c", "d", "e", "f"] });
+  it("cleans the place and keeps at most 20 titles", () => {
+    const r = readLookup({ place: { name: " Jacobi ", website: "jacobi.org", state: "ny" }, titles: ["Discharge planner", "Discharge planner", ...Array.from({ length: 25 }, (_, i) => `t${i}`)] });
     expect(r).toMatchObject({ place: { name: "Jacobi", website: "https://jacobi.org", state: "NY" } });
-    expect("titles" in r && r.titles).toEqual(["Discharge planner", "a", "b", "c", "d", "e"]);
+    expect("titles" in r && r.titles).toEqual(["Discharge planner", ...Array.from({ length: 19 }, (_, i) => `t${i}`)]);
     expect(readLookup({ place: {} })).toEqual({ problem: "Which place?" });
   });
 
