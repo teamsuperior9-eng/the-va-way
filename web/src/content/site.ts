@@ -19,6 +19,7 @@ export const NAV = [
   { href: "#rooms", label: "Rooms" },
   { href: "#compare", label: "Compare" },
   { href: "#how", label: "How it works" },
+  { href: "#fit", label: "Right fit" },
   { href: "#partners", label: "Caseworkers" },
   { href: "#landlords", label: "Landlords" },
   { href: "#contact", label: "Contact" },
@@ -33,6 +34,9 @@ export type SampleRoom = {
   moveInFee: number;
   deposit: number;
   available: string; // "Now" or a date
+  /** Beds open in this room right now, and how many beds the room has. Shown only when set, so add real counts only. */
+  openBeds?: number;
+  bedsInRoom?: number;
   near: { place: string; minutes: number }[];
   perks: string[];
   /** A picture for the card (in public/). */
@@ -143,16 +147,6 @@ export const AUDIENCES = [
 
 export const PROGRAMS = ["HUD-VASH", "SSVF", "Hospital discharge planners", "Employer housing stipends", "Re-entry programs", "Agency caseworkers"];
 
-export const WE_ARE = [
-  "Furnished private rooms in shared, managed houses",
-  "Weekly or monthly rent with bills included",
-  "Written house rules and screening criteria, applied the same way to everyone",
-];
-export const WE_ARE_NOT = [
-  "A care home: we don't provide medical care, medication help or personal care",
-  "A treatment program",
-  "A place that asks about your health or diagnoses",
-];
 
 export const FAQ = [
   { q: "What do I pay to move in?", a: "The first week's rent, a one-time move-in fee and a deposit. Every room shows the exact total before you ask. The deposit is refundable under the terms in your agreement; the move-in fee is not a deposit." },
@@ -182,3 +176,95 @@ export const HERO_CLIP: HeroClip | null = {
 
 // A photo of a room: shown behind the door at the bottom of the home page.
 export type TourPhoto = { id: string; house: string; space: string; caption: string; src?: string; tall?: boolean };
+
+// ---------- Is this the right fit? ----------
+// Fair housing: these lists are about what the house offers (a room, not care), never about who someone is.
+// We don't ask about health, diagnoses, medication or records anywhere on the site.
+
+/** Where residents come from. Situations, not labels: everyone applies the same way. */
+export const WHO_WE_SERVE = [
+  { t: "Veterans", d: "Paying on their own or through HUD-VASH, SSVF or other VA support." },
+  { t: "Coming home", d: "Starting again after time away, often through a reentry program." },
+  { t: "Leaving a shelter", d: "Moving from a shelter bed to a room with a door that locks." },
+  { t: "Leaving the hospital", d: "A furnished room ready on the day a discharge planner needs it." },
+  { t: "Referred by a provider", d: "Sent by a behavioral health or social services team." },
+  { t: "Working adults", d: "A new job, a 13-week contract, or a crew in town for a project." },
+  { t: "A life change", d: "A breakup, a move or a sale: somewhere steady while you sort out what's next." },
+];
+
+export const GOOD_FIT = [
+  "You want a furnished room and a steady, quiet home base",
+  "You're happy sharing a kitchen, living room and laundry",
+  "You can pay rent weekly or monthly, from any lawful source",
+  "You'll follow the house rules and help keep shared spaces clean",
+];
+
+/** About the level of service we offer, not about the person. */
+export const NOT_A_FIT = [
+  "Nursing or medical care: there's no medical staff in the house",
+  "Someone to give or manage medication",
+  "Help with personal care, like bathing or dressing, from house staff",
+  "Staff awake in the house around the clock",
+];
+export const NOT_A_FIT_NOTE =
+  "We're not a care home or a treatment program. Support from your own providers is welcome: if a home health aide, case manager or peer support worker visits, that's fine. We just don't provide that care ourselves, and we never ask about health or diagnoses.";
+
+/** What every resident needs. The same written criteria for everyone. */
+export const REQUIREMENTS = [
+  { t: "18 or older", d: "Old enough to sign the room agreement yourself." },
+  { t: "A way to pay rent", d: "Income or approved funding. Every lawful source counts." },
+  { t: "Can keep the agreement", d: "Pay rent, follow the rules and look after your room, on your own or with support you arrange." },
+  { t: "Respects shared living", d: "Treats housemates and their things with respect." },
+  { t: "Follows the house rules", d: "Reads and signs them before move-in." },
+  { t: "Keeps the space clean", d: "Your room, and your share of the kitchen and bathroom." },
+];
+
+/** The house rules, written out. Every resident gets the full rules in writing before signing. */
+export const HOUSE_RULES = [
+  { t: "No illegal drugs", d: "Not in the house and not on the property." },
+  { t: "No alcohol in the house", d: "None kept or used on the property." },
+  { t: "No weapons", d: "Not in the house and not on the property." },
+  { t: "No smoking indoors", d: "That includes vaping. Smoke outside, away from the doors." },
+];
+
+/** Ways to pay. We accept lawful sources of income (the footer says the same). */
+export const FUNDING = [
+  "SSI",
+  "SSDI",
+  "VA benefits",
+  "HUD-VASH",
+  "SSVF",
+  "Wages from a job",
+  "Pension",
+  "Self-pay",
+  "Employer pays",
+  "Agency payments",
+  "Community funding programs",
+  "Any other lawful income",
+];
+
+/** Who refers to us. */
+export const PARTNER_TYPES = [
+  { t: "Case managers", d: "For clients who need a room fast and paperwork on time." },
+  { t: "Social workers", d: "County, nonprofit and school teams." },
+  { t: "Hospitals", d: "Discharge planners who need a bed by a date." },
+  { t: "Behavioral health providers", d: "Outpatient teams whose clients live on their own." },
+  { t: "Veteran organizations", d: "VA, HUD-VASH and SSVF teams, and veteran nonprofits." },
+  { t: "Shelters", d: "A next step out of a shelter bed." },
+  { t: "Reentry programs", d: "A furnished room ready on release day." },
+  { t: "Employers & staffing", d: "Housing for new hires, travelers and crews." },
+];
+
+// ---------- Each house's layout ----------
+// Filled in only with real houses. The layout panel on the home page stays hidden while this is empty.
+export type HouseLayout = {
+  house: string;
+  area: string;
+  rooms: { name: string; kind: "Private" | "Shared"; beds: number; ownBath?: boolean; openBeds?: number; from?: string }[];
+};
+export const HOUSE_LAYOUTS: HouseLayout[] = [];
+
+// ---------- Listings and badges ----------
+// Only listings we're really on. Nothing shows while this is empty.
+export type Listing = { name: string; href: string; note: string };
+export const LISTINGS: Listing[] = [];

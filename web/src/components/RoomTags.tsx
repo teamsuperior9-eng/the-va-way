@@ -111,6 +111,15 @@ function Tag({
               <span className="block text-xs text-muted">per week</span>
             </span>
           </span>
+          {/* open beds: only when a real count is set for the room */}
+          {room.openBeds !== undefined ? (
+            <span className="mt-3 flex items-center gap-2 text-sm font-semibold text-forest">
+              <span className="h-2 w-2 rounded-full bg-forest" aria-hidden="true" />
+              {room.openBeds > 0
+                ? `${room.openBeds}${room.bedsInRoom ? ` of ${room.bedsInRoom}` : ""} ${room.openBeds === 1 && !room.bedsInRoom ? "bed" : "beds"} open ${room.available === "Now" ? "now" : `from ${room.available}`}`
+                : "Full right now · ask about the waitlist"}
+            </span>
+          ) : null}
           <span className="mt-3 flex flex-wrap gap-1.5">
             {[room.kind, ...room.perks.slice(0, 2)].map((p) => (
               <span
