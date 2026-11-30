@@ -11,7 +11,7 @@ import { memberRent } from "./portal";
 import { addDays, addMonths, daysBetween, dueDates, monthEnd, monthOf } from "../../functions/src/rent";
 
 /** "Ms. Gloria Diaz" → "Gloria". */
-export const firstName = (name: string) => name.replace(/^(Ms\.|Mrs\.|Mr\.|Dr\.)\s*/, "").trim().split(/\s+/)[0] || name;
+export { firstName } from "./names";
 
 export function greeting(hour: number) {
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";

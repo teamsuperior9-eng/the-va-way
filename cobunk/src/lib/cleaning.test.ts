@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
 import { seed } from "./seed";
 import type { AppState } from "./types";
 import { LP_FILES } from "./launch-pack-data";
@@ -23,9 +24,10 @@ describe("the starting lists come from the book and the Launch Pack, word for wo
     expect(SELF_CHECKLIST).toBe("If you use it, wipe it. If it’s full, empty it.");
   });
 
-  it("monthly list: the three steps of Chapter 6.3's monthly strip", async () => {
-    const { readFileSync } = await import("node:fs");
-    const ch = readFileSync(new URL("../../../playbook/manual/ch/6-03-keep-it-clean-without-cleaning-it-yourse.md", import.meta.url), "utf8");
+  // The book is private and stays on this PC: checked here, skipped in Cloud Build.
+  const chapter = new URL("../../../playbook/manual/ch/6-03-keep-it-clean-without-cleaning-it-yourse.md", import.meta.url);
+  it.skipIf(!existsSync(chapter))("monthly list: the three steps of Chapter 6.3's monthly strip", () => {
+    const ch = readFileSync(chapter, "utf8");
     for (const t of STARTER_MONTHLY) expect(ch).toContain(t);
   });
 

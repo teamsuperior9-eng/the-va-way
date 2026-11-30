@@ -12,6 +12,7 @@ import {
   type Binding, type DocBrand, type DocEsign, type DocEvent, type DocField, type DocSettings, type DocSigner, type DocSource, type FieldType, type SignerRole,
 } from "./esign-types";
 import { addDays, dayString } from "../../functions/src/rent";
+import { firstName } from "./names";
 import { layoutDoc, textBoxes, toPctX, toPctY, PAGE_H, PAGE_W, type Layout, type SlotKind } from "./doc-layout";
 import { companyBinding, companyValues, profileOf } from "./company-profile";
 
@@ -181,7 +182,7 @@ export function bindingValue(s: AppState, binding: Binding, role: SignerRole, ct
     case "signer.name": return rec(role)?.name ?? "";
     case "signer.email": return rec(role)?.email ?? person(role)?.email ?? "";
     case "signer.phone": return person(role)?.phone ?? "";
-    case "signer.first": return (rec(role)?.name ?? "").split(/\s+/)[0] ?? "";
+    case "signer.first": return rec(role)?.name ? firstName(rec(role)!.name) : "";
     case "house.price": {
       const beds = house?.rooms.flatMap((r) => r.beds) ?? [];
       const bed = beds.find((b) => b.memberId === memberId) ?? beds.filter((b) => b.price > 0).sort((a, b) => a.price - b.price)[0];

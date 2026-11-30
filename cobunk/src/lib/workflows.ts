@@ -46,6 +46,7 @@ import { fillBrackets } from "./launch-pack";
 import { LINK_FIELD, docChoice, isSignedDoc } from "./auto-docs";
 import { choreWeekEvents, cleaningFields, monthlyCleanEvents } from "./cleaning";
 import { APP_HOST } from "./hosts";
+import { firstName } from "./names";
 
 export const OWNER_DAY_CAP = 20;
 export const WINDOW = { from: "8 AM", to: "9 PM" };
@@ -386,7 +387,7 @@ export function factsFor(s: AppState, sub: RunSubject): Facts {
   const person = s.people.find((p) => p.id === (sub.personId ?? lead?.personId));
   const house = s.houses.find((h) => h.id === (sub.houseId ?? lead?.houseId));
   const name = person && !/^Owner of |^Unknown number/.test(person.name) ? person.name : "there";
-  return { person, lead, house, name, first: name === "there" ? name : name.split(" ")[0], address: house?.address ?? "the house" };
+  return { person, lead, house, name, first: name === "there" ? name : firstName(name), address: house?.address ?? "the house" };
 }
 
 /** Fills `{{token}}` (workflow fields) and `{merge_field}` (CoBunk's messages). What it can't fill stays as it is, and Send waits until a person fills it in. */
@@ -1026,7 +1027,7 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
       }
       if (!todo.length) return { s, run: after(run), stop: false };
       const items: ToSend[] = todo.flatMap(({ p, channel, id }): ToSend[] => {
-        const pf: Facts = many || cw ? { ...f, person: p, name: p.name, first: p.name.split(" ")[0] } : f;
+        const pf: Facts = many || cw ? { ...f, person: p, name: p.name, first: firstName(p.name) } : f;
         const body = fill(c.body ?? "", s, pf, fields);
         const subject = channel === "email" ? fill(c.subject || `About ${f.address}`, s, pf, fields) : undefined;
         const hand = sentByHand(s, p.id, channel, now, { template: c.snippet, subject });

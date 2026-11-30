@@ -51,7 +51,9 @@ const sign = (d: Doc, i: number, at: string): Doc => ({
 
 describe("merge fields fill themselves", () => {
   it("fill the message-style {fields} from the person, house and company, and list what's left", () => {
-    const s = seed();
+    const base = seed();
+    // Late fees are off by default; this company charges one.
+    const s = { ...base, settings: { ...base.settings, money: { ...base.settings.money, lateFee: 25 } } };
     const { p, houseId } = member(s);
     const doc = src(s, "Hi {first_name}. The room at {address} is {room_price}. Late fee {late_fee}. Pet deposit {pet_deposit}. From {company}.");
     const ctx = { recipients: [{ role: "member" as const, personId: p.id, name: p.name, email: p.email }], houseId };

@@ -8,6 +8,8 @@ steps:
   - name: node:24
     entrypoint: bash
     env:
+      # The tests read some times as local time, like the PC and the browsers do.
+      - TZ=America/New_York
       - NODE_OPTIONS=--max-old-space-size=6144
       - CI=true
     args:
