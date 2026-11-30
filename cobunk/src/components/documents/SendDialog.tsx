@@ -142,7 +142,7 @@ export function SendDialog({ source, sources: many, onClose }: { source?: DocSou
       setSent(planned.map((x) => x.doc));
     } catch (e) {
       const code = (e as { code?: string })?.code;
-      setError(code === "permission-denied" || code === "storage/unauthorized" ? "That wasn't saved. Your plan may not allow changes right now: see Settings › Billing." : (e as Error)?.message || "That didn't save. Check your connection and try again.");
+      setError(code === "permission-denied" ? "That wasn't saved. Your plan may not allow changes right now: see Settings › Billing." : code === "storage/unauthorized" ? "That file wasn't saved: your account can't add files for this company. Ask the owner to check your spot in Settings › Team." : (e as Error)?.message || "That didn't save. Check your connection and try again.");
     } finally {
       setBusy(false);
     }

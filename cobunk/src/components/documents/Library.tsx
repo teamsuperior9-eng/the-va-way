@@ -75,7 +75,7 @@ export function useAdopt() {
       try {
         await saveFile(mode, path, new Blob([bytes as BlobPart], { type: "application/pdf" }));
       } catch (e) {
-        throw new Error((e as { code?: string })?.code === "storage/unauthorized" ? "That wasn't saved. Your plan may not allow changes right now: see Settings › Billing." : "That didn't save. Try again.");
+        throw new Error((e as { code?: string })?.code === "storage/unauthorized" ? "That file wasn't saved: your account can't add files for this company. Ask the owner to check your spot in Settings › Team." : "That didn't save. Try again.");
       }
       const pdf: SourcePdf = { fileId: id, path, name, size: bytes.length, pages, sha };
       keep((s, now) => addSource(attachFile(s, { id, name, kind: "Template", path, type: "application/pdf", size: bytes.length, access: "team" }, now), {

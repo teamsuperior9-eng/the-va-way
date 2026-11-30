@@ -114,7 +114,7 @@ export function FromTemplate({ tpl, onBack, onClose, onCreate }: { tpl: BuiltIn;
         title: tpl.title, body: pdfBody(tpl.title, name, sha), template: tpl.key, category: tpl.category, roles: tpl.roles, pdf, letterheadOnPdf: true,
       }, now));
     } catch (e) {
-      setError((e as { code?: string })?.code === "storage/unauthorized" ? "That wasn't saved. Your plan may not allow changes right now: see Settings › Billing." : (e as Error).message || "That didn't save. Try again.");
+      setError((e as { code?: string })?.code === "storage/unauthorized" ? "That file wasn't saved: your account can't add files for this company. Ask the owner to check your spot in Settings › Team." : (e as Error).message || "That didn't save. Try again.");
       setBusy(false);
     }
   };
@@ -204,7 +204,7 @@ function ImportTemplate({ onBack, onClose, onCreate }: { onBack?: () => void; on
         onCreate((s, now) => addSource(s, { ...base, body: text.text, starter: true }, now));
       }
     } catch (e) {
-      setError((e as { code?: string })?.code === "storage/unauthorized" ? "That wasn't saved. Your plan may not allow changes right now: see Settings › Billing." : (e as Error).message || "That didn't save. Try again.");
+      setError((e as { code?: string })?.code === "storage/unauthorized" ? "That file wasn't saved: your account can't add files for this company. Ask the owner to check your spot in Settings › Team." : (e as Error).message || "That didn't save. Try again.");
       setBusy(false);
     }
   };
