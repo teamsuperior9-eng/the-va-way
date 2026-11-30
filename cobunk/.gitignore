@@ -14,3 +14,8 @@ next-env.d.ts
 /android/keystore.properties
 *.jks
 *.keystore
+
+# Kept on this computer only, never committed.
+.env.production
+/src/app/(marketing)/brand/
+/screenshots/
