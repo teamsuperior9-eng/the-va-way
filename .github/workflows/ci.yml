@@ -21,6 +21,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npm run build
 
@@ -38,5 +39,6 @@ jobs:
           cache: npm
           cache-dependency-path: cobunk/package-lock.json
       - run: npm ci
+      - run: npx next typegen
       - run: npm run typecheck
       - run: npm run build
