@@ -22,6 +22,12 @@ cd web; npm install; npm run dev
 cd app; npm install; npx expo start
 ```
 
+### Previewing through a tunnel
+
+If you open `web/` or `cobunk/` through a tunnel (any hostname other than localhost), start it with
+`NEXT_ALLOWED_DEV_ORIGINS=<that hostname>`; otherwise Next blocks its dev socket and client
+components (the hero video, the 3D door) never hydrate. Nothing to set for normal localhost work.
+
 ## Firestore
 
 - Shared code: `web/src/lib/firebase.ts` and `app/src/lib/firebase.ts` export `db`.
