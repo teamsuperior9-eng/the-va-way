@@ -39,6 +39,7 @@ jobs:
           cache: npm
           cache-dependency-path: cobunk/package-lock.json
       - run: npm ci
+      - run: npm --prefix functions ci
       - run: npx next typegen
       - run: npm run typecheck
       - run: npm run build
