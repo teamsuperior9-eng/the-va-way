@@ -34,6 +34,6 @@ export function sessionAgency(agencies: Agency[], pinnedId: string | null, queue
  */
 export function nextAgency(queue: Agency[], agencyId: string | null, skip: ReadonlySet<string> = new Set()): Agency | undefined {
   const at = queue.findIndex((a) => a.id === agencyId);
-  if (at < 0) return queue.find((a) => !skip.has(a.id));
-  return queue.slice(at + 1).find((a) => !skip.has(a.id)) ?? queue.slice(0, at).find((a) => !skip.has(a.id));
+  const order = at < 0 ? queue : [...queue.slice(at + 1), ...queue.slice(0, at)];
+  return order.find((a) => !skip.has(a.id));
 }

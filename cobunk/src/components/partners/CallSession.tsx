@@ -16,7 +16,7 @@ import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/ui";
 import { AgencyMark, KIND } from "@/components/partners/kit";
 import { useStore } from "@/lib/store";
-import { callsLoggedToday, doneLine, meetingsToday, talkedToday } from "@/lib/call-stats";
+import { callStats, doneLine } from "@/lib/call-stats";
 import { AGENCY_CALL_LABEL, logAgencyCall } from "@/lib/ops-fill";
 import {
   CATEGORY_LABEL, EMAIL_SCRIPTS, PHONE_SCRIPTS, REFERRAL_SEQUENCES, TEXT_SCRIPTS, fillReferral, scriptById, suggestedForAgency,
@@ -132,10 +132,7 @@ export function CallSession() {
   const ctx = referralContext(state, agency, contact);
   const suggested = agency ? suggestedForAgency(agency) : undefined;
 
-  const now = new Date();
-  const callsToday = callsLoggedToday(state.activities, now);
-  const talked = talkedToday(state.activities, now);
-  const meetings = meetingsToday(state.activities, now);
+  const stats = callStats(state.activities, new Date());
 
   const list = stage === "call" ? PHONE_SCRIPTS : channel === "email" ? EMAIL_SCRIPTS : TEXT_SCRIPTS;
   const fallback = stage === "call" ? suggested?.phone : channel === "email" ? suggested?.email : suggested?.text;
@@ -253,8 +250,7 @@ export function CallSession() {
   const finish = () => {
     // Walk down the queue, skipping what was already logged today: logging re-sorts the agency, so
     // the next call can be one the queue now puts above it. Nothing left unlogged ends the session.
-    const loggedToday = new Set(callsToday.map((a) => a.agencyId).filter((id): id is string => Boolean(id)));
-    const next = nextAgency(queue, agency?.id ?? null, loggedToday);
+    const next = nextAgency(queue, agency?.id ?? null, stats.logged);
     if (next) {
       pick(next.id, "call");
       show("call");
@@ -312,9 +308,9 @@ export function CallSession() {
           <p className="cs-top-sub">Pick an agency. Work the script. Log how it went, and the follow-up opens already written for that outcome.</p>
         </div>
         <dl className="cs-stats" aria-label="Today at a glance">
-          <div><dt>Calls today</dt><dd>{callsToday.length}</dd></div>
-          <div><dt>Talked</dt><dd>{talked}</dd></div>
-          <div><dt>Meetings</dt><dd>{meetings}</dd></div>
+          <div><dt>Calls today</dt><dd>{stats.calls}</dd></div>
+          <div><dt>Talked</dt><dd>{stats.talked}</dd></div>
+          <div><dt>Meetings</dt><dd>{stats.meetings}</dd></div>
           <div><dt>In queue</dt><dd>{queue.length}</dd></div>
         </dl>
       </header>
