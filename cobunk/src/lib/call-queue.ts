@@ -27,8 +27,13 @@ export function sessionAgency(agencies: Agency[], pinnedId: string | null, queue
   return agencies.find((a) => a.id === pinnedId) ?? queue[0];
 }
 
-/** The queue walk: the agency after this one, or nothing when this was the last one. */
-export function nextAgency(queue: Agency[], agencyId: string | null): Agency | undefined {
+/**
+ * The queue walk: the agency after this one, or nothing when every agency has been called.
+ * `skip` holds the agencies already logged today: logging a call re-sorts the agency (a “talked”
+ * one sorts last), so the next one can sit earlier in the queue than where the session started.
+ */
+export function nextAgency(queue: Agency[], agencyId: string | null, skip: ReadonlySet<string> = new Set()): Agency | undefined {
   const at = queue.findIndex((a) => a.id === agencyId);
-  return at >= 0 ? queue[at + 1] : queue[0];
+  if (at < 0) return queue.find((a) => !skip.has(a.id));
+  return queue.slice(at + 1).find((a) => !skip.has(a.id)) ?? queue.slice(0, at).find((a) => !skip.has(a.id));
 }

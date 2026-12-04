@@ -16,7 +16,7 @@ import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/ui";
 import { AgencyMark, KIND } from "@/components/partners/kit";
 import { useStore } from "@/lib/store";
-import { dayString } from "@/lib/ops";
+import { callsLoggedToday, doneLine, meetingsToday, talkedToday } from "@/lib/call-stats";
 import { AGENCY_CALL_LABEL, logAgencyCall } from "@/lib/ops-fill";
 import {
   CATEGORY_LABEL, EMAIL_SCRIPTS, PHONE_SCRIPTS, REFERRAL_SEQUENCES, TEXT_SCRIPTS, fillReferral, scriptById, suggestedForAgency,
@@ -116,6 +116,9 @@ export function CallSession() {
   const [note, setNote] = useState("");
   const [days, setDays] = useState(DEFAULT_DAYS);
   const [finished, setFinished] = useState(false);
+  // Next touches this session actually put on Calendar & tasks: the ones a logged outcome creates,
+  // plus any planned from step 3. The done panel only points at the calendar when this is above zero.
+  const [nextTouches, setNextTouches] = useState(0);
   const stageRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const outcomeRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -129,10 +132,10 @@ export function CallSession() {
   const ctx = referralContext(state, agency, contact);
   const suggested = agency ? suggestedForAgency(agency) : undefined;
 
-  const today = dayString(new Date());
-  const callsToday = state.activities.filter((a) => a.kind === "call" && a.agencyId && dayString(new Date(a.at)) === today);
-  const talked = callsToday.filter((a) => /Talked|Meeting|Partner/.test(a.text)).length;
-  const meetings = callsToday.filter((a) => a.text.includes("Meeting booked")).length;
+  const now = new Date();
+  const callsToday = callsLoggedToday(state.activities, now);
+  const talked = talkedToday(state.activities, now);
+  const meetings = meetingsToday(state.activities, now);
 
   const list = stage === "call" ? PHONE_SCRIPTS : channel === "email" ? EMAIL_SCRIPTS : TEXT_SCRIPTS;
   const fallback = stage === "call" ? suggested?.phone : channel === "email" ? suggested?.email : suggested?.text;
@@ -232,6 +235,8 @@ export function CallSession() {
     if (saved !== chosen.v) {
       act((s, now) => logAgencyCall(s, agency.id, chosen.v, note, now));
       setSaved(chosen.v);
+      // Every outcome but "Not now" also adds a task for the next touch.
+      if (chosen.v !== "not_now") setNextTouches((n) => n + 1);
       toast.show(`Logged: ${AGENCY_CALL_LABEL[chosen.v]}. ${chosen.after}`);
     }
     if (chosen.next) {
@@ -246,8 +251,10 @@ export function CallSession() {
   };
 
   const finish = () => {
-    // Walk down the queue in order; the last agency ends the session.
-    const next = nextAgency(queue, agency?.id ?? null);
+    // Walk down the queue, skipping what was already logged today: logging re-sorts the agency, so
+    // the next call can be one the queue now puts above it. Nothing left unlogged ends the session.
+    const loggedToday = new Set(callsToday.map((a) => a.agencyId).filter((id): id is string => Boolean(id)));
+    const next = nextAgency(queue, agency?.id ?? null, loggedToday);
     if (next) {
       pick(next.id, "call");
       show("call");
@@ -263,6 +270,7 @@ export function CallSession() {
 
   const backToQueue = () => {
     setFinished(false);
+    setNextTouches(0);
     setPicked(null);
     syncUrl();
     show("call");
@@ -272,18 +280,21 @@ export function CallSession() {
     if (!planScript || !agency) return;
     const n = parseInt(days, 10) || planScript.followUpDays || 3;
     scheduleFollowUp(act, planScript, agency, contact?.id, n);
+    setNextTouches((c) => c + 1);
     toast.show(`Follow-up added for ${agency.name} in ${n} day${n === 1 ? "" : "s"}. It’s on Calendar & tasks.`);
   };
 
   const meeting = () => {
     if (!planScript || !agency) return;
     scheduleMeeting(act, planScript, agency, contact?.id);
+    setNextTouches((c) => c + 1);
     toast.show("Meeting added to Calendar & tasks for three days from now.");
   };
 
   const startSequence = (seq: ReferralSequence) => {
     if (!agency) return;
     startReferralSequence(act, seq, agency, contact);
+    setNextTouches((c) => c + seq.steps.length);
     toast.show(`Started “${seq.title}” for ${agency.name}. ${seq.steps.length} follow-ups are on Calendar & tasks.`);
   };
 
@@ -311,7 +322,9 @@ export function CallSession() {
       {finished ? (
         <div className="cs-empty cs-done" ref={doneRef} tabIndex={-1}>
           <h2>That’s the whole queue.</h2>
-          <p>Every agency in this session has been called and logged. The next touches are on Calendar &amp; tasks.</p>
+          <p>
+            Every agency in this session has been called and logged. {doneLine(nextTouches)}
+          </p>
           <div className="cs-empty-act">
             <button className="btn pri" onClick={backToQueue}>Back to the queue</button>
             <Link className="btn" href="/partners">Open the agency list</Link>

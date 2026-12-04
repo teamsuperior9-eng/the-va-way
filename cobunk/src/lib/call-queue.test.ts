@@ -73,8 +73,14 @@ describe("nextAgency", () => {
     expect(nextAgency(queue, "callback")?.id).toBe("new");
   });
 
-  it("ends the session after the last agency", () => {
-    expect(nextAgency(queue, "talked")).toBeUndefined();
+  it("ends the session once every agency has been logged", () => {
+    expect(nextAgency(queue, "talked", new Set(["partner", "callback", "new", "voicemail", "talked"]))).toBeUndefined();
+  });
+
+  it("keeps walking after a call that re-sorts its agency to the end", () => {
+    // Logging “talked” moves the agency last in the queue; the agencies above it still need a call.
+    expect(nextAgency(queue, "talked", new Set(["talked"]))?.id).toBe("partner");
+    expect(nextAgency(queue, "callback", new Set(["partner", "callback"]))?.id).toBe("new");
   });
 
   it("starts at the head when the agency is not in the queue", () => {
