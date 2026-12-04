@@ -57,6 +57,33 @@ describe("website form messages", () => {
     expect(takeInquiries(s, [{ ...q("w6", { kind: "other" }), orgId: "someone-else" }], NOW)).toBe(s);
   });
 
+  it("puts a resident's application, whole, on the person it creates", () => {
+    const s = seed();
+    const application = {
+      version: 1 as const,
+      sections: [
+        { title: "Personal Information", answers: [{ q: "First Name", a: "Marcus" }, { q: "Email Address", a: "marcus@mail.test" }] },
+        {
+          title: "Military & Health",
+          answers: [
+            { q: "Have you ever been diagnosed with any health problems?", a: "Yes" },
+            { q: "If yes, list treatments received", a: "Outpatient counseling at Piedmont Medical, 2024; no medication." },
+          ],
+        },
+      ],
+    };
+    const after = takeInquiries(s, [q("w7", { kind: "room", moveIn: "Within 30 days", application })], NOW);
+    const person = after.people.find((p) => p.id === "p-web-w7")!;
+    expect(person.roles).toEqual(["applicant"]);
+    // The answers, as answers: every section, question and response in order, ready to show and filter.
+    expect(person.application).toEqual({ at: NOW, sections: application.sections });
+    // Not smeared into the free-text note as well.
+    expect(person.notes).toBeUndefined();
+    expect(after.activities.find((a) => a.id === inquiryMark("w7"))!.text).toMatch(/Application: 2 sections, 4 answers/);
+    expect(after.tasks.find((t) => t.id === "t-web-w7")!.title).toBe("Reply to Kim Lee (website form)");
+    expect(after.placements.find((p) => p.id === "pl-web-w7")!.source).toBe("website");
+  });
+
   it("turn the move-in choice into a date to have a bed by", () => {
     expect(moveInBy("Just looking", NOW)).toBe("");
     expect(moveInBy("", NOW)).toBe("");

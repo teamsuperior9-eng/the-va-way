@@ -15,6 +15,13 @@ export type Org = { id: ID; name: string; city: string; ownerName: string };
 
 export type PersonRole = "owner_lead" | "landlord" | "member" | "applicant" | "caseworker" | "team";
 
+/** The answers a resident gave on the website application, in its sections and order. */
+export type PersonApplication = {
+  /** When it arrived: the website message's createdAt. */
+  at: ISO;
+  sections: { title: string; answers: { q: string; a: string }[] }[];
+};
+
 export type Person = {
   id: ID;
   orgId: ID;
@@ -31,6 +38,11 @@ export type Person = {
   /** Caseworkers: their LinkedIn profile, saved with the CoBunk helper (linkedin-helper.ts). */
   linkedin?: string;
   notes?: string;
+  /**
+   * A resident's own application from the website form, kept as the questions and answers they gave, so
+   * the team can read and filter the answers after the website message itself is gone.
+   */
+  application?: PersonApplication;
   rentersInsurance?: boolean; // members: optional, never required
   unsubscribed?: boolean; // asked for no more campaign email
   /** Texted STOP to the company's Twilio number. Only the server sets it; CoBunk won't text them. */

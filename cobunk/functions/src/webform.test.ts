@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  IP_HOUR_LIMIT, LIMITS, MIN_FILL_MS, dayOf, formProblem, formSettingsProblem, hourOf, ipHashInput, isBot, newInquiry,
+  APPLICATION_LIMITS, IP_HOUR_LIMIT, LIMITS, MIN_FILL_MS, dayOf, formProblem, formSettingsProblem, hourOf, ipHashInput, isBot, newInquiry,
+  readApplication,
   formTheme, nextWindowCount, okHex, okHttps, readForm, readInput, textOn, tooQuick, type WebFormInput,
 } from "./webform";
 
@@ -130,5 +131,62 @@ describe("formTheme", () => {
     expect(formTheme(q("accent=%23123456"), "#ffd45e").accent).toBe("#123456");
     expect(textOn("#ffffff")).toBe("#111111");
     expect(textOn("#000000")).toBe("#ffffff");
+  });
+});
+
+describe("readApplication", () => {
+  const app = {
+    version: 1,
+    sections: [
+      { title: " Personal   Information ", answers: [{ q: " First Name ", a: " Marcus " }, { q: "Email Address", a: "" }] },
+      { title: "Empty", answers: [{ q: "Nothing", a: "   " }] },
+      { title: "Housing", answers: [{ q: "Room Type Preference", a: "Private Room" }] },
+    ],
+  };
+
+  it("keeps sections and answers in order, drops empty ones, and trims", () => {
+    expect(readApplication(app)).toEqual({
+      version: 1,
+      sections: [
+        { title: "Personal Information", answers: [{ q: "First Name", a: "Marcus" }] },
+        { title: "Housing", answers: [{ q: "Room Type Preference", a: "Private Room" }] },
+      ],
+    });
+  });
+
+  it("gives nothing back for anything that isn't an application", () => {
+    expect(readApplication(undefined)).toBeUndefined();
+    expect(readApplication("nope")).toBeUndefined();
+    expect(readApplication({ sections: "no" })).toBeUndefined();
+    expect(readApplication({ sections: [1, null, { title: "" }] })).toBeUndefined();
+    expect(readApplication({ sections: [{ title: "About You", answers: [] }] })).toBeUndefined();
+  });
+
+  it("cuts each answer and the whole application to size", () => {
+    const long = readApplication({ sections: [{ title: "About You", answers: [{ q: "Tell us", a: "x".repeat(2000) }] }] });
+    expect(long!.sections[0].answers[0].a).toHaveLength(APPLICATION_LIMITS.answer);
+    const many = readApplication({
+      sections: Array.from({ length: 10 }, (_, i) => ({
+        title: `Section ${i}`,
+        answers: Array.from({ length: 10 }, (_, j) => ({ q: `Q${j}`, a: "y".repeat(400) })),
+      })),
+    });
+    const total = many!.sections.reduce((n, s) => n + s.answers.reduce((m, a) => m + a.a.length, 0), 0);
+    expect(total).toBeLessThanOrEqual(APPLICATION_LIMITS.text);
+    expect(many!.sections.length).toBeLessThanOrEqual(APPLICATION_LIMITS.sections);
+  });
+});
+
+describe("newInquiry keeps a resident's application", () => {
+  const application = { version: 1 as const, sections: [{ title: "About You", answers: [{ q: "Skills", a: "Cooking" }] }] };
+
+  it("saves it on a room message, and only there", () => {
+    expect(newInquiry(f({ application }), { id: "w5", now: "t" }).application).toEqual(application);
+    expect(newInquiry(f({ kind: "landlord", application }), { id: "w6", now: "t" }).application).toBeUndefined();
+    expect(newInquiry(f({}), { id: "w7", now: "t" }).application).toBeUndefined();
+  });
+
+  it("comes through readInput from a post", () => {
+    expect(readInput({ application }).application).toEqual(application);
   });
 });

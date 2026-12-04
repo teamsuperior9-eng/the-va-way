@@ -49,7 +49,22 @@ export type WebFormInput = {
   elapsed: number;
   /** A caseworker's referral, field by field, from the company's own Submit a referral form. */
   referral?: ReferralInfo;
+  /** A resident's own application, section by section, from the company's own Apply form. */
+  application?: ResidentApplication;
 };
+
+/**
+ * A resident's application from the company's own website, in its sections and order, questions and
+ * answers as they were asked. Kept as written so the team reads what the person actually answered;
+ * nothing is scored or screened in the function.
+ */
+export type ResidentApplication = {
+  version: 1;
+  sections: { title: string; answers: { q: string; a: string }[] }[];
+};
+
+/** Big enough for a long application, small enough that the function's 8,000-byte body limit holds. */
+export const APPLICATION_LIMITS = { sections: 8, answers: 40, question: 160, answer: 400, text: 6000 } as const;
 
 /**
  * A caseworker's referral from the company's own website, as the team needs it to place someone.
@@ -92,6 +107,8 @@ export type WebInquiryDoc = {
   createdAt: string;
   /** Caseworkers only: their referral, field by field, when it came from a Submit a referral form. */
   referral?: ReferralInfo;
+  /** Room seekers only: their application, section by section, when it came from an Apply form. */
+  application?: ResidentApplication;
 };
 
 /** publicForms/{orgId}. firestore.rules checks its shape. */
@@ -138,7 +155,40 @@ export function readInput(body: unknown): WebFormInput {
     textOk: b.textOk === true,
     elapsed: typeof b.elapsed === "number" && Number.isFinite(b.elapsed) ? b.elapsed : 0,
     referral: readReferral(b.referral),
+    application: readApplication(b.application),
   };
+}
+
+/**
+ * An application as sent: sections in order, each answer labelled, cleaned and cut to size. Empty
+ * answers and empty sections are dropped, as is anything that isn't a section with answers in it.
+ * Undefined when nothing usable came through, so a message without an application stays as it was.
+ */
+export function readApplication(x: unknown): ResidentApplication | undefined {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return undefined;
+  const L = APPLICATION_LIMITS;
+  const raw = (x as { sections?: unknown }).sections;
+  if (!Array.isArray(raw)) return undefined;
+  let budget = L.text;
+  const sections: ResidentApplication["sections"] = [];
+  for (const s of raw.slice(0, L.sections)) {
+    if (!s || typeof s !== "object") continue;
+    const title = text((s as { title?: unknown }).title, L.question);
+    const list = (s as { answers?: unknown }).answers;
+    if (!title || !Array.isArray(list)) continue;
+    const answers: { q: string; a: string }[] = [];
+    for (const item of list.slice(0, L.answers)) {
+      if (!item || typeof item !== "object") continue;
+      const q = text((item as { q?: unknown }).q, L.question);
+      const full = text((item as { a?: unknown }).a, L.answer);
+      if (!q || !full || budget <= 0) continue;
+      const a = full.slice(0, Math.min(L.answer, budget));
+      budget -= a.length;
+      answers.push({ q, a });
+    }
+    if (answers.length) sections.push({ title, answers });
+  }
+  return sections.length ? { version: 1, sections } : undefined;
 }
 
 /** A referral as sent, cleaned and cut to size; undefined when there's no client's first name. */
@@ -205,6 +255,7 @@ export function newInquiry(f: WebFormInput, o: { id: string; now: string }): Web
     textOk: f.textOk === true && !!phone,
     createdAt: o.now,
     ...(kind === "caseworker" && f.referral ? { referral: f.referral } : {}),
+    ...(kind === "room" && f.application ? { application: f.application } : {}),
   };
 }
 
