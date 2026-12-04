@@ -11,7 +11,7 @@
 // looked up twice or re-explained.
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/ui";
 import { AgencyMark, KIND } from "@/components/partners/kit";
@@ -24,14 +24,13 @@ import {
 } from "@/lib/referral-scripts";
 import { caseworkerFor, messageHref, referralContext } from "@/lib/referral-context";
 import { scheduleFollowUp, scheduleMeeting, startReferralSequence } from "@/lib/referral-actions";
+import { nextAgency, sessionAgency, sessionQueue } from "@/lib/call-queue";
 import type { Agency, AgencyCall } from "@/lib/types";
 
 type Stage = "call" | "followup" | "plan";
 type Channel = "email" | "text";
 type Outcome = Exclude<AgencyCall, "not_called">;
-const noSubscribe = () => () => {};
-
-const QUEUE: AgencyCall[] = ["call_back", "not_called", "voicemail", "talked"];
+const DEFAULT_DAYS = "3";
 const PROVIDER: Record<Agency["providerList"], string> = { approved: "On the approved list", applied: "Applied", not_asked: "Not asked yet" };
 const STEPS: { id: Stage; n: number; title: string; sub: string }[] = [
   { id: "call", n: 1, title: "The call", sub: "Who to reach, what to say" },
@@ -48,6 +47,18 @@ const OUTCOMES: { v: Outcome; t: string; after: string; c: string; next?: { chan
   { v: "voicemail", t: "Left voicemail", after: "Follow up by email, then call again in two days.", c: "#8a5cf0", next: { channel: "email", script: "follow-up" } },
   { v: "not_now", t: "Not now", after: "Park them for a quieter month and move to the next agency.", c: "#8a979b" },
 ];
+
+type Entry = { agency?: string; script?: ReferralScript };
+
+/**
+ * The link we arrived with, read once. The address bar is rewritten as the session moves, so
+ * reading it on every render would feed our own writes back into what the session shows.
+ */
+function readEntry(): Entry {
+  if (typeof window === "undefined") return {};
+  const asked = new URLSearchParams(window.location.search);
+  return { agency: asked.get("agency") ?? undefined, script: scriptById(asked.get("script") ?? "") };
+}
 
 const short = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "Not yet");
 const filled = (script: ReferralScript | undefined, ctx: ReturnType<typeof referralContext>) => ({
@@ -94,32 +105,26 @@ function PanelFoot({ back, next }: { back: { label: string; onClick: () => void 
 export function CallSession() {
   const { state, act } = useStore();
   const toast = useToast();
-  // Read the link once on the client: /partners/calls?agency=…&script=… (the old scripts page forwards here).
-  const search = useSyncExternalStore(noSubscribe, () => window.location.search, () => "");
-  const asked = new URLSearchParams(search);
-  const askedAgency = asked.get("agency");
-  const fromLink = scriptById(asked.get("script") ?? "");
-
-  const [picked, setPicked] = useState<string | null>(null);
-  const [stage, setStage] = useState<Stage>(fromLink ? (fromLink.channel === "phone" ? "call" : "followup") : "call");
-  const [scriptId, setScriptId] = useState(fromLink?.id ?? "");
-  const [channel, setChannel] = useState<Channel>(fromLink?.channel === "text" ? "text" : "email");
+  // The link we arrived with: /partners/calls?agency=…&script=… (the old scripts page forwards here).
+  const [entry] = useState(readEntry);
+  const [picked, setPicked] = useState<string | null>(entry.agency ?? null);
+  const [stage, setStage] = useState<Stage>(entry.script ? (entry.script.channel === "phone" ? "call" : "followup") : "call");
+  const [scriptId, setScriptId] = useState(entry.script?.id ?? "");
+  const [channel, setChannel] = useState<Channel>(entry.script?.channel === "text" ? "text" : "email");
   const [outcome, setOutcome] = useState<Outcome | "">("");
   const [saved, setSaved] = useState<Outcome | "">("");
   const [note, setNote] = useState("");
-  const [days, setDays] = useState("3");
+  const [days, setDays] = useState(DEFAULT_DAYS);
   const [finished, setFinished] = useState(false);
   const stageRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const outcomeRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const doneRef = useRef<HTMLDivElement>(null);
 
-  const inQueue = state.agencies.filter((a) => QUEUE.includes(a.call)).sort((a, b) => QUEUE.indexOf(a.call) - QUEUE.indexOf(b.call));
-  // A link can open an agency that is not in the queue; once a session is picked, the queue is just the queue.
-  const linked = !picked && askedAgency ? state.agencies.find((a) => a.id === askedAgency) : undefined;
-  const queue = linked && !inQueue.some((a) => a.id === linked.id) ? [linked, ...inQueue] : inQueue;
+  // A link or a logged call can leave the session's agency outside the queue; it stays at the top of its own.
+  const queue = sessionQueue(state.agencies, state.agencies.find((a) => a.id === picked));
   // Once a call is logged the agency can leave the queue, but this session stays on it.
-  const agency = state.agencies.find((a) => a.id === (picked ?? askedAgency)) ?? queue[0];
+  const agency = sessionAgency(state.agencies, picked, queue);
   const position = agency ? queue.findIndex((a) => a.id === agency.id) : -1;
   const contact = caseworkerFor(state, agency);
   const ctx = referralContext(state, agency, contact);
@@ -153,13 +158,12 @@ export function CallSession() {
   // the call step with that script; every other one opens the follow-up, as it used to.
   useEffect(() => {
     if (window.location.hash !== "#agency-playbook") return;
-    const linked = scriptById(new URLSearchParams(window.location.search).get("script") ?? "");
     const frame = requestAnimationFrame(() => {
-      if (linked?.channel !== "phone") setStage("followup");
+      if (entry.script?.channel !== "phone") setStage("followup");
       stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [entry]);
 
   const pick = (id: string, at: Stage = stage) => {
     const next = state.agencies.find((a) => a.id === id);
@@ -168,6 +172,7 @@ export function CallSession() {
     setOutcome("");
     setSaved("");
     setNote("");
+    setDays(DEFAULT_DAYS);
     const keep = at === "call" ? s?.phone : channel === "email" ? s?.email : s?.text;
     setScriptId(keep ?? "");
     syncUrl(id, keep);
@@ -243,8 +248,7 @@ export function CallSession() {
 
   const finish = () => {
     // Walk down the queue in order; the last agency ends the session.
-    const at = queue.findIndex((a) => a.id === agency?.id);
-    const next = at >= 0 ? queue[at + 1] : queue[0];
+    const next = nextAgency(queue, agency?.id ?? null);
     if (next) {
       pick(next.id, "call");
       show("call");
