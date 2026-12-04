@@ -24,7 +24,7 @@ import {
 } from "@/lib/referral-scripts";
 import { caseworkerFor, messageHref, referralContext } from "@/lib/referral-context";
 import { scheduleFollowUp, scheduleMeeting, startReferralSequence } from "@/lib/referral-actions";
-import type { AgencyCall } from "@/lib/types";
+import type { Agency, AgencyCall } from "@/lib/types";
 
 type Stage = "call" | "followup" | "plan";
 type Channel = "email" | "text";
@@ -32,7 +32,7 @@ type Outcome = Exclude<AgencyCall, "not_called">;
 const noSubscribe = () => () => {};
 
 const QUEUE: AgencyCall[] = ["call_back", "not_called", "voicemail", "talked"];
-const PROVIDER: Record<"approved" | "applied" | "not_asked", string> = { approved: "On the approved list", applied: "Applied", not_asked: "Not asked yet" };
+const PROVIDER: Record<Agency["providerList"], string> = { approved: "On the approved list", applied: "Applied", not_asked: "Not asked yet" };
 const STEPS: { id: Stage; n: number; title: string; sub: string }[] = [
   { id: "call", n: 1, title: "The call", sub: "Who to reach, what to say" },
   { id: "followup", n: 2, title: "The follow-up", sub: "The words that go out" },
@@ -55,6 +55,42 @@ const filled = (script: ReferralScript | undefined, ctx: ReturnType<typeof refer
   body: script?.body ? fillReferral(script.body, ctx) : "",
 });
 
+/** The heading every step shares: its step label, title, one-line why, and (when it has one) the script picker. */
+function PanelHead({ kicker, title, sub, headingRef, pick }: {
+  kicker: string;
+  title: string;
+  sub: React.ReactNode;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  pick?: { label: string; value: string; options: { id: string; title: string }[]; onChange: (id: string) => void };
+}) {
+  return (
+    <div className="cs-panel-h">
+      <div>
+        <p className="cs-kicker">{kicker}</p>
+        <h3 ref={headingRef} tabIndex={-1}>{title}</h3>
+        <p className="cs-panel-sub">{sub}</p>
+      </div>
+      {pick ? (
+        <label className="cs-pick">{pick.label}
+          <select className="select" value={pick.value} onChange={(e) => pick.onChange(e.target.value)}>
+            {pick.options.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+          </select>
+        </label>
+      ) : null}
+    </div>
+  );
+}
+
+/** The two moves at the bottom of a step: back one step, or on to the next. */
+function PanelFoot({ back, next }: { back: { label: string; onClick: () => void }; next: { label: string; onClick: () => void } }) {
+  return (
+    <footer className="cs-panel-foot">
+      <button className="btn ghost" onClick={back.onClick}><Icon name="arrow" size={13} className="cs-flip" /> {back.label}</button>
+      <button className="btn pri" onClick={next.onClick}>{next.label} <Icon name="arrow" size={14} /></button>
+    </footer>
+  );
+}
+
 export function CallSession() {
   const { state, act } = useStore();
   const toast = useToast();
@@ -72,15 +108,19 @@ export function CallSession() {
   const [saved, setSaved] = useState<Outcome | "">("");
   const [note, setNote] = useState("");
   const [days, setDays] = useState("3");
+  const [finished, setFinished] = useState(false);
   const stageRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const outcomeRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const doneRef = useRef<HTMLDivElement>(null);
 
-  const requested = askedAgency ? state.agencies.find((a) => a.id === askedAgency) : undefined;
   const inQueue = state.agencies.filter((a) => QUEUE.includes(a.call)).sort((a, b) => QUEUE.indexOf(a.call) - QUEUE.indexOf(b.call));
-  // Opening an agency from elsewhere starts a session with it even after it left the queue.
-  const queue = requested && !inQueue.some((a) => a.id === requested.id) ? [requested, ...inQueue] : inQueue;
-  const agency = queue.find((a) => a.id === (picked ?? askedAgency)) ?? queue[0];
+  // A link can open an agency that is not in the queue; once a session is picked, the queue is just the queue.
+  const linked = !picked && askedAgency ? state.agencies.find((a) => a.id === askedAgency) : undefined;
+  const queue = linked && !inQueue.some((a) => a.id === linked.id) ? [linked, ...inQueue] : inQueue;
+  // Once a call is logged the agency can leave the queue, but this session stays on it.
+  const agency = state.agencies.find((a) => a.id === (picked ?? askedAgency)) ?? queue[0];
+  const position = agency ? queue.findIndex((a) => a.id === agency.id) : -1;
   const contact = caseworkerFor(state, agency);
   const ctx = referralContext(state, agency, contact);
   const suggested = agency ? suggestedForAgency(agency) : undefined;
@@ -98,7 +138,7 @@ export function CallSession() {
     ? messageHref({ channel: script.channel, ...merged }, contact.id, merged)
     : "";
   const chosen = OUTCOMES.find((o) => o.v === outcome);
-  const planScript = script && script.channel !== "phone" ? script : scriptById(suggested?.email ?? "") ?? EMAIL_SCRIPTS[0];
+  const planScript = agency ? scriptById(script?.channel === "phone" ? suggestedForAgency(agency).email : script.id) ?? EMAIL_SCRIPTS[0] : undefined;
   const steps = script?.steps ?? [];
 
   const syncUrl = (agencyId?: string, nextScript?: string) => {
@@ -183,6 +223,8 @@ export function CallSession() {
 
   const save = () => {
     if (!agency || !chosen) return;
+    // Pin the session to this agency, even if logging the call takes it off the queue.
+    setPicked(agency.id);
     if (saved !== chosen.v) {
       act((s, now) => logAgencyCall(s, agency.id, chosen.v, note, now));
       setSaved(chosen.v);
@@ -200,13 +242,26 @@ export function CallSession() {
   };
 
   const finish = () => {
-    const next = queue.find((a) => a.id !== agency?.id);
-    if (next) pick(next.id, "call");
-    else {
-      setPicked(null);
-      setSaved("");
-      syncUrl(undefined);
+    // Walk down the queue in order; the last agency ends the session.
+    const at = queue.findIndex((a) => a.id === agency?.id);
+    const next = at >= 0 ? queue[at + 1] : queue[0];
+    if (next) {
+      pick(next.id, "call");
+      show("call");
+      return;
     }
+    // Nothing left to call: end the session instead of falling back to the same agency.
+    setPicked(null);
+    setSaved("");
+    setFinished(true);
+    syncUrl(undefined);
+    requestAnimationFrame(() => doneRef.current?.focus());
+  };
+
+  const backToQueue = () => {
+    setFinished(false);
+    setPicked(null);
+    syncUrl(undefined);
     show("call");
   };
 
@@ -250,7 +305,16 @@ export function CallSession() {
         </dl>
       </header>
 
-      {!agency ? (
+      {finished ? (
+        <div className="cs-empty cs-done" ref={doneRef} tabIndex={-1}>
+          <h2>That’s the whole queue.</h2>
+          <p>Every agency in this session has been called and logged. The next touches are on Calendar &amp; tasks.</p>
+          <div className="cs-empty-act">
+            <button className="btn pri" onClick={backToQueue}>Back to the queue</button>
+            <Link className="btn" href="/partners">Open the agency list</Link>
+          </div>
+        </div>
+      ) : !agency ? (
         <div className="cs-empty">
           <b>The queue is empty</b>
           <p>Every agency is a partner, booked, or marked not now. Add agencies to start again.</p>
@@ -287,7 +351,7 @@ export function CallSession() {
                 {agency.phone
                   ? <a className="btn pri cs-call" href={`tel:${agency.phone.replace(/[^\d+]/g, "")}`}><Icon name="phone" size={15} /> Call {agency.phone}</a>
                   : <span className="chip y">No phone saved</span>}
-                <span className="cs-of">Agency {queue.findIndex((a) => a.id === agency.id) + 1} of {queue.length}</span>
+                {position >= 0 ? <span className="cs-of">Agency {position + 1} of {queue.length}</span> : null}
               </div>
             </header>
 
@@ -307,18 +371,9 @@ export function CallSession() {
 
             {stage === "call" && script ? (
               <div className="cs-panel">
-                <div className="cs-panel-h">
-                  <div>
-                    <p className="cs-kicker">Step 1 · The phone call</p>
-                    <h3 ref={headingRef} tabIndex={-1}>{script.title}</h3>
-                    <p className="cs-panel-sub">{script.when} <b>Goal:</b> {script.goal}</p>
-                  </div>
-                  <label className="cs-pick">Phone script
-                    <select className="select" value={script.id} onChange={(e) => chooseScript(e.target.value)}>
-                      {PHONE_SCRIPTS.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-                    </select>
-                  </label>
-                </div>
+                <PanelHead kicker="Step 1 · The phone call" title={script.title} headingRef={headingRef}
+                  sub={<>{script.when} <b>Goal:</b> {script.goal}</>}
+                  pick={{ label: "Phone script", value: script.id, options: PHONE_SCRIPTS, onChange: chooseScript }} />
 
                 <ol className="cs-steps">
                   {steps.map((step, i) => (
@@ -373,18 +428,9 @@ export function CallSession() {
 
             {stage === "followup" && script ? (
               <div className="cs-panel">
-                <div className="cs-panel-h">
-                  <div>
-                    <p className="cs-kicker">Step 2 · {channel === "email" ? "Email" : "Text"} · {CATEGORY_LABEL[script.category]}</p>
-                    <h3 ref={headingRef} tabIndex={-1}>{script.title}</h3>
-                    <p className="cs-panel-sub">{saved ? `Because you logged “${AGENCY_CALL_LABEL[saved]}”: ` : ""}{script.when}</p>
-                  </div>
-                  <label className="cs-pick">{channel === "email" ? "Email template" : "Text template"}
-                    <select className="select" value={script.id} onChange={(e) => chooseScript(e.target.value)}>
-                      {(channel === "email" ? EMAIL_SCRIPTS : TEXT_SCRIPTS).map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-                    </select>
-                  </label>
-                </div>
+                <PanelHead kicker={`Step 2 · ${channel === "email" ? "Email" : "Text"} · ${CATEGORY_LABEL[script.category]}`} title={script.title} headingRef={headingRef}
+                  sub={saved ? `Because you logged “${AGENCY_CALL_LABEL[saved]}”: ${script.when}` : script.when}
+                  pick={{ label: channel === "email" ? "Email template" : "Text template", value: script.id, options: channel === "email" ? EMAIL_SCRIPTS : TEXT_SCRIPTS, onChange: chooseScript }} />
 
                 <div className="cs-channels">
                   <div role="group" aria-label="How to send it">
@@ -407,22 +453,14 @@ export function CallSession() {
                   <span className="cs-actions-note">A person sends every message. The AI can adapt it in the Message center.</span>
                 </div>
 
-                <footer className="cs-panel-foot">
-                  <button className="btn ghost" onClick={() => go("call")}><Icon name="arrow" size={13} className="cs-flip" /> Back to the call</button>
-                  <button className="btn pri" onClick={() => show("plan")}>Plan the next touch <Icon name="arrow" size={14} /></button>
-                </footer>
+                <PanelFoot back={{ label: "Back to the call", onClick: () => go("call") }} next={{ label: "Plan the next touch", onClick: () => show("plan") }} />
               </div>
             ) : null}
 
             {stage === "plan" ? (
               <div className="cs-panel">
-                <div className="cs-panel-h">
-                  <div>
-                    <p className="cs-kicker">Step 3 · The next touch</p>
-                    <h3 ref={headingRef} tabIndex={-1}>Don’t lose the thread.</h3>
-                    <p className="cs-panel-sub">One follow-up, a meeting, or a cadence that does the remembering. Everything lands on Calendar &amp; tasks, and a person still makes every call.</p>
-                  </div>
-                </div>
+                <PanelHead kicker="Step 3 · The next touch" title="Don’t lose the thread." headingRef={headingRef}
+                  sub={<>One follow-up, a meeting, or a cadence that does the remembering. Everything lands on Calendar &amp; tasks, and a person still makes every call.</>} />
 
                 <div className="cs-plan">
                   <section className="cs-plan-card">
@@ -461,10 +499,7 @@ export function CallSession() {
                   </section>
                 </div>
 
-                <footer className="cs-panel-foot">
-                  <button className="btn ghost" onClick={() => show("followup")}><Icon name="arrow" size={13} className="cs-flip" /> Back to the follow-up</button>
-                  <button className="btn pri" onClick={finish}>Done · next agency <Icon name="arrow" size={14} /></button>
-                </footer>
+                <PanelFoot back={{ label: "Back to the follow-up", onClick: () => show("followup") }} next={{ label: "Done · next agency", onClick: finish }} />
               </div>
             ) : null}
           </section>
