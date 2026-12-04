@@ -5,23 +5,24 @@
 import type { AppState, Message, Person } from "./types";
 import type { RunSubject, ToSend, TemplateMode, Workflow, WorkflowRun } from "./workflow-types";
 import type { Snippet } from "./starter-library";
-import { ALL_SNIPPETS, snippetOf } from "./message-library";
+import { snippetFor, templateCatalog } from "./template-library";
 import { bracketsIn } from "./launch-pack";
 import { MANUAL_GUARD_DAYS, extraFields, factsFor, fill, flatSteps, isTextStep, templateMode, unfilled } from "./workflows";
 import { groupOf, houseFor } from "./run-data";
 
 export type Channel2 = "email" | "text";
 
-/** Templates you can send: emails and texts (call scripts are read, not sent). */
-export function templateChoices(channel?: Channel2): Snippet[] {
-  return ALL_SNIPPETS.filter((x) => x.channel !== "script" && (!channel || x.channel === channel));
+/** Templates you can send: emails and texts (call scripts are read, not sent). Pass the company's
+ *  state to include its edits, hidden templates and own templates. */
+export function templateChoices(s?: AppState, channel?: Channel2): Snippet[] {
+  return templateCatalog(s).filter((x) => x.channel !== "script" && (!channel || x.channel === channel));
 }
 
 /** Which group of templates fits this person first. */
 export function groupsFor(p: Person): Snippet["group"][] {
   const g = groupOf(p);
-  if (g === "landlords") return ["owners", "pack"];
-  if (g === "caseworkers") return ["partners", "pack"];
+  if (g === "landlords") return ["owners"];
+  if (g === "caseworkers") return ["partners"];
   if (g === "members") return ["members"];
   if (g === "applicants") return ["leads", "members"];
   return [];
@@ -53,7 +54,7 @@ function subjectFor(s: AppState, p: Person): RunSubject {
 
 /** A template filled in from this person's record. `missing`: what's still to fill in by hand. */
 export function fillTemplate(s: AppState, p: Person, key: string, now: string): { subject?: string; body: string; missing: string[] } {
-  const x = snippetOf(key);
+  const x = snippetFor(s, key);
   if (!x) return { body: "", missing: [] };
   const sub = subjectFor(s, p);
   const f = factsFor(s, sub);

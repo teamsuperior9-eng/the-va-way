@@ -9,5 +9,4 @@ export const GROUP_LABEL: Record<SnippetGroup, string> = {
   launch: "A house opening",
   owners: "House owners",
   listing: "Listings",
-  pack: "Launch Pack",
 };

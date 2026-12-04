@@ -12,7 +12,7 @@ import { useStore } from "@/lib/store";
 import { dayString } from "@/lib/ops";
 import { planOf, setTour, tourProblem, tourRecipients } from "@/lib/house-plan";
 import { factsFor, fill } from "@/lib/workflows";
-import { snippetOf } from "@/lib/message-library";
+import { snippetFor } from "@/lib/template-library";
 import { LP_FILES } from "@/lib/launch-pack-data";
 import { fmtDate, useToast } from "@/components/ui";
 
@@ -47,7 +47,7 @@ export function TourVideo({ h, compact = false }: { h: House; compact?: boolean 
   const who = tourRecipients(state, h.id).slice(0, compact ? 4 : 8);
 
   const copy = (key: string) => {
-    const x = snippetOf(key);
+    const x = snippetFor(state, key);
     if (!x) return;
     navigator.clipboard?.writeText(fill(x.body, state, factsFor(state, { houseId: h.id })));
     toast.show("Copied the message with this house's tour link.");
@@ -84,7 +84,7 @@ export function TourVideo({ h, compact = false }: { h: House; compact?: boolean 
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2 text-[13px]">
             <span className="muted">Copy a message with the link:</span>
-            {TEMPLATES.map((k) => snippetOf(k) ? <button key={k} className="btn sm" onClick={() => copy(k)}>{snippetOf(k)!.title}</button> : null)}
+            {TEMPLATES.map((k) => snippetFor(state, k) ? <button key={k} className="btn sm" onClick={() => copy(k)}>{snippetFor(state, k)!.title}</button> : null)}
             <Link className="font-semibold text-[var(--acc-ink)]" href="/inbox/templates">Templates</Link>
           </div>
           {who.length ? (

@@ -16,8 +16,7 @@ const CANCEL_NOTICE = LP_FILES.find((f) => f.id === "12")!.pieces![0];
 
 /** script: words for a call, a voicemail, a tour or a DM. Nothing sends it. */
 export type SnippetChannel = "email" | "text" | "script";
-/** pack: the Launch Pack (launch-pack.ts). */
-export type SnippetGroup = "members" | "leads" | "partners" | "owners" | "launch" | "listing" | "pack";
+export type SnippetGroup = "members" | "leads" | "partners" | "owners" | "launch" | "listing";
 
 export type Snippet = {
   key: string;

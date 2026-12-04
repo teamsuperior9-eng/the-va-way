@@ -23,7 +23,7 @@ import { holdToSend, sendProblem, sendToSendSample, skipToSend } from "@/lib/ops
 import { sampleReply } from "@/lib/ai-replies";
 import { AUTO_MODE_LABEL, TEMPLATE_MODE_LABEL, inProcess } from "@/lib/workflows";
 import { afterHandSend, blocksSend, fillTemplate, groupsFor, inLane, missingIn, peopleRows, templateChoices, templateConflicts, templateMode, timeline, type Lane, type PersonRow } from "@/lib/message-center";
-import { snippetOf } from "@/lib/message-library";
+import { snippetFor } from "@/lib/template-library";
 import { GROUP_LABEL as TPL_GROUP } from "@/components/automations/content-groups";
 import { PersonJourney } from "@/components/automations/PersonJourney";
 import { ZillowAlerts } from "./ZillowAlerts";
@@ -190,7 +190,7 @@ function Conversation({ p, onDone, jump }: { p: Person; onDone: (m: string) => v
               </div>
               <span className="mc-meta">
                 {ai ? <span className="mc-pill v">AI answered</span> : null}
-                {m.template ? <span className="mc-pill">{snippetOf(m.template)?.title ?? "Template"}</span> : null}
+                {m.template ? <span className="mc-pill">{snippetFor(state, m.template)?.title ?? "Template"}</span> : null}
                 {CHANNEL_LABEL[m.channel]} · {when(m.at)}{out ? (m.via === "sent" ? " · from CoBunk" : m.via === "copied" ? " · you sent it" : " · logged") : m.via === "logged" ? " · you logged it" : ""}{m.simulated ? " · Sample" : ""}{m.mailId ? <MailChip id={m.mailId} /> : null}
               </span>
             </li>
@@ -244,7 +244,7 @@ function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone:
   // A link can open this person with a template filled in: /inbox?p={id}&t={template key}.
   const params = useSearchParams();
   const askedFor = params.get("p") === p.id ? params.get("t") ?? undefined : undefined;
-  const [start] = useState(() => (askedFor && snippetOf(askedFor) ? { key: askedFor, ...fillTemplate(state, p, askedFor, new Date().toISOString()) } : null));
+  const [start] = useState(() => (askedFor && snippetFor(state, askedFor) ? { key: askedFor, ...fillTemplate(state, p, askedFor, new Date().toISOString()) } : null));
   const mail = useMail();
   const from = useFrom();
   const api = useOutreach();
@@ -276,7 +276,7 @@ function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone:
 
   const pick = (key: string) => {
     const f = fillTemplate(state, p, key, new Date().toISOString());
-    const x = snippetOf(key);
+    const x = snippetFor(state, key);
     if (x && (x.channel === "email" || x.channel === "text") && x.channel !== mode) setMode(x.channel === "text" && !p.textOk ? "email" : x.channel);
     setTpl(key); setBody(f.body); if (f.subject !== undefined) setSubject(f.subject);
     setPicking(false); setAgain(false); setAiNote(null);
@@ -361,7 +361,7 @@ function Composer({ p, houseId, onDone }: { p: Person; houseId?: string; onDone:
           ) : null}
           {tpl ? (
             <div className="mc-from">
-              <span>From the template <b>{snippetOf(tpl)?.title}</b></span>
+              <span>From the template <b>{snippetFor(state, tpl)?.title}</b></span>
               {templateMode(state, tpl) !== "auto" ? <span className="mc-pill a">{TEMPLATE_MODE_LABEL[templateMode(state, tpl)].label}</span> : null}
               <button className="btn sm ghost ml-auto" onClick={() => setTpl(undefined)}>Not from a template</button>
             </div>
@@ -428,7 +428,7 @@ function TemplatePicker({ p, channel, onPick }: { p: Person; channel: "email" | 
   const [ch, setCh] = useState<"email" | "text">(channel);
   const fits = groupsFor(p);
   const n = q.trim().toLowerCase();
-  const list = templateChoices(ch).filter((x) => !n || `${x.title} ${x.when} ${x.body}`.toLowerCase().includes(n));
+  const list = templateChoices(state, ch).filter((x) => !n || `${x.title} ${x.when} ${x.body}`.toLowerCase().includes(n));
   const groups = [...new Set([...fits, ...list.map((x) => x.group)])].filter((g) => list.some((x) => x.group === g));
   const nowIso = new Date().toISOString();
   return (

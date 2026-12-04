@@ -19,7 +19,7 @@ import { activity, addDays, dayString, task, uid, updatePerson } from "./ops";
 import { startTurnover } from "./ops-launch";
 import { automationSettings, inProcess, templateMode } from "./workflows";
 import { fillFor, missingIn } from "./message-center";
-import { snippetOf } from "./message-library";
+import { snippetFor } from "./template-library";
 
 export const NOTICE_TEMPLATES = { member: "lp-12-1", caseworker: "ending-membership-caseworker" } as const;
 export type NoticeTo = keyof typeof NOTICE_TEMPLATES;
@@ -105,7 +105,7 @@ export function withoutOptionalLine(body: string): string {
 /** The notice, filled in for one recipient, ready to send or to leave as a draft. */
 export function noticeMessage(s: AppState, member: Person, n: EndNotice, to: NoticeTo, now: string): { key: string; subject: string; body: string; missing: string[] } {
   const key = NOTICE_TEMPLATES[to];
-  const x = snippetOf(key);
+  const x = snippetFor(s, key);
   const subject = noticeText(s, member, n, x?.subject ?? x?.title ?? "", now);
   const body = noticeText(s, member, n, withoutOptionalLine(x?.body ?? ""), now);
   return { key, subject, body, missing: missingIn(`${subject}\n${body}`) };

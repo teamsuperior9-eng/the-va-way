@@ -6,6 +6,7 @@ import type { CompanyProfile } from "./company-profile";
 import type { FbPosting } from "./fb-posting";
 import type { AutomationSettings, ToSend, Workflow, WorkflowRun } from "./workflow-types";
 import type { DocEsign, DocSettings, DocSource } from "./esign-types";
+import type { TemplateLibrary } from "./template-library";
 
 export type ID = string;
 export type ISO = string; // ISO date-time
@@ -370,6 +371,8 @@ export type Settings = {
   notice?: NoticeSettings;
   /** Automations & AI: pause everything, and how the AI writes drafts. */
   automations?: AutomationSettings;
+  /** Message center: the company's edits, hidden built-ins and own email/text templates. */
+  templates?: TemplateLibrary;
   /** Documents › Settings: link expiry, reminders and how people sign (defaults in esign-types.ts). */
   docs?: DocSettings;
   /** Settings › Business setup: logo, names, address and contact details every document and message pulls from (company-profile.ts). */

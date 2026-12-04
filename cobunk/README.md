@@ -36,7 +36,7 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
 
 ## Stage 3: Run your homes
 
-- **Inbox**: one conversation per person, filtered by landlords, caseworkers, members and applicants. Ready-made replies for each role (templates, not AI). "Copy & log as sent" puts the message on their record; you can also log calls and messages you got. Text is turned off for anyone who hasn't agreed to texts. An owner who replies can be moved to Interested in Leads.
+- **Inbox**: one conversation per person, filtered by landlords, caseworkers, members and applicants. Ready-made replies for each role (templates, not AI); a company can edit one, remove and restore it, or write its own, and every use picks up its words. "Copy & log as sent" puts the message on their record; you can also log calls and messages you got. Text is turned off for anyone who hasn't agreed to texts. An owner who replies can be moved to Interested in Leads.
 - **Money**
   - Rent & bills: every payment due this month (weekly, every two weeks or monthly), what came in, who is late after the grace days, bills you pay, profit by house and deposits held apart from income. Record payments (including part payments), copy rent reminders and export the month for QuickBooks as CSV.
   - Rent plans: a default plan per house, late and returned-payment fees, and each member's plan.

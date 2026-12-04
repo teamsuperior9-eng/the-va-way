@@ -42,6 +42,7 @@ import { METHOD_LABEL, billsFor, landlordDays, lateRows, remindDays, rentRows } 
 import { quietFor } from "./ops-contact";
 import { FAIR_HOUSING } from "../../functions/src/ai";
 import { snippetOf } from "./message-library";
+import { snippetFor } from "./template-library";
 import { fillBrackets } from "./launch-pack";
 import { LINK_FIELD, docChoice, isSignedDoc } from "./auto-docs";
 import { choreWeekEvents, cleaningFields, monthlyCleanEvents } from "./cleaning";
@@ -489,7 +490,7 @@ export const TEMPLATE_MODE_LABEL: Record<TemplateMode, { label: string; hint: st
 export function templateBlock(s: AppState, key: string | undefined): { skip: boolean; why: string } | null {
   const mode = templateMode(s, key);
   if (mode === "auto") return null;
-  const title = snippetOf(key)?.title ?? "This message";
+  const title = snippetFor(s, key)?.title ?? "This message";
   return mode === "manual" ? { skip: true, why: `"${title}" is set to by hand only` } : { skip: false, why: `"${title}" is set to always be a draft, so a person sends it.` };
 }
 

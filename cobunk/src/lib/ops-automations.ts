@@ -7,6 +7,7 @@ import { activity, uid } from "./ops";
 import { logMessage } from "./ops-run";
 import { sampleEmail, sampleText } from "./ops-contact";
 import { BUILT_INS, TEMPLATES, automationSettings, builtInId, checkWorkflow, draftFlags, fromTemplate, unfilled } from "./workflows";
+import { snippetFor } from "./template-library";
 
 /** A new draft workflow, blank or from a template. */
 export function addWorkflow(s: AppState, templateKey: string | null, now: string): { state: AppState; id: string } {
@@ -58,8 +59,17 @@ export function removeWorkflow(s: AppState, id: string): AppState {
   return { ...s, workflows: s.workflows.filter((w) => w.id !== id), workflowRuns: s.workflowRuns.filter((r) => r.workflowId !== id) };
 }
 
+/** A built-in's steps carry this company's words for each template, not CoBunk's original. */
+function withCompanyWords(steps: WorkflowStep[], s: AppState): WorkflowStep[] {
+  return steps.map((x) => {
+    const sn = x.config.snippet ? snippetFor(s, x.config.snippet) : undefined;
+    const config = sn ? { ...x.config, body: sn.body, ...(sn.subject ? { subject: sn.subject } : {}) } : x.config;
+    return { ...x, config, ...(x.yes ? { yes: withCompanyWords(x.yes, s) } : {}), ...(x.no ? { no: withCompanyWords(x.no, s) } : {}) };
+  });
+}
+
 /** Turns one of CoBunk's built-in workflows on: made and published the first time, live again after.
- * Only what happens from now on starts it. */
+ * Only what happens from now on starts it, with the company's own wording for each template. */
 export function setBuiltIn(s: AppState, key: string, on: boolean, by: string | undefined, now: string): { state: AppState; problems: string[] } {
   const t = BUILT_INS.find((b) => b.key === key);
   if (!t) return { state: s, problems: ["That built-in workflow isn't there."] };
@@ -67,7 +77,8 @@ export function setBuiltIn(s: AppState, key: string, on: boolean, by: string | u
   const w = s.workflows.find((x) => x.id === id);
   if (!on) return { state: w ? setWorkflowStatus(s, id, "paused", now) : s, problems: [] };
   if (!w || !w.published || w.edited) {
-    const base: AppState = w ? s : { ...s, workflows: [{ ...fromTemplate(t, id, s.org.id, now), builtIn: key }, ...s.workflows] };
+    const made = w ? undefined : fromTemplate(t, id, s.org.id, now);
+    const base: AppState = w || !made ? s : { ...s, workflows: [{ ...made, steps: withCompanyWords(made.steps, s), builtIn: key }, ...s.workflows] };
     const out = publishWorkflow(base, id, by, now);
     if (out.problems.length) return { state: s, problems: out.problems };
     return { state: { ...out.state, workflows: out.state.workflows.map((x) => (x.id === id ? { ...x, liveSince: now } : x)) }, problems: [] };

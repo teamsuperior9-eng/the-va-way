@@ -11,8 +11,8 @@ import type { Snippet } from "./starter-library";
 const MEMBER_FILES = ["01", "02"];
 
 /** Templates written to members, the ones that fit a message to the whole house. */
-export function houseTemplates(channel: Channel2): Snippet[] {
-  return templateChoices(channel).filter((x) => x.group === "members" || MEMBER_FILES.includes(lpFileOf(x.key)?.id ?? ""));
+export function houseTemplates(s: AppState | undefined, channel: Channel2): Snippet[] {
+  return templateChoices(s, channel).filter((x) => x.group === "members" || MEMBER_FILES.includes(lpFileOf(x.key)?.id ?? ""));
 }
 
 export type HouseRecipient = {
