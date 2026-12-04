@@ -355,8 +355,6 @@ export type Settings = {
   supportServices: boolean;
   /** Campaign sending rules. The mailing address goes in every email footer. */
   outreach: OutreachSettings;
-  /** The saved Grow plan. */
-  grow: GrowInputs;
   /** What the Facebook finder looks for. */
   finder: FinderSearch[];
   /** Find leads › Course search links: the areas and filters for one-click Zillow, Facebook and Craigslist searches. */
@@ -701,7 +699,6 @@ export type Enrollment = {
   createdAt: ISO;
 };
 export type OutreachSettings = { mailingAddress: string; dailyLimit: number; sendFrom: string; windowFrom: string; windowTo: string; weekdaysOnly: boolean };
-export type GrowInputs = { goal: number; perBed?: number; bedsPerHouse: number; perQuarter: number; cashPerHouse: number; savedOn?: string };
 
 
 export type FinderSearch = { id: ID; words: string; where: "marketplace" | "groups"; area: string; on: boolean };

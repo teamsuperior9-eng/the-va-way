@@ -1,8 +1,8 @@
-// Stage 4 changes: campaigns, the Facebook finder and the Grow plan.
+// Stage 4 changes: campaigns and the Facebook finder.
 // Pure functions like the rest of ops: take the state, return a new one. Nothing is sent from here:
 // a "send" records what you sent yourself after CoBunk copied it.
 
-import type { AppState, Audience, Campaign, CampaignStep, Enrollment, FbPost, FinderSearch, GrowInputs, OutreachSettings } from "./types";
+import type { AppState, Audience, Campaign, CampaignStep, Enrollment, FbPost, FinderSearch, OutreachSettings } from "./types";
 import { activity, addDays, addLead, dayString, task, uid } from "./ops";
 import { logMessage } from "./ops-run";
 import { audienceOf, blockedFor, dueSends, emailFooter, postDraft, readPost } from "./grow";
@@ -222,10 +222,4 @@ export function updateSearch(s: AppState, id: string, patch: Partial<FinderSearc
 
 export function removeSearch(s: AppState, id: string): AppState {
   return { ...s, settings: { ...s.settings, finder: s.settings.finder.filter((f) => f.id !== id) } };
-}
-
-// ---------- grow plan ----------
-
-export function saveGrow(s: AppState, g: GrowInputs, now: string): AppState {
-  return { ...s, settings: { ...s.settings, grow: { ...g, savedOn: today(now) } } };
 }

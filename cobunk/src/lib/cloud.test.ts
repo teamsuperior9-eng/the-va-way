@@ -111,7 +111,11 @@ describe("new companies", () => {
     const s = assemble(org, { version: 4, settings: { deposit: 500, money: { graceDays: 5 } } }, {});
     expect(s.settings.deposit).toBe(500);
     expect(s.settings.money).toEqual({ graceDays: 5, lateFee: 0, returnedFee: 35 });
-    expect(s.settings.grow.goal).toBe(40000);
+  });
+
+  it("drops a Grow plan saved before the module was removed", () => {
+    const s = assemble(org, { version: 4, settings: { deposit: 500, grow: { goal: 40000 } } }, {});
+    expect("grow" in s.settings).toBe(false);
   });
 });
 

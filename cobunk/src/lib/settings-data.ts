@@ -55,7 +55,6 @@ export function defaultSettings(): Settings {
     money: { graceDays: 2, lateFee: 0, returnedFee: 35 },
     supportServices: false,
     outreach: { mailingAddress: "", dailyLimit: 40, sendFrom: "", windowFrom: "08:00", windowTo: "18:00", weekdaysOnly: true },
-    grow: { goal: 40000, bedsPerHouse: 8, perQuarter: 2, cashPerHouse: 12000 },
     memberApp: { payHow: DEFAULT_PAY_HOW },
     finder: [
       { id: "fs1", words: "house for rent by owner", where: "marketplace", area: "Westgate", on: true },

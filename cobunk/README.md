@@ -59,7 +59,6 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
     - Unsubscribed people are skipped, and there is a daily limit and a sending window.
     - Address checks: before a send, every address is checked for valid syntax and a mail server (MX). Bounced, complained-about and Resend-suppressed addresses are blocked; catch-all or unknown ones are held for a person. A separate verifier worker can do deep SMTP checks for high-value addresses.
   - Announcements: one message to a whole group, copied for BCC and logged on each person.
-- **Grow plan**: set a monthly profit goal and see the filled beds, new houses, quarters, launch cash and team milestones it takes. It starts from this month's real profit per bed, and you can save the plan.
 - **Facebook finder** (now part of Leads)
   - Posts are sorted into owner, agent and not-a-house. CoBunk reads the bedrooms, rent, phone and email and runs a quick deal check.
   - New posts show in Leads as New finds. You get a first message to edit and copy, and you can make the post a lead.
@@ -327,7 +326,7 @@ For houses PadSplit fills: **Money → Import PadSplit**. There's no live link w
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads, email, leads, rent paid online, CoBunk's plans, the partner portal, e-signing and PadSplit import
+npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, saving to Firestore, the member app, uploads, email, leads, rent paid online, CoBunk's plans, the partner portal, e-signing and PadSplit import
 npm run test:rules # firestore.rules and storage.rules against the emulators (needs Java)
 npm run test:functions  # the email, Stripe and billing functions on the emulators
 npm run emulators  # local sign-in, Firestore, file storage, email and Stripe (test mode) for accounts mode
@@ -351,8 +350,8 @@ npm run build
 | `src/lib/ops-run.ts` | Stage 3 changes: rent accounts and payments, bills, deposits, loans, repairs, turnovers, safety, documents, files and messages. Also the hooks the earlier flows call (move-in, signed lease, seller note). |
 | `src/lib/money.ts` | Rent due dates and status (paid, part, late, due), the month summary, profit by house, loan schedules and balloons, CSV exports. Pure functions with tests. |
 | `src/lib/run-data.ts` | Safety status, renewals, turnover checklist, document templates and the inbox threads and ready-made replies. |
-| `src/lib/grow.ts` | Campaign audiences, who can be sent what, templates with the email footer, steps due today, the grow plan, reading Facebook posts and the homeowner and ADU math. Pure functions with tests. |
-| `src/lib/ops-grow.ts` | Stage 4 changes: campaigns, adding people, sending or skipping steps, stopping on reply, unsubscribes, announcements, outreach safeguards, Facebook posts and searches, the grow plan. |
+| `src/lib/grow.ts` | Campaign audiences, who can be sent what, templates with the email footer, steps due today, reading Facebook posts and the homeowner and ADU math. Pure functions with tests. |
+| `src/lib/ops-grow.ts` | Stage 4 changes: campaigns, adding people, sending or skipping steps, stopping on reply, unsubscribes, announcements, outreach safeguards, Facebook posts and searches. |
 | `src/lib/listing.ts` | The photo shot list and the ad wording check. |
 | `src/lib/calendar.ts` | Builds the calendar from tasks, events, launches, move-ins, each member's rent dates and bills. |
 | `src/lib/settings-data.ts` | Default house rules, screening rules, alerts, money rules, setup and business checklists, integrations. |

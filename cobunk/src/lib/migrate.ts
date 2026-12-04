@@ -1,6 +1,6 @@
 // Reads data saved in the browser by any stage and brings it up to the current shape.
 
-import type { AppState } from "./types";
+import type { AppState, Settings } from "./types";
 import { seed } from "./seed";
 
 type Saved = { version: number } & Omit<Partial<AppState>, "version">;
@@ -14,7 +14,7 @@ const STAGE3 = ["accounts", "payments", "bills", "deposits", "repairs", "vendors
 export function fromSaved(raw: unknown): AppState | null {
   const s = raw as Saved | null;
   if (!s || typeof s !== "object") return null;
-  if (s.version === 4) return withDocSources(withAutomations(withMemberApp(s as AppState)));
+  if (s.version === 4) return withoutGrow(withDocSources(withAutomations(withMemberApp(s as AppState))));
   if (s.version === 1 || s.version === 2 || s.version === 3) return upgrade(s);
   return null;
 }
@@ -22,13 +22,15 @@ export function fromSaved(raw: unknown): AppState | null {
 /**
  * Data saved by an earlier stage keeps everything it had and gets the sample records for
  * what's new: stage 2 (launches, placements, partners, calendar, settings), stage 3
- * (money, upkeep, documents, inbox) and stage 4 (campaigns, the Facebook finder, the Grow plan).
+ * (money, upkeep, documents, inbox) and stage 4 (campaigns and the Facebook finder).
  */
 function upgrade(old: Saved): AppState {
   const fresh = seed();
   const s = { ...fresh, ...old, version: 4 } as AppState;
   if (old.version === 1) Object.assign(s, { launches: fresh.launches, placements: fresh.placements, agencies: fresh.agencies, events: fresh.events, settings: fresh.settings });
-  s.settings = { ...fresh.settings, ...s.settings, memberApp: s.settings.memberApp ?? fresh.settings.memberApp, money: s.settings.money ?? fresh.settings.money, supportServices: s.settings.supportServices ?? false, outreach: s.settings.outreach ?? fresh.settings.outreach, grow: s.settings.grow ?? fresh.settings.grow, finder: s.settings.finder ?? fresh.settings.finder };
+  const { grow: _oldGrow, ...oldSettings } = s.settings as Settings & { grow?: unknown };
+  void _oldGrow;
+  s.settings = { ...fresh.settings, ...oldSettings, memberApp: s.settings.memberApp ?? fresh.settings.memberApp, money: s.settings.money ?? fresh.settings.money, supportServices: s.settings.supportServices ?? false, outreach: s.settings.outreach ?? fresh.settings.outreach, finder: s.settings.finder ?? fresh.settings.finder };
   for (const k of [...STAGE3, ...STAGE4, ...AUTOMATIONS]) (s as Record<string, unknown>)[k] = old[k] ?? fresh[k];
   // People, house details and tasks the stage 3 samples refer to.
   const ids = new Set(s.people.map((p) => p.id));
@@ -40,6 +42,14 @@ function upgrade(old: Saved): AppState {
   const tids = new Set(s.tasks.map((t) => t.id));
   s.tasks = [...s.tasks, ...fresh.tasks.filter((t) => (t.id === "t10" || t.id === "t11") && !tids.has(t.id))];
   return s;
+}
+
+/** The Grow plan module was removed, so saved data no longer keeps settings.grow. */
+function withoutGrow(s: AppState): AppState {
+  if (!("grow" in (s.settings ?? {}))) return s;
+  const { grow: _grow, ...settings } = s.settings as Settings & { grow?: unknown };
+  void _grow;
+  return { ...s, settings: settings as Settings };
 }
 
 /** Stage 6 added the member app's settings without a new version. */

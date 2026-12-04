@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
-import { campaignStats, dueSends, greetName, growPlan, growStart, postCheck, readPost, render } from "./grow";
+import { campaignStats, dueSends, greetName, postCheck, readPost, render } from "./grow";
 import { addCampaign, addPastedPost, announce, enroll, savePost, sendStep, setUnsubscribed, skipStep, updateCampaign } from "./ops-grow";
 import { logMessage } from "./ops-run";
 import { fromSaved } from "./migrate";
@@ -80,21 +80,11 @@ describe("campaigns", () => {
   });
 });
 
-describe("grow plan", () => {
-  it("turns a profit goal into beds, houses, quarters and cash", () => {
-    const start = { houses: 5, beds: 40, filled: 31, profit: 20770, perBed: 670 };
-    const r = growPlan({ goal: 40000, bedsPerHouse: 8, perQuarter: 2, cashPerHouse: 12000 }, start, TODAY);
-    expect(r).toMatchObject({ bedsNeeded: 60, newHouses: 3, totalHouses: 8, quarters: 2, when: "Q2 2027", cash: 36000 });
-    expect(r.schedule).toEqual([{ quarter: "Q1 2027", houses: 2 }, { quarter: "Q2 2027", houses: 1 }]);
-    expect(r.team.filter((t) => t.inPlan).map((t) => t.at)).toEqual([6, 8]);
-    expect(growPlan({ goal: 10000, bedsPerHouse: 8, perQuarter: 2, cashPerHouse: 12000 }, start, TODAY).when).toBe("Now");
-  });
-
-  it("starts from the real numbers", () => {
-    const g = growStart(seed(), TODAY);
-    expect(g.houses).toBe(5);
-    expect(g.filled).toBeGreaterThan(25);
-    expect(g.perBed).toBeGreaterThan(0);
+describe("saved data", () => {
+  it("drops the Grow plan from data saved before the module was removed", () => {
+    const old = seed();
+    const s = fromSaved({ ...old, settings: { ...old.settings, grow: { goal: 40000 } } });
+    expect(s && "grow" in s.settings).toBe(false);
   });
 });
 
