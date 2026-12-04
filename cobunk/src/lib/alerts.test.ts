@@ -84,6 +84,12 @@ describe("what becomes an alert", () => {
 });
 
 describe("partner bed alerts", () => {
+  /** Alerts were on before the turnover finished, so the opening is news (a morning turnover is before noon). */
+  const partnerBase = (): AppState => {
+    const s = base();
+    return { ...s, settings: { ...s.settings, alertsSince: "2026-11-28T12:00:00.000Z" } };
+  };
+
   /** A bed opens today at the first open house (a turnover finished). */
   const bedOpens = (s: AppState): AppState => {
     const h = s.houses.find((x) => x.status === "open" || x.status === "full")!;
@@ -97,7 +103,7 @@ describe("partner bed alerts", () => {
   };
 
   it("go to every partner who wants them, and say where and how much, never who", () => {
-    const s0 = base();
+    const s0 = partnerBase();
     const partners = bedAlertPartners(s0);
     expect(partners.length).toBeGreaterThan(0);
     const s = tickAlerts(bedOpens(s0), "2026-11-29T23:00:00.000Z");
@@ -113,8 +119,13 @@ describe("partner bed alerts", () => {
     expect(partnerAlertsFor(s, partners[0].id, "2026-11-29T23:00:00.000Z")[0]?.title).toBe(a!.title);
   });
 
+  it("says nothing about a bed that opened before alerts were switched on", () => {
+    const s = tickAlerts(bedOpens(base()), "2026-11-29T23:00:00.000Z");
+    expect(s.alerts.some((x) => x.kind === "partner_beds")).toBe(false);
+  });
+
   it("each partner chooses email, text and the portal", () => {
-    const s0 = base();
+    const s0 = partnerBase();
     const p = bedAlertPartners(s0)[0];
     expect(partnerAlertsOf(p)).toEqual({ email: true, text: false, app: true });
     let s = setPartnerAlerts(s0, p.id, { email: false, text: false, app: false });
