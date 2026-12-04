@@ -16,7 +16,7 @@ import {
   type DocumentReference,
   type Firestore,
 } from "firebase/firestore";
-import type { AppState, Org, Repair } from "../types";
+import type { AppState, Message, Org, Repair } from "../types";
 import { LISTS, ORDER, allWrites, assemble, fromDoc, newCompanyState, recordId, type ListKey, type Orders, type Write } from "./state";
 import { newOrgId, normEmail, type Caseworker, type CaseworkerInvite, type Home, type Invite, type Member, type Membership, type PartnerHome, type Resident, type ResidentInvite, type TeamRole } from "./team";
 import type { PartnerPage, ReferralDoc } from "../partner";
@@ -249,6 +249,11 @@ export function watchPortal(db: Firestore, orgId: string, personId: string, onCh
 /** A member sends a repair request. It lands in the team's Upkeep list, newest first. */
 export async function sendRepair(db: Firestore, orgId: string, r: Repair) {
   await setDoc(doc(db, "orgs", orgId, "repairs", r.id), { ...r, [ORDER]: -Date.now() });
+}
+
+/** A member sends the team a message from the member app. It lands last in the Message center, unread. */
+export async function sendMemberMessage(db: Firestore, orgId: string, m: Message) {
+  await setDoc(doc(db, "orgs", orgId, "messages", m.id), { ...m, [ORDER]: Date.now() });
 }
 
 // ---------- caseworkers and the partner portal ----------

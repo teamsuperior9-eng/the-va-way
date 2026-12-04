@@ -14,6 +14,13 @@ import { CheckRow, NeedsPanel, NotesHistory, StepRail, TaskBox } from "@/compone
 import { Icon } from "@/components/Icon";
 import { ProofList } from "@/components/Files";
 import { ago, Empty, fmtDate, PersonLink, TextField, useToast, Windows } from "@/components/ui";
+import { CallButton } from "@/components/calls/ScriptPanel";
+import { BookChecks } from "@/components/steps/BookChecks";
+import { OpeningTimeline } from "@/components/OpeningTimeline";
+import { TourVideoCard } from "@/components/plan/TourVideo";
+import { useSkipAsk } from "@/components/steps/SkipDialog";
+import { bookChecks } from "@/lib/book-checks";
+import { jumpSkips, skipAhead } from "@/lib/step-tracker";
 
 export default function LaunchWorkspace() {
   const { id } = useParams<{ id: string }>();
@@ -21,10 +28,11 @@ export default function LaunchWorkspace() {
   const router = useRouter();
   const toast = useToast();
   const [tried, setTried] = useState(false);
+  const skip = useSkipAsk();
 
   const l = state.launches.find((x) => x.id === id);
   const c = l && launchCtx(state, l);
-  if (!l || !c) return <Empty title="We couldn't find that launch">It may have been removed. <Link className="underline" href="/launch">Back to House launches</Link></Empty>;
+  if (!l || !c) return <Empty title="We couldn't find that launch">It may have been removed. <Link className="underline" href="/launch">Back to Launch steps</Link></Empty>;
   const { h } = c;
 
   const N = LAUNCH_STEPS.length;
@@ -40,7 +48,7 @@ export default function LaunchWorkspace() {
 
   const patch = (fn: (x: Launch) => Launch) => act((s, now) => updateLaunch(s, l.id, fn, now));
 
-  function finish() {
+  async function finish() {
     setTried(true);
     if (revisiting) {
       const all = l!.completed.length >= N;
@@ -48,15 +56,23 @@ export default function LaunchWorkspace() {
       setTried(false);
       return;
     }
+    // Unfinished items: "Skip it? Why?" The skip and the reason are saved on the launch.
+    let reason: string | undefined;
+    if (missing.length) {
+      const r = await skip.ask({ steps: [{ title: step.title, missing: missing.map((n) => n.label) }] });
+      if (!r) return;
+      reason = r;
+    }
     let miss: string[] = [];
     act((s, now) => {
-      const r = completeLaunchStep(s, l!.id, now);
+      const r = completeLaunchStep(s, l!.id, now, reason);
       miss = r.missing;
       return r.state;
     });
     if (miss.length) return toast.show(`Still needed: ${miss.join(", ")}.`);
     setTried(false);
-    toast.show(stepIdx === N - 1 ? "Beds are open. They're on the Room board and in the caseworker portal." : `${step.title} done. Next: ${LAUNCH_STEPS[stepIdx + 1].title}.`);
+    if (reason) return toast.show(`${step.title} skipped. It's on Today until it's done.`);
+    toast.show(stepIdx === N - 1 ? "Beds are open. They're on the bed board and in the caseworker portal." : `${step.title} done. Next: ${LAUNCH_STEPS[stepIdx + 1].title}.`);
   }
 
   return (
@@ -77,9 +93,12 @@ export default function LaunchWorkspace() {
           <span className="faint flex items-center gap-2 text-[12.5px]" aria-live="polite">
             <span className="win lit" style={{ width: 9 }} aria-hidden="true" /> Saved {ago(l.savedAt)}
           </span>
-          <button className="btn sm" onClick={() => { toast.show("Saved. It's on Today under Pick up where you left off."); setTimeout(() => router.push("/today"), 700); }}>
-            Save &amp; finish later
-          </button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <CallButton person={state.people.find((x) => x.id === h.ownerId)} ctx={{ launchId: l.id, houseId: h.id }} label="Call the landlord" onSaved={toast.show} />
+            <button className="btn sm" onClick={() => { toast.show("Saved. It's on Today under Pick up where you left off."); setTimeout(() => router.push("/today"), 700); }}>
+              Save &amp; finish later
+            </button>
+          </div>
         </div>
       </section>
 
@@ -87,7 +106,17 @@ export default function LaunchWorkspace() {
         {LAUNCH_STEPS.map((s, i) => <span key={s.key} className="flex-1 rounded-full" style={{ background: l.completed.includes(i) ? "var(--gold)" : i === stepIdx && !opened ? "#4fd1a1" : "var(--line)" }} />)}
       </div>
 
-      <StepRail steps={LAUNCH_STEPS} completed={l.completed} current={opened ? -1 : stepIdx} onPick={(i) => act((s, now) => goToLaunchStep(s, l.id, i, now))} label="Launch steps" cols="2xl:grid-cols-8" />
+      <StepRail steps={LAUNCH_STEPS} completed={l.completed} current={opened ? -1 : stepIdx} onPick={async (i) => {
+        // Jumping ahead past unfinished steps asks why, and logs a skip for each.
+        const passed = jumpSkips(state, "launch", l.id, i);
+        if (!passed.length) return act((s, now) => goToLaunchStep(s, l.id, i, now));
+        const why = await skip.ask({ steps: passed });
+        if (why) act((s, now) => skipAhead(s, "launch", l.id, i, why, now));
+      }} label="Launch steps" cols="2xl:grid-cols-8" />
+
+      <OpeningTimeline house={h} />
+
+      <TourVideoCard h={h} />
 
       {opened ? (
         <Opened c={c} />
@@ -100,6 +129,12 @@ export default function LaunchWorkspace() {
               <p className="muted mt-1 max-w-[70ch] text-[15px]">{step.what}</p>
             </div>
             <StepForm c={c} patch={patch} />
+            <BookChecks
+              checks={bookChecks("launch", step.key, c)}
+              values={l.checks}
+              onChange={(k, v) => patch((x) => ({ ...x, checks: { ...x.checks, [k]: v } }))}
+              skipped={[...(l.skips ?? [])].reverse().find((k) => k.step === stepIdx)}
+            />
           </section>
 
           <aside className="flex flex-col gap-4">
@@ -116,6 +151,7 @@ export default function LaunchWorkspace() {
 
       <NotesHistory log={log} savedText="Saved on the launch and the house." onSave={(text) => act((s, now) => addNote(s, text, { houseId: h.id }, now))} />
       {toast.node}
+      {skip.node}
     </div>
   );
 }
@@ -229,7 +265,7 @@ function StepForm({ c, patch }: { c: LaunchCtx; patch: (fn: (x: Launch) => Launc
         <div className={`rounded-[14px] p-4 text-[14px] ${flags.length ? "bg-[var(--gold-l)]" : "bg-[var(--mint)]"}`}>
           {flags.length ? <><b>The ad wording check found {flags.length} {flags.length === 1 ? "phrase" : "phrases"} to fix:</b> {flags.map((f) => `"${f.text}"`).join(", ")}.</> : <b>The ad passes the wording check.</b>}
         </div>
-        <Link className="btn pri self-start" href={`/launch/listing?launch=${l.id}`}>Open the shot list &amp; ad</Link>
+        <Link className="btn pri self-start" href={`/listings?launch=${l.id}`}>Open the shot list &amp; ad</Link>
       </div>
     );
   }
@@ -250,7 +286,7 @@ function StepForm({ c, patch }: { c: LaunchCtx; patch: (fn: (x: Launch) => Launc
                 <li key={b.id} className="flex items-center gap-3 rounded-[12px] border border-[var(--line)] p-3 text-[14px]">
                   <span className="win open" style={{ width: 14 }} aria-hidden="true" />
                   <span className="flex-1">Bed {b.label}: <PersonLink p={p} /></span>
-                  {pl ? <Link className="text-[13px] font-bold text-[var(--acc-ink)]" href={`/placements/${pl.id}`}>Placement →</Link> : null}
+                  {pl ? <Link className="text-[13px] font-bold text-[var(--acc-ink)]" href={`/members/${pl.personId}`}>Joining steps →</Link> : null}
                 </li>
               );
             })}
@@ -270,10 +306,10 @@ function Opened({ c }: { c: LaunchCtx }) {
       <div className="flex flex-wrap gap-2" aria-label={`${beds.length} beds`}>
         {beds.map((b, i) => <span key={b.id} className={`win ${b.status === "filled" ? "lit" : "open"}`} style={{ width: 30, animationDelay: `${i * 0.12}s` }} title={`Bed ${b.label}`} />)}
       </div>
-      <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">Every bed is on the Room board. Match people from the waitlist and each one moves in through their placement steps.</p>
+      <p className="max-w-[60ch] text-[15px] text-[#bcd2cf]">Every bed is on the bed board. Match people from the waitlist and each one moves in through their placement steps.</p>
       <div className="flex flex-wrap gap-2">
-        <Link className="btn gold" href="/rooms">Open the Room board</Link>
-        <Link className="btn" href="/placements">Waitlist &amp; applicants</Link>
+        <Link className="btn gold" href="/members/beds">Open Beds</Link>
+        <Link className="btn" href="/members">Members</Link>
       </div>
     </section>
   );

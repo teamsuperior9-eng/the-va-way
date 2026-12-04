@@ -11,11 +11,31 @@
 import type { AppState } from "./types";
 import { addApplicant, bedChoices, type NewApplicant } from "./ops-fill";
 import { placementLabel } from "./placement-steps";
-import { canon, type PortalWrite } from "./portal";
+import { canon, type PortalMessage, type PortalWrite } from "./portal";
+import type { PayLink } from "./pay-links";
+import { profileOf } from "./company-profile";
+import { tourLinkFor } from "./house-plan";
+import { partnerAlertsFor, partnerAlertsOf, type PartnerAlerts } from "./alerts";
+import { partnerClients, partnerNotices, partnerThread, partnerToSign, streetOnly, type PartnerClient, type PartnerNotice, type PartnerSign } from "./partner-clients";
 
-export type PartnerBeds = { key: string; near: string; city: string; price: number; when: string; count: number };
+export type PartnerBeds = { key: string; near: string; city: string; price: number; when: string; count: number; houseId?: string; tour?: string };
 export type PartnerReferral = { id: string; name: string; sentOn: string; status: string; tone: string };
-export type PartnerPage = { personId: string; name: string; company?: string; orgName: string; beds: PartnerBeds[]; referrals: PartnerReferral[] };
+export type PartnerPage = {
+  personId: string; name: string; company?: string; orgName: string; beds: PartnerBeds[]; referrals: PartnerReferral[];
+  /** The rebuilt portal (partner-clients.ts). Older pages don't have these until a team app saves them again. */
+  clients?: PartnerClient[];
+  notices?: PartnerNotice[];
+  toSign?: PartnerSign[];
+  messages?: PortalMessage[];
+  /** How to reach the team, from the company profile. */
+  team?: { phone?: string; email?: string };
+  /** Bed alerts: how they get them (alerts.ts), where they'd go, and the latest ones. */
+  alerts?: PartnerAlerts & { emailTo?: string; phoneEnd?: string; textOk: boolean };
+  bedAlerts?: { title: string; body?: string; at: string }[];
+};
+
+/** The last 4 digits of their mobile number, to show where texts go. */
+const phoneEnd = (phone?: string) => { const d = (phone ?? "").replace(/\D/g, ""); return d.length >= 7 ? d.slice(-4) : undefined; };
 
 /** Open and soon-open beds, one card per house and date, soonest first. */
 export function partnerBeds(s: AppState): PartnerBeds[] {
@@ -24,13 +44,16 @@ export function partnerBeds(s: AppState): PartnerBeds[] {
     const key = `${c.house.id}|${c.when}`;
     const cur = out.get(key);
     if (cur) cur.count += 1;
-    else out.set(key, { key, near: c.house.address.replace(/^\d+[\w-]*\s*/, ""), city: c.house.city, price: c.bed.price, when: c.when, count: 1 });
+    else {
+      const tour = tourLinkFor(s, c.house.id);
+      out.set(key, { key, near: streetOnly(c.house.address), city: c.house.city, price: c.bed.price, when: c.when, count: 1, houseId: c.house.id, ...(tour ? { tour } : {}) });
+    }
   }
   return [...out.values()];
 }
 
-/** A caseworker's page, or null if the person isn't a caseworker. */
-export function buildPartnerPage(s: AppState, personId: string): PartnerPage | null {
+/** A caseworker's page, or null if the person isn't a caseworker. `links`: the company's pay links (pay-link-store.ts). */
+export function buildPartnerPage(s: AppState, personId: string, links: PayLink[] = [], now = new Date().toISOString()): PartnerPage | null {
   const p = s.people.find((x) => x.id === personId);
   if (!p || !p.roles.includes("caseworker")) return null;
   const referrals = s.placements
@@ -40,17 +63,26 @@ export function buildPartnerPage(s: AppState, personId: string): PartnerPage | n
       const lab = placementLabel(pl);
       return { id: pl.id, name: who?.name ?? "Client", sentOn: pl.createdAt.slice(0, 10), status: pl.status === "moved_in" ? "Housed" : lab.text, tone: pl.status === "moved_in" ? "g" : lab.tone };
     });
-  const page: PartnerPage = { personId, name: p.name, orgName: s.org.name, beds: partnerBeds(s), referrals };
+  const prof = profileOf(s);
+  const team = { ...(prof.phone ? { phone: prof.phone } : {}), ...(prof.email ? { email: prof.email } : {}) };
+  const page: PartnerPage = {
+    personId, name: p.name, orgName: s.org.name, beds: partnerBeds(s), referrals,
+    clients: partnerClients(s, personId, links, now), notices: partnerNotices(s, personId), toSign: partnerToSign(s, personId),
+    messages: partnerThread(s, personId), team,
+    alerts: { ...partnerAlertsOf(p), emailTo: p.email, phoneEnd: phoneEnd(p.phone), textOk: !!p.textOk && !p.textOptOut },
+    bedAlerts: partnerAlertsFor(s, personId, now),
+  };
   if (p.company) page.company = p.company;
-  return page;
+  // Firestore drops undefined fields: drop them here too, so a saved page compares equal.
+  return JSON.parse(JSON.stringify(page)) as PartnerPage;
 }
 
 /** The page documents that need saving (or removing) so each caseworker's page matches the records. */
-export function partnerWrites(s: AppState, personIds: Iterable<string>, saved: Map<string, unknown>): PortalWrite[] {
+export function partnerWrites(s: AppState, personIds: Iterable<string>, saved: Map<string, unknown>, links: PayLink[] = []): PortalWrite[] {
   const out: PortalWrite[] = [];
   const want = new Set<string>();
   for (const id of personIds) {
-    const page = buildPartnerPage(s, id);
+    const page = buildPartnerPage(s, id, links);
     if (!page) continue;
     want.add(id);
     if (canon(page) !== canon(saved.get(id))) out.push({ kind: "set", path: ["partnerPages", id], data: page as unknown as Record<string, unknown> });
@@ -98,7 +130,10 @@ export function referralApplicant(f: ReferralInput, caseworkerId: string): NewAp
     source: "referral",
     caseworkerId,
     wantsBy: f.by,
-    note: [f.note.trim(), f.income ? `Income: ${f.income}${f.amount ? ` · $${f.amount}/mo` : ""}` : ""].filter(Boolean).join(" · "),
+    // Where the income comes from stays out of the record: every lawful source counts the same. The amount is
+    // what screening reads.
+    note: f.note.trim(),
+    ...(Number(f.amount) > 0 ? { income: Number(f.amount) } : {}),
   };
 }
 

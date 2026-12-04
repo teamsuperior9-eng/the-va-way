@@ -14,7 +14,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { onDocumentCreated } from "firebase-functions/firestore";
 import { HttpsError, onCall, onRequest } from "firebase-functions/https";
 import * as logger from "firebase-functions/logger";
@@ -22,10 +22,16 @@ import { defineSecret, defineString } from "firebase-functions/params";
 import { BLOCKED, buildEmail, canSend, dayKey, mailProblem, nextCount, validAddress, type Email, type OutboxDoc, type TeamRole } from "./compose";
 import { deliver } from "./resend";
 import { currentAccount, dayString, dueRows, onlinePayments, partsText, readParts, toPay, total, type OnlineMethod, type Schedule } from "./rent";
-import { accountDoc, allowedOrigin, checkoutParams, newAccountParams, rentCheckout, stripe, verifySignature, type RentCheckout, type StripeAccountDoc } from "./stripe";
+import { accountDoc, allowedOrigin, checkoutParams, newAccountParams, payLinkCheckout, payLinkParams, rentCheckout, stripe, StripeError, verifySignature, type PayLinkCheckout, type RentCheckout, type StripeAccountDoc } from "./stripe";
 import { billingEvent, priceParams, subscribeParams, subscriptionDoc, trialEndFor } from "./billing";
 import { GOOD_STATUSES, access, bedsIn, planOf, planProblem, priceKey, type BillingDoc, type Plan } from "./plans";
 import { FORM_MESSAGES, IP_HOUR_LIMIT, ORG_DAY_LIMIT, dayOf, formProblem, hourOf, ipHashInput, isBot, newInquiry, nextWindowCount, readForm, readInput, tooQuick } from "./webform";
+
+import { memberApplicationHandler } from "./member-application-fn";
+import { helperApiHandler } from "./helper-fn";
+import { memberPush, pushToMember } from "./app-push";
+import { onSchedule } from "firebase-functions/scheduler";
+import { autopayCharge, autopayIntent, autopayParams, cardCheckout, cardSummary, customerParams, declineNote, setupParams, type LastCharge, type MemberPayDoc } from "./member-pay";
 
 initializeApp();
 
@@ -44,6 +50,9 @@ export const sendMail = onDocumentCreated(
     const db = getFirestore();
     const ref = snap.ref;
     const now = new Date().toISOString();
+
+    // A message to a member also goes to their phone, if they use the member app (app-push.ts).
+    let toMember: { personId: string; orgName: string; subject: string; text: string } | null = null;
 
     // Take the email and count it, once, even if this runs twice for the same document.
     const claim = await db.runTransaction(async (tx): Promise<Email | null> => {
@@ -83,6 +92,7 @@ export const sendMail = onDocumentCreated(
       if (count === null) return block(BLOCKED.limit);
       tx.set(counter.ref, { day: today, count });
       tx.update(ref, { status: "sending", to });
+      toMember = d.kind === "message" && d.personId ? { personId: d.personId, orgName: String(org.data()?.name ?? ""), subject: String(d.subject ?? ""), text: String(d.text ?? "") } : null;
 
       return buildEmail({
         fromAddress: MAIL_FROM.value(),
@@ -104,6 +114,8 @@ export const sendMail = onDocumentCreated(
       }
       await deliver(key, claim, `${orgId}/${event.params.id}`);
       await ref.update({ status: "sent", sentAt: new Date().toISOString() });
+      const m = toMember as { personId: string; orgName: string; subject: string; text: string } | null;
+      if (m) await pushToMember(orgId, m.personId, memberPush(m.orgName, m));
     } catch (e) {
       logger.error("Email failed", { orgId, id: event.params.id, error: String(e) });
       await ref.update({ status: "failed", error: "The email service didn't take it. Try again in a few minutes, or copy it and send it yourself.", sentAt: new Date().toISOString() });
@@ -235,7 +247,7 @@ async function recordRent(rc: RentCheckout, method: OnlineMethod, test = false):
     fresh.forEach((p, i) => tx.set(db.doc(`orgs/${rc.orgId}/payments/${p.id}`), { ...p, _o: order + i }));
     if (fresh.length && portal.exists) {
       const shown = (portal.data()?.payments ?? []) as { id: string }[];
-      const add = fresh.map((p) => ({ id: p.id, amount: p.amount, on: p.on, forDue: p.forDue, method: p.method, label: p.label }));
+      const add = fresh.map((p) => ({ id: p.id, amount: p.amount, on: p.on, forDue: p.forDue, ...(p.charge ? { charge: p.charge } : {}), method: p.method, label: p.label }));
       tx.update(portalRef, { payments: [...add, ...shown.filter((x) => !add.some((a) => a.id === x.id))].slice(0, 24) });
     }
     return fresh.length;
@@ -246,7 +258,7 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A member pays what they owe now (or their next rent, early). Returns Stripe Checkout's address. */
 export const payRent = onCall({ secrets: [STRIPE_SECRET_KEY], maxInstances: 10, timeoutSeconds: 30 }, async (req) => {
-  const { orgId, origin, today: theirToday } = (req.data ?? {}) as { orgId?: string; origin?: string; today?: string };
+  const { orgId, origin, today: theirToday, app } = (req.data ?? {}) as { orgId?: string; origin?: string; today?: string; app?: boolean };
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in again.");
   if (!okId(orgId)) throw new HttpsError("invalid-argument", "Which house?");
@@ -279,12 +291,236 @@ export const payRent = onCall({ secrets: [STRIPE_SECRET_KEY], maxInstances: 10, 
     const house = (await db.doc(`orgs/${orgId}/houses/${rent.acct.houseId}`).get()).data();
     const s = await stripe<{ url: string }>(key, "POST", "/checkout/sessions", checkoutParams({
       orgName: String(org.data()?.name ?? ""), houseAddress: String(house?.address ?? ""), parts, partsText: partsText(parts),
-      meta, email: typeof req.auth?.token.email === "string" ? req.auth.token.email : undefined, returnTo: back,
+      meta, email: typeof req.auth?.token.email === "string" ? req.auth.token.email : undefined, returnTo: back, app: app === true,
     }), { account: sa.accountId });
     return { amount, url: s.url };
   } catch (e) {
     logger.error("Stripe checkout failed", { orgId, error: String(e) });
     throw new HttpsError("unavailable", "Payments aren't working right now. Try again in a few minutes, or pay the usual way.");
+  }
+});
+
+// ---------- a member's saved card and autopay (functions/src/member-pay.ts) ----------
+// orgs/{orgId}/memberPay/{personId} is written only here. Turning autopay on or off also sets the
+// rent account's autopay, so the team sees it. With no STRIPE_SECRET_KEY, in the emulator or on a
+// test Stripe account, saving a card saves a test card and autopay records test payments.
+
+const memberPayRef = (orgId: string, personId: string) => getFirestore().doc(`orgs/${orgId}/memberPay/${personId}`);
+
+/** The signed-in member of this house, the house's Stripe account, and their saved card doc. */
+async function payingMember(orgId: unknown, uid: string | undefined) {
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in again.");
+  if (!okId(orgId)) throw new HttpsError("invalid-argument", "Which house?");
+  const db = getFirestore();
+  const [resident, stripeDoc, org] = await Promise.all([db.doc(`orgs/${orgId}/residents/${uid}`).get(), db.doc(`orgs/${orgId}/stripe/account`).get(), db.doc(`orgs/${orgId}`).get()]);
+  if (!resident.exists) throw new HttpsError("permission-denied", "Only members of this house can do that here.");
+  const personId = String(resident.data()?.personId ?? "");
+  if (!okId(personId)) throw new HttpsError("failed-precondition", "Your access isn't set up yet. Ask your house manager.");
+  const sa = stripeDoc.data() as StripeAccountDoc | undefined;
+  if (!sa?.ready) throw new HttpsError("failed-precondition", "Your house doesn't take cards online yet. Pay the usual way.");
+  const ref = memberPayRef(orgId, personId);
+  const cur = (await ref.get()).data() as MemberPayDoc | undefined;
+  return { orgId, personId, sa, ref, cur, orgName: String(org.data()?.name ?? "") };
+}
+
+/** Sets autopay on the member's current rent account too, so the team's app shows it. */
+async function mirrorAutopay(orgId: string, personId: string, on: boolean) {
+  const rent = await rentFor(orgId, personId);
+  if (rent && (rent.acct as { autopay?: boolean }).autopay !== on) await getFirestore().doc(`orgs/${orgId}/accounts/${rent.acct.id}`).update({ autopay: on });
+}
+
+/** A member saves a card for rent (and can turn on autopay at the same time). Returns Stripe Checkout's address. */
+export const saveCard = onCall({ secrets: [STRIPE_SECRET_KEY], maxInstances: 10, timeoutSeconds: 30 }, async (req) => {
+  const { orgId, origin, autopay, app } = (req.data ?? {}) as { orgId?: string; origin?: string; autopay?: boolean; app?: boolean };
+  const back = allowedOrigin(origin, origins());
+  if (!back) throw new HttpsError("invalid-argument", "CoBunk can't send you back to this address after saving your card.");
+  const m = await payingMember(orgId, req.auth?.uid);
+  const now = new Date().toISOString();
+  const key = stripeKey();
+  if (!key || m.sa.test) {
+    const doc: MemberPayDoc = {
+      personId: m.personId, customer: "cus_test", paymentMethod: "pm_test",
+      card: { brand: "visa", last4: "4242", expMonth: 12, expYear: new Date().getUTCFullYear() + 3, test: true },
+      autopay: autopay === true || m.cur?.autopay === true, updatedAt: now,
+    };
+    await m.ref.set(doc);
+    if (autopay === true) await mirrorAutopay(m.orgId, m.personId, true);
+    return { test: true, url: `${back}/my/rent?card=test` };
+  }
+  try {
+    let customer = m.cur?.customer;
+    if (!customer) {
+      const person = (await getFirestore().doc(`orgs/${m.orgId}/people/${m.personId}`).get()).data();
+      const email = typeof req.auth?.token.email === "string" ? req.auth.token.email : undefined;
+      customer = (await stripe<{ id: string }>(key, "POST", "/customers", customerParams({ orgId: m.orgId, personId: m.personId, name: String(person?.name ?? ""), email }), {
+        account: m.sa.accountId, idempotencyKey: `cobunk-customer-${m.orgId}-${m.personId}`,
+      })).id;
+      await m.ref.set({ personId: m.personId, customer, autopay: m.cur?.autopay === true, updatedAt: now }, { merge: true });
+    }
+    const s = await stripe<{ url: string }>(key, "POST", "/checkout/sessions", setupParams({
+      customer, orgName: m.orgName, meta: { orgId: m.orgId, personId: m.personId }, autopay: autopay === true, returnTo: back, app: app === true,
+    }), { account: m.sa.accountId });
+    return { url: s.url };
+  } catch (e) {
+    logger.error("Stripe card setup failed", { orgId: m.orgId, error: String(e) });
+    throw new HttpsError("unavailable", "Saving cards isn't working right now. Try again in a few minutes.");
+  }
+});
+
+/** A member turns autopay on or off. On needs a saved card. */
+export const setAutopay = onCall({ maxInstances: 10, timeoutSeconds: 30 }, async (req) => {
+  const { orgId, on } = (req.data ?? {}) as { orgId?: string; on?: boolean };
+  if (typeof on !== "boolean") throw new HttpsError("invalid-argument", "On or off?");
+  const m = await payingMember(orgId, req.auth?.uid);
+  if (on && !m.cur?.card) throw new HttpsError("failed-precondition", "Save a card first.");
+  if (on) {
+    const rent = await rentFor(m.orgId, m.personId);
+    if (!rent) throw new HttpsError("failed-precondition", "Your rent plan isn't set up yet. Ask your house manager.");
+    if (rent.acct.payer && rent.acct.payer !== "member") throw new HttpsError("failed-precondition", "Someone else pays your rent, so there's nothing to set up.");
+  }
+  await m.ref.update({ autopay: on, updatedAt: new Date().toISOString() });
+  await mirrorAutopay(m.orgId, m.personId, on);
+  return { autopay: on };
+});
+
+/** A member removes their saved card, which turns autopay off. */
+export const removeCard = onCall({ secrets: [STRIPE_SECRET_KEY], maxInstances: 10, timeoutSeconds: 30 }, async (req) => {
+  const { orgId } = (req.data ?? {}) as { orgId?: string };
+  const m = await payingMember(orgId, req.auth?.uid);
+  const pm = m.cur?.paymentMethod;
+  const key = stripeKey();
+  if (pm && key && !m.sa.test && !m.cur?.card?.test) {
+    await stripe(key, "POST", `/payment_methods/${pm}/detach`, {}, { account: m.sa.accountId }).catch((e) => logger.warn("Card detach failed", { orgId: m.orgId, error: String(e) }));
+  }
+  if (m.cur) await m.ref.update({ card: FieldValue.delete(), paymentMethod: FieldValue.delete(), autopay: false, updatedAt: new Date().toISOString() });
+  if (m.cur?.autopay) await mirrorAutopay(m.orgId, m.personId, false);
+  return { removed: true };
+});
+
+/** Saves the card a member set up in Checkout, from the webhook. Replaces (and detaches) an older card. */
+async function recordCard(orgId: string, personId: string, accountId: string, setupIntent: string, autopay: boolean) {
+  const key = stripeKey();
+  const si = await stripe<{ payment_method?: unknown; customer?: string }>(key, "GET", `/setup_intents/${setupIntent}`, { expand: ["payment_method"] }, { account: accountId });
+  const pm = si.payment_method as { id?: string } | undefined;
+  const card = cardSummary(pm);
+  if (!pm?.id || !card) return;
+  const ref = memberPayRef(orgId, personId);
+  const cur = (await ref.get()).data() as MemberPayDoc | undefined;
+  if (cur?.paymentMethod && cur.paymentMethod !== pm.id) {
+    await stripe(key, "POST", `/payment_methods/${cur.paymentMethod}/detach`, {}, { account: accountId }).catch(() => undefined);
+  }
+  const on = autopay || cur?.autopay === true;
+  const doc: MemberPayDoc = { personId, customer: String(si.customer ?? cur?.customer ?? ""), paymentMethod: pm.id, card, autopay: on, updatedAt: new Date().toISOString(), ...(cur?.lastCharge ? { lastCharge: cur.lastCharge } : {}) };
+  await ref.set(doc);
+  if (on) await mirrorAutopay(orgId, personId, true);
+}
+
+/** Notes how an autopay charge went, and tells the member's phone if it didn't go through. */
+async function noteCharge(orgId: string, personId: string, charge: LastCharge, orgName?: string) {
+  await memberPayRef(orgId, personId).update({ lastCharge: charge, updatedAt: new Date().toISOString() });
+  if (charge.status === "failed") {
+    await pushToMember(orgId, personId, { title: orgName || "Rent", body: `Autopay didn't go through. ${charge.note ?? ""}`.trim(), url: "/my/rent", channel: "rent" }).catch(() => 0);
+  }
+}
+
+/** Once a day: charges saved cards for rent that's due, for members with autopay on. Never early. */
+export const autopayRent = onSchedule({ schedule: "every day 09:00", timeZone: "America/New_York", secrets: [STRIPE_SECRET_KEY], maxInstances: 1, timeoutSeconds: 540 }, async () => {
+  const db = getFirestore();
+  const key = stripeKey();
+  const today = dayString(new Date());
+  const on = await db.collectionGroup("memberPay").where("autopay", "==", true).get();
+  for (const d of on.docs) {
+    const orgId = d.ref.parent.parent?.id;
+    const doc = d.data() as MemberPayDoc;
+    if (!orgId || !okId(doc.personId)) continue;
+    try {
+      const [stripeDoc, org] = await Promise.all([db.doc(`orgs/${orgId}/stripe/account`).get(), db.doc(`orgs/${orgId}`).get()]);
+      const sa = stripeDoc.data() as StripeAccountDoc | undefined;
+      if (!sa?.ready) continue;
+      const rent = await rentFor(orgId, doc.personId);
+      if (!rent) continue;
+      const plan = autopayCharge(doc, rent.acct as { autopay?: boolean; payer?: string }, toPay(dueRows(rent.acct, rent.payments, today, 0), today), today);
+      if ("skip" in plan) continue;
+      const parts = partsText(plan.parts);
+      const meta = { orgId, personId: doc.personId, accountId: rent.acct.id };
+      const orgName = String(org.data()?.name ?? "");
+      const at = new Date().toISOString();
+      if (!key || sa.test || doc.card?.test) {
+        await recordRent({ ...meta, parts, session: `autopay-test-${today}-${doc.personId.slice(0, 20)}`, paid: true }, "card", true);
+        await noteCharge(orgId, doc.personId, { at, amount: plan.amount, parts, status: "paid", tries: plan.tries });
+        continue;
+      }
+      await noteCharge(orgId, doc.personId, { at, amount: plan.amount, parts, status: "processing", tries: plan.tries });
+      try {
+        const pi = await stripe<{ id: string; status: string }>(key, "POST", "/payment_intents", autopayParams({
+          amount: plan.amount, customer: doc.customer!, paymentMethod: doc.paymentMethod!, orgName, meta, parts,
+        }), { account: sa.accountId, idempotencyKey: `cobunk-autopay-${orgId}-${doc.personId}-${createHash("sha256").update(parts).digest("hex").slice(0, 16)}-${plan.tries}` });
+        if (pi.status === "succeeded") {
+          await recordRent({ ...meta, parts, session: pi.id, paid: true }, "card");
+          await noteCharge(orgId, doc.personId, { at, amount: plan.amount, parts, status: "paid", intent: pi.id, tries: plan.tries });
+        } else if (pi.status !== "processing") {
+          await noteCharge(orgId, doc.personId, { at, amount: plan.amount, parts, status: "failed", note: declineNote("authentication_required"), intent: pi.id, tries: plan.tries }, orgName);
+        }
+      } catch (e) {
+        const code = e instanceof StripeError ? e.code : undefined;
+        logger.warn("Autopay charge didn't go through", { orgId, personId: doc.personId, code });
+        await noteCharge(orgId, doc.personId, { at, amount: plan.amount, parts, status: "failed", note: declineNote(code), tries: plan.tries }, orgName);
+      }
+    } catch (e) {
+      logger.error("Autopay failed", { orgId, personId: doc.personId, error: String(e) });
+    }
+  }
+});
+
+// ---------- pay links: a hold payment or deposit, paid with no account ----------
+// The team saves payLinks/{token} (firestore.rules). Anyone with the link can pay it by card on the
+// company's own Stripe account. The amount always comes from the saved link, never from the page.
+// Only this server marks a link paid online; the team's app then copies it onto the placement.
+
+const PAY_TOKEN = /^[A-Za-z0-9]{32,64}$/;
+
+/** Marks a link paid, once. Returns false if it was already paid, taken back, or isn't this company's. */
+async function recordPayLink(pc: Pick<PayLinkCheckout, "orgId" | "token" | "session">, method: "card" | "bank", test = false): Promise<boolean> {
+  const db = getFirestore();
+  const ref = db.doc(`payLinks/${pc.token}`);
+  return db.runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    const l = cur.data();
+    if (!l || l.orgId !== pc.orgId || l.paidAt || l.cancelledAt) return false;
+    tx.update(ref, { paidAt: new Date().toISOString(), paidBy: "online", method, session: pc.session, ...(test ? { test: true } : {}) });
+    return true;
+  });
+}
+
+/** Someone with a pay link presses Pay. Returns Stripe Checkout's address. */
+export const payLink = onCall({ secrets: [STRIPE_SECRET_KEY], maxInstances: 10, timeoutSeconds: 30 }, async (req) => {
+  const { token, origin } = (req.data ?? {}) as { token?: string; origin?: string };
+  if (typeof token !== "string" || !PAY_TOKEN.test(token)) throw new HttpsError("invalid-argument", "This link doesn't work.");
+  const back = allowedOrigin(origin, origins());
+  if (!back) throw new HttpsError("invalid-argument", "CoBunk can't send you back to this address after paying.");
+  const db = getFirestore();
+  const l = (await db.doc(`payLinks/${token}`).get()).data();
+  if (!l || !okId(l.orgId)) throw new HttpsError("not-found", "This link doesn't work.");
+  if (l.paidAt) throw new HttpsError("failed-precondition", "This is already paid.");
+  if (l.cancelledAt) throw new HttpsError("failed-precondition", "This link was taken back.");
+  const amount = Number(l.amount);
+  if (!(amount > 0) || amount > 10000 || (l.kind !== "hold" && l.kind !== "deposit")) throw new HttpsError("failed-precondition", "This link can't be paid online. Ask whoever sent it.");
+  const sa = (await db.doc(`orgs/${l.orgId}/stripe/account`).get()).data() as StripeAccountDoc | undefined;
+  if (!sa?.ready) throw new HttpsError("failed-precondition", `${String(l.orgName ?? "This company")} doesn't take card payments online yet. Ask how to pay.`);
+  const key = stripeKey();
+  if (!key || sa.test) {
+    await recordPayLink({ orgId: l.orgId, token, session: `test-${Date.now()}` }, "card", true);
+    return { test: true, url: `${back}/pay/${token}?paid=test` };
+  }
+  try {
+    const s = await stripe<{ url: string }>(key, "POST", "/checkout/sessions", payLinkParams({
+      kind: l.kind, amount, orgName: String(l.orgName ?? ""), houseAddress: String(l.houseAddress ?? ""), payerName: String(l.payerName ?? ""),
+      meta: { orgId: l.orgId, token }, returnTo: back,
+    }), { account: sa.accountId, idempotencyKey: `cobunk-paylink-${token}-${Math.floor(Date.now() / 600000)}` });
+    return { url: s.url };
+  } catch (e) {
+    logger.error("Stripe checkout for a pay link failed", { orgId: l.orgId, error: String(e) });
+    throw new HttpsError("unavailable", "Payments aren't working right now. Try again in a few minutes.");
   }
 });
 
@@ -302,14 +538,42 @@ export const stripeWebhook = onRequest({ secrets: [STRIPE_WEBHOOK_SECRET], maxIn
       const rc = rentCheckout(event);
       // A bank payment completes the checkout unpaid and succeeds days later; it's recorded then.
       const bank = event.type === "checkout.session.async_payment_succeeded";
+      const pc = payLinkCheckout(event);
+      if (pc && (pc.paid || bank)) {
+        const sa = (await db.doc(`orgs/${pc.orgId}/stripe/account`).get()).data() as StripeAccountDoc | undefined;
+        if (!sa || sa.accountId !== pc.connected) logger.error("Pay link paid from a Stripe account that isn't the company's", { orgId: pc.orgId, account: pc.connected });
+        else await recordPayLink(pc, bank ? "bank" : "card");
+      }
       if (rc && (rc.paid || bank)) {
         const sa = (await db.doc(`orgs/${rc.orgId}/stripe/account`).get()).data() as StripeAccountDoc | undefined;
         if (!sa || sa.accountId !== rc.connected) logger.error("Payment from a Stripe account that isn't the company's", { orgId: rc.orgId, account: rc.connected });
         else await recordRent(rc, bank ? "bank" : "card");
       }
+      const cc = cardCheckout(event);
+      if (cc) {
+        const sa = (await db.doc(`orgs/${cc.orgId}/stripe/account`).get()).data() as StripeAccountDoc | undefined;
+        if (!sa || sa.accountId !== cc.connected) logger.error("Card saved on a Stripe account that isn't the company's", { orgId: cc.orgId, account: cc.connected });
+        else await recordCard(cc.orgId, cc.personId, sa.accountId, cc.setupIntent, cc.autopay);
+      }
     } else if (event.type === "checkout.session.async_payment_failed") {
       const rc = rentCheckout(event);
       if (rc) logger.warn("A bank payment for rent failed", { orgId: rc.orgId, personId: rc.personId, session: rc.session });
+    } else if (event.type === "payment_intent.succeeded" || event.type === "payment_intent.payment_failed") {
+      // An autopay charge that finished later (autopayRent).
+      const ai = autopayIntent(event);
+      if (ai) {
+        const sa = (await db.doc(`orgs/${ai.orgId}/stripe/account`).get()).data() as StripeAccountDoc | undefined;
+        const last = ((await memberPayRef(ai.orgId, ai.personId).get()).data() as MemberPayDoc | undefined)?.lastCharge;
+        const amount = total(readParts(ai.parts));
+        if (!sa || sa.accountId !== ai.connected) logger.error("Autopay from a Stripe account that isn't the company's", { orgId: ai.orgId, account: ai.connected });
+        else if (event.type === "payment_intent.succeeded") {
+          await recordRent({ orgId: ai.orgId, personId: ai.personId, accountId: ai.accountId, parts: ai.parts, session: ai.intent, paid: true }, "card");
+          await noteCharge(ai.orgId, ai.personId, { at: new Date().toISOString(), amount, parts: ai.parts, status: "paid", intent: ai.intent, tries: last?.tries ?? 1 });
+        } else {
+          const err = (event.data?.object?.last_payment_error ?? {}) as { code?: string; decline_code?: string };
+          await noteCharge(ai.orgId, ai.personId, { at: new Date().toISOString(), amount, parts: ai.parts, status: "failed", note: declineNote(err.decline_code ?? err.code), intent: ai.intent, tries: last?.tries ?? 1 });
+        }
+      }
     } else if (event.type === "account.updated") {
       const a = event.data?.object ?? {};
       const orgId = (a.metadata as Record<string, string> | undefined)?.cobunkOrg;
@@ -596,6 +860,19 @@ export const webForm = onRequest({ maxInstances: 10, timeoutSeconds: 20, memory:
   }
 });
 
+// ---------- open rooms on the company's website (open-rooms.ts) ----------
+export { openRooms } from "./open-rooms";
+
+// ---------- the Member Application (member-application.ts) ----------
+// cobunk.com/apply/{orgId}: Brandi's Member Application, filled in by an applicant or their caseworker.
+export const memberApplication = onRequest({ maxInstances: 10, timeoutSeconds: 20, memory: "256MiB" }, memberApplicationHandler({ origins, salt: formSalt }));
+
+// ---------- the CoBunk helper (helper-fn.ts) ----------
+//   helperApi      the paired Chrome helper's steps (pair, hello, next, job-check, submit, report, post-action, profile, unpair)
+//   helperOffice   CoBunk's side: pairing codes, computers, stop and resume, run now, queue and approve
+export const helperApi = onRequest({ maxInstances: 10, timeoutSeconds: 60, memory: "512MiB" }, helperApiHandler({ salt: formSalt }));
+export { helperOffice } from "./helper-fn";
+
 // ---------- contacting house owners (outreach.ts) ----------
 //   draftOutreach, summarizeCall   AI drafts and call summaries (Gemini on Vertex AI). The AI never sends anything.
 //   connectTwilio, disconnectTwilio  an owner connects the company's own Twilio account
@@ -618,3 +895,21 @@ export { sendEmail, sendEmailReply } from "./mail-reply";
 // ---------- reading a pasted rental listing (listing.ts) ----------
 //   readListing      Gemini reads a listing a team member copied from Zillow, Craigslist, Facebook or anywhere
 export { readListing } from "./listing";
+export { answerEmail, answerText, autoSend, runAutomations, runAutomationsNow, sendToSendNow, suggestReply } from "./automations";
+export { setPartnerAlerts } from "./alerts-send";
+export { memberChatPush, registerAppDevice, removeAppDevice } from "./app-push";
+//   signingIntake      finishes a document once everyone signs: the signed PDF, Files, each signer's copy by email
+//   noteSigningDevice  the browser and IP address of each signing step, for the audit trail
+export { noteSigningDevice, signingIntake } from "./esign";
+
+// ---------- the company's own Facebook Page (facebook.ts, facebook-model.ts) ----------
+//   facebookConnect, facebookOAuth, facebookPickPage, facebookDisconnect  an owner connects the Page through Meta;
+//                       the Page's token is sealed, server-only
+//   facebookPost        one post on the Page, pressed by a team member
+//   facebookDraft       the AI writes a post from the company's real data. It never posts.
+export { facebookConnect, facebookDisconnect, facebookDraft, facebookOAuth, facebookPickPage, facebookPost } from "./facebook";
+
+// ---------- who to talk to at a partner (contact-lookup.ts) ----------
+//   connectLookup, disconnectLookup   an owner connects the company's own Hunter or Apollo account
+//   lookupContacts, revealContact      a team member asks Hunter or Apollo who works at a place, and for an email
+export { connectLookup, disconnectLookup, lookupContacts, revealContact } from "./contact-lookup";

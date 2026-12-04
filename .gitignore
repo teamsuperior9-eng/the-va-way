@@ -4,3 +4,6 @@ node_modules/
 firebase-debug.log
 firestore-debug.log
 .DS_Store
+
+# The Fortwell playbook: built from private course transcripts and the Launch Pack. Never commit.
+playbook/

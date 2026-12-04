@@ -110,11 +110,12 @@ export function TaskBox({ title, tasks }: { title: string; tasks: Task[] }) {
   );
 }
 
-export function NotesHistory({ log, onSave, savedText }: { log: Activity[]; onSave: (text: string) => void; savedText: string }) {
+/** Notes, with the recent history beside them. Leave out `log` where the page already shows the full history. */
+export function NotesHistory({ log, onSave, savedText }: { log?: Activity[]; onSave: (text: string) => void; savedText: string }) {
   const [note, setNote] = useState("");
   const [saved, setSaved] = useState(false);
   return (
-    <section className="card grid gap-5 md:grid-cols-2">
+    <section className={`card grid gap-5 ${log ? "md:grid-cols-2" : ""}`}>
       <div className="flex flex-col gap-3">
         <h3>Notes</h3>
         <textarea className="textarea" value={note} onChange={(e) => { setNote(e.target.value); setSaved(false); }} placeholder="Anything the next person should know…" aria-label="New note" />
@@ -123,13 +124,15 @@ export function NotesHistory({ log, onSave, savedText }: { log: Activity[]; onSa
           {saved ? <span className="faint text-[13px]" role="status">{savedText}</span> : null}
         </div>
       </div>
-      <div className="flex flex-col gap-3">
-        <h3>History</h3>
-        <ul className="flex flex-col gap-2">
-          {log.slice(0, 8).map((a) => <li key={a.id} className="text-[13.5px]"><span className="faint">{ago(a.at)} ·</span> {a.text}</li>)}
-          {!log.length ? <li className="faint text-sm">Nothing yet.</li> : null}
-        </ul>
-      </div>
+      {log ? (
+        <div className="flex flex-col gap-3">
+          <h3>History</h3>
+          <ul className="flex flex-col gap-2">
+            {log.slice(0, 8).map((a) => <li key={a.id} className="text-[13.5px]"><span className="faint">{ago(a.at)} ·</span> {a.text}</li>)}
+            {!log.length ? <li className="faint text-sm">Nothing yet.</li> : null}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

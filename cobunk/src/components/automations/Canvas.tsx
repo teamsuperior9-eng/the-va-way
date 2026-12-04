@@ -6,6 +6,7 @@
 import { Fragment } from "react";
 import type { Goal, Trigger, WorkflowStep } from "@/lib/workflow-types";
 import { GOAL_LABEL, STEP_INFO, TRIGGERS, describeStep, describeTrigger, type FlowStats, type Place, type StepTone } from "@/lib/workflows";
+import { useStore } from "@/lib/store";
 
 const TONE: Record<StepTone, [string, string, string]> = {
   trig: ["#ecebfb", "#5b4fc4", "M13 2L4 14h7l-1 8 9-12h-7z"],
@@ -33,14 +34,17 @@ export function Tokens({ text }: { text: string }) {
   return <>{parts.map((p, i) => (/^\{\{/.test(p) ? <span key={i} className="au-tok">{p.replace(/\s/g, "")}</span> : <Fragment key={i}>{p}</Fragment>))}</>;
 }
 
-function Card({ tone, kind, title, summary, foot, sel, trig, onClick }: { tone: StepTone; kind: string; title: string; summary?: string; foot?: string; sel: boolean; trig?: boolean; onClick: () => void }) {
+/** On a message card: whether it goes by itself, or waits for a person. */
+type Badge = "itself" | "draft";
+
+function Card({ tone, kind, title, summary, foot, sel, trig, badge, onClick }: { tone: StepTone; kind: string; title: string; summary?: string; foot?: string; sel: boolean; trig?: boolean; badge?: Badge; onClick: () => void }) {
   return (
     <button type="button" className={`au-st ${sel ? "sel" : ""} ${trig ? "trig" : ""}`} onClick={onClick} aria-pressed={sel}>
       <div style={{ height: 4, background: TONE[tone][1] }} />
       <div className="flex gap-2.5 px-3 py-2.5">
         <StepIcon tone={tone} />
         <div className="min-w-0">
-          <div className="au-k">{kind}</div>
+          <div className="flex items-center gap-1.5"><span className="au-k">{kind}</span>{badge ? <span className={`au-badge ${badge}`}>{badge === "itself" ? "Goes by itself" : "Draft for you"}</span> : null}</div>
           <div className="text-[13.5px] font-bold leading-snug">{title}</div>
           {summary ? <div className="mt-0.5 text-[12px] leading-[1.45] text-[var(--muted)]"><Tokens text={summary} /></div> : null}
         </div>
@@ -65,6 +69,7 @@ type Props = {
 };
 
 export function Canvas({ trigger, goals, steps, sel, onSelect, onAdd, stats }: Props) {
+  const { state } = useStore();
   let n = 0;
   const numbers = new Map<string, number>();
   const number = (list: WorkflowStep[]) => list.forEach((x) => { numbers.set(x.id, ++n); number(x.yes ?? []); number(x.no ?? []); });
@@ -82,11 +87,15 @@ export function Canvas({ trigger, goals, steps, sel, onSelect, onAdd, stats }: P
     <>
       {items.map((x, i) => {
         const info = STEP_INFO[x.type];
-        const d = describeStep(x);
-        const draft = (x.type === "draft_text" || x.type === "draft_email") && stats ? stats.waitingDrafts : 0;
+        const d = describeStep(x, state);
+        const isDraft = x.type === "draft_text" || x.type === "draft_email";
+        const isSend = x.type === "send_text" || x.type === "send_email" || x.type === "send_document";
+        const draft = isDraft && stats ? stats.waitingDrafts : 0;
+        const going = isSend && stats ? [stats.queued ? `${stats.queued} going out` : "", stats.sendFailed ? `${stats.sendFailed} didn't send` : ""].filter(Boolean).join(" · ") : "";
         return (
           <Fragment key={x.id}>
-            <Card tone={info.tone} kind={`${info.kind} · step ${numbers.get(x.id)}`} title={d.title} summary={d.summary} foot={draft ? `${foot(x.id)} · ${draft} waiting for you` : foot(x.id)} sel={sel === x.id} onClick={() => onSelect(x.id)} />
+            <Card tone={info.tone} kind={`${info.kind} · step ${numbers.get(x.id)}`} title={d.title} summary={d.summary} badge={isSend ? "itself" : isDraft ? "draft" : undefined}
+              foot={draft ? `${foot(x.id)} · ${draft} waiting for you` : going ? `${foot(x.id)} · ${going}` : foot(x.id)} sel={sel === x.id} onClick={() => onSelect(x.id)} />
             {info.paths ? (
               <div className="au-split">
                 {(["yes", "no"] as const).map((p, k) => (
@@ -119,7 +128,7 @@ export function Canvas({ trigger, goals, steps, sel, onSelect, onAdd, stats }: P
     <div className="au-canvas">
       <div className="au-tree">
         <Card
-          trig tone="trig" kind="Starts when" title={describeTrigger(trigger)} sel={sel === "trigger"} onClick={() => onSelect("trigger")}
+          trig tone="trig" kind="Starts when" title={describeTrigger(trigger, state)} sel={sel === "trigger"} onClick={() => onSelect("trigger")}
           summary={`${TRIGGERS[trigger.kind]?.hint ?? ""}${on.length ? ` Goal: stops when ${on.join(", ")}.` : ""}`}
           foot={stats ? `${stats.started} started · ${stats.active} in progress · ${stats.done} finished · ${stats.exited} ended early${stats.failed ? ` · ${stats.failed} failed` : ""}` : undefined}
         />

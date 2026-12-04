@@ -123,10 +123,10 @@ export function emailAsSent(orgName: string, mailingAddress: string, text: strin
 // ---------- recording what happened ----------
 
 /** Sample mode: a text recorded as if sent. Nothing leaves the browser. */
-export function sampleText(s: AppState, i: { personId: string; houseId?: string; body: string }, now: string): AppState {
+export function sampleText(s: AppState, i: { personId: string; houseId?: string; body: string; template?: string }, now: string): AppState {
   const p = s.people.find((x) => x.id === i.personId);
   if (!p) return s;
-  return logMessage(s, { personId: p.id, houseId: i.houseId, channel: "text", dir: "out", at: now, body: textAsSent(s, p, i.body), via: "sent", simulated: true });
+  return logMessage(s, { personId: p.id, houseId: i.houseId, channel: "text", dir: "out", at: now, body: textAsSent(s, p, i.body), via: "sent", simulated: true, ...(i.template ? { template: i.template } : {}) });
 }
 
 /** Sample mode: an email recorded as if sent, with the footer the server adds. */

@@ -62,9 +62,9 @@ export default function SetupGuide() {
           <ul className="flex flex-col gap-2 text-[14px]">
             <li className="flex justify-between gap-2"><Link className="underline" href="/deals">Landlord call script</Link><span className="chip">In every deal</span></li>
             <li className="flex justify-between gap-2"><Link className="underline" href="/partners/calls">Agency call script</Link><span className="chip">Script</span></li>
-            <li className="flex justify-between gap-2"><Link className="underline" href="/placements">Waitlist listing</Link><span className="chip">Listing</span></li>
+            <li className="flex justify-between gap-2"><Link className="underline" href="/listings">Room listing</Link><span className="chip">Listing</span></li>
             <li className="flex justify-between gap-2"><Link className="underline" href="/launch/rules">House rules poster</Link><span className="chip">Poster</span></li>
-            <li className="flex justify-between gap-2"><Link className="underline" href="/placements/rules">Screening rules</Link><span className="chip">Rules</span></li>
+            <li className="flex justify-between gap-2"><Link className="underline" href="/settings/member-rules">Member rules</Link><span className="chip">Rules</span></li>
           </ul>
           <p className="faint text-[12.5px]">The membership agreement template is in <Link className="underline" href="/documents">Documents</Link>, for your lawyer to review.</p>
         </section>

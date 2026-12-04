@@ -3,6 +3,7 @@
 import type { AppState, Deal, House, Launch } from "./types";
 import { has, type FlowStep, type Need } from "./flow";
 import { checkAd, SHOTS } from "./listing";
+import { withBook } from "./book-checks";
 
 export type LaunchCtx = { l: Launch; h: House; deal?: Deal; s: AppState };
 
@@ -21,13 +22,13 @@ export function roomPrice(c: LaunchCtx) {
   return beds[0]?.price ?? c.deal?.lease.pricePerPerson ?? 0;
 }
 
-export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = [
+export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = withBook("launch", [
   {
     key: "lease",
     title: "Lease & permission",
     owner: "Owner",
     what: "Carried over from the deal. Nothing to enter again.",
-    automatic: ["This launch is linked to the house record and the deal"],
+    automatic: ["This launch is linked to the house record and the deal", "Step 2, Fill the waitlist, starts now, alongside these launch steps"],
     link: { href: (c) => (c.deal ? `/deals/${c.deal.id}` : `/houses/${c.h.id}`), label: "Open the deal" },
     needs: ({ deal }) => {
       if (deal?.mode === "buy") return [{ label: "Purchase agreement", source: "record", value: deal.fields.purchaseSigned === "Yes" ? `Signed · closing ${deal.fields.closingDate || "date not set"}` : "Not signed", ok: deal.fields.purchaseSigned === "Yes" }];
@@ -69,8 +70,8 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = [
     title: "Furnish rooms",
     owner: "House manager",
     what: "Set up every bed with your standard room kit: bed, dresser, lamp and a lock on the door.",
-    automatic: ["Beds show on the Room board as ready, waiting for open day"],
-    link: { href: () => "/rooms", label: "Open the Room board" },
+    automatic: ["Beds show on the bed board as ready, waiting for open day"],
+    link: { href: () => "/members/beds", label: "Open Beds" },
     needs: ({ l, h }) => [
       { label: "Rooms and beds", source: "record", value: `${h.rooms.length} rooms · ${bedsIn(h).length} beds`, ok: bedsIn(h).length > 0 },
       yes(l.checks.bedsSetUp, "Every bed set up"),
@@ -113,7 +114,7 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = [
     owner: "VA",
     what: "Take the 14 listing photos and write the ad. The wording check runs before you post.",
     automatic: ["Open beds show in the caseworker portal", "The ad is ready to copy into your listing sites"],
-    link: { href: (c) => `/launch/listing?launch=${c.l.id}`, label: "Open Photos & listing" },
+    link: { href: (c) => `/listings?launch=${c.l.id}`, label: "Open List the rooms" },
     needs: (c) => {
       const done = shotsDone(c.l);
       const flags = checkAd(c.l.fields.ad ?? "");
@@ -130,8 +131,8 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = [
     title: "Open beds",
     owner: "Owner",
     what: "Turn the beds on. People already matched to a bed move on in their placement steps.",
-    automatic: ["Beds open on the Room board", "The house moves to Open beds", "Matched people's caseworkers are told the beds are open"],
-    link: { href: () => "/placements", label: "Open Placements" },
+    automatic: ["Beds open on the bed board", "The house moves to Open beds", "Matched people's caseworkers are told the beds are open"],
+    link: { href: () => "/members", label: "Open Sign up members" },
     needs: ({ l, h }) => {
       const matched = bedsIn(h).filter((b) => b.matchedId).length;
       return [
@@ -140,7 +141,7 @@ export const LAUNCH_STEPS: FlowStep<LaunchCtx>[] = [
       ];
     },
   },
-];
+]);
 
 export function launchCtx(s: AppState, l: Launch): LaunchCtx | null {
   const h = s.houses.find((x) => x.id === l.houseId);

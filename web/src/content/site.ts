@@ -1,5 +1,5 @@
 // Everything the public site says lives here, so the name, contact details and wording change in one place.
-// Rooms, prices and dates are SAMPLES until the site reads live availability from CoBunk.
+// Rooms, prices and dates come live from CoBunk (lib/open-rooms.ts). SAMPLE_ROOMS shows only when CoBunk can't be reached.
 
 export const BRAND = {
   name: "Fortwell Living",
@@ -7,20 +7,20 @@ export const BRAND = {
   domain: "fortwellliving.com",
   tagline: "A place to land.",
   area: "Rock Hill & Charlotte",
-  phone: "(803) 555-0142", // placeholder (555-01xx numbers are reserved for examples)
-  phoneHref: "tel:+18035550142",
-  smsHref: "sms:+18035550142",
-  email: "hello@fortwellliving.com", // placeholder until the mailbox exists
+  phone: "(609) 977-5129",
+  phoneHref: "tel:+16099775129",
+  smsHref: "sms:+16099775129",
+  phoneE164: "+16099775129",
+  email: "marvel@fortwellliving.com",
   replyPromise: "We reply within one business day.",
   legalName: "Fortwell Living, LLC",
 };
 
 export const NAV = [
   { href: "#rooms", label: "Rooms" },
-  { href: "#compare", label: "Compare" },
   { href: "#how", label: "How it works" },
+  { href: "#fit", label: "Right fit" },
   { href: "#partners", label: "Caseworkers" },
-  { href: "#landlords", label: "Landlords" },
   { href: "#contact", label: "Contact" },
 ];
 
@@ -29,18 +29,31 @@ export type SampleRoom = {
   house: string;
   area: string;
   kind: "Private room" | "Private room, own bath" | "Shared room";
+  /** True for the sample rooms: the card and receipt say Sample. */
+  sample?: boolean;
   weekly: number;
   moveInFee: number;
   deposit: number;
   available: string; // "Now" or a date
+  /** Beds open in this room right now, and how many beds the room has. Shown only when set, so add real counts only. */
+  openBeds?: number;
+  bedsInRoom?: number;
   near: { place: string; minutes: number }[];
   perks: string[];
   /** A picture for the card (in public/). */
   image?: string;
 };
 
-// SAMPLE rooms for the mockup. Real rooms, prices and dates will come from CoBunk.
-export const SAMPLE_ROOMS: SampleRoom[] = [
+// What every live room comes with. CoBunk keeps the rent and the dates; these are the same for every room.
+// The deposit is one week's rent.
+export const ROOM_TERMS = {
+  moveInFee: 100,
+  perks: ["Furnished", "Utilities & Wi-Fi"],
+  sharedPerks: ["Own bed & dresser", "Utilities & Wi-Fi"],
+};
+
+// Sample rooms: shown, marked Sample, only when the live rooms can't be loaded.
+const SAMPLES: Omit<SampleRoom, "sample">[] = [
   {
     id: "maple-2",
     house: "Maple House",
@@ -103,6 +116,7 @@ export const SAMPLE_ROOMS: SampleRoom[] = [
     image: "/hero/shared-room.webp",
   },
 ];
+export const SAMPLE_ROOMS: SampleRoom[] = SAMPLES.map((r) => ({ ...r, sample: true }));
 
 export const INCLUDED = [
   { t: "Furnished room", d: "Bed, mattress, dresser, desk, lamp and blackout curtains. Bring your clothes and your toothbrush." },
@@ -143,16 +157,6 @@ export const AUDIENCES = [
 
 export const PROGRAMS = ["HUD-VASH", "SSVF", "Hospital discharge planners", "Employer housing stipends", "Re-entry programs", "Agency caseworkers"];
 
-export const WE_ARE = [
-  "Furnished private rooms in shared, managed houses",
-  "Weekly or monthly rent with bills included",
-  "Written house rules and screening criteria, applied the same way to everyone",
-];
-export const WE_ARE_NOT = [
-  "A care home: we don't provide medical care, medication help or personal care",
-  "A treatment program",
-  "A place that asks about your health or diagnoses",
-];
 
 export const FAQ = [
   { q: "What do I pay to move in?", a: "The first week's rent, a one-time move-in fee and a deposit. Every room shows the exact total before you ask. The deposit is refundable under the terms in your agreement; the move-in fee is not a deposit." },
@@ -161,12 +165,6 @@ export const FAQ = [
   { q: "Do you check backgrounds?", a: "We use written screening criteria and look at each application individually. A past record doesn't automatically rule you out. Ask us for the criteria before you apply." },
   { q: "Are the rooms furnished?", a: "Yes: bed, mattress, dresser, desk and lamp. Kitchens have cookware and the houses have laundry." },
   { q: "Can I see the room first?", a: "Yes. Tours are by appointment, in person or by video. We share the street address when the tour is booked." },
-];
-
-export const LANDLORD_POINTS = [
-  { t: "Fixed rent, every month", d: "We lease the whole house and pay you the same amount on the same day, in writing, whether rooms are full or not." },
-  { t: "We handle the residents", d: "Screening, rent, house rules and day-to-day repairs are ours. You get one contact and a monthly report." },
-  { t: "Your house, cared for", d: "Regular inspections, cleaning on a schedule, and the house returned in the condition the lease says." },
 ];
 
 // The hero's background. Files go in public/hero/: `poster` is a wide still (it shows first, and on big screens it
@@ -182,3 +180,95 @@ export const HERO_CLIP: HeroClip | null = {
 
 // A photo of a room: shown behind the door at the bottom of the home page.
 export type TourPhoto = { id: string; house: string; space: string; caption: string; src?: string; tall?: boolean };
+
+// ---------- Is this the right fit? ----------
+// Fair housing: these lists are about what the house offers (a room, not care), never about who someone is.
+// We don't ask about health, diagnoses, medication or records anywhere on the site.
+
+/** Where residents come from. Situations, not labels: everyone applies the same way. */
+export const WHO_WE_SERVE = [
+  { t: "Veterans", d: "Paying on their own or through HUD-VASH, SSVF or other VA support." },
+  { t: "Coming home", d: "Starting again after time away, often through a reentry program." },
+  { t: "Leaving a shelter", d: "Moving from a shelter bed to a room with a door that locks." },
+  { t: "Leaving the hospital", d: "A furnished room ready on the day a discharge planner needs it." },
+  { t: "Referred by a provider", d: "Sent by a behavioral health or social services team." },
+  { t: "Working adults", d: "A new job, a 13-week contract, or a crew in town for a project." },
+  { t: "A life change", d: "A breakup, a move or a sale: somewhere steady while you sort out what's next." },
+];
+
+export const GOOD_FIT = [
+  "You want a furnished room and a steady, quiet home base",
+  "You're happy sharing a kitchen, living room and laundry",
+  "You can pay rent weekly or monthly, from any lawful source",
+  "You'll follow the house rules and help keep shared spaces clean",
+];
+
+/** About the level of service we offer, not about the person. */
+export const NOT_A_FIT = [
+  "Nursing or medical care: there's no medical staff in the house",
+  "Someone to give or manage medication",
+  "Help with personal care, like bathing or dressing, from house staff",
+  "Staff awake in the house around the clock",
+];
+export const NOT_A_FIT_NOTE =
+  "We're not a care home or a treatment program. Support from your own providers is welcome: if a home health aide, case manager or peer support worker visits, that's fine. We just don't provide that care ourselves, and we never ask about health or diagnoses.";
+
+/** What every resident needs. The same written criteria for everyone. */
+export const REQUIREMENTS = [
+  { t: "18 or older", d: "Old enough to sign the room agreement yourself." },
+  { t: "A way to pay rent", d: "Income or approved funding. Every lawful source counts." },
+  { t: "Can keep the agreement", d: "Pay rent, follow the rules and look after your room, on your own or with support you arrange." },
+  { t: "Respects shared living", d: "Treats housemates and their things with respect." },
+  { t: "Follows the house rules", d: "Reads and signs them before move-in." },
+  { t: "Keeps the space clean", d: "Your room, and your share of the kitchen and bathroom." },
+];
+
+/** The house rules, written out. Every resident gets the full rules in writing before signing. */
+export const HOUSE_RULES = [
+  { t: "No illegal drugs", d: "Not in the house and not on the property." },
+  { t: "No alcohol in the house", d: "None kept or used on the property." },
+  { t: "No weapons", d: "Not in the house and not on the property." },
+  { t: "No smoking indoors", d: "That includes vaping. Smoke outside, away from the doors." },
+];
+
+/** Ways to pay. We accept lawful sources of income (the footer says the same). */
+export const FUNDING = [
+  "SSI",
+  "SSDI",
+  "VA benefits",
+  "HUD-VASH",
+  "SSVF",
+  "Wages from a job",
+  "Pension",
+  "Self-pay",
+  "Employer pays",
+  "Agency payments",
+  "Community funding programs",
+  "Any other lawful income",
+];
+
+/** Who refers to us. */
+export const PARTNER_TYPES = [
+  { t: "Case managers", d: "For clients who need a room fast and paperwork on time." },
+  { t: "Social workers", d: "County, nonprofit and school teams." },
+  { t: "Hospitals", d: "Discharge planners who need a bed by a date." },
+  { t: "Behavioral health providers", d: "Outpatient teams whose clients live on their own." },
+  { t: "Veteran organizations", d: "VA, HUD-VASH and SSVF teams, and veteran nonprofits." },
+  { t: "Shelters", d: "A next step out of a shelter bed." },
+  { t: "Reentry programs", d: "A furnished room ready on release day." },
+  { t: "Employers & staffing", d: "Housing for new hires, travelers and crews." },
+];
+
+// ---------- Each house's layout ----------
+// Filled in only with real houses. The layout panel on the home page stays hidden while this is empty.
+export type HouseLayout = {
+  house: string;
+  area: string;
+  rooms: { name: string; kind: "Private" | "Shared"; beds: number; ownBath?: boolean; openBeds?: number; from?: string }[];
+};
+export const HOUSE_LAYOUTS: HouseLayout[] = [];
+
+// ---------- Listings and badges ----------
+// Only listings we're really on. Nothing shows while this is empty.
+export type Listing = { name: string; href: string; note: string };
+export const LISTINGS: Listing[] = [];

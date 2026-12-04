@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
 import type { AppState, RentAccount } from "./types";
-import { balloonAmount, billsFor, dueDates, incomeSummary, lateRows, loanBalance, loanPayment, monthCsv, monthSummary, profitByHouse, rentRows, schedule } from "./money";
-import { addRepair, assignSafetyChecks, changePlan, finishRepair, leadReplied, logMessage, logSafety, markThreadRead, recordLoanPayment, recordPayment, recordSignedLease, scheduleRepair, settleDeposit, tickTurnover } from "./ops-run";
+import { billsFor, dueDates, incomeSummary, lateRows, monthCsv, monthSummary, profitByHouse, rentRows } from "./money";
+import { addRepair, assignSafetyChecks, changePlan, finishRepair, leadReplied, logMessage, logSafety, markThreadRead, recordPayment, recordSignedLease, scheduleRepair, settleDeposit, tickTurnover } from "./ops-run";
 import { bedReady, startTurnover } from "./ops-launch";
 import { completePlacementStep, updatePlacement } from "./ops-fill";
 import { firstPayment } from "./placement-steps";
 import { safetyCell, threads, unreadCount } from "./run-data";
 import { fromSaved } from "./migrate";
+import { PLACEMENT_BOOK } from "./book-checks";
+
+// The operating manual's checks on every placement step, all ticked (book-checks.test.ts covers them).
+const PLACEMENT_DONE = Object.fromEntries(Object.values(PLACEMENT_BOOK).flat().map((c) => [c.key, true]));
 
 const NOW = "2026-11-27T18:00:00.000Z";
 const TODAY = "2026-11-27";
@@ -85,25 +89,10 @@ describe("money in the sample company", () => {
   });
 });
 
-describe("loans", () => {
-  it("works out the Birch Ln seller note", () => {
-    const s = seed();
-    const l = s.loans.find((x) => x.id === "loan-birch")!;
-    expect(loanPayment(l)).toBeCloseTo(1672.06, 2);
-    expect(Math.round(loanBalance(l))).toBe(326478);
-    expect(schedule(l, 9, 9)[0].due).toBe("2026-12-01");
-    expect(balloonAmount(l)).toBeGreaterThan(280000);
-    expect(balloonAmount(l)).toBeLessThan(295000);
-    const after = recordLoanPayment(s, l.id, NOW);
-    expect(after.loans.find((x) => x.id === l.id)!.paidCount).toBe(9);
-    expect(after.bills.find((b) => b.id === "bill-birch-note")!.paid["2026-12"]).toBe(TODAY);
-  });
-});
-
 describe("move-in, turnover and deposits", () => {
   it("starts rent, holds the deposit and files the agreement when someone moves in", () => {
     let s = seed();
-    s = updatePlacement(s, "pl-derrick", (p) => ({ ...p, checks: { ...p.checks, agreement: true, deposit: true } }), NOW);
+    s = updatePlacement(s, "pl-derrick", (p) => ({ ...p, checks: { ...p.checks, ...PLACEMENT_DONE, agreement: true, deposit: true } }), NOW);
     s = completePlacementStep(s, "pl-derrick", NOW).state;
     expect(s.docs.some((d) => d.placementId === "pl-derrick" && d.status === "signed")).toBe(true);
     s = updatePlacement(s, "pl-derrick", (p) => ({ ...p, checks: { ...p.checks, keys: true, walkthrough: true } }), NOW);
@@ -130,7 +119,7 @@ describe("move-in, turnover and deposits", () => {
     expect(s.turnovers.find((x) => x.id === t.id)!.status).toBe("done");
   });
 
-  it("finishes the turnover when the bed is reopened from the Room board", () => {
+  it("finishes the turnover when the bed is reopened from Members › Beds", () => {
     const s = bedReady(seed(), "elm", "elm-4b", NOW);
     expect(s.turnovers.find((x) => x.id === "to-elm-4b")!.status).toBe("done");
   });
@@ -195,7 +184,7 @@ describe("saved data", () => {
   it("upgrades stage 2 data and keeps what the operator changed", () => {
     const fresh = seed();
     const v2: Record<string, unknown> = { ...fresh };
-    for (const k of ["accounts", "payments", "bills", "deposits", "loans", "repairs", "vendors", "turnovers", "safety", "policies", "incidents", "docs", "files", "messages"]) delete v2[k];
+    for (const k of ["accounts", "payments", "bills", "deposits", "repairs", "vendors", "turnovers", "safety", "policies", "incidents", "docs", "files", "messages"]) delete v2[k];
     const old = { ...v2, version: 2, org: { ...fresh.org, name: "My Co-Living" }, settings: { ...fresh.settings, money: undefined, supportServices: undefined } };
     const up = fromSaved(JSON.parse(JSON.stringify(old)))!;
     expect(up.version).toBe(4);

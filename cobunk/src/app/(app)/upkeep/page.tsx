@@ -62,7 +62,7 @@ export default function UpkeepPage() {
       </div>
 
       {turnovers.map((t) => <TurnoverCard key={t.id} t={t} onDone={toast.show} />)}
-      {!turnovers.length ? <Empty title="No turnovers right now">When a member moves out on the Room board, their bed&apos;s turnover checklist shows up here.</Empty> : null}
+      {!turnovers.length ? <Empty title="No turnovers right now">When a member moves out on the bed board, their bed&apos;s turnover checklist shows up here.</Empty> : null}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="card flex flex-wrap items-center gap-3">
@@ -171,7 +171,7 @@ function TurnoverCard({ t, onDone }: { t: Turnover; onDone: (m: string) => void 
       <div className="flex flex-wrap items-start gap-3">
         <div className="mr-auto">
           <h3>Turnover · {h?.address}, {bed?.label}</h3>
-          <p className="muted text-[14px]">{who ? `${who.name} moved out ${fmtDate(t.startedOn)}. ` : ""}When this is done, the bed reopens on the Room board and goes to the top of your waitlist.</p>
+          <p className="muted text-[14px]">{who ? `${who.name} moved out ${fmtDate(t.startedOn)}. ` : ""}When this is done, the bed reopens on the bed board and goes to the top of your waitlist.</p>
         </div>
         <span className={`chip ${t.readyOn < today ? "r" : "y"}`}>Ready {fmtDate(t.readyOn)}</span>
         <span className="chip">{done} of {TURNOVER_CHECKS.length}</span>
@@ -190,13 +190,13 @@ function TurnoverCard({ t, onDone }: { t: Turnover; onDone: (m: string) => void 
             ) : c.key === "deposit" ? (
               deposit ? <span className="mt-1 block text-[12.5px]">{money(deposit.amount)} held · due back {fmtDate(deposit.returnBy)} · <Link className="underline" href="/money">Settle in Money › Deposits</Link></span> : who ? <span className="faint mt-1 block text-[12.5px]">No deposit held for {who.name}.</span> : null
             ) : c.key === "reopen" ? (
-              <span className="faint mt-1 block text-[12.5px]">{waiting} {waiting === 1 ? "person" : "people"} on the waitlist without a bed. <Link className="underline" href="/placements">Waitlist</Link></span>
+              <span className="faint mt-1 block text-[12.5px]">{waiting} {waiting === 1 ? "person" : "people"} on the waitlist without a bed. <Link className="underline" href="/members">Members</Link></span>
             ) : c.hint ? <span className="faint mt-1 block text-[12.5px]">{c.hint}</span> : null;
           return (
             <li key={c.key} className={`rounded-[14px] border p-3 ${on ? "border-[#bfe7d4] bg-[#f2fbf7]" : "border-[var(--line)]"}`}>
               <label className="check">
                 <input type="checkbox" checked={on} onChange={(e) => {
-                  if (c.key === "reopen" && e.target.checked && !confirm(`Reopen ${bed?.label ?? "this bed"} at ${h?.address}? It shows as open on the Room board and in the caseworker portal.`)) return;
+                  if (c.key === "reopen" && e.target.checked && !confirm(`Reopen ${bed?.label ?? "this bed"} at ${h?.address}? It shows as open on the bed board and in the caseworker portal.`)) return;
                   act((s, now) => tickTurnover(s, t.id, c.key, e.target.checked, now));
                   if (c.key === "reopen" && e.target.checked) onDone(`Bed ${bed?.label} is open again.`);
                 }} />

@@ -141,9 +141,15 @@ export function useOutreach() {
       call<object, { draft: DraftResult; sample: boolean }>("draftOutreach", { orgId, ...a }).then((r) => ({ ...r.draft, ...(r.sample ? { sample: true as const } : {}) })),
     summarize: (a: About & { notes: string }) =>
       call<object, { summary: CallSummary; sample: boolean }>("summarizeCall", { orgId, ...a }).then((r) => ({ ...r.summary, ...(r.sample ? { sample: true as const } : {}) })),
-    sendText: (a: About & { body: string }) => call<object, { sent: boolean; body: string; first: boolean; test: boolean; sentToday: number; limit: number }>("sendText", { orgId, ...a }),
+    sendText: (a: Omit<About, "leadId"> & { leadId?: string; body: string; template?: string }) => call<object, { sent: boolean; body: string; first: boolean; test: boolean; sentToday: number; limit: number }>("sendText", { orgId, ...a }),
     startCall: (a: About) => call<object, { started: boolean; test: boolean; ringing: string }>("startCall", { orgId, ...a }),
     emailOwner: (a: About & { subject: string; text: string }) => call<object, { mailId: string; text: string }>("emailOwner", { orgId, ...a }),
+    /** A draft in To send that isn't to an owner: the server sends it from the company's email or number, with these words. */
+    sendToSend: (a: { id: string; body: string; subject?: string }) => call<object, { status: "sent" }>("sendToSendNow", { orgId, ...a }),
+    /** The AI writes a reply to check and send (nothing is sent). */
+    suggestReply: (a: { personId: string; channel: "email" | "text"; instruction?: string }) => call<object, { reply: string; routine: boolean; why: string; problems: string[] }>("suggestReply", { orgId, ...a }),
+    /** Runs the company's automations now (the same as the 5-minute schedule). */
+    runNow: () => call<object, { ran: boolean }>("runAutomationsNow", { orgId }),
   };
 }
 

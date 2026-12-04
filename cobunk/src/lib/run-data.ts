@@ -123,7 +123,7 @@ export function groupOf(p?: Person): Exclude<InboxGroup, "all"> | "team" {
 
 export const GROUP_LABEL: Record<InboxGroup | "team", string> = { all: "All", landlords: "Landlords", caseworkers: "Caseworkers", members: "Members", applicants: "Applicants", team: "Team" };
 
-export const CHANNEL_LABEL: Record<Channel, string> = { email: "Email", text: "Text", call: "Call", voicemail: "Voicemail" };
+export const CHANNEL_LABEL: Record<Channel, string> = { email: "Email", text: "Text", call: "Call", voicemail: "Voicemail", app: "App" }; // app: sent from the member app or the partner portal
 
 /** The house a person is about: where they live, the house they own, or the bed they're matched to. */
 export function houseFor(s: AppState, p: Person): House | undefined {

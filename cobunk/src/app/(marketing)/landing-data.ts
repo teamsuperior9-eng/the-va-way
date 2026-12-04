@@ -114,7 +114,7 @@ const TOOLS = [
   { k: "Fill rooms", t: "Waitlist & referrals", lit: L(3), d: "Applicants from your listing and from caseworkers, screened by the same rules and matched to the right open bed.", rows: [row("Derrick H.", "Matched", G), row("Marcus L.", "Documents due", Y), row("Open beds", "3", B)] },
   { k: "Partners", t: "Caseworker portal", lit: L(4), d: "Agencies see your open beds, send referrals in a form and follow their status without calling you.", rows: [row("VA Medical Center", "4 referrals", G), row("Mission shelter", "2 referrals", B), row("Housing office", "Invited", N)] },
   { k: "Money", t: "Rent with Stripe", lit: L(5), d: "Members and agencies pay through your own Stripe account. Reminders, late fees and deposits are handled the way you set them.", rows: [row("Collected", "$27,900", G), row("Late", "$1,950", R), row("Deposits held", "$12,400", N)] },
-  { k: "Run homes", t: "Safety, rules & loans", lit: L(6), d: "Smoke alarms, insurance and renewals come up before they're due. House rules print as a poster, and seller-finance loans sit beside them.", rows: [row("Extinguishers · Elm St", "Due in 8 days", Y), row("House rules poster", "Printed", G), row("Balloon · Birch Ln", "Mar 2033", B)] },
+  { k: "Run homes", t: "Safety, rules & renewals", lit: L(6), d: "Smoke alarms, insurance and renewals come up before they're due. House rules print as a poster.", rows: [row("Extinguishers · Elm St", "Due in 8 days", Y), row("House rules poster", "Printed", G), row("Insurance · Birch Ln", "Renews in 45 days", B)] },
 ];
 
 const POSTS = [
@@ -127,7 +127,7 @@ const PW = (n: number, lit: number, open: number) => Array.from({ length: n }, (
 const PLANS = [
   { n: "Starter", price: "$" + PRICES[0].price, beds: "Up to 12 beds", wins: PW(12, 10, 2), f: ["Every part of CoBunk", "Unlimited team seats", "Member app & caseworker portal", "Rent through your own Stripe"], cta: "Start free trial", btn: "obtn", bd: "1px solid #E4E8E6", bg: "rgba(255,255,255,.85)", pop: false },
   { n: "Growth", price: "$" + PRICES[1].price, beds: "Up to 50 beds", wins: PW(50, 44, 6), f: ["Every part of CoBunk", "Unlimited team seats", "Room for about 8 houses", "Member app & caseworker portal"], cta: "Start free trial", btn: "gbtn", bd: "2px solid #EBCB64", bg: "#FFFDF5", pop: true },
-  { n: "Portfolio", price: "$" + PRICES[2].price, beds: "Unlimited beds", wins: PW(66, 60, 6), f: ["Every part of CoBunk", "Unlimited team seats", "Unlimited houses", "Seller-finance loans beside your rentals"], cta: "Start free trial", btn: "obtn", bd: "1px solid #E4E8E6", bg: "rgba(255,255,255,.85)", pop: false },
+  { n: "Portfolio", price: "$" + PRICES[2].price, beds: "Unlimited beds", wins: PW(66, 60, 6), f: ["Every part of CoBunk", "Unlimited team seats", "Unlimited houses", "Profit by house across every rental"], cta: "Start free trial", btn: "obtn", bd: "1px solid #E4E8E6", bg: "rgba(255,255,255,.85)", pop: false },
 ];
 
 const STATIC = {

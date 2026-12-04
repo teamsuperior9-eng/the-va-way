@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "CoBunk helper",
+  "version": "2.0.7",
+  "description": "Does CoBunk's Facebook work on a paired computer, slowly: posts the room ads your team approved, checks and joins groups, reads comments. Fills in Marketplace and Craigslist for you to publish, and saves Zillow, Craigslist and LinkedIn finds to CoBunk.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "tabs", "scripting", "alarms"],
+  "host_permissions": ["https://www.facebook.com/*", "https://www.zillow.com/*", "https://*.craigslist.org/*", "https://www.linkedin.com/*", "https://us-central1-cobunk-app.cloudfunctions.net/*", "http://127.0.0.1:5101/*", "http://localhost:5101/*"],
+  "action": { "default_popup": "popup.html", "default_title": "CoBunk helper" },
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://app.cobunk.com/*", "https://cobunk.com/*", "https://cobunk-app.web.app/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.facebook.com/*"],
+      "exclude_matches": ["https://www.facebook.com/login*", "https://www.facebook.com/checkpoint/*", "https://www.facebook.com/messages/*", "https://www.facebook.com/settings*", "https://www.facebook.com/marketplace/create/*"],
+      "js": ["arules.js", "postmenu.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.zillow.com/*"],
+      "exclude_matches": ["https://www.zillow.com/inbox/*", "https://www.zillow.com/messages/*", "https://www.zillow.com/myzillow/*", "https://www.zillow.com/user/*", "https://www.zillow.com/account/*", "https://www.zillow.com/rental-manager/*", "https://www.zillow.com/renter-hub/*"],
+      "js": ["common.js", "zrules.js", "zillow.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://*.craigslist.org/*"],
+      "exclude_matches": ["https://accounts.craigslist.org/*"],
+      "js": ["common.js", "crules.js", "craigslist.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.linkedin.com/*"],
+      "exclude_matches": ["https://www.linkedin.com/login*", "https://www.linkedin.com/checkpoint/*", "https://www.linkedin.com/authwall*", "https://www.linkedin.com/uas/*", "https://www.linkedin.com/signup*", "https://www.linkedin.com/messaging/*", "https://www.linkedin.com/mynetwork/invitation-manager/*", "https://www.linkedin.com/psettings/*", "https://www.linkedin.com/mypreferences/*", "https://www.linkedin.com/settings/*"],
+      "js": ["common.js", "lrules.js", "linkedin.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

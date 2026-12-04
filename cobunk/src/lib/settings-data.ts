@@ -1,6 +1,6 @@
 // Fixed content for Settings and the house rules: checklists, defaults and the list of connections.
 
-import type { AlertRule, AppState, HouseRule, Settings } from "./types";
+import type { AppState, HouseRule, Settings } from "./types";
 
 export const RULE_ICON: Record<string, string> = {
   "Quiet hours": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
@@ -38,15 +38,6 @@ export const SCREENING: string[] = [
   "Can move in by the date",
 ];
 
-const ALERTS: Omit<AlertRule, "id">[] = [
-  { label: "Rent is late", when: "1 day after the due date", who: "Bookkeeper", app: true, email: true, text: false },
-  { label: "New applicant or referral", when: "Right away", who: "VA", app: true, email: true, text: false },
-  { label: "Step waiting on you", when: "Morning digest", who: "Whoever owns the step", app: true, email: true, text: false },
-  { label: "Move-in tomorrow", when: "Day before, 9am", who: "House manager", app: true, email: false, text: true },
-  { label: "Safety check or renewal due", when: "30 and 7 days before", who: "Owner", app: true, email: true, text: false },
-  { label: "Emergency from a house", when: "Right away, even in quiet hours", who: "Owner and backup", app: true, email: true, text: true },
-];
-
 /** Shown to members in the member app under "How to pay". Owners and VAs change it in Settings. */
 export const DEFAULT_PAY_HOW = "Pay the way you agreed at move-in. Not sure? Ask your house manager.";
 
@@ -58,11 +49,10 @@ export function defaultSettings(): Settings {
     screeningRules: SCREENING.map((text, i) => ({ id: `sr${i + 1}`, text })),
     houseRules: rules,
     deposit: 300,
-    alerts: ALERTS.map((a, i) => ({ ...a, id: `al${i + 1}` })),
     quietFrom: "21:00",
     quietTo: "07:00",
-    digest: true,
-    money: { graceDays: 2, lateFee: 25, returnedFee: 35 },
+    // No late fee until the company sets its own and puts it in its Member Agreement.
+    money: { graceDays: 2, lateFee: 0, returnedFee: 35 },
     supportServices: false,
     outreach: { mailingAddress: "", dailyLimit: 40, sendFrom: "", windowFrom: "08:00", windowTo: "18:00", weekdaysOnly: true },
     grow: { goal: 40000, bedsPerHouse: 8, perQuarter: 2, cashPerHouse: 12000 },
@@ -101,7 +91,7 @@ export const SETUP_STEPS: { key: string; t: string; what: string; href: string; 
   { key: "outreach", t: "Start landlord outreach", what: "Find owners in Leads and make your first calls.", href: "/leads", cta: "Open Leads", auto: (s) => s.leads.some((l) => l.attempts > 0) },
   { key: "waitlist", t: "Build your waitlist", what: "Call agencies near your houses and add the people they refer.", href: "/partners/calls", cta: "Open Agency calls", auto: (s) => s.placements.length > 0 },
   { key: "rent", t: "Connect rent payments", what: "Connect your own Stripe account so members pay you directly.", href: "/settings/integrations", cta: "Open Integrations" },
-  { key: "open", t: "Open your first house", what: "Sign a lease, finish the launch steps and open the beds.", href: "/launch", cta: "Open House launches", auto: (s) => s.launches.some((l) => l.status === "open") || s.houses.some((h) => h.status === "open" || h.status === "full") },
+  { key: "open", t: "Open your first house", what: "Sign a lease, finish the launch steps and open the beds.", href: "/launch", cta: "Open Launch steps", auto: (s) => s.launches.some((l) => l.status === "open") || s.houses.some((h) => h.status === "open" || h.status === "full") },
 ];
 
 export function setupDone(s: AppState, key: string) {
@@ -109,17 +99,3 @@ export function setupDone(s: AppState, key: string) {
   return !!s.settings.setup[key] || !!step?.auto?.(s);
 }
 
-export type Integration = { key: string; name: string; does: string; note?: string; built?: { href: string; cta: string } };
-
-/** Connections CoBunk offers. Email is built in; the rest connect to your own accounts. */
-export const INTEGRATIONS: Integration[] = [
-  { key: "stripe", name: "Stripe", does: "Members pay rent online by card or bank, straight into your own Stripe account", note: "Money goes from members to your Stripe account. CoBunk never holds it.", built: { href: "/settings/integrations", cta: "Connect Stripe" } },
-  { key: "twilio", name: "Twilio", does: "Texts and calls to house owners from your company's own Twilio number", note: "A person sends every text, one at a time. No bulk or automatic texts, STOP is honored, and texts and calls go out 8am to 9pm their time." },
-  { key: "email", name: "Email", does: "CoBunk sends the emails you write: inbox replies, invites, reminders and caseworker updates", note: "Sent from \"Your company via CoBunk\". Replies go to your own email. Campaigns are still copied and sent by you.", built: { href: "/inbox/sent", cta: "See sent email" } },
-  { key: "gcal", name: "Google Calendar", does: "Two-way sync for tours, move-ins and inspections" },
-  { key: "quickbooks", name: "QuickBooks", does: "Send rent, bills and profit by house" },
-  { key: "background", name: "Background checks", does: "Applicant consent and the report, on the placement" },
-  { key: "padsplit", name: "PadSplit", does: "Import payouts and rooms from a CSV in Money › Import PadSplit (no live link)" },
-  { key: "lob", name: "Lob", does: "Postcards and letters to owners" },
-  { key: "facebook", name: "Facebook finder extension", does: "Searches Facebook in its own window. You send every message yourself." },
-];

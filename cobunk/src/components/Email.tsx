@@ -2,12 +2,56 @@
 
 // Sending an email from CoBunk: a draft you can edit, a one-press invite email, and how each one did.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAccount } from "@/lib/cloud/auth";
 import { footer, mailState, senderName, useMail, type About, type MailKind } from "@/lib/mail";
+import { logMessage, markThreadRead } from "@/lib/ops-run";
+import { newRequestId, useResend, useSendEmail } from "@/lib/resend-store";
 import { useStore } from "@/lib/store";
 import type { Person } from "@/lib/types";
 import { TextField } from "./ui";
+
+/**
+ * Which address an email to one person goes from. Once the company's own email is connected
+ * (Settings → Integrations → Email), it goes from the sending address picked here, through the
+ * same server call as a new email in Inbox → Email, so replies come back to that conversation.
+ * Until then it goes from "Company via CoBunk" (useMail), as before.
+ */
+export function useFrom() {
+  const rs = useResend();
+  const { act } = useStore();
+  const sendNew = useSendEmail();
+  const ids = rs.boxes.filter((b) => b.kind === "identity");
+  const live = !rs.local && !!rs.status?.connected && ids.length > 0;
+  const [pick, setPick] = useState("");
+  const box = ids.find((b) => b.id === pick) ?? ids.find((b) => b.isDefault) ?? ids[0];
+  const req = useRef(newRequestId());
+  /** Sends from the picked address and logs it on the person's record, like useMail().email. */
+  const email = async (p: Person, subject: string, text: string, about: About = {}) => {
+    if (!p.email) throw new Error(`There's no email address on ${p.name}'s record.`);
+    const r = await sendNew({ mode: "new", mailbox: box, to: [p.email], cc: [], bcc: [], subject, text, requestId: req.current })
+      .catch((e: Error) => { req.current = newRequestId(); throw e; });
+    req.current = newRequestId();
+    act((s, now) => markThreadRead(logMessage(s, { id: `msg-${r.id}`, personId: p.id, channel: "email", dir: "out", at: now, subject, body: text.trim(), via: "sent", ...about }), p.id));
+    return r;
+  };
+  return { live, ids, box, setPick, email };
+}
+
+/** The From line: a choice of the company's sending addresses, or who it says it's from today. */
+export function FromLine({ f, id }: { f: ReturnType<typeof useFrom>; id: string }) {
+  if (!f.live || !f.box) return <MailNote />;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+      <label htmlFor={`from-${id}`} className="font-semibold">From</label>
+      {f.ids.length > 1 ? (
+        <select id={`from-${id}`} className="input !min-h-[34px] w-auto max-w-full" value={f.box.id} onChange={(e) => f.setPick(e.target.value)}>
+          {f.ids.map((b) => <option key={b.id} value={b.id}>{b.name} &lt;{b.address}&gt;</option>)}
+        </select>
+      ) : <span id={`from-${id}`} className="[overflow-wrap:anywhere]">{f.box.name} &lt;{f.box.address}&gt;</span>}
+    </div>
+  );
+}
 
 /** How one email is doing: sending, sent, or why it didn't go. */
 export function MailChip({ id }: { id: string }) {
@@ -46,6 +90,7 @@ export function EmailDraft({ person, subject: s0, text: t0, about, onSent, onCan
   person: Person; subject: string; text: string; about?: About; onSent: (msg: string, mailId?: string) => void; onCancel?: () => void; sendLabel?: string;
 }) {
   const mail = useMail();
+  const from = useFrom();
   const [subject, setSubject] = useState(s0);
   const [text, setText] = useState(t0);
   const [busy, setBusy] = useState(false);
@@ -55,6 +100,11 @@ export function EmailDraft({ person, subject: s0, text: t0, about, onSent, onCan
     setBusy(true);
     setError(null);
     try {
+      if (from.live) {
+        await from.email(person, subject, text, about);
+        onSent(`Sending to ${person.name} from ${from.box!.address}…`);
+        return;
+      }
       const id = await mail.email(person, subject, text, about);
       onSent(mail.mode === "local" ? `Shown as sent to ${person.name}. Sample mode doesn't really send email.` : `Sending to ${person.name}…`, id);
     } catch (e) {
@@ -75,10 +125,10 @@ export function EmailDraft({ person, subject: s0, text: t0, about, onSent, onCan
       <label className="field">Message
         <textarea className="textarea min-h-[160px]" value={text} onChange={(e) => setText(e.target.value)} />
       </label>
-      <MailNote />
+      <FromLine f={from} id={`draft-${person.id}`} />
       {error ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <button className="btn pri" disabled={busy || !person.email || !mail.can("message") || !subject.trim() || !text.trim()} onClick={send}>{busy ? "Sending…" : sendLabel}</button>
+        <button className="btn pri" disabled={busy || !person.email || (!from.live && !mail.can("message")) || !subject.trim() || !text.trim()} onClick={send}>{busy ? "Sending…" : sendLabel}</button>
         <button className="btn" disabled={!text.trim()} onClick={copy}>Copy instead</button>
         {onCancel ? <button className="btn ghost" onClick={onCancel}>Cancel</button> : null}
       </div>

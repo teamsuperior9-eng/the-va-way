@@ -1,22 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { FAIR_HOUSING, TEXT_DRAFT_MAX } from "../../functions/src/ai";
-import { MERGE_FIELDS, SNIPPETS, STARTER_DOCS, fieldsIn, fillSnippet } from "./starter-library";
+import { MERGE_FIELDS, SNIPPETS, fieldsIn, fillSnippet } from "./starter-library";
 
 const RISKY = [
   /\bguarantee/i, /\bno (vouchers|section 8)\b/i, /\bsection 8\b/i, /\bprofessionals?\b/i, /\badults\b/i,
   /\bworking (adults|people)\b/i, /\bdisabilit/i, /\bmedical\b/i, /\bdiagnos/i, /\bcriminal\b/i, /\bfelon/i,
   /\bVA[- ]approved\b/i, /\bsupervis/i, /\b(only|just) (for )?(veterans|nurses|women|men|seniors)\b/i,
 ];
-const all = [...SNIPPETS.map((s) => ({ key: s.key, text: `${s.subject ?? ""}\n${s.body}` })), ...STARTER_DOCS.map((d) => ({ key: d.key, text: `${d.what}\n${d.body}` }))];
+const all = [...SNIPPETS.map((s) => ({ key: s.key, text: `${s.subject ?? ""}\n${s.body}` }))];
 
 describe("the starter library", () => {
   it("has unique keys", () => {
-    const keys = [...SNIPPETS.map((s) => s.key), ...STARTER_DOCS.map((d) => d.key)];
+    const keys = SNIPPETS.map((s) => s.key);
     expect(new Set(keys).size).toBe(keys.length);
   });
 
   it("uses only known merge fields", () => {
-    for (const s of [...SNIPPETS, ...STARTER_DOCS]) for (const f of fieldsIn(s)) expect(MERGE_FIELDS, `${s.key}: {${f}}`).toHaveProperty(f);
+    for (const s of SNIPPETS) for (const f of fieldsIn(s)) expect(MERGE_FIELDS, `${s.key}: {${f}}`).toHaveProperty(f);
   });
 
   it("passes the fair housing checks", () => {

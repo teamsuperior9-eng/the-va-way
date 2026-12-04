@@ -5,36 +5,48 @@
 // each thing that happened has a key, so a run's id is `${workflowId}~${key}`: the same thing
 // never starts the same workflow twice, whichever team member's app sees it first.
 //
-// The team's app moves runs along (useWorkflowTick, about once a minute while it's open). Steps:
+// The server moves runs along every few minutes (functions/src/automations.ts), and the team's app
+// does too while it's open (useWorkflowTick). Steps:
 //   wait, wait_until        wait a while, or until a time on chosen weekdays
-//   wait_for                wait for a reply (or a move to Interested), up to a number of days: two paths
-//   if_else                 a check on the person or lead: two paths
-//   draft_text, draft_email a message in the To send list. A PERSON SENDS IT. Nothing is sent here.
+//   wait_for                wait for a reply, a move to Interested, or a signature, up to a number of days: two paths
+//   if_else                 a check on the person, lead or document: two paths
+//   draft_text, draft_email a message in the To send list. A person sends it.
+//   send_text, send_email   a message that goes out by itself, to people already working with the company
+//   send_document           a document to sign, emailed by itself with its private signing link
 //   notify, task            a task on Today for the team
 //   update_lead             move the lead, or put it on standby with a date to check back
 //   end
+// What goes out by itself (status "queued", sent by the server) and what waits for a person:
+//   - Only people already working with the company (inProcess): applicants, members, caseworkers
+//     who referred someone, landlords with a deal or a lease. New owners and cold leads get a draft.
+//   - Only when the fair housing check finds nothing and every merge field is filled in.
+//   - Texts only to people who agreed to texts, never to anyone who texted STOP.
 // The rules every workflow follows, and that a workflow can't turn off:
-//   - Pause everything stops every run where it is.
-//   - Texts are drafted only to people who agreed to texts and never to anyone who texted STOP;
-//     the others get an email draft instead. Saying stop ends the run (goal "opted_out", always on).
-//   - A text draft waits for 8 AM to 9 PM in the person's time zone.
+//   - Pause everything stops every run where it is, and nothing queued goes out.
+//   - Texts go only to people who agreed to texts and never to anyone who texted STOP; the others
+//     get an email instead. Saying stop ends the run (goal "opted_out", always on).
+//   - Texts wait for 8 AM to 9 PM in the person's time zone (emails can go any time).
 //   - At most OWNER_DAY_CAP owners get a draft a day; the rest wait for tomorrow.
-//   - Every draft gets the fair housing check; Send waits until what it flags is fixed.
+//   - Every message gets the fair housing check; Send waits until what it flags is fixed.
 //   - No AI phone calls.
 
 import { companyValues } from "./company-profile";
-import type { Activity, AppState, House, Lead, LeadStatus, Person, Task, TaskOwner } from "./types";
+import type { Activity, AppState, AutoMode, Doc, House, Lead, LeadStatus, Person, Task, TaskOwner } from "./types";
 import type {
   AutomationSettings, CheckKind, DateField, DetailKey, DraftAudience, Goal, GoalKind, LeadMove, OwnerAnswer, PublishedVersion, RunSubject, SourceKey, StepConfig, StepType,
-  ToSend, ToSendFlag, Trigger, TriggerKind, WaitForEvent, Workflow, WorkflowRun, WorkflowStep,
+  TemplateMode, ToSend, ToSendFlag, Trigger, TriggerKind, WaitForEvent, Workflow, WorkflowRun, WorkflowStep,
 } from "./workflow-types";
 import { addDays, dayString, OUTCOME_LABEL } from "./ops";
 import { checkAd } from "./listing";
-import { lateRows, rentRows } from "./money";
+import { METHOD_LABEL, billsFor, landlordDays, lateRows, remindDays, rentRows } from "./money";
 import { quietFor } from "./ops-contact";
 import { FAIR_HOUSING } from "../../functions/src/ai";
 import { snippetOf } from "./message-library";
 import { fillBrackets } from "./launch-pack";
+import { LINK_FIELD, docChoice, isSignedDoc } from "./auto-docs";
+import { choreWeekEvents, cleaningFields, monthlyCleanEvents } from "./cleaning";
+import { APP_HOST } from "./hosts";
+import { firstName } from "./names";
 
 export const OWNER_DAY_CAP = 20;
 export const WINDOW = { from: "8 AM", to: "9 PM" };
@@ -47,15 +59,16 @@ export type Audience = "owner" | "member" | "applicant" | "house" | "partner";
 
 export const TRIGGERS: Record<TriggerKind, { label: string; group: string; audience: Audience; hint: string }> = {
   lead_added: { label: "A lead is added", group: "Leads", audience: "owner", hint: "From Facebook, Zillow, Craigslist, HotPads, your website form or a referral." },
-  lead_messaged: { label: "A lead is marked Messaged", group: "Leads", audience: "owner", hint: "Your first text, email, call or Facebook message to the owner (20 on 20)." },
+  lead_messaged: { label: "A lead is marked Messaged", group: "Leads", audience: "owner", hint: "Your first text, email, call or Facebook message to the owner (it counts in today's owners)." },
   owner_replied: { label: "An owner replies", group: "Leads", audience: "owner", hint: "A text, email or a reply you marked." },
   owner_answered: { label: "An owner answers", group: "Leads", audience: "owner", hint: "Interested, Not now or Not interested." },
   deal_started: { label: "A deal starts", group: "Deals", audience: "owner", hint: "A lead moves into Deals." },
   lease_signed: { label: "A lease is signed", group: "Deals", audience: "owner", hint: "The company lease and room-rental permission." },
   application_in: { label: "An application comes in", group: "Rooms", audience: "applicant", hint: "A new placement, from a caseworker, your website or a walk-in." },
+  referral_in: { label: "A caseworker refers someone", group: "Rooms", audience: "partner", hint: "From your website's referral form or the partner portal. Write to them with Their caseworker." },
   applicant_placed: { label: "An applicant is placed", group: "Rooms", audience: "applicant", hint: "They moved in." },
   move_in_soon: { label: "A move-in date is 3 days away", group: "Rooms", audience: "applicant", hint: "From the placement's move-in date." },
-  rent_due_soon: { label: "Rent is due in 3 days", group: "Money", audience: "member", hint: "From each member's rent plan." },
+  rent_due_soon: { label: "Rent is due soon", group: "Money", audience: "member", hint: "From each member's rent plan. How many days before: Money › Plans (5 unless you change it)." },
   rent_late: { label: "Rent is 1 day late", group: "Money", audience: "member", hint: "After your grace days." },
   repair_in: { label: "A repair request comes in", group: "Upkeep", audience: "member", hint: "From the member app or the team." },
   repair_fixed: { label: "A repair is fixed", group: "Upkeep", audience: "member", hint: "Marked done in Upkeep." },
@@ -68,7 +81,21 @@ export const TRIGGERS: Record<TriggerKind, { label: string; group: string; audie
   house_opening_soon: { label: "A house opens in 14 days", group: "Houses", audience: "house", hint: "From the open date in the house launch." },
   partner_added: { label: "A caseworker or partner is added", group: "Partners", audience: "partner", hint: "A person with the caseworker role." },
   member_30_days: { label: "A member has been in 30 days", group: "Members", audience: "member", hint: "In good standing: rent isn't late." },
+  applicant_approved: { label: "An applicant is approved", group: "Rooms", audience: "applicant", hint: "The placement's decision is Approved." },
+  applicant_declined: { label: "An applicant is declined", group: "Rooms", audience: "applicant", hint: "The decision is Declined, by a written rule. A person writes to them." },
+  doc_signed: { label: "A document is signed", group: "Documents", audience: "applicant", hint: "Everyone on it has signed. Any document, or the one you choose." },
+  doc_declined: { label: "A document is declined", group: "Documents", audience: "applicant", hint: "Someone declined to sign it." },
+  doc_unsigned: { label: "A document is unsigned after 3 days", group: "Documents", audience: "applicant", hint: "Sent for signing 3 days ago and not signed yet." },
+  house_opened: { label: "A house opens", group: "Houses", audience: "house", hint: "The house launch is marked open." },
+  move_out: { label: "A member moves out", group: "Members", audience: "member", hint: "The end date on their rent plan." },
+  rent_paid: { label: "Rent is paid", group: "Money", audience: "member", hint: "A payment is recorded, by hand or online." },
+  landlord_rent_due: { label: "Rent to a landlord is due soon", group: "Money", audience: "owner", hint: "Each Rent to landlord bill in Money, not paid yet. How many days before: Money › Plans (5 unless you change it)." },
+  chores_week: { label: "A new chore week starts", group: "Members", audience: "member", hint: "Each Monday, for every member with a chore on their house's chore chart (the house page, Cleaning)." },
+  monthly_clean_soon: { label: "The monthly cleaning is 3 days away", group: "Members", audience: "member", hint: "For every member, 3 days before the house's monthly cleaning list is due, unless it's already done." },
 };
+
+/** Triggers that are about a document, so a step can wait for its signature or link to it. */
+export const DOC_TRIGGERS: TriggerKind[] = ["doc_signed", "doc_declined", "doc_unsigned"];
 
 export const SOURCE_LABEL: Record<SourceKey, string> = {
   facebook: "Facebook", zillow: "Zillow", craigslist: "Craigslist", hotpads: "HotPads", other_site: "Other listing sites",
@@ -89,18 +116,27 @@ export const STEP_INFO: Record<StepType, { kind: string; label: string; tone: St
   if_else: { kind: "Check", label: "If / else", tone: "check", paths: ["Yes", "No"], hint: "Two paths, from a check on the person or lead." },
   draft_text: { kind: "Send", label: "Draft a text", tone: "send", hint: "Lands in To send. A person reads it and presses send." },
   draft_email: { kind: "Send", label: "Draft an email", tone: "send", hint: "Lands in To send. A person reads it and presses send." },
+  send_text: { kind: "Send", label: "Send a text", tone: "send", hint: "Goes out by itself to people already working with you who agreed to texts, 8 AM to 9 PM. Anyone else gets a draft." },
+  send_email: { kind: "Send", label: "Send an email", tone: "send", hint: "Goes out by itself from your own email to people already working with you. Anyone else gets a draft." },
+  send_document: { kind: "Send", label: "Send a document to sign", tone: "send", hint: "Emails the private signing link by itself. Add Wait for it to be signed after it." },
   notify: { kind: "Office", label: "Notify the team", tone: "office", hint: "A task on Today for the people you choose." },
   task: { kind: "Task", label: "Create a task", tone: "task", hint: "A task on the record, for a person." },
   update_lead: { kind: "Lead", label: "Update the lead", tone: "lead", hint: "Move it, or put it on standby with a date to check back." },
   end: { kind: "End", label: "End the workflow", tone: "end", hint: "Stops here." },
 };
-export const ADDABLE: StepType[] = ["wait", "wait_until", "wait_for", "if_else", "draft_text", "draft_email", "notify", "task", "update_lead", "end"];
+export const ADDABLE: StepType[] = ["wait", "wait_until", "wait_for", "if_else", "send_text", "send_email", "send_document", "draft_text", "draft_email", "notify", "task", "update_lead", "end"];
+/** Steps that write to someone. */
+export const MESSAGE_STEPS: StepType[] = ["draft_text", "draft_email", "send_text", "send_email"];
+export const isMessage = (t: StepType) => MESSAGE_STEPS.includes(t);
+export const isTextStep = (t: StepType) => t === "draft_text" || t === "send_text";
+const isEmailStep = (t: StepType) => t === "draft_email" || t === "send_email";
+const sendsItself = (t: StepType) => t === "send_text" || t === "send_email" || t === "send_document";
 
-export const CHECK_LABEL: Record<CheckKind, string> = { text_ok: "They agreed to texts", has_email: "They have an email address", source: "The lead came from", lead_status: "The lead is", beds_empty: "The house still has empty beds", rent_unpaid: "Their rent is still unpaid" };
+export const CHECK_LABEL: Record<CheckKind, string> = { text_ok: "They agreed to texts", has_email: "They have an email address", source: "The lead came from", lead_status: "The lead is", beds_empty: "The house still has empty beds", rent_unpaid: "Their rent is still unpaid", doc_signed: "The document is signed", has_caseworker: "They have a caseworker", portal_joined: "Their caseworker is in the partner portal", update_ok: "They said yes to updates for their caseworker" };
 export const DATE_LABEL: Record<DateField, string> = { move_in: "the move-in date", open_date: "the house's open date" };
-export const AUDIENCE_LABEL: Record<DraftAudience, string> = { subject: "The person it's about", partners: "Every caseworker and partner with an email", waitlist: "People who asked about a room (one draft each)" };
+export const AUDIENCE_LABEL: Record<DraftAudience, string> = { subject: "The person it's about", caseworker: "Their caseworker", partners: "Every caseworker and partner with an email", waitlist: "People who asked about a room (one each)" };
 export const MOVE_LABEL: Record<LeadMove, string> = { call_back: "Call back (Not now)", interested: "Interested", not_interested: "Not interested", standby: "Standby, check back later" };
-export const WAIT_FOR_LABEL: Record<WaitForEvent, string> = { reply: "They reply", interested: "The lead moves to Interested" };
+export const WAIT_FOR_LABEL: Record<WaitForEvent, string> = { reply: "They reply", interested: "The lead moves to Interested", signed: "The document is signed" };
 export const OWNERS: TaskOwner[] = ["Owner", "VA", "House manager", "Bookkeeper"];
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -112,8 +148,23 @@ export const TOKENS: { key: string; label: string }[] = [
   { key: "company", label: "Your company" },
   { key: "sign_off", label: "Your sign-off" },
   { key: "move_in", label: "Move-in date" },
+  { key: "move_in_date", label: "Move-in date with the weekday" },
+  { key: "bed", label: "Their room and bed" },
+  { key: "room_price", label: "The room's price" },
   { key: "rent_due", label: "Rent due date" },
   { key: "amount", label: "Rent amount" },
+  { key: "fee", label: "Their fee and how often" },
+  { key: "start_date", label: "Their start date" },
+  { key: "tour_time", label: "Their tour time" },
+  { key: "caseworker_name", label: "Their caseworker" },
+  { key: "member_name", label: "The person referred" },
+  { key: "portal_link", label: "Partner portal sign-in link" },
+  { key: "doc_title", label: "The document's name" },
+  { key: "signing_link", label: "The signing link" },
+  { key: "phone", label: "Your phone number" },
+  { key: "pay_link", label: "Link to pay rent" },
+  { key: "pay_via", label: "How they pay" },
+  { key: "application_link", label: "Link to apply" },
 ];
 
 /** Details a company fills in once, for CoBunk's messages. */
@@ -183,6 +234,11 @@ export function updateStep(steps: WorkflowStep[], id: string, patch: { title?: s
   return mapLists(steps, (list) => list.map((x) => (x.id === id ? { ...x, ...(patch.title !== undefined ? { title: patch.title } : {}), config: { ...x.config, ...patch.config } } : x)));
 }
 
+/** The email that carries a document's signing link. */
+export const DOC_EMAIL = "Hi {first_name},\n\n{company} sent you the {doc_title} to read and sign online.\n\nOpen it here: {signing_link}\n\nIt takes a few minutes and works on your phone. Reply here or call us with any questions.\n\n{sign_off}";
+/** The reminder for a document that isn't signed yet. */
+export const DOC_REMINDER = "Hi {first_name}, a reminder from {company}: the {doc_title} is still waiting for your signature.\n\nOpen it here: {signing_link}\n\nAny questions, just reply.\n\n{sign_off}";
+
 export function newStep(type: StepType, id: string): WorkflowStep {
   const c: Record<StepType, StepConfig> = {
     wait: { amount: 2, unit: "days", weekdaysOnly: true, spread: true },
@@ -191,6 +247,9 @@ export function newStep(type: StepType, id: string): WorkflowStep {
     if_else: { check: "text_ok" },
     draft_text: { body: "Hi {{first_name}}, just checking in about {{address}}. Is it still available? {{sign_off}}", ai: true },
     draft_email: { subject: "About {{address}}", body: "Hi {{first_name}},\n\nI wanted to follow up about {{address}}.\n\n{{sign_off}}", ai: true },
+    send_text: { body: "Hi {{first_name}}, it's {{company}}. Just checking in. Anything you need from us? {{sign_off}}", ai: true },
+    send_email: { subject: "A note from {{company}}", body: "Hi {{first_name}},\n\nJust checking in. Reply here with anything you need.\n\n{{sign_off}}", ai: true },
+    send_document: { doc: "lp-11", subject: "{doc_title} to sign", body: DOC_EMAIL },
     notify: { message: "{{owner_name}} replied about {{address}}.", who: "VA" },
     task: { title: "Call {{first_name}} about {{address}}", owner: "VA", dueDays: 1 },
     update_lead: { to: "call_back" },
@@ -209,15 +268,21 @@ function fmtTime(t = "09:00") {
   return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
 }
 
-export function describeTrigger(t: Trigger): string {
+export function describeTrigger(t: Trigger, s?: AppState): string {
   const base = TRIGGERS[t.kind]?.label ?? "Something happens";
+  if (DOC_TRIGGERS.includes(t.kind) && t.template) {
+    const title = s ? docChoice(s, t.template)?.title : undefined;
+    return `${base.replace("A document", `The ${title ?? "chosen document"}`)}`;
+  }
   if (t.kind === "lead_added" && t.source) return `${base} from ${SOURCE_LABEL[t.source]}`;
   if (t.kind === "owner_answered" && t.answer) return `An owner answers ${ANSWER_LABEL[t.answer]}`;
   return base;
 }
 
+const toWhom = (c: StepConfig) => (c.audience && c.audience !== "subject" ? AUDIENCE_LABEL[c.audience] : "");
+
 /** The title and one-line summary a step shows on the canvas. */
-export function describeStep(x: WorkflowStep): { title: string; summary: string } {
+export function describeStep(x: WorkflowStep, s?: AppState): { title: string; summary: string } {
   const c = x.config;
   const t = (title: string, summary = "") => ({ title: x.title?.trim() || title, summary });
   switch (x.type) {
@@ -230,6 +295,12 @@ export function describeStep(x: WorkflowStep): { title: string; summary: string 
     case "if_else": return t(`If ${CHECK_LABEL[c.check ?? "text_ok"].toLowerCase()}${c.check === "source" ? ` ${SOURCE_LABEL[c.source ?? "facebook"]}` : c.check === "lead_status" ? ` ${OUTCOME_LABEL[c.status ?? "interested"]}` : ""}`);
     case "draft_text": return t(c.ai ? "AI drafts a text" : "Draft a text", [c.audience && c.audience !== "subject" ? AUDIENCE_LABEL[c.audience] : "", "Lands in your To send list. A person reads it and presses send."].filter(Boolean).join(". "));
     case "draft_email": return t(c.ai ? "AI drafts an email" : "Draft an email", [c.audience && c.audience !== "subject" ? AUDIENCE_LABEL[c.audience] : "", c.subject ? `“${c.subject}” · into To send` : "Lands in your To send list."].filter(Boolean).join(". "));
+    case "send_text": return t(c.ai ? "AI sends a text" : "Send a text", [toWhom(c), "Goes out by itself 8 AM to 9 PM to people already working with you who agreed to texts. New owners get a draft."].filter(Boolean).join(". "));
+    case "send_email": return t(c.ai ? "AI sends an email" : "Send an email", [toWhom(c), c.subject ? `“${c.subject}”` : "", "Goes out by itself from your email. New owners get a draft."].filter(Boolean).join(". "));
+    case "send_document": {
+      const d = s ? docChoice(s, c.doc) : undefined;
+      return t(`Send ${d ? `the ${d.title}` : "a document"} to sign`, "Emailed by itself with its private signing link.");
+    }
     case "notify": return t("Notify the team", c.message ?? "");
     case "task": return t(c.title || "Create a task", `For the ${c.owner ?? "VA"}, due in ${unitWord(c.dueDays ?? 1, "days")}`);
     case "update_lead": return t(`Move the lead to ${MOVE_LABEL[c.to ?? "call_back"]}`, c.to === "standby" ? `Check back in ${unitWord(c.checkBackDays ?? 60, "days")}` : "");
@@ -268,6 +339,7 @@ export function checkWorkflow(w: Pick<Workflow, "name" | "trigger" | "steps" | "
   if (!TRIGGERS[w.trigger.kind]) problems.push("Choose what starts it.");
   const all = flatSteps(w.steps);
   if (!all.length) problems.push("Add at least one step.");
+  let docBefore = DOC_TRIGGERS.includes(w.trigger.kind);
   for (const x of all) {
     const name = describeStep(x).title;
     const c = x.config;
@@ -278,11 +350,16 @@ export function checkWorkflow(w: Pick<Workflow, "name" | "trigger" | "steps" | "
     if (x.type === "wait_until" && c.date && !dateOk(w.trigger.kind, c.date)) problems.push(`${name}: ${DATE_LABEL[c.date]} isn't known for what starts this workflow.`);
     if (x.type === "if_else" && c.check === "beds_empty" && !HOUSE_TRIGGERS.includes(w.trigger.kind)) problems.push(`${name}: this check needs a house to start the workflow.`);
     if (x.type === "if_else" && c.check === "rent_unpaid" && !["rent_due_soon", "rent_late"].includes(w.trigger.kind)) problems.push(`${name}: this check needs rent to start the workflow.`);
-    if ((x.type === "draft_text" || x.type === "draft_email") && c.audience === "waitlist" && !HOUSE_TRIGGERS.includes(w.trigger.kind)) problems.push(`${name}: people who asked about a room need a house to start the workflow.`);
+    if (isMessage(x.type) && c.audience === "waitlist" && !HOUSE_TRIGGERS.includes(w.trigger.kind)) problems.push(`${name}: people who asked about a room need a house to start the workflow.`);
+    if (x.type === "send_document" && !c.doc) problems.push(`${name}: choose the document.`);
+    if (x.type === "send_document" && !c.body?.includes(LINK_FIELD)) problems.push(`${name}: keep {signing_link} in the email, so they can open it.`);
+    if ((x.type === "if_else" && c.check === "doc_signed" || x.type === "wait_for" && c.event === "signed") && !docBefore) problems.push(`${name}: add Send a document before it, or start the workflow from a document.`);
+    if (isMessage(x.type) && (c.body ?? "").includes(LINK_FIELD) && !docBefore) problems.push(`${name}: {signing_link} needs Send a document before it, or a document to start the workflow.`);
+    if (x.type === "send_document") docBefore = true;
     if (x.type === "wait_for" && (!c.timeoutDays || c.timeoutDays < 1 || c.timeoutDays > 90)) problems.push(`${name}: wait 1 to 90 days.`);
-    if ((x.type === "draft_text" || x.type === "draft_email") && !c.body?.trim()) problems.push(`${name}: write the message (the AI starts from it).`);
-    if (x.type === "draft_email" && !c.subject?.trim()) problems.push(`${name}: add a subject.`);
-    if (x.type === "draft_text" && (c.body ?? "").length > 480) problems.push(`${name}: keep a text under 480 characters.`);
+    if ((isMessage(x.type) || x.type === "send_document") && !c.body?.trim()) problems.push(`${name}: write the message (the AI starts from it).`);
+    if ((isEmailStep(x.type) || x.type === "send_document") && !c.subject?.trim()) problems.push(`${name}: add a subject.`);
+    if (isTextStep(x.type) && (c.body ?? "").length > 480) problems.push(`${name}: keep a text under 480 characters.`);
     if (x.type === "notify" && !c.message?.trim()) problems.push(`${name}: write what the team should know.`);
     if (x.type === "notify" && (c.message ?? "").length > 500) problems.push(`${name}: keep it under 500 characters.`);
     if (x.type === "task" && !c.title?.trim()) problems.push(`${name}: name the task.`);
@@ -291,13 +368,15 @@ export function checkWorkflow(w: Pick<Workflow, "name" | "trigger" | "steps" | "
   }
   const owner = TRIGGERS[w.trigger.kind]?.audience === "owner";
   if (!owner && all.some((x) => x.type === "update_lead")) problems.push("Update the lead only works when a lead starts the workflow.");
-  if (owner && !all.some((x) => x.type === "wait" || x.type === "wait_for" || x.type === "wait_until") && all.some((x) => x.type === "draft_text")) warnings.push("A text is drafted the moment it starts. Most owner follow-ups wait a day or two first.");
+  if (owner && !all.some((x) => x.type === "wait" || x.type === "wait_for" || x.type === "wait_until") && all.some((x) => isTextStep(x.type))) warnings.push("A text is drafted the moment it starts. Most owner follow-ups wait a day or two first.");
+  if (owner && all.some((x) => sendsItself(x.type))) warnings.push("New owners and cold leads always get a draft that a person sends. Only landlords with a deal or a lease get messages by themselves.");
+  if (w.trigger.kind === "applicant_declined" && all.some((x) => sendsItself(x.type))) warnings.push("A decline is best written by a person. Use a draft, so someone reads it before it goes.");
   if (owner && !w.goals.some((g) => g.kind === "replied" && g.on) && !all.some((x) => x.type === "wait_for")) warnings.push("It keeps going after the owner replies. Turn on the goal \"The owner replies\" or add a Wait for a reply.");
   return { problems: [...new Set(problems)], warnings };
 }
 
-const HOUSE_TRIGGERS: TriggerKind[] = ["room_opens", "bed_empty", "house_opening_soon"];
-const dateOk = (k: TriggerKind, d: DateField) => (d === "move_in" ? ["move_in_set", "move_in_soon", "application_in", "applicant_placed"].includes(k) : HOUSE_TRIGGERS.includes(k));
+const HOUSE_TRIGGERS: TriggerKind[] = ["room_opens", "bed_empty", "house_opening_soon", "house_opened"];
+const dateOk = (k: TriggerKind, d: DateField) => (d === "move_in" ? ["move_in_set", "move_in_soon", "application_in", "applicant_placed", "applicant_approved", "doc_signed"].includes(k) : HOUSE_TRIGGERS.includes(k));
 
 // ---------- who a run is about ----------
 
@@ -308,7 +387,7 @@ export function factsFor(s: AppState, sub: RunSubject): Facts {
   const person = s.people.find((p) => p.id === (sub.personId ?? lead?.personId));
   const house = s.houses.find((h) => h.id === (sub.houseId ?? lead?.houseId));
   const name = person && !/^Owner of |^Unknown number/.test(person.name) ? person.name : "there";
-  return { person, lead, house, name, first: name === "there" ? name : name.split(" ")[0], address: house?.address ?? "the house" };
+  return { person, lead, house, name, first: name === "there" ? name : firstName(name), address: house?.address ?? "the house" };
 }
 
 /** Fills `{{token}}` (workflow fields) and `{merge_field}` (CoBunk's messages). What it can't fill stays as it is, and Send waits until a person fills it in. */
@@ -320,8 +399,13 @@ export function fill(text: string, s: AppState, f: Facts, extra: Record<string, 
     first_name: f.first, owner_name: f.name, address: f.address, company: s.org.name, sign_off: set.signOff, move_in: "", rent_due: "", amount: "",
     sender_name: s.org.ownerName || set.signOff, late_fee: `$${s.settings.money.lateFee.toLocaleString("en-US")}`,
     ...(f.house ? { house_address: f.house.address, house_area: f.house.city || s.org.city } : {}),
-    ...details, ...extra,
+    ...details,
+    // The house's own two-minute tour video (house plan) before the company's video tour link.
+    ...(f.house?.plan?.tour?.url ? { tour_link: f.house.plan.tour.url } : {}),
+    ...extra,
   };
+  // How they pay: the member's own way when it's set, otherwise your rent link.
+  if (!v.pay_via && v.pay_link) v.pay_via = v.pay_link;
   const has = (k: string) => k in v && v[k] !== "";
   // Launch Pack messages use [First Name]-style placeholders; the ones CoBunk knows fill in too.
   return fillBrackets(text, v)
@@ -353,6 +437,100 @@ export function sourceOf(s: AppState, lead: Lead): SourceKey {
 }
 
 const isOwnerPerson = (p?: Person) => !!p && (p.roles.includes("owner_lead") || p.roles.includes("landlord"));
+
+export const AUTO_MODE_LABEL: Record<AutoMode, { label: string; hint: string }> = {
+  on: { label: "All on", hint: "Send steps and the AI's routine answers go by themselves." },
+  drafts: { label: "Drafts only", hint: "Nothing goes by itself. Every message waits in To send for a person." },
+  no_texts: { label: "No auto texts", hint: "Emails go by themselves. Texts wait in To send for a person." },
+  off: { label: "Off", hint: "Automations skip them: no messages and no drafts. Your team writes to them by hand." },
+};
+
+/** Why this person's switch keeps a message on this channel from going by itself, or null. */
+export function autoBlock(p: Person, channel: "text" | "email"): string | null {
+  const first = p.name.split(" ")[0];
+  switch (p.autoMode ?? "on") {
+    case "off": return `Automations are off for ${first}, so a person sends this one.`;
+    case "drafts": return `${first} is set to drafts only, so a person sends this one.`;
+    case "no_texts": return channel === "text" ? `Automatic texts are off for ${first}, so a person sends this one.` : null;
+    default: return null;
+  }
+}
+
+/** How long a message a person sent keeps an automation from sending the same one. */
+export const MANUAL_GUARD_DAYS = 14;
+
+/**
+ * A message a person sent this person by hand, recently, that's the same as this one: the same
+ * template, or for an email the same subject. An automation skips sending it again.
+ */
+export function sentByHand(s: AppState, personId: string, channel: "text" | "email", now: string, m: { template?: string; subject?: string }): { at: string } | undefined {
+  const since = new Date(new Date(now).getTime() - MANUAL_GUARD_DAYS * 86_400_000).toISOString();
+  const subj = (x?: string) => (x ?? "").trim().toLowerCase().replace(/^(re|fwd?):\s*/i, "");
+  const msg = s.messages.find((x) => x.personId === personId && x.dir === "out" && x.at >= since && x.channel === channel && !x.body.startsWith("[AI]")
+    && ((!!m.template && x.template === m.template) || (channel === "email" && !!m.subject && !!x.subject && subj(x.subject) === subj(m.subject))));
+  if (msg) return msg;
+  // A draft from To send that a person sent counts too.
+  const t = m.template ? s.toSend.find((x) => x.personId === personId && x.channel === channel && x.status === "sent" && !x.auto && !x.replyTo && x.template === m.template && (x.doneAt ?? x.createdAt) >= since) : undefined;
+  return t ? { at: t.doneAt ?? t.createdAt } : undefined;
+}
+
+/** Whether automations may send this template by themselves (Message center › Templates). */
+export function templateMode(s: AppState, key: string | undefined): TemplateMode {
+  return (key && automationSettings(s).templates?.[key]) || "auto";
+}
+
+export const TEMPLATE_MODE_LABEL: Record<TemplateMode, { label: string; hint: string }> = {
+  auto: { label: "Automations send it", hint: "Goes by itself to people already working with you. New people still get a draft." },
+  draft: { label: "Always a draft", hint: "Automations write it, and a person reads it and presses Send." },
+  manual: { label: "By hand only", hint: "Automations skip it. Your team sends it from the Message center." },
+};
+
+/** Why automations can't send this template by themselves, or null. "skip" means they leave it out. */
+export function templateBlock(s: AppState, key: string | undefined): { skip: boolean; why: string } | null {
+  const mode = templateMode(s, key);
+  if (mode === "auto") return null;
+  const title = snippetOf(key)?.title ?? "This message";
+  return mode === "manual" ? { skip: true, why: `"${title}" is set to by hand only` } : { skip: false, why: `"${title}" is set to always be a draft, so a person sends it.` };
+}
+
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+/**
+ * Already working with the company, so a "send" step's message goes out by itself: an applicant
+ * with an open application, a member (or one who moved out in the last 30 days), a caseworker who
+ * has referred someone, or a landlord with a deal or a company lease. New owners and cold leads aren't.
+ */
+export function inProcess(s: AppState, p: Person, now: string): boolean {
+  const recent = addDays(dayString(new Date(now)), -30);
+  if (s.accounts.some((a) => a.personId === p.id && (!a.endOn || a.endOn >= recent))) return true;
+  if (s.placements.some((x) => x.personId === p.id && (x.status === "active" || x.status === "moved_in"))) return true;
+  if (p.roles.includes("caseworker") && s.placements.some((x) => x.caseworkerId === p.id)) return true;
+  if (s.deals.some((d) => d.ownerId === p.id)) return true;
+  return s.houses.some((h) => h.ownerId === p.id && (!!h.lease || h.status === "open" || h.status === "full"));
+}
+
+/** The application a run is about: its own, or the person's newest. */
+function placementOf(s: AppState, sub: RunSubject) {
+  if (sub.placementId) return s.placements.find((p) => p.id === sub.placementId);
+  return s.placements.filter((p) => p.personId === sub.personId && p.status !== "withdrawn").sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+}
+
+/** The caseworker who referred the person a run is about. */
+export function caseworkerFor(s: AppState, sub: RunSubject): Person | undefined {
+  const id = placementOf(s, sub)?.caseworkerId;
+  return id ? s.people.find((p) => p.id === id) : undefined;
+}
+
+/** The rent plan a run is about: its own, or the person's current one. */
+function accountOf(s: AppState, sub: RunSubject) {
+  if (sub.accountId) return s.accounts.find((a) => a.id === sub.accountId);
+  return s.accounts.filter((a) => a.personId === sub.personId).sort((a, b) => (!a.endOn === !b.endOn ? (a.startOn < b.startOn ? 1 : -1) : a.endOn ? 1 : -1))[0];
+}
+
+/** The document a run sent (Send a document), or the one that started it. */
+export function runDocId(s: AppState, run: Pick<WorkflowRun, "id" | "subject">): string | undefined {
+  return s.toSend.filter((t) => t.runId === run.id && t.doc && t.docId).map((t) => t.docId).pop() ?? run.subject.docId;
+}
 const morning = (day: string) => new Date(`${day}T09:00:00`).toISOString();
 
 // ---------- triggers ----------
@@ -408,6 +586,9 @@ export function eventsFor(s: AppState, t: Trigger, now: string): TriggerEvent[] 
     case "application_in":
       for (const p of s.placements) out.push({ key: `app:${p.id}`, at: p.createdAt, subject: { placementId: p.id, personId: p.personId, houseId: p.houseId }, label: pname(p.personId) });
       break;
+    case "referral_in":
+      for (const p of s.placements) if (p.caseworkerId && p.source === "referral") out.push({ key: `ref:${p.id}`, at: p.createdAt, subject: { placementId: p.id, personId: p.personId, houseId: p.houseId }, label: pname(p.personId) });
+      break;
     case "applicant_placed":
       for (const p of s.placements) if (p.status === "moved_in" && p.movedInAt) out.push({ key: `placed:${p.id}`, at: p.movedInAt, subject: { placementId: p.id, personId: p.personId, houseId: p.houseId }, label: pname(p.personId) });
       break;
@@ -417,12 +598,14 @@ export function eventsFor(s: AppState, t: Trigger, now: string): TriggerEvent[] 
         if (p.status === "active" && /^\d{4}-\d{2}-\d{2}$/.test(day ?? "") && day >= today) out.push({ key: `movein:${p.id}:${day}`, at: morning(addDays(day, -3)), subject: { placementId: p.id, personId: p.personId, houseId: p.houseId }, label: pname(p.personId) });
       }
       break;
-    case "rent_due_soon":
-      for (const r of rentRows(s, today, addDays(today, 3), today)) {
+    case "rent_due_soon": {
+      const ahead = remindDays(s);
+      for (const r of rentRows(s, today, addDays(today, ahead), today)) {
         if (!r.account?.personId || r.paid >= r.amount) continue;
-        out.push({ key: `due:${r.key}`, at: morning(addDays(r.due, -3)), subject: { accountId: r.account.id, personId: r.account.personId, houseId: r.house.id, bedId: r.account.bedId }, label: `${r.person?.name ?? "Member"} · ${r.house.address}` });
+        out.push({ key: `due:${r.key}`, at: morning(addDays(r.due, -ahead)), subject: { accountId: r.account.id, personId: r.account.personId, houseId: r.house.id, bedId: r.account.bedId }, label: `${r.person?.name ?? "Member"} · ${r.house.address}` });
       }
       break;
+    }
     case "rent_late":
       for (const r of lateRows(s, today)) {
         if (!r.account?.personId) continue;
@@ -434,6 +617,24 @@ export function eventsFor(s: AppState, t: Trigger, now: string): TriggerEvent[] 
       break;
     case "repair_fixed":
       for (const r of s.repairs) if (r.status === "done" && r.doneOn) out.push({ key: `fixed:${r.id}`, at: morning(r.doneOn), subject: { repairId: r.id, houseId: r.houseId, personId: r.memberId }, label: `${r.title} · ${addr(r.houseId)}` });
+      break;
+    case "landlord_rent_due": {
+      // This month's and next month's rent to each landlord, not paid yet and not past its due date.
+      const ahead = landlordDays(s);
+      const ym = today.slice(0, 7);
+      for (const m of [ym, addDays(ym + "-28", 7).slice(0, 7)]) {
+        for (const b of billsFor(s, m)) {
+          if (b.bill.kind !== "rent" || b.paidOn || b.due < today) continue;
+          out.push({ key: `llrent:${b.bill.id}:${m}`, at: morning(addDays(b.due, -ahead)), subject: { billId: b.bill.id, month: m, houseId: b.house?.id, personId: b.house?.ownerId }, label: `${b.bill.payee}${b.house ? ` · ${b.house.address}` : ""}` });
+        }
+      }
+      break;
+    }
+    case "chores_week":
+      out.push(...choreWeekEvents(s, today));
+      break;
+    case "monthly_clean_soon":
+      out.push(...monthlyCleanEvents(s, today));
       break;
     case "lease_ending":
       for (const h of s.houses) if (h.lease?.end) out.push({ key: `leaseend:${h.id}:${h.lease.end}`, at: morning(addDays(h.lease.end, -60)), subject: { houseId: h.id, personId: h.ownerId }, label: h.address });
@@ -482,6 +683,38 @@ export function eventsFor(s: AppState, t: Trigger, now: string): TriggerEvent[] 
       }
       break;
     }
+    case "applicant_approved":
+    case "applicant_declined": {
+      const want = t.kind === "applicant_approved" ? "approved" : "declined";
+      for (const p of s.placements) if (p.decision === want) out.push({ key: `${want}:${p.id}`, at: p.savedAt, subject: { placementId: p.id, personId: p.personId, houseId: p.houseId, bedId: p.bedId }, label: pname(p.personId) });
+      break;
+    }
+    case "doc_signed":
+    case "doc_declined":
+    case "doc_unsigned":
+      for (const d of s.docs) {
+        if (t.template && d.template !== t.template && d.esign?.sourceId !== t.template) continue;
+        const sub: RunSubject = { docId: d.id, personId: d.personId, houseId: d.houseId, dealId: d.dealId, placementId: d.placementId };
+        const label = `${d.title}${d.personId ? ` · ${pname(d.personId)}` : ""}`;
+        if (t.kind === "doc_signed" && isSignedDoc(d)) out.push({ key: `docsigned:${d.id}`, at: signedAt(d), subject: sub, label });
+        if (t.kind === "doc_declined" && d.status === "declined") out.push({ key: `docdeclined:${d.id}`, at: d.esign?.signers.map((x) => x.declinedAt).filter(Boolean).sort().pop() ?? (d.sentOn ? morning(d.sentOn) : d.createdAt), subject: sub, label });
+        // Documents an automation sent (wfd-...) have their own reminders in that automation.
+        if (t.kind === "doc_unsigned" && !d.id.startsWith("wfd-") && (d.status === "sent" || d.status === "opened") && isDay(d.sentOn) && !d.esign?.voidedAt) out.push({ key: `unsigned:${d.id}`, at: morning(addDays(d.sentOn, 3)), subject: sub, label });
+      }
+      break;
+    case "house_opened":
+      for (const l of s.launches) if (l.status === "open" && l.openedAt) out.push({ key: `opened:${l.id}`, at: l.openedAt, subject: { houseId: l.houseId, personId: s.houses.find((h) => h.id === l.houseId)?.managerId }, label: addr(l.houseId) });
+      break;
+    case "move_out":
+      for (const a of s.accounts) if (a.personId && isDay(a.endOn) && a.endOn <= today) out.push({ key: `out:${a.id}:${a.endOn}`, at: morning(a.endOn), subject: { accountId: a.id, personId: a.personId, houseId: a.houseId, bedId: a.bedId }, label: `${pname(a.personId)} · ${addr(a.houseId)}` });
+      break;
+    case "rent_paid":
+      for (const p of s.payments) {
+        const a = p.accountId ? s.accounts.find((x) => x.id === p.accountId) : undefined;
+        const personId = p.personId ?? a?.personId;
+        if (personId) out.push({ key: `paid:${p.id}`, at: p.createdAt, subject: { accountId: a?.id, personId, houseId: p.houseId, bedId: a?.bedId }, label: `${pname(personId)} · $${p.amount.toLocaleString("en-US")}` });
+      }
+      break;
     case "house_opening_soon":
       for (const l of s.launches) {
         const day = l.fields.openDate;
@@ -490,6 +723,11 @@ export function eventsFor(s: AppState, t: Trigger, now: string): TriggerEvent[] 
       break;
   }
   return out;
+}
+
+/** When everyone had signed: the document's own time, or the last signer's. */
+function signedAt(d: Doc): string {
+  return d.teamSignedAt ?? d.signedAt ?? d.esign?.signers.map((x) => x.signedAt).filter(Boolean).sort().pop() ?? (d.signedOn ? morning(d.signedOn) : d.createdAt);
 }
 
 /** A tour on the calendar with the person it's for. (Calls share the calendar's "tour" kind, so the title says it.) */
@@ -581,8 +819,13 @@ function replied(s: AppState, personId: string | undefined, since: string): bool
     || s.activities.some((a) => a.personId === personId && a.kind === "note" && / replied\b/.test(a.text) && a.at > since);
 }
 
-function happened(s: AppState, ev: WaitForEvent, f: Facts, since: string): boolean {
+function happened(s: AppState, ev: WaitForEvent, f: Facts, since: string, run: Pick<WorkflowRun, "id" | "subject">): boolean {
   if (ev === "reply") return replied(s, f.person?.id, since);
+  if (ev === "signed") {
+    const id = runDocId(s, run);
+    const d = id ? s.docs.find((x) => x.id === id) : undefined;
+    return !!d && isSignedDoc(d);
+  }
   return f.lead?.status === "interested" || f.lead?.status === "deal";
 }
 
@@ -596,8 +839,19 @@ function goalHit(s: AppState, run: WorkflowRun, goals: Goal[], f: Facts, at?: Wo
   return null;
 }
 
-function check(s: AppState, c: StepConfig, f: Facts, sub: RunSubject, now: string): boolean {
+function check(s: AppState, c: StepConfig, f: Facts, run: Pick<WorkflowRun, "id" | "subject">, now: string): boolean {
+  const sub = run.subject;
   switch (c.check ?? "text_ok") {
+    case "doc_signed": {
+      if (c.doc) return s.docs.some((d) => d.personId === f.person?.id && (d.template === c.doc || d.esign?.sourceId === c.doc) && isSignedDoc(d));
+      const id = runDocId(s, run);
+      const d = id ? s.docs.find((x) => x.id === id) : undefined;
+      return !!d && isSignedDoc(d);
+    }
+    case "has_caseworker": return !!caseworkerFor(s, sub);
+    case "portal_joined": return !!caseworkerFor(s, sub)?.portalSince;
+    // The person's written OK to share their progress with their caseworker (joining.ts released).
+    case "update_ok": { const pl = placementOf(s, sub); return !!pl?.caseworkerId && !!pl.release; }
     case "beds_empty": return !!f.house && f.house.rooms.some((r) => r.beds.some((b) => b.status !== "filled" && !b.matchedId));
     case "rent_unpaid": return !!sub.accountId && lateRows(s, dayString(new Date(now))).some((r) => r.account?.id === sub.accountId);
     case "text_ok": return !!f.person?.textOk && !!f.person.phone && !f.person.textOptOut;
@@ -632,7 +886,7 @@ export function dateFor(s: AppState, sub: RunSubject, d: DateField): string | un
 
 const longDay = (d: string, weekday = true) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { ...(weekday ? { weekday: "long" } : {}), month: "long", day: "numeric" });
 
-function extraFields(s: AppState, sub: RunSubject, now: string): Record<string, string> {
+export function extraFields(s: AppState, sub: RunSubject, now: string): Record<string, string> {
   const out: Record<string, string> = {};
   const house = s.houses.find((h) => h.id === sub.houseId);
   const beds = house?.rooms.flatMap((r) => r.beds) ?? [];
@@ -644,11 +898,27 @@ function extraFields(s: AppState, sub: RunSubject, now: string): Record<string, 
   if (od) out.open_date = longDay(od, false);
   const tour = s.events.filter((e) => isTour(e) && e.personId === sub.personId && (!sub.houseId || !e.houseId || e.houseId === sub.houseId)).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
   if (tour) out.tour_time = `${longDay(tour.date)}${tour.time ? ` at ${fmtTime(tour.time)}` : ""}`;
-  const pl = sub.placementId ? s.placements.find((p) => p.id === sub.placementId) : undefined;
-  if (pl?.fields.moveIn) out.move_in = new Date(`${pl.fields.moveIn}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric" });
-  const acc = sub.accountId ? s.accounts.find((a) => a.id === sub.accountId) : undefined;
+  const pl = placementOf(s, sub);
+  if (isDay(pl?.fields.moveIn)) out.move_in = new Date(`${pl.fields.moveIn}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+  // Their own bed: from the application, or the bed they're in.
+  const myBed = house?.rooms.flatMap((r) => r.beds.map((b) => ({ r, b }))).find(({ b }) => b.id === (pl?.bedId ?? sub.bedId) || (!!sub.personId && b.memberId === sub.personId));
+  if (myBed) {
+    out.bed = `${myBed.r.name} · ${myBed.b.label}`;
+    if (myBed.b.price) out.room_price = `$${myBed.b.price.toLocaleString("en-US")}`;
+  }
+  const person = s.people.find((p) => p.id === sub.personId);
+  if (person) out.member_name = person.name;
+  const cw = caseworkerFor(s, sub);
+  if (cw) { out.caseworker_name = cw.name; out.caseworker_first = cw.name.split(" ")[0]; }
+  out.portal_link = `https://${APP_HOST}/signin`;
+  const doc = sub.docId ? s.docs.find((d) => d.id === sub.docId) : undefined;
+  if (doc) out.doc_title = doc.title;
+  out.today = longDay(dayString(new Date(now)));
+  const acc = accountOf(s, sub);
   if (acc) {
     out.amount = `$${acc.amount.toLocaleString("en-US")}`;
+    out.fee = `$${acc.amount.toLocaleString("en-US")} ${acc.plan === "monthly" ? "a month" : acc.plan === "weekly" ? "a week" : "every two weeks"}`;
+    if (isDay(acc.startOn)) out.start_date = longDay(acc.startOn, false);
     const today = dayString(new Date(now));
     const row = rentRows(s, addDays(today, -30), addDays(today, 10), today).find((r) => r.account?.id === acc.id && r.paid < r.amount);
     if (row) out.rent_due = new Date(`${row.due}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
@@ -656,11 +926,21 @@ function extraFields(s: AppState, sub: RunSubject, now: string): Record<string, 
     const r = row ?? late;
     out.rent_amount = `$${(r ? r.amount - r.paid : acc.amount).toLocaleString("en-US")}`;
     if (r) out.due_date = longDay(r.due);
+    if (acc.payBy) out.pay_via = METHOD_LABEL[acc.payBy];
+  }
+  // Rent to a landlord: the bill and month the run is about.
+  const bill = sub.billId ? s.bills.find((b) => b.id === sub.billId) : undefined;
+  if (bill && sub.month) {
+    const due = billsFor(s, sub.month).find((b) => b.bill.id === bill.id)?.due;
+    out.rent_amount = `$${Math.round(bill.amount).toLocaleString("en-US")}${bill.estimated ? " (about)" : ""}`;
+    out.payee = bill.payee;
+    if (due) out.due_date = out.rent_due = longDay(due);
   }
   if (sub.houseId) {
     const names = waitlistFor(s, sub.houseId).map((p) => p.name);
     out.waitlist = names.length ? names.join(", ") : "no one yet";
   }
+  Object.assign(out, cleaningFields(s, sub, now));
   return out;
 }
 
@@ -674,7 +954,12 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
   const after = (r: WorkflowRun) => next(r, nextStepId(ver.steps, x.id));
   const path = (r: WorkflowRun, which: "yes" | "no") => next(r, (which === "yes" ? x.yes : x.no)?.[0]?.id);
   const fields = extraFields(s, run.subject, now);
-  const name = describeStep(x).title;
+  if (!fields.doc_title) {
+    const rd = runDocId(s, run);
+    const title = s.docs.find((d) => d.id === rd)?.title ?? docChoice(s, s.toSend.find((t) => t.runId === run.id && t.doc)?.doc)?.title;
+    if (title) fields.doc_title = title;
+  }
+  const name = describeStep(x, s).title;
 
   switch (x.type) {
     case "wait":
@@ -694,19 +979,23 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
         const until = new Date(new Date(now).getTime() + (c.timeoutDays ?? 3) * 86_400_000).toISOString();
         return { s, run: log({ ...run, status: "waiting", since: sinceFor(run), until, nextAt: until }, now, `Waiting for: ${WAIT_FOR_LABEL[ev].toLowerCase()}, up to ${unitWord(c.timeoutDays ?? 3, "days")}.`, x.id), stop: true };
       }
-      if (happened(s, ev, f, run.since ?? run.startedAt)) return { s, run: path(log(run, now, `${WAIT_FOR_LABEL[ev]}: it happened.`, x.id), "yes"), stop: false };
+      if (happened(s, ev, f, run.since ?? run.startedAt, run)) return { s, run: path(log(run, now, `${WAIT_FOR_LABEL[ev]}: it happened.`, x.id), "yes"), stop: false };
       if (run.until && run.until <= now) return { s, run: path(log(run, now, "Time ran out.", x.id), "no"), stop: false };
       return { s, run, stop: true };
     }
     case "if_else": {
-      const yes = check(s, c, f, run.subject, now);
+      const yes = check(s, c, f, run, now);
       return { s, run: path(log(run, now, `${name}: ${yes ? "yes" : "no"}.`, x.id), yes ? "yes" : "no"), stop: false };
     }
     case "draft_text":
-    case "draft_email": {
+    case "draft_email":
+    case "send_text":
+    case "send_email": {
       const audience = c.audience ?? "subject";
-      const many = audience !== "subject";
-      const people = audience === "partners" ? partnersFor(s) : audience === "waitlist" ? waitlistFor(s, run.subject.houseId) : f.person ? [f.person] : [];
+      const many = audience !== "subject" && audience !== "caseworker";
+      const cw = audience === "caseworker" ? caseworkerFor(s, run.subject) : undefined;
+      const people = audience === "partners" ? partnersFor(s) : audience === "waitlist" ? waitlistFor(s, run.subject.houseId) : audience === "caseworker" ? (cw ? [cw] : []) : f.person ? [f.person] : [];
+      const send = x.type === "send_text" || x.type === "send_email";
       if (!people.length) return { s, run: after(log(run, now, `${name}: no one to write to. Skipped.`, x.id)), stop: false };
       const set = automationSettings(s);
       const plan: { p: Person; channel: "text" | "email"; id: string }[] = [];
@@ -714,8 +1003,9 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
       for (const p of people) {
         const canText = !!p.textOk && !!p.phone && !p.textOptOut && !p.unsubscribed;
         const canEmail = !!p.email && !p.unsubscribed;
-        const channel: "text" | "email" | null = x.type === "draft_text" ? (canText ? "text" : canEmail ? "email" : null) : canEmail ? "email" : null;
-        if (!channel) { skipped.push(p.textOptOut && x.type === "draft_text" ? `${p.name} texted STOP and has no email` : `${p.name} has no number that agreed to texts and no email`); continue; }
+        const channel: "text" | "email" | null = isTextStep(x.type) ? (canText ? "text" : canEmail ? "email" : null) : canEmail ? "email" : null;
+        if (!channel) { skipped.push(p.textOptOut && isTextStep(x.type) ? `${p.name} texted STOP and has no email` : isTextStep(x.type) ? `${p.name} has no number that agreed to texts and no email` : `${p.name} has no email`); continue; }
+        if (p.autoMode === "off") { skipped.push(`automations are off for ${p.name}`); continue; }
         plan.push({ p, channel, id: many ? `${run.id}~${x.id}~${p.id}` : `${run.id}~${x.id}` });
       }
       if (!plan.length) return { s, run: after(log(run, now, `${name}: skipped. ${skipped.join("; ")}.`, x.id)), stop: false };
@@ -729,26 +1019,92 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
           return { s, run: log({ ...run, status: "held", nextAt: tomorrow, why: `${OWNER_DAY_CAP} owners already have a draft today. Goes tomorrow.` }, now, `Held: ${OWNER_DAY_CAP} owners a day.`, x.id), stop: true };
         }
       }
+      const linkDoc = (c.body ?? "").includes(LINK_FIELD) ? runDocId(s, run) : undefined;
       for (const d of todo) {
         if (d.channel !== "text") continue;
         const q = quiet(d.p, f.house);
         if (q) return { s, run: log({ ...run, status: "held", nextAt: q, why: `Outside 8 AM to 9 PM in their time zone. Can go at ${new Date(q).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.` }, now, "Held: outside their sending window.", x.id), stop: true };
       }
       if (!todo.length) return { s, run: after(run), stop: false };
-      const items: ToSend[] = todo.map(({ p, channel, id }) => {
-        const pf: Facts = many ? { ...f, person: p, name: p.name, first: p.name.split(" ")[0] } : f;
+      const items: ToSend[] = todo.flatMap(({ p, channel, id }): ToSend[] => {
+        const pf: Facts = many || cw ? { ...f, person: p, name: p.name, first: firstName(p.name) } : f;
         const body = fill(c.body ?? "", s, pf, fields);
         const subject = channel === "email" ? fill(c.subject || `About ${f.address}`, s, pf, fields) : undefined;
-        return {
-          id, orgId: s.org.id, runId: run.id, workflowId: wf.id, personId: p.id, ...(!many && f.lead ? { leadId: f.lead.id } : {}), houseId: f.house?.id,
+        const hand = sentByHand(s, p.id, channel, now, { template: c.snippet, subject });
+        if (hand) { skipped.push(`${p.name} already got it from your team on ${shortDay(hand.at)}`); return []; }
+        const tb = templateBlock(s, c.snippet);
+        if (tb?.skip) { skipped.push(`${tb.why}, so your team sends it to ${p.name}`); return []; }
+        const flags = draftFlags(`${subject ?? ""}\n${body}`, set);
+        const missing = unfilled(`${subject ?? ""}\n${body}`).filter((k) => k !== "signing_link");
+        // Why a "send" step left this one for a person.
+        const why = !send ? undefined
+          : !inProcess(s, p, now) ? `${p.name} is new to you, so a person sends this one.`
+          : autoBlock(p, channel) ? autoBlock(p, channel)!
+          : tb ? tb.why
+          : flags.length ? "The fair housing check flagged a word, so a person looks first."
+          : missing.length ? `Fill in ${missing.map((k) => `{${k}}`).join(", ")} first.`
+          : body.includes(LINK_FIELD) && !linkDoc ? "There's no document to link to."
+          : undefined;
+        const auto = send && !why;
+        return [{
+          id, orgId: s.org.id, runId: run.id, workflowId: wf.id, personId: p.id, ...(!many && !cw && f.lead ? { leadId: f.lead.id } : {}), houseId: f.house?.id,
+          ...(run.subject.dealId ? { dealId: run.subject.dealId } : {}), ...(run.subject.placementId ? { placementId: run.subject.placementId } : {}),
           channel, ...(subject ? { subject } : {}), body, ...(c.ai && set.aiDrafts ? { ai: true } : {}),
-          ...(x.type === "draft_text" && channel === "email" ? { instead: true } : {}),
-          flags: draftFlags(`${subject ?? ""}\n${body}`, set), status: "waiting", createdAt: now,
-        };
+          ...(isTextStep(x.type) && channel === "email" ? { instead: true } : {}),
+          ...(linkDoc && body.includes(LINK_FIELD) ? { docId: linkDoc } : {}),
+          ...(auto ? { auto: true } : {}), ...(why ? { note: why } : {}), ...(c.snippet ? { template: c.snippet } : {}),
+          flags, status: auto ? "queued" : "waiting", createdAt: now,
+        }];
       });
+      if (!items.length) return { s, run: after(log(run, now, `${name}: skipped. ${skipped.join("; ")}.`, x.id)), stop: false };
       const state = { ...s, toSend: [...items, ...s.toSend] };
-      const what = items.length === 1 ? `${items[0].channel === "text" ? "Text" : "Email"} drafted for ${todo[0].p.name}` : `${items.length} drafts written (${todo.map((d) => d.p.name).join(", ")})`;
-      return { s: state, run: after(log({ ...run, why: undefined }, now, `${what}. Waiting in To send for a person to send ${items.length === 1 ? "it" : "each one"}.${skipped.length ? ` Skipped: ${skipped.join("; ")}.` : ""}`, x.id)), stop: false };
+      const goes = items.filter((t) => t.auto);
+      const waits = items.filter((t) => !t.auto);
+      const names = (list: ToSend[]) => list.map((t) => s.people.find((p) => p.id === t.personId)?.name ?? "someone").join(", ");
+      const kind = (list: ToSend[]) => (list.every((t) => t.channel === "text") ? "Text" : list.every((t) => t.channel === "email") ? "Email" : "Message");
+      const parts = [
+        goes.length ? `${kind(goes)}${goes.length > 1 ? "s" : ""} to ${names(goes)} ${goes.length > 1 ? "go" : "goes"} out by itself${goes.some((t) => t.channel === "text") ? " (8 AM to 9 PM their time)" : ""}.` : "",
+        waits.length ? `${waits.length === 1 ? `${kind(waits)} drafted for ${names(waits)}` : `${waits.length} drafts written (${names(waits)})`}. Waiting in To send for a person to send ${waits.length === 1 ? "it" : "each one"}.${send && waits[0]?.note ? ` ${waits[0].note}` : ""}` : "",
+        skipped.length ? `Skipped: ${skipped.join("; ")}.` : "",
+      ].filter(Boolean).join(" ");
+      return { s: state, run: after(log({ ...run, why: undefined }, now, parts, x.id)), stop: false };
+    }
+    case "send_document": {
+      const id = `${run.id}~${x.id}`;
+      if (s.toSend.some((t) => t.id === id)) return { s, run: after(run), stop: false };
+      const p = f.person;
+      const choice = docChoice(s, c.doc);
+      const title = choice?.title ?? "document";
+      const leave = (why: string): Step => {
+        const tid = `wft-${id}`;
+        const task: Task = {
+          id: tid, orgId: s.org.id, title: `Send the ${title} to ${p?.name ?? "them"} for signing (Documents). ${why}`.slice(0, 500), owner: "VA", done: false,
+          due: dayString(new Date(now)), ...(f.house ? { houseId: f.house.id } : {}), ...(p ? { personId: p.id } : {}),
+          ...(run.subject.dealId ? { dealId: run.subject.dealId } : {}), ...(run.subject.placementId ? { placementId: run.subject.placementId } : {}),
+          fromWorkflow: `Automation · ${wf.name}`, createdAt: now,
+        };
+        const next = s.tasks.some((t) => t.id === tid) ? s : { ...s, tasks: [...s.tasks, task] };
+        return { s: next, run: after(log(run, now, `${name}: left for a person (a task on Today). ${why}`, x.id)), stop: false };
+      };
+      if (!choice) return leave("The document for this step isn't in Documents.");
+      if (!p) return leave("No one to send it to.");
+      if (choice.pdf) return leave("It's an uploaded PDF, so a person sends it.");
+      if (choice.roles.includes("witness")) return leave("It needs a witness.");
+      if (!p.email || p.unsubscribed) return leave(`${p.name} has no email address.`);
+      if (p.autoMode === "off") return { s, run: after(log(run, now, `${name}: skipped. Automations are off for ${p.name}.`, x.id)), stop: false };
+      const docFields = { ...fields, doc_title: choice.title };
+      const subject = fill(c.subject || "{doc_title} to sign", s, f, docFields);
+      const body = fill(c.body || DOC_EMAIL, s, f, docFields);
+      const flags = draftFlags(`${subject}\n${body}`, set0(s));
+      if (flags.length) return leave(`The fair housing check flagged “${flags[0].text}” in the email.`);
+      // A new person, or someone set to drafts only: the document waits in To send, ready to send.
+      const why = !inProcess(s, p, now) ? `${p.name} is new to you, so a person sends it.` : autoBlock(p, "email");
+      const item: ToSend = {
+        id, orgId: s.org.id, runId: run.id, workflowId: wf.id, personId: p.id, houseId: f.house?.id, channel: "email", subject, body,
+        ...(run.subject.dealId ? { dealId: run.subject.dealId } : {}), ...(run.subject.placementId ? { placementId: run.subject.placementId } : {}),
+        doc: c.doc, docId: `wfd-${id}`, ...(why ? { note: why } : { auto: true }), flags: [], status: why ? "waiting" : "queued", createdAt: now,
+      };
+      return { s: { ...s, toSend: [item, ...s.toSend] }, run: after(log(run, now, why ? `The ${choice.title} for ${p.name} is waiting in To send. ${why}` : `The ${choice.title} goes to ${p.name} to sign, by email from your company's address.`, x.id)), stop: false };
     }
     case "notify":
     case "task": {
@@ -781,6 +1137,8 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
       return { s, run: { ...log(run, now, "End of workflow.", x.id), status: "done", stepId: undefined, nextAt: undefined, endedAt: now }, stop: true };
   }
 }
+
+const set0 = (s: AppState) => automationSettings(s);
 
 const realQuiet = (now: string) => (p: Person, h: House | undefined) => {
   const q = quietFor(p, h, new Date(now));
@@ -849,7 +1207,7 @@ function runReady(s: AppState, r: WorkflowRun, wf: Workflow, now: string): boole
   const f = factsFor(s, r.subject);
   if (f.person?.unsubscribed || f.person?.textOptOut) return true;
   const x = findStep(wf.published?.steps ?? [], r.stepId);
-  if (r.status === "waiting" && x?.type === "wait_for" && happened(s, x.config.event ?? "reply", f, r.since ?? r.startedAt)) return true;
+  if (r.status === "waiting" && x?.type === "wait_for" && happened(s, x.config.event ?? "reply", f, r.since ?? r.startedAt, r)) return true;
   const goals = wf.published?.goals ?? [];
   if (goals.some((g) => g.on && g.kind === "replied") && !(x?.type === "wait_for" && x.config.event === "reply") && replied(s, f.person?.id, r.startedAt)) return true;
   if (goals.some((g) => g.on && g.kind === "interested") && r.subject.leadId && (f.lead?.status === "interested" || f.lead?.status === "deal") && !(x?.type === "wait_for" && x.config.event === "interested")) return true;
@@ -907,7 +1265,7 @@ export function testRun(base: AppState, w: Pick<Workflow, "id" | "name" | "trigg
     const out = advanceRun(s, run, wf, now, () => null);
     s = out.s;
     run = out.run;
-    for (const e of run.log.slice(seen)) lines.push({ at: e.at, text: e.text, stepId: e.stepId, tone: /drafted/.test(e.text) ? "send" : /Wait|Waiting/.test(e.text) ? "wait" : /Held|skipped|removed/i.test(e.text) ? "warn" : undefined });
+    for (const e of run.log.slice(seen)) lines.push({ at: e.at, text: e.text, stepId: e.stepId, tone: /drafted|by itself|to sign/.test(e.text) ? "send" : /Wait|Waiting/.test(e.text) ? "wait" : /Held|skipped|removed|left for a person/i.test(e.text) ? "warn" : undefined });
     seen = run.log.length;
     if (ended(run)) break;
     const x = findStep(wf.published!.steps, run.stepId);
@@ -929,14 +1287,16 @@ export function testRun(base: AppState, w: Pick<Workflow, "id" | "name" | "trigg
   }
   if (run.status === "exited") lines.push({ at: now, text: `Ends early: ${run.why}`, tone: "end" });
   else if (run.status === "done") lines.push({ at: run.endedAt ?? now, text: "End of workflow.", tone: "end" });
-  const drafts = s.toSend.length;
-  lines.push({ at: now, text: drafts ? `${drafts} draft${drafts === 1 ? "" : "s"} would wait in To send. Nothing is sent without a person pressing send.` : "Nothing would be drafted.", tone: "end" });
+  const drafts = s.toSend.filter((t) => !t.auto).length;
+  const goes = s.toSend.filter((t) => t.auto).length;
+  const said = [goes ? `${goes} message${goes === 1 ? "" : "s"} would go out by themselves` : "", drafts ? `${drafts} draft${drafts === 1 ? "" : "s"} would wait in To send for a person` : ""].filter(Boolean).join(", and ");
+  lines.push({ at: now, text: said ? `${said}.` : "Nothing would be sent or drafted.", tone: "end" });
   return lines;
 }
 
 // ---------- counts ----------
 
-export type FlowStats = { started: number; active: number; done: number; exited: number; failed: number; held: number; here: Record<string, number>; passed: Record<string, number>; waitingDrafts: number };
+export type FlowStats = { started: number; active: number; done: number; exited: number; failed: number; held: number; here: Record<string, number>; passed: Record<string, number>; waitingDrafts: number; sentByItself: number; queued: number; sendFailed: number };
 
 export function flowStats(s: AppState, workflowId: string): FlowStats {
   const runs = s.workflowRuns.filter((r) => r.workflowId === workflowId);
@@ -956,6 +1316,9 @@ export function flowStats(s: AppState, workflowId: string): FlowStats {
     here,
     passed,
     waitingDrafts: s.toSend.filter((t) => t.workflowId === workflowId && t.status === "waiting").length,
+    sentByItself: s.toSend.filter((t) => t.workflowId === workflowId && t.auto && t.status === "sent").length,
+    queued: s.toSend.filter((t) => t.workflowId === workflowId && t.status === "queued").length,
+    sendFailed: s.toSend.filter((t) => t.workflowId === workflowId && t.status === "failed").length,
   };
 }
 
@@ -1050,59 +1413,187 @@ export function fromSnippet(key: string, more: StepConfig = {}): StepConfig {
   return { snippet: key, body: x?.body ?? "", ...(x?.subject ? { subject: x.subject } : {}), ...more };
 }
 
-/** CoBunk's built-in workflows. Each starts off; the company turns it on (it's published as `bi-${key}`).
- * Every message is a draft in To send that a person sends, and texts go only to people who agreed to texts. */
+/**
+ * CoBunk's built-in journeys. Each starts off; the company turns it on (it's published as `bi-${key}`).
+ * "Send" steps go out by themselves only to people already working with the company; everyone else
+ * gets a draft in To send. Texts go only to people who agreed to texts. A decline is always written
+ * by a person.
+ */
+const doc = (key: string, more: StepConfig = {}): StepConfig => ({ doc: key, subject: "{doc_title} to sign", body: DOC_EMAIL, ...more });
+const reminder: StepConfig = { subject: "Reminder: {doc_title}", body: DOC_REMINDER };
+
 export const BUILT_INS: Template[] = [
+  // ---------- applicants ----------
+  {
+    key: "application-received", name: "Application received", description: "Thanks each applicant by email right away and asks the team to review it. No reply in 3 days: a check-in text (or an email if they haven't agreed to texts).",
+    trigger: { kind: "application_in" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "send_email", { subject: "We got your application, {first_name}", body: "Hi {first_name},\n\nThanks for applying with {company}. We review every application by the same written standards, and we'll be in touch within 2 business days with next steps.\n\nQuestions? Just reply to this email.\n\n{sign_off}", ai: true }),
+      st(id("s2"), "task", { title: "Review {owner_name}'s application", owner: "VA", dueDays: 1 }),
+      st(id("s3"), "wait_for", { event: "reply", timeoutDays: 3 }, {
+        yes: [],
+        no: [st(id("s4"), "send_text", { body: "Hi {first_name}, it's {company}. Just checking in on your application. Any questions we can answer? {sign_off}", ai: true })],
+      }),
+    ],
+  },
+  {
+    key: "applicant-approved", name: "Approved: the Member Agreement", description: "When an applicant is approved: a welcome email and the Member Agreement to sign. Not signed in 2 days: a reminder; 3 more days: a task to call. Their caseworker gets an update to send with the person's OK.",
+    trigger: { kind: "applicant_approved" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "send_email", { subject: "Good news, {first_name}", body: "Hi {first_name},\n\nYour application with {company} is accepted. Next, we'll email you the Member Agreement to read and sign online. Once it's signed, we'll confirm your move-in details.\n\n{sign_off}", ai: true }),
+      st(id("s2"), "send_document", doc("lp-11")),
+      st(id("s3"), "wait_for", { event: "signed", timeoutDays: 2 }, {
+        yes: [],
+        no: [
+          st(id("s5"), "send_email", reminder),
+          st(id("s6"), "wait_for", { event: "signed", timeoutDays: 3 }, {
+            yes: [],
+            no: [st(id("s8"), "task", { title: "Call {first_name}: the Member Agreement isn't signed yet", owner: "VA", dueDays: 0 })],
+          }),
+        ],
+      }),
+      st(id("s9"), "if_else", { check: "has_caseworker" }, {
+        yes: [st(id("s10"), "draft_email", { audience: "caseworker", subject: "An update on {member_name}", body: "Hi {first_name},\n\nGood news: {member_name}'s application is accepted, for a room at {house_address}. We'll let you know the move-in date once it's set.\n\nThanks for the referral.\n\n{sign_off}" })],
+        no: [],
+      }),
+    ],
+  },
+  {
+    key: "applicant-declined", name: "Declined: a note a person sends", description: "When an applicant is declined: a task to write to them, with a respectful draft for a person to check and send. Nothing goes by itself.",
+    trigger: { kind: "applicant_declined" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "task", { title: "Write to {owner_name} about the decision. Use the written rule it was based on, and if a background or credit report was used, include the adverse action notice.", owner: "Owner", dueDays: 1 }),
+      st(id("s2"), "draft_email", { subject: "Your application with {company}", body: "Hi {first_name},\n\nThank you for applying with {company}. We reviewed your application against our written standards, which are the same for every applicant, and we aren't able to offer a room at this time.\n\nIf you'd like to know more about the decision, reply to this email and we'll explain in writing.\n\n{sign_off}" }),
+    ],
+  },
+  // ---------- caseworkers who refer ----------
+  {
+    key: "referral-portal", name: "Referral in: thanks and the partner portal", description: "When a caseworker refers someone: a thank-you email right away with the partner portal, where they can see where the referral stands. Not signed in after 2 days: a reminder; 3 more days: a task to call and help them in.",
+    trigger: { kind: "referral_in" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "if_else", { check: "portal_joined" }, {
+        yes: [st(id("s2"), "send_email", { audience: "caseworker", subject: "We got your referral for {member_name}", body: "Hi {first_name},\n\nThanks for referring {member_name} to {company}. We'll call you within one business day to talk about timing, open rooms and funding.\n\nYou can see where {member_name}'s referral stands in your partner portal: {portal_link}\n\n{sign_off}" })],
+        no: [
+          st(id("s3"), "send_email", { audience: "caseworker", subject: "We got your referral for {member_name}", body: "Hi {first_name},\n\nThanks for referring {member_name} to {company}. We'll call you within one business day to talk about timing, open rooms and funding.\n\nYou also have a partner portal with us. In it you can see where {member_name}'s referral stands, see our open beds, and refer your next client in a couple of minutes, without calling.\n\nSign in at {portal_link} with this email address.\n\nPlease don't include diagnoses or medical details in referrals.\n\n{sign_off}" }),
+          st(id("s4"), "wait", { amount: 2, unit: "days", weekdaysOnly: true }),
+          st(id("s5"), "if_else", { check: "portal_joined" }, {
+            yes: [],
+            no: [
+              st(id("s6"), "send_email", { audience: "caseworker", subject: "Follow {member_name}'s referral in your partner portal", body: "Hi {first_name},\n\nA quick reminder: your partner portal with {company} is ready. It shows where {member_name}'s referral stands, our open beds, and a short form for your next referral.\n\nSign in at {portal_link} with this email address. It takes about a minute.\n\n{sign_off}" }),
+              st(id("s7"), "wait", { amount: 3, unit: "days", weekdaysOnly: true }),
+              st(id("s8"), "if_else", { check: "portal_joined" }, {
+                yes: [],
+                no: [st(id("s9"), "task", { title: "Call {caseworker_name} and help them sign in to the partner portal", owner: "VA", dueDays: 0 })],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  },
+  {
+    key: "referral-moved-in", name: "Moved in: thank the caseworker", description: "When someone a caseworker referred moves in, and has said yes to updates for their caseworker: a thank-you to the caseworker, with the partner portal for their next referral.",
+    trigger: { kind: "applicant_placed" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "if_else", { check: "update_ok" }, {
+        yes: [st(id("s2"), "send_email", { audience: "caseworker", subject: "{member_name} has moved in", body: "Hi {first_name},\n\n{member_name} has moved in with {company}. Thank you for the referral. If a program pays part of the rent, we'll send it the paperwork it needs, on time.\n\nHave another client who needs a room? Refer them in a couple of minutes in your partner portal: {portal_link}\n\n{sign_off}" })],
+        no: [],
+      }),
+    ],
+  },
+  // ---------- members ----------
   {
     key: "member-move-in", name: "Member move-in", description: "When a move-in date is set: the move-in confirmation, a welcome kit and room check 2 days before, and a check-in on the 15th.",
     trigger: { kind: "move_in_set" }, goals: goals(),
     steps: (id) => [
-      st(id("s1"), "draft_email", fromSnippet("move-in-confirm")),
+      st(id("s1"), "send_email", fromSnippet("move-in-confirm")),
       st(id("s2"), "wait_until", { date: "move_in", offsetDays: -2, time: "09:00" }),
       st(id("s3"), "task", { title: "Welcome kit and room check for {first_name}", owner: "House manager", dueDays: 0 }),
       st(id("s4"), "wait_until", { date: "move_in", dayOfMonth: 15, time: "10:00" }),
-      st(id("s5"), "draft_email", fromSnippet("mid-month-check-in")),
+      st(id("s5"), "send_email", fromSnippet("mid-month-check-in")),
     ],
   },
   {
-    key: "rent-reminder", name: "Rent reminder", description: "Three days before rent is due, a reminder email for each member.",
+    key: "rent-reminder", name: "Rent reminder", description: "A few days before rent is due (5 unless you change it in Money › Plans), a reminder email to each member.",
     trigger: { kind: "rent_due_soon" }, goals: goals(),
-    steps: (id) => [st(id("s1"), "draft_email", fromSnippet("rent-reminder"))],
+    steps: (id) => [st(id("s1"), "send_email", fromSnippet("rent-reminder"))],
   },
   {
     key: "late-rent", name: "Late rent", description: "The day after rent is late, a past-due email. If it's still unpaid 3 days later, a task to call.",
     trigger: { kind: "rent_late" }, goals: goals(),
     steps: (id) => [
-      st(id("s1"), "draft_email", fromSnippet("late-rent")),
+      st(id("s1"), "send_email", fromSnippet("late-rent")),
       st(id("s2"), "wait", { amount: 3, unit: "days" }),
       st(id("s3"), "if_else", { check: "rent_unpaid" }, { yes: [st(id("s4"), "task", { title: "Call {first_name}: rent of {rent_amount} is still unpaid", owner: "Bookkeeper", dueDays: 0 })], no: [] }),
     ],
   },
   {
+    key: "rent-paid", name: "Payment thank-you", description: "When a payment comes in, a short thank-you email.",
+    trigger: { kind: "rent_paid" }, goals: goals(),
+    steps: (id) => [st(id("s1"), "send_email", { subject: "Thanks, {first_name}: your payment came in", body: "Hi {first_name},\n\nThanks: your payment came in and you're all set.\n\n{sign_off}", ai: true })],
+  },
+  {
+    key: "referral-ask", name: "Referral ask", description: "When a member has been in 30 days and rent isn't late, an email asking if they know someone looking for a room.",
+    trigger: { kind: "member_30_days" }, goals: goals(),
+    steps: (id) => [st(id("s1"), "send_email", fromSnippet("referral-ask"))],
+  },
+  {
+    key: "weekly-chores", name: "Weekly chores", description: "Each Monday, every member with a chore on the chore chart gets this week's chores: a text if they agreed to texts, an email if not (Chapter 6.3).",
+    trigger: { kind: "chores_week" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "if_else", { check: "text_ok" }, {
+        yes: [st(id("s2"), "send_text", fromSnippet("chores-week-text"))],
+        no: [st(id("s3"), "send_email", fromSnippet("chores-week"))],
+      }),
+    ],
+  },
+  {
+    key: "monthly-clean", name: "Monthly cleaning", description: "Three days before the house's monthly cleaning list is due, every member gets a reminder to strip their bed: a text if they agreed to texts, an email if not (Chapter 6.3).",
+    trigger: { kind: "monthly_clean_soon" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "if_else", { check: "text_ok" }, {
+        yes: [st(id("s2"), "send_text", fromSnippet("monthly-clean-text"))],
+        no: [st(id("s3"), "send_email", fromSnippet("monthly-clean"))],
+      }),
+    ],
+  },
+  {
+    key: "move-out", name: "Move-out", description: "When a member's end date arrives: a move-out email, an inspection task, the move-out inspection to sign, and a week later a reminder to settle the deposit.",
+    trigger: { kind: "move_out" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "send_email", { subject: "Your move-out, {first_name}", body: "Hi {first_name},\n\nThanks for living with {company}. Before you go: return your keys, take everything from your room and the shared spaces, and reply with the address where we should send your paperwork.\n\nWe'll email the move-out inspection to sign after the walk-through.\n\n{sign_off}", ai: true }),
+      st(id("s2"), "task", { title: "Move-out inspection with photos at {house_address}, same angles as move-in", owner: "House manager", dueDays: 0 }),
+      st(id("s3"), "send_document", doc("lp-40")),
+      st(id("s4"), "wait", { amount: 7, unit: "days" }),
+      st(id("s5"), "task", { title: "Return {first_name}'s deposit or itemize the charges (check your state's deadline)", owner: "Bookkeeper", dueDays: 0 }),
+    ],
+  },
+  // ---------- tours and rooms ----------
+  {
     key: "tour-booked", name: "Tour booked", description: "When a tour is booked, the tour confirmation email.",
     trigger: { kind: "tour_booked" }, goals: goals(),
-    steps: (id) => [st(id("s1"), "draft_email", fromSnippet("tour-confirm"))],
+    steps: (id) => [st(id("s1"), "send_email", fromSnippet("tour-confirm"))],
   },
   {
     key: "after-tour", name: "After a tour", description: "The day of the tour, a thank-you text. No reply in 2 days: a check-back text, or a task to call if they haven't agreed to texts.",
     trigger: { kind: "tour_done" }, goals: goals(),
     steps: (id) => [
-      st(id("s1"), "draft_text", fromSnippet("tour-follow-up")),
+      st(id("s1"), "send_text", fromSnippet("tour-follow-up")),
       st(id("s2"), "wait_for", { event: "reply", timeoutDays: 2 }, {
         yes: [],
         no: [st(id("s3"), "if_else", { check: "text_ok" }, {
-          yes: [st(id("s4"), "draft_text", fromSnippet("tour-no-reply"))],
+          yes: [st(id("s4"), "send_text", fromSnippet("tour-no-reply"))],
           no: [st(id("s5"), "task", { title: "Call or email {first_name} about their tour", owner: "VA", dueDays: 0 })],
         })],
       }),
     ],
   },
   {
-    key: "room-opens", name: "A room opens", description: "When a bed opens: a task listing the people who asked about a room, a tour-today draft for each of them, and a task to post the listing.",
+    key: "room-opens", name: "A room opens", description: "When a bed opens: a task listing the people who asked about a room, a tour-today text for each of them, and a task to post the listing.",
     trigger: { kind: "room_opens" }, goals: goals(),
     steps: (id) => [
       st(id("s1"), "task", { title: "A room is open at {house_address}. People who asked about a room: {waitlist}", owner: "VA", dueDays: 0 }),
-      st(id("s2"), "draft_text", fromSnippet("tour-today", { audience: "waitlist" })),
+      st(id("s2"), "send_text", fromSnippet("tour-today", { audience: "waitlist" })),
       st(id("s3"), "task", { title: "Post the listing for {house_address}", owner: "VA", dueDays: 1 }),
     ],
   },
@@ -1110,25 +1601,45 @@ export const BUILT_INS: Template[] = [
     key: "house-opening", name: "House opening", description: "Two weeks before a house opens, an email to your partners. Another on opening day, and a week later if beds are still empty.",
     trigger: { kind: "house_opening_soon" }, goals: goals(),
     steps: (id) => [
-      st(id("s1"), "draft_email", fromSnippet("house-opening", { audience: "partners" })),
+      st(id("s1"), "send_email", fromSnippet("house-opening", { audience: "partners" })),
       st(id("s2"), "wait_until", { date: "open_date", offsetDays: 0, time: "09:00" }),
-      st(id("s3"), "draft_email", fromSnippet("house-open-now", { audience: "partners" })),
+      st(id("s3"), "send_email", fromSnippet("house-open-now", { audience: "partners" })),
       st(id("s4"), "wait_until", { date: "open_date", offsetDays: 7, time: "09:00" }),
-      st(id("s5"), "if_else", { check: "beds_empty" }, { yes: [st(id("s6"), "draft_email", fromSnippet("still-open", { audience: "partners" }))], no: [] }),
+      st(id("s5"), "if_else", { check: "beds_empty" }, { yes: [st(id("s6"), "send_email", fromSnippet("still-open", { audience: "partners" }))], no: [] }),
     ],
   },
+  // ---------- partners ----------
   {
-    key: "partner-nurture", name: "Partner nurture", description: "When a caseworker or partner is added, an introduction. No reply in 4 days: a follow-up.",
+    key: "partner-nurture", name: "Partner nurture", description: "When a caseworker or partner is added, an introduction for a person to send. No reply in 4 days: a follow-up.",
     trigger: { kind: "partner_added" }, goals: goals(),
     steps: (id) => [
       st(id("s1"), "draft_email", fromSnippet("partner-intro")),
-      st(id("s2"), "wait_for", { event: "reply", timeoutDays: 4 }, { yes: [], no: [st(id("s3"), "draft_email", fromSnippet("partner-follow-up"))] }),
+      st(id("s2"), "wait_for", { event: "reply", timeoutDays: 4 }, { yes: [], no: [st(id("s3"), "draft_email", fromSnippet("partner-follow-up")), st(id("s4"), "task", { title: "Call {first_name} and ask for a first referral", owner: "VA", dueDays: 0 })] }),
+    ],
+  },
+  // ---------- landlords ----------
+  {
+    key: "lease-signed", name: "Landlord: lease signed", description: "When the company lease is signed: a thank-you to the landlord and a task to start the house launch.",
+    trigger: { kind: "lease_signed" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "send_email", { subject: "Thank you, {first_name}", body: "Hi {first_name},\n\nThank you: the lease for {address} is signed. We'll get the house ready and keep you posted, and you can reply here any time.\n\n{sign_off}", ai: true }),
+      st(id("s2"), "task", { title: "Start the house launch for {address}", owner: "Owner", dueDays: 1 }),
     ],
   },
   {
-    key: "referral-ask", name: "Referral ask", description: "When a member has been in 30 days and rent isn't late, an email asking if they know someone looking for a room.",
-    trigger: { kind: "member_30_days" }, goals: goals(),
-    steps: (id) => [st(id("s1"), "draft_email", fromSnippet("referral-ask"))],
+    key: "landlord-rent", name: "Landlord rent reminder", description: "A few days before your rent to a landlord is due (5 unless you change it in Money › Plans), a task on Today to pay it in full before the due date (Chapter 6.1).",
+    trigger: { kind: "landlord_rent_due" }, goals: goals(),
+    steps: (id) => [st(id("s1"), "task", { title: "Pay {payee} {rent_amount} for {address} by {due_date}", owner: "Owner", dueDays: 0 })],
+  },
+  // ---------- documents ----------
+  {
+    key: "doc-unsigned", name: "Document still unsigned", description: "Three days after a document goes out unsigned: a reminder with its link. Still not signed 4 days later: a task to call.",
+    trigger: { kind: "doc_unsigned" }, goals: goals(),
+    steps: (id) => [
+      st(id("s1"), "send_email", reminder),
+      st(id("s2"), "wait", { amount: 4, unit: "days" }),
+      st(id("s3"), "if_else", { check: "doc_signed" }, { yes: [], no: [st(id("s4"), "task", { title: "Call {first_name}: the {doc_title} still isn't signed", owner: "VA", dueDays: 0 })] }),
+    ],
   },
 ];
 

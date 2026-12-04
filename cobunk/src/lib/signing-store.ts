@@ -5,9 +5,16 @@
 
 import { useEffect, useState } from "react";
 import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 import { cloudEnabled, firebase } from "./cloud/firebase";
 import { applySignatures, type SignRequest } from "./signing";
 import type { AppState } from "./types";
+import type { SignerStep } from "./esign-types";
+
+/** Asks the server to note the browser and IP address this step came from, for the audit trail. Never holds up signing. */
+function noteDevice(token: string, step: SignerStep) {
+  void httpsCallable(firebase().functions, "noteSigningDevice")({ token, step }).catch(() => undefined);
+}
 
 const KEY = "cobunk:signing";
 const EVENT = "cobunk:signing";
@@ -74,6 +81,7 @@ export async function signWithFields(token: string, a: FieldSignature) {
   const extra = { values: a.values, method: a.method, ...(a.method === "drawn" && a.signature ? { signature: a.signature } : {}) };
   if (!cloudEnabled) return writeLocal(token, (r) => (r && !r.signedAt && !r.declinedAt ? { ...r, signedName: a.name.trim(), signedAt: new Date().toISOString(), agreed: true, ...extra } : r));
   await updateDoc(doc(firebase().db, "signing", token), { signedName: a.name.trim(), signedAt: serverTimestamp(), agreed: true, ...extra });
+  noteDevice(token, "signed");
 }
 
 /** The signer declines to sign, with an optional reason. */
@@ -81,6 +89,7 @@ export async function declineRequest(token: string, reason: string) {
   const why = reason.trim().slice(0, 500);
   if (!cloudEnabled) return writeLocal(token, (r) => (r && !r.signedAt && !r.declinedAt ? { ...r, declinedAt: new Date().toISOString(), ...(why ? { declineReason: why } : {}) } : r));
   await updateDoc(doc(firebase().db, "signing", token), { declinedAt: serverTimestamp(), ...(why ? { declineReason: why } : {}) });
+  noteDevice(token, "declined");
 }
 
 /** Follows one request. Null if there's no such link (or it was withdrawn). */
@@ -93,12 +102,14 @@ export function watchSignRequest(token: string, onChange: (r: SignRequest | null
 export async function markOpened(token: string) {
   if (!cloudEnabled) return writeLocal(token, (r) => (r && !r.openedAt ? { ...r, openedAt: new Date().toISOString() } : r));
   await updateDoc(doc(firebase().db, "signing", token), { openedAt: serverTimestamp() });
+  noteDevice(token, "opened");
 }
 
 /** Signs it with the typed name. The time is the server's. */
 export async function signRequest(token: string, name: string) {
   if (!cloudEnabled) return writeLocal(token, (r) => (r && !r.signedAt ? { ...r, signedName: name.trim(), signedAt: new Date().toISOString(), agreed: true } : r));
   await updateDoc(doc(firebase().db, "signing", token), { signedName: name.trim(), signedAt: serverTimestamp(), agreed: true });
+  noteDevice(token, "signed");
 }
 
 /** The team signs after them, for documents both sides sign. */

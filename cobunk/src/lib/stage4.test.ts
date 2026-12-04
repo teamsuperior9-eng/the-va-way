@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
-import { aduPlan, campaignStats, dueSends, greetName, growPlan, growStart, homeRooms, postCheck, readPost, render } from "./grow";
+import { campaignStats, dueSends, greetName, growPlan, growStart, postCheck, readPost, render } from "./grow";
 import { addCampaign, addPastedPost, announce, enroll, savePost, sendStep, setUnsubscribed, skipStep, updateCampaign } from "./ops-grow";
 import { logMessage } from "./ops-run";
 import { fromSaved } from "./migrate";
@@ -118,16 +118,6 @@ describe("Facebook finder", () => {
     const lead = s.leads.find((l) => l.id === post.leadId)!;
     expect(s.houses.find((h) => h.id === lead.houseId)).toMatchObject({ address: "12 Ash St", bedrooms: 3, askingRent: 1600, source: "facebook" });
     expect(savePost(s, a.postId, { address: "12 Ash St" }, NOW)).toBe(s);
-  });
-});
-
-describe("homeowner & ADU", () => {
-  it("works out room income and an ADU payback", () => {
-    expect(homeRooms(3, 850)).toEqual({ income: 2550, costs: 540, net: 2010, year: 24120 });
-    const a = aduPlan(2, 900, 65000);
-    expect(a.net).toBe(1560);
-    expect(a.paybackMonths).toBe(42);
-    expect(Math.round(a.loan)).toBe(640);
   });
 });
 

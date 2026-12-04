@@ -10,7 +10,7 @@ import { useAccount } from "@/lib/cloud/auth";
 import { uid } from "@/lib/ops";
 import type { Workflow, WorkflowStep } from "@/lib/workflow-types";
 import {
-  BUILT_INS, CORE_AUTOMATIONS, RUN_LABEL, TEMPLATES, builtInId, automationSettings, checkWorkflow, describeTrigger, findStep, flowStats, insertStep, newStep, removeStep, testRun, updateStep,
+  BUILT_INS, CORE_AUTOMATIONS, flatSteps, RUN_LABEL, TEMPLATES, builtInId, automationSettings, checkWorkflow, describeStep, describeTrigger, findStep, flowStats, insertStep, newStep, removeStep, testRun, updateStep,
   type Place, type TestLine, type TestOptions,
 } from "@/lib/workflows";
 import { addWorkflow, duplicateWorkflow, exitRun, publishWorkflow, removeWorkflow, saveWorkflowDraft, setBuiltIn, setWorkflowStatus, type WorkflowDraft } from "@/lib/ops-automations";
@@ -18,6 +18,8 @@ import { ago, fmtDate, useToast } from "@/components/ui";
 import { Canvas } from "./Canvas";
 import { AddStep, StepDrawer, TriggerDrawer } from "./StepDrawer";
 import { Toggle } from "./Sections";
+import { useAutoScope } from "./scope";
+import { AUTO_SCOPE, triggerInScope } from "@/lib/auto-scope";
 
 const PILL: Record<Workflow["status"], { text: string; tone: string }> = { live: { text: "Live", tone: "g" }, draft: { text: "Draft", tone: "b" }, paused: { text: "Paused", tone: "y" }, archived: { text: "Archived", tone: "" } };
 
@@ -27,12 +29,15 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
   const toast = useToast();
   const [gallery, setGallery] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
-  const mine = state.workflows.filter((w) => w.status !== "archived" && !w.builtIn);
+  const scope = useAutoScope();
+  const fits = (w: Workflow) => triggerInScope(scope, w.published?.trigger ?? w.trigger);
+  const builtIns = BUILT_INS.filter((b) => triggerInScope(scope, b.trigger));
+  const mine = state.workflows.filter((w) => w.status !== "archived" && !w.builtIn && fits(w));
   const live = mine.filter((w) => w.status === "live" || w.status === "paused");
   const drafts = mine.filter((w) => w.status === "draft");
-  const archived = state.workflows.filter((w) => w.status === "archived");
+  const archived = state.workflows.filter((w) => w.status === "archived" && fits(w));
   const current = state.workflows.find((w) => w.id === open) ?? (gallery || preview ? undefined : mine[0]);
-  const builtOn = BUILT_INS.filter((b) => state.workflows.find((w) => w.id === builtInId(b.key))?.status === "live").length;
+  const builtOn = builtIns.filter((b) => state.workflows.find((w) => w.id === builtInId(b.key))?.status === "live").length;
 
   const toggle = (key: string, on: boolean) => {
     let problems: string[] = [];
@@ -42,7 +47,7 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
       return r.state;
     });
     const name = BUILT_INS.find((b) => b.key === key)?.name ?? "It";
-    toast.show(problems.length ? `Couldn't turn it on: ${problems[0]}` : on ? `${name} is on. Only what happens from now on starts it, and every message waits in To send.` : `${name} is off. People part-way through stay where they are.`);
+    toast.show(problems.length ? `Couldn't turn it on: ${problems[0]}` : on ? `${name} is on. Only what happens from now on starts it. Emails to anyone already working with you go by themselves; anything for someone new waits in To send.` : `${name} is off. Anyone part-way through stays where they are.`);
   };
 
   const create = (key: string | null) => {
@@ -50,6 +55,8 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
     act((s, now) => {
       const r = addWorkflow(s, key, now);
       id = r.id;
+      // A blank workflow starts with this stage's usual trigger, so it stays in this stage's list.
+      if (!key && scope) return { ...r.state, workflows: r.state.workflows.map((w) => (w.id === r.id ? { ...w, trigger: { kind: AUTO_SCOPE[scope].start } } : w)) };
       return r.state;
     });
     if (id) setOpen(id);
@@ -76,7 +83,7 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
     <>
       <div>
         <h2>Workflows</h2>
-        <p className="muted mt-0.5 max-w-[70ch] text-[13.5px]">Everything that happens on its own, step by step: your own workflows and the built-in ones. Drafts wait for a person; nothing is sent by itself.</p>
+        <p className="muted mt-0.5 max-w-[70ch] text-[13.5px]">Everything that happens on its own, step by step: your own workflows and the built-in ones. Send steps go by themselves to people already working with you; everything else waits in To send for a person.</p>
       </div>
       <div className="grid gap-3 xl:grid-cols-[250px_minmax(0,1fr)]">
         <div className="flex flex-col gap-1.5">
@@ -85,8 +92,8 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
           {live.map(item)}
           {drafts.length ? <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Drafts · {drafts.length}</div> : null}
           {drafts.map(item)}
-          <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Built in · {builtOn} of {BUILT_INS.length} on</div>
-          {BUILT_INS.map((b) => {
+          <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Built in · {builtOn} of {builtIns.length} on</div>
+          {builtIns.map((b) => {
             const w = state.workflows.find((x) => x.id === builtInId(b.key));
             const on = w?.status === "live";
             const sel = w ? current?.id === w.id && !gallery : preview === b.key;
@@ -100,8 +107,8 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
               </div>
             );
           })}
-          <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Also part of CoBunk</div>
-          {CORE_AUTOMATIONS.map((b) => (
+          {scope ? null : <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Also part of CoBunk</div>}
+          {(scope ? [] : CORE_AUTOMATIONS).map((b) => (
             <Link key={b.name} href={b.href} className="au-li block no-underline">
               <div className="text-[13px] font-bold text-[var(--ink)]">{b.name}</div>
               <div className="mt-0.5 text-[12px] text-[var(--muted)]">{b.what}</div>
@@ -129,7 +136,7 @@ function BuiltInPreview({ k, onOn }: { k: string; onOn: () => void }) {
       <div className="card flex flex-wrap items-center gap-2">
         <div className="mr-auto min-w-0">
           <div className="flex flex-wrap items-center gap-2"><h3>{b.name}</h3><span className="chip">Off</span><span className="chip b">Built in</span></div>
-          <p className="muted mt-1 max-w-[70ch] text-[13px]">{b.description} Every message is a draft in To send that a person reads and sends. Texts only go to people who agreed to texts.</p>
+          <p className="muted mt-1 max-w-[70ch] text-[13px]">{b.description} {flatSteps(steps).some((x) => x.type.startsWith("send_")) ? "Messages go by themselves to people already working with you; anyone new gets a draft in To send." : "Every message is a draft in To send that a person reads and sends."} Texts only go to people who agreed to texts.</p>
         </div>
         <button className="btn sm pri" onClick={onOn}>Turn on</button>
       </div>
@@ -140,11 +147,12 @@ function BuiltInPreview({ k, onOn }: { k: string; onOn: () => void }) {
 }
 
 function Gallery({ onPick, onCancel }: { onPick: (key: string | null) => void; onCancel?: () => void }) {
+  const scope = useAutoScope();
   return (
     <div className="card flex flex-col gap-3">
       <div className="flex items-center gap-2"><h3 className="mr-auto">Start from a template</h3>{onCancel ? <button className="btn sm ghost" onClick={onCancel}>Cancel</button> : null}</div>
       <div className="grid gap-2 sm:grid-cols-2">
-        {TEMPLATES.map((t) => (
+        {TEMPLATES.filter((t) => triggerInScope(scope, t.trigger)).map((t) => (
           <button key={t.key} className="rounded-[14px] border border-[var(--line)] bg-white p-3 text-left hover:border-[var(--acc)]" onClick={() => onPick(t.key)}>
             <div className="text-[13.5px] font-bold">{t.name}</div>
             <div className="mt-0.5 text-[12px] font-semibold text-[var(--acc-ink)]">{describeTrigger(t.trigger)}</div>
@@ -246,7 +254,7 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
       {!adding && step ? (
         confirm === "step" ? (
           <div className="card flex flex-wrap items-center gap-2">
-            <p className="mr-auto text-[13.5px]">Remove “{step.title || step.type}”{step.yes || step.no ? " and both of its paths" : ""}?</p>
+            <p className="mr-auto text-[13.5px]">Remove “{describeStep(step, state).title}”{step.yes || step.no ? " and both of its paths" : ""}?</p>
             <button className="btn sm" onClick={() => setConfirm(null)}>Keep it</button>
             <button className="btn sm danger" onClick={() => { change({ steps: removeStep(d.steps, step.id) }); setSel("trigger"); setConfirm(null); }}>Remove</button>
           </div>

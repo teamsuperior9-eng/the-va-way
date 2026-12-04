@@ -2,6 +2,20 @@
   "indexes": [],
   "fieldOverrides": [
     {
+      "collectionGroup": "memberPay",
+      "fieldPath": "autopay",
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION_GROUP"
+        }
+      ]
+    },
+    {
       "collectionGroup": "members",
       "fieldPath": "uid",
       "indexes": [
@@ -74,6 +88,34 @@
     {
       "collectionGroup": "caseworkerInvites",
       "fieldPath": "email",
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION_GROUP"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "workflows",
+      "fieldPath": "status",
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION_GROUP"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "toSend",
+      "fieldPath": "status",
       "indexes": [
         {
           "order": "ASCENDING",

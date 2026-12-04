@@ -6,8 +6,10 @@ import type { CheckKind, DateField, DraftAudience, Goal, LeadMove, OwnerAnswer, 
 import type { LeadStatus, TaskOwner } from "@/lib/types";
 import { OUTCOME_LABEL } from "@/lib/ops";
 import {
-  ADDABLE, ANSWER_LABEL, AUDIENCE_LABEL, CHECK_LABEL, DATE_LABEL, GOAL_LABEL, MOVE_LABEL, OWNERS, SOURCE_LABEL, STEP_INFO, TOKENS, TRIGGERS, WAIT_FOR_LABEL, WEEKDAYS, describeStep, draftFlags,
+  ADDABLE, ANSWER_LABEL, AUDIENCE_LABEL, CHECK_LABEL, DATE_LABEL, DOC_TRIGGERS, GOAL_LABEL, MOVE_LABEL, OWNERS, SOURCE_LABEL, STEP_INFO, TOKENS, TRIGGERS, WAIT_FOR_LABEL, WEEKDAYS, describeStep, draftFlags, isMessage,
 } from "@/lib/workflows";
+import { LINK_FIELD, docChoice, docChoices } from "@/lib/auto-docs";
+import { useStore } from "@/lib/store";
 import { MERGE_FIELDS } from "@/lib/starter-library";
 import { ALL_SNIPPETS, snippetOf } from "@/lib/message-library";
 import { StepIcon } from "./Canvas";
@@ -79,6 +81,22 @@ function SnippetPick({ channel, value, onPick }: { channel: "text" | "email"; va
 
 const ROLES: [TaskOwner, string][] = OWNERS.map((o) => [o, o]);
 
+/** Every document someone signs, for a send step or a document trigger. */
+function DocPick({ label, value, any, onPick }: { label: string; value?: string; any?: string; onPick: (key: string | undefined) => void }) {
+  const { state } = useStore();
+  const list = docChoices(state);
+  const missing = value && !list.some((d) => d.key === value);
+  return (
+    <label className={field}>{label}
+      <select className="select" value={value ?? ""} onChange={(e) => onPick(e.target.value || undefined)}>
+        {any !== undefined ? <option value="">{any}</option> : !value ? <option value="">Choose a document…</option> : null}
+        {missing ? <option value={value}>A document that isn&apos;t in Documents any more</option> : null}
+        {[...list].sort((a, b) => a.title.localeCompare(b.title)).map((d) => <option key={d.key} value={d.key}>{d.title}{d.pdf ? " (PDF: a person sends it)" : ""}</option>)}
+      </select>
+    </label>
+  );
+}
+
 /** The trigger and goals. */
 export function TriggerDrawer({ trigger, goals, onTrigger, onGoals }: { trigger: Trigger; goals: Goal[]; onTrigger: (t: Trigger) => void; onGoals: (g: Goal[]) => void }) {
   const groups = [...new Set(Object.values(TRIGGERS).map((t) => t.group))];
@@ -102,6 +120,7 @@ export function TriggerDrawer({ trigger, goals, onTrigger, onGoals }: { trigger:
       {trigger.kind === "lead_added" ? (
         <Select<SourceKey | "any"> label="From" value={trigger.source ?? "any"} options={[["any", "Any source"], ...(Object.entries(SOURCE_LABEL) as [SourceKey, string][])]} onChange={(v) => onTrigger({ ...trigger, source: v === "any" ? undefined : v })} />
       ) : null}
+      {DOC_TRIGGERS.includes(trigger.kind) ? <DocPick label="Which document" value={trigger.template} any="Any document" onPick={(k) => onTrigger({ ...trigger, template: k })} /> : null}
       {trigger.kind === "owner_answered" ? (
         <Select<OwnerAnswer | "any"> label="Answer" value={trigger.answer ?? "any"} options={[["any", "Any answer"], ...(Object.entries(ANSWER_LABEL) as [OwnerAnswer, string][])]} onChange={(v) => onTrigger({ ...trigger, answer: v === "any" ? undefined : v })} />
       ) : null}
@@ -128,8 +147,21 @@ export function AddStep({ onPick, onCancel }: { onPick: (t: StepType) => void; o
           </button>
         ))}
       </div>
-      <p className="faint text-[12.5px]">There&apos;s no step that sends a text or email by itself, and no AI phone calls. Drafts wait in To send for a person.</p>
+      <p className="faint text-[12.5px]">Send steps go out by themselves only to people already working with you: applicants, members, caseworkers who referred someone, and landlords with a deal. New owners and cold leads always get a draft in To send.</p>
     </div>
+  );
+}
+
+/** What happens to a message step's message, in a few lines. */
+function SendRules({ sends, text }: { sends: boolean; text: boolean }) {
+  return (
+    <ul className="list-disc pl-5 text-[13px] leading-7">
+      {sends ? <li>Goes out by itself to people already working with you. New owners and cold leads get a draft in To send instead.</li> : <li>It lands in your To send list. A person reads it, edits it if needed, and presses send.</li>}
+      <li>Fields CoBunk can&apos;t fill (like a link you haven&apos;t added) stay as they are, and it waits for a person to fill them in.</li>
+      {text ? <li>Only to people who agreed to texts, 8 AM to 9 PM in their time zone. Anyone else gets an email{sends ? "" : " draft"} instead.</li> : <li>Emails go from your own address, any time.</li>}
+      <li>STOP is always honored. Owners count toward your 20 a day.</li>
+      <li>The fair housing check runs on every message{sends ? ". Anything it flags waits for a person" : " before you see it"}.</li>
+    </ul>
   );
 }
 
@@ -140,12 +172,15 @@ export function StepDrawer({ step, neverUse, onChange, onRemove }: { step: Workf
   const set = (p: Partial<StepConfig>) => onChange({ config: p });
   const flags = draftFlags([c.body, c.subject, c.message, c.title].filter(Boolean).join("\n"), { neverUse });
   const append = (key: "body" | "message" | "title") => (t: string) => set({ [key]: `${c[key] ?? ""}${c[key] && !/\s$/.test(c[key] ?? "") ? " " : ""}${t}` });
+  const { state } = useStore();
+  const text = step.type === "draft_text" || step.type === "send_text";
+  const sends = step.type === "send_text" || step.type === "send_email";
 
   return (
     <div className="card flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <StepIcon tone={info.tone} />
-        <div className="mr-auto"><div className="au-k">{info.kind}</div><h3>{describeStep(step).title}</h3></div>
+        <div className="mr-auto"><div className="au-k">{info.kind}</div><h3>{describeStep(step, state).title}</h3></div>
         <button className="btn sm danger" onClick={onRemove}>Remove step</button>
       </div>
       <p className="muted text-[13.5px]">{info.hint}</p>
@@ -198,28 +233,43 @@ export function StepDrawer({ step, neverUse, onChange, onRemove }: { step: Workf
         </div>
       ) : null}
 
-      {step.type === "draft_text" || step.type === "draft_email" ? (
+      {isMessage(step.type) ? (
         <div className="flex flex-col gap-3">
-          <SnippetPick channel={step.type === "draft_text" ? "text" : "email"} value={c.snippet} onPick={(k) => {
+          <SnippetPick channel={text ? "text" : "email"} value={c.snippet} onPick={(k) => {
             const x = snippetOf(k)!;
-            set({ snippet: k, body: x.body, ...(step.type === "draft_email" ? { subject: x.subject ?? c.subject } : {}) });
+            set({ snippet: k, body: x.body, ...(!text ? { subject: x.subject ?? c.subject } : {}) });
           }} />
           <Select<DraftAudience> label="Who it's for" value={c.audience ?? "subject"} options={Object.entries(AUDIENCE_LABEL) as [DraftAudience, string][]} onChange={(v) => set({ audience: v })} />
-          {step.type === "draft_email" ? <label className={field}>Subject<input className="input" value={c.subject ?? ""} maxLength={150} onChange={(e) => set({ subject: e.target.value })} /></label> : null}
+          {!text ? <label className={field}>Subject<input className="input" value={c.subject ?? ""} maxLength={150} onChange={(e) => set({ subject: e.target.value })} /></label> : null}
           <label className={field}>{c.ai ? "What the AI starts from" : "Message"}
-            <textarea className="textarea" rows={step.type === "draft_email" ? 6 : 4} maxLength={step.type === "draft_text" ? 480 : 5000} value={c.body ?? ""} onChange={(e) => set({ body: e.target.value })} />
+            <textarea className="textarea" rows={text ? 4 : 6} maxLength={text ? 480 : 5000} value={c.body ?? ""} onChange={(e) => set({ body: e.target.value })} />
           </label>
           <Fields onPick={append("body")} />
-          <Check label="The AI rewrites it in your voice when a person opens it" checked={!!c.ai} onChange={(v) => set({ ai: v })} />
-          <ul className="list-disc pl-5 text-[13px] leading-7">
-            <li>It lands in your To send list. A person reads it, edits it if needed, and presses send.</li>
-            <li>Fields CoBunk can&apos;t fill (like a link you haven&apos;t added) stay as they are, and Send waits until a person fills them in.</li>
-            {step.type === "draft_text" ? <li>Owners who haven&apos;t agreed to texts get an email draft instead.</li> : null}
-            <li>STOP is always honored. Counts toward your 20 owners a day.</li>
-            <li>Texts wait for 8 AM to 9 PM in their time zone.</li>
-            <li>The fair housing check runs on every draft before you see it.</li>
-          </ul>
-          {step.type === "draft_text" ? <p className="faint text-[12px]">{(c.body ?? "").length} of 480 characters</p> : null}
+          <Check label={sends ? "The AI writes it in your voice from these words, just before it goes" : "The AI rewrites it in your voice when a person opens it"} checked={!!c.ai} onChange={(v) => set({ ai: v })} />
+          <SendRules sends={sends} text={text} />
+          {text ? <p className="faint text-[12px]">{(c.body ?? "").length} of 480 characters</p> : null}
+        </div>
+      ) : null}
+
+      {step.type === "send_document" ? (
+        <div className="flex flex-col gap-3">
+          <DocPick label="Document to sign" value={c.doc} onPick={(k) => set({ doc: k })} />
+          <label className={field}>Email subject<input className="input" value={c.subject ?? ""} maxLength={150} onChange={(e) => set({ subject: e.target.value })} /></label>
+          <label className={field}>The email with the link
+            <textarea className="textarea" rows={6} maxLength={5000} value={c.body ?? ""} onChange={(e) => set({ body: e.target.value })} />
+          </label>
+          <Fields onPick={append("body")} />
+          {!(c.body ?? "").includes(LINK_FIELD) ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">Keep {LINK_FIELD} in the email: it becomes their private link.</p> : null}
+          <div className="au-path" aria-label="What happens">
+            <span className="au-pn"><b>1</b>CoBunk fills in their name, the house and the date</span>
+            <span className="au-pa" aria-hidden="true" />
+            <span className="au-pn"><b>2</b>The email goes from your address with their private link</span>
+            <span className="au-pa" aria-hidden="true" />
+            <span className="au-pn"><b>3</b>They sign on their phone{docChoice(state, c.doc)?.roles.includes("company") ? ". You sign after them" : ""}</span>
+            <span className="au-pa" aria-hidden="true" />
+            <span className="au-pn"><b>4</b>Everyone gets the signed copy</span>
+          </div>
+          <p className="faint text-[12.5px]">Add <b>Wait for: it&apos;s signed</b> after this step to send a reminder or the next document. New owners, uploaded PDFs, and documents that need a witness wait for a person in To send.</p>
         </div>
       ) : null}
 
@@ -249,7 +299,7 @@ export function StepDrawer({ step, neverUse, onChange, onRemove }: { step: Workf
         </div>
       ) : null}
 
-      {step.type !== "end" ? <label className={field}>Name on the canvas (optional)<input className="input" maxLength={80} value={step.title ?? ""} placeholder={describeStep({ ...step, title: "" }).title} onChange={(e) => onChange({ title: e.target.value })} /></label> : null}
+      {step.type !== "end" ? <label className={field}>Name on the canvas (optional)<input className="input" maxLength={80} value={step.title ?? ""} placeholder={describeStep({ ...step, title: "" }, state).title} onChange={(e) => onChange({ title: e.target.value })} /></label> : null}
 
       {flags.length ? (
         <div role="alert" className="rounded-[12px] bg-[var(--red-l)] px-3 py-2 text-[13px] text-[#9b1c1c]">

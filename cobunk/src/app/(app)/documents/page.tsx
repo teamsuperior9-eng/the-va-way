@@ -6,20 +6,20 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { dayString } from "@/lib/ops";
 import { updateSettings } from "@/lib/ops-fill";
 import { addFile, remindDoc, removeFile, setDocStatus } from "@/lib/ops-run";
 import { DOC_STATUS, DOC_TEMPLATES, docSignMessage } from "@/lib/run-data";
-import type { Doc, FileAccess, Person } from "@/lib/types";
+import type { AppState, Doc, FileAccess, Person } from "@/lib/types";
 import { needsCountersign, signatureProblem, signingLink, signingMessage } from "@/lib/signing";
 import { countersignRequest, withdrawSignRequest } from "@/lib/signing-store";
 import { ACCESS, ACCEPT_FILES, canOpen } from "@/lib/attach";
 import { useAccount } from "@/lib/cloud/auth";
-import { CATEGORY_LABEL, ROLE_COLOR, ROLE_LABEL, type DocSettings, type DocSource } from "@/lib/esign-types";
-import { STAGE_LABEL, docSettings, readiness, reminderDue, rolesOf, sourcePages, stageOf, waitingOn, type Stage } from "@/lib/esign";
-import { duplicateSource, markReviewed, remindEsign, removeDoc, removeSource, saveDocSettings, sourceFromDoc, voidDoc } from "@/lib/ops-docs";
+import { ROLE_COLOR, ROLE_LABEL, SHELF_LABEL, SHELVES, shelfOf, type DocSettings, type DocSource } from "@/lib/esign-types";
+import { STAGE_LABEL, docSettings, readiness, reminderDue, rolesOf, stageOf, waitingOn, type Stage } from "@/lib/esign";
+import { markReviewed, remindEsign, removeDoc, removeSource, saveDocSettings, sourceFromDoc, voidDoc } from "@/lib/ops-docs";
 import { AttachedFiles, useUpload } from "@/components/Files";
 import { EmailDraft } from "@/components/Email";
 import { HouseLink, PersonLink, ROLE_LABEL as PERSON_ROLE, TextField, fmtDate, useToast } from "@/components/ui";
@@ -31,6 +31,14 @@ import { templateOrder, wordingToCheck } from "@/lib/esign-import";
 import { SendDialog, Links } from "@/components/documents/SendDialog";
 import { DocViewer, useSignedPdfs } from "@/components/documents/DocViewer";
 import { SAMPLE_SOURCE_IDS } from "@/lib/seed-docs";
+import { LibraryShelves, PacketPicker } from "@/components/documents/Library";
+import { BUILT_INS } from "@/lib/esign-library";
+import { builtInOf, builtInRows, hiddenBuiltIns, hideBuiltIn, isBuiltInRow, restoreBuiltIns, standsFor } from "@/lib/library";
+import { formOrigin } from "@/lib/web-form-store";
+import { applyLink } from "@/lib/member-application";
+import { MiniTrack } from "@/components/documents/DocStatus";
+import { PacketArt, PaperArt, PhoneArt, SealArt } from "@/components/documents/DocArt";
+import { docTrack, waitingWords } from "@/lib/doc-flow";
 
 type Tab = "sources" | "waiting" | "completed" | "files" | "settings";
 
@@ -51,7 +59,7 @@ export default function DocumentsPage() {
   const waiting = state.docs.filter((d) => !isDone(d, on)).length;
   const done = state.docs.length - waiting;
   const tabs: { key: Tab; label: string; n?: number }[] = [
-    { key: "sources", label: "Documents", n: state.docSources.length },
+    { key: "sources", label: "Library", n: state.docSources.length + builtInCount(state) },
     { key: "waiting", label: "Waiting to sign", n: waiting },
     { key: "completed", label: "Completed", n: done },
     { key: "files", label: "Files", n: state.files.length },
@@ -61,7 +69,7 @@ export default function DocumentsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="muted mr-auto text-[14px]">Agreements, leases and forms: place the fields, send a private link to each signer, and keep the signed copy with its audit trail.</p>
+        <p className="muted mr-auto text-[14px]">Agreements, leases and forms: pick one from the library, send a private link to each signer, and keep the signed copy with its audit trail.</p>
         <button className="btn sm" onClick={() => setBulk(true)}>Import many</button>
         <button className="btn sm" onClick={() => setCreating("import")}>New template</button>
         <button className="btn sm pri" onClick={() => setCreating("pick")}>Create new document</button>
@@ -108,93 +116,95 @@ function Search({ value, onChange, label }: { value: string; onChange: (v: strin
 
 type SourceFilter = "all" | "ready" | "work" | "mine";
 
+/** How many of CoBunk's documents show in the library besides the company's saved ones. */
+const builtInCount = (s: AppState) => BUILT_INS.filter((t) => !hiddenBuiltIns(s).includes(t.key) && !s.docSources.some((x) => standsFor(x, t))).length;
+/** A library document that's still only a PDF: it needs its fields placed before it can be sent. */
+const unplaced = (x: DocSource) => !x.pdf && !!builtInOf(x)?.pdfOnly;
+
+/** Deletes a document. One that came with CoBunk stays deleted: it doesn't come back from the library. */
+function deleteFromLibrary(s: AppState, x: DocSource): AppState {
+  const t = builtInOf(x) ?? BUILT_INS.find((b) => standsFor(x, b));
+  const kept = isBuiltInRow(x) ? s : removeSource(s, x.id);
+  return t && !kept.docSources.some((y) => standsFor(y, t)) ? hideBuiltIn(kept, t.key) : kept;
+}
+
 function SourcesTab({ onCreate, onDone }: { onCreate: () => void; onDone: (m: string) => void }) {
   const { state, act, mode } = useStore();
-  const router = useRouter();
   const [filter, setFilter] = useState<SourceFilter>("all");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
-  const [sending, setSending] = useState<DocSource | null>(null);
+  const [sending, setSending] = useState<DocSource[] | null>(null);
+  const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState<DocSource | null>(null);
   const ready = (x: DocSource) => readiness(x).length === 0;
-  const all = [...state.docSources].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const library = useMemo(() => builtInRows(state, applyLink(state, formOrigin()), new Date().toISOString()), [state]);
+  const all = [...[...state.docSources].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), ...library];
+  const signs = (x: DocSource) => rolesOf(x).length > 0;
   const check = (x: DocSource) => (x.imported ? wordingToCheck(x, checkAd) : 0);
+  const hidden = hiddenBuiltIns(state).length;
   const tiles = [
     { key: "all" as const, label: "All documents", n: all.length },
-    { key: "ready" as const, label: "Ready to send", n: all.filter(ready).length },
-    { key: "work" as const, label: "Needs work", n: all.filter((x) => !ready(x)).length, tone: "y" },
-    { key: "mine" as const, label: "Your templates", n: all.filter((x) => x.imported).length },
+    { key: "ready" as const, label: "Ready to send", n: all.filter((x) => signs(x) && ready(x) && !unplaced(x)).length },
+    { key: "work" as const, label: "Needs work", n: all.filter((x) => signs(x) && (!ready(x) || unplaced(x))).length, tone: "y" },
+    { key: "mine" as const, label: "Uploaded", n: all.filter((x) => x.imported).length },
   ];
   const needle = q.trim().toLowerCase();
-  const rows = all.filter((x) => (filter === "all" || (filter === "ready" ? ready(x) : filter === "work" ? !ready(x) : x.imported))
-    && (!cat || x.category === cat) && (!needle || x.title.toLowerCase().includes(needle)));
+  const rows = all.filter((x) => (filter === "all" || (filter === "ready" ? signs(x) && ready(x) && !unplaced(x) : filter === "work" ? signs(x) && (!ready(x) || unplaced(x)) : x.imported))
+    && (!cat || shelfOf(x.category, rolesOf(x)) === cat) && (!needle || x.title.toLowerCase().includes(needle)));
   if (filter === "mine") rows.sort(templateOrder);
   const sentFrom = (id: string) => state.docs.filter((d) => d.esign?.sourceId === id).length;
 
   return (
     <>
+      <LibraryFlow />
       <Tiles items={tiles} value={filter} onPick={setFilter} />
-      <section className="card flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Search value={q} onChange={setQ} label="Search the library" />
+        <select className="input !w-auto" aria-label="For" value={cat} onChange={(e) => setCat(e.target.value)}>
+          <option value="">Everyone</option>
+          {SHELVES.map((k) => <option key={k} value={k}>{SHELF_LABEL[k]}</option>)}
+        </select>
+        <button className="btn sm ml-auto" onClick={() => setPicking(true)}><PacketArt size={20} /> Send a packet</button>
+      </div>
+      <section className="card flex flex-col gap-4" aria-label="Library">
+        <LibraryShelves rows={rows} act={{
+          onSend: (x) => setSending([x]),
+          onDelete: setDeleting,
+          onReviewed: (x) => { act((s, now) => markReviewed(s, x.id, now)); onDone(`“${x.title}” marked reviewed.`); },
+          onDone,
+          flags: check,
+          sample: (x) => mode === "local" && SAMPLE_SOURCE_IDS.includes(x.id),
+          sentFrom,
+        }} />
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="mr-auto">Documents to send</h3>
-          <Search value={q} onChange={setQ} label="Search documents" />
-          <select className="input !w-auto" aria-label="For" value={cat} onChange={(e) => setCat(e.target.value)}>
-            <option value="">Everyone</option>
-            {Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          <p className="faint mr-auto text-[12.5px]">Changing a document doesn&apos;t change what people already signed: each one sent keeps its own copy, version and fingerprint.</p>
+          {hidden ? <button className="btn sm ghost" onClick={() => { act((s) => restoreBuiltIns(s)); onDone(hidden === 1 ? "The deleted document is back." : `${hidden} deleted documents are back.`); }}>Bring back {hidden} deleted {hidden === 1 ? "document" : "documents"}</button> : null}
+          <button className="btn sm ghost" onClick={onCreate}>New document</button>
         </div>
-        <div className="overflow-x-auto">
-          <table className="tbl">
-            <thead><tr><th className="w-[44px]">#</th><th>Document</th><th>Signed by</th><th>Pages</th><th>Fields</th><th>Updated</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {rows.map((x) => {
-                const roles = rolesOf(x);
-                const problems = readiness(x);
-                const n = sentFrom(x.id);
-                const flags = check(x);
-                return (
-                  <tr key={x.id}>
-                    <td className="muted">{x.file?.order ?? ""}</td>
-                    <td>
-                      <Link className="font-semibold hover:underline" href={`/documents/${x.id}`}>{x.title}</Link>
-                      <span className="mt-0.5 flex flex-wrap gap-1">
-                        <span className="chip !text-[11.5px]">{CATEGORY_LABEL[x.category]}</span>
-                        {x.imported ? <span className="chip b !text-[11.5px]">Your template</span> : null}
-                        {x.pdf ? <span className="chip !text-[11.5px]">PDF</span> : null}
-                        {flags ? <span className="chip y !text-[11.5px]" title="The fair housing word check found wording to look at. Open it to see what.">Check wording</span> : null}
-                        {mode === "local" && SAMPLE_SOURCE_IDS.includes(x.id) ? <span className="chip !text-[11.5px]">Sample</span> : null}
-                      </span>
-                    </td>
-                    <td>{roles.length ? <span className="flex flex-wrap items-center gap-1.5 text-[13px]">{roles.map((r) => <span key={r} className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ background: ROLE_COLOR[r] }} />{ROLE_LABEL[r]}</span>)}</span> : <span className="muted">Nobody</span>}</td>
-                    <td className="muted">{sourcePages(x)}</td>
-                    <td className="muted">{x.fields.length}</td>
-                    <td className="muted">{fmtDate(x.updatedAt.slice(0, 10))}{n ? <span className="faint block text-[12px]">Sent {n}×</span> : null}</td>
-                    <td>{problems.length ? <span className="chip y" title={problems.join(" ")}>Needs work</span> : <span className="chip g">Ready</span>}</td>
-                    <td>
-                      <div className="flex flex-wrap justify-end gap-1.5">
-                        {flags ? <button className="btn sm ghost" onClick={() => { act((s, now) => markReviewed(s, x.id, now)); onDone(`“${x.title}” marked reviewed.`); }}>Mark reviewed</button> : null}
-                        <Link className="btn sm" href={`/documents/${x.id}`}>Edit</Link>
-                        <button className="btn sm pri" disabled={!!problems.length} title={problems[0]} onClick={() => setSending(x)}>Send</button>
-                        <button className="btn sm ghost" onClick={() => { let id = ""; act((s, now) => { const r = duplicateSource(s, x.id, now); id = r.id; return r.state; }); onDone(`Copied “${x.title}”.`); if (id) router.push(`/documents/${id}`); }}>Duplicate</button>
-                        <button className="btn sm ghost" aria-label={`Delete ${x.title}`} onClick={() => setDeleting(x)}>Delete</button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-              {!rows.length ? <tr><td colSpan={8} className="muted py-6 text-center">{all.length ? "Nothing matches." : <>No documents yet. <button className="underline" onClick={onCreate}>Create one</button> from a template, or bring in your own.</>}</td></tr> : null}
-            </tbody>
-          </table>
-        </div>
-        <p className="faint text-[12.5px]">Changing a document here doesn&apos;t change what people already signed: each one sent keeps its own copy and fingerprint.</p>
       </section>
-      {sending ? <SendDialog source={sending} onClose={(m) => { setSending(null); if (m) onDone(m); }} /> : null}
+      {picking ? <PacketPicker rows={all} onClose={() => setPicking(false)} onPick={(xs) => { setPicking(false); setSending(xs); }} /> : null}
+      {sending ? <SendDialog sources={sending} onClose={(m) => { setSending(null); if (m) onDone(m); }} /> : null}
       {deleting ? (
-        <Confirm title={`Delete “${deleting.title}”?`} yes="Delete" danger onNo={() => setDeleting(null)} onYes={() => { act((s) => removeSource(s, deleting.id)); setDeleting(null); onDone("Document deleted."); }}>
+        <Confirm title={`Delete “${deleting.title}”?`} yes="Delete" danger onNo={() => setDeleting(null)} onYes={() => { const x = deleting; act((s) => deleteFromLibrary(s, x)); setDeleting(null); onDone("Document deleted."); }}>
           It&apos;s removed from Documents. Copies already sent, and anything signed, stay as they are.
         </Confirm>
       ) : null}
     </>
+  );
+}
+
+/** The picture across the top of the library: pick → it fills itself → they sign on their phone → everyone gets the signed copy. */
+function LibraryFlow() {
+  return (
+    <ol className="dc-libflow" aria-label="How documents work">
+      <li><PaperArt size={30} /><span><b>Pick one</b>Yours, or one of CoBunk&apos;s</span></li>
+      <li aria-hidden="true" className="dc-arr" />
+      <li><span className="dc-chipart">{"{first_name}"}</span><span><b>It fills itself</b>From the person, house and company</span></li>
+      <li aria-hidden="true" className="dc-arr" />
+      <li><PhoneArt size={22} /><span><b>They sign on their phone</b>One field at a time</span></li>
+      <li aria-hidden="true" className="dc-arr" />
+      <li><SealArt size={30} /><span><b>Everyone gets a copy</b>The signed PDF, with its fingerprint</span></li>
+    </ol>
   );
 }
 
@@ -276,7 +286,7 @@ function ForCell({ d }: { d: Doc }) {
   const placement = state.placements.find((x) => x.id === d.placementId);
   const bed = h?.rooms.flatMap((r) => r.beds).find((b) => b.memberId === d.personId);
   if (h) return <><HouseLink h={h} />{bed ? <span className="muted"> · {bed.label}</span> : null}</>;
-  if (placement) return <Link className="underline" href={`/placements/${placement.id}`}>Application</Link>;
+  if (placement) return <Link className="underline" href={`/members/${placement.personId}`}>Application</Link>;
   return <>{d.template === "consent" ? <span className="muted">Application</span> : "—"}</>;
 }
 
@@ -308,8 +318,9 @@ function EsignRow({ d, cfg, onView, onDone }: { d: Doc; cfg: DocSettings; onView
   return (
     <tr>
       <td>
-        <button className="text-left font-semibold hover:underline" onClick={onView}>{d.title}</button>
-        <span className="faint block text-[12px]">{e.pdf ? "PDF · " : ""}{signedN} of {e.signers.length} signed{e.inOrder && e.signers.length > 1 ? " · in order" : ""}</span>
+        <Link className="text-left font-semibold hover:underline" href={`/documents/${d.id}`}>{d.title}</Link>
+        <span className="faint block text-[12px]">{e.packet ? `${e.packet.title} · ${e.packet.n} of ${e.packet.of} · ` : ""}{e.pdf ? "PDF · " : ""}{signedN} of {e.signers.length} signed{e.inOrder && e.signers.length > 1 ? " · in order" : ""}</span>
+        <span className="mt-1 flex items-center gap-2"><MiniTrack d={d} /><span className="faint text-[11.5px]">{waitingWords(docTrack(d, on))}</span></span>
       </td>
       <td>
         <ul className="flex flex-col gap-0.5 text-[13px]">

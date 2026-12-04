@@ -99,8 +99,8 @@ async function mustBeWritable(orgId: string) {
 // ---------- the lead, the house and who to write to (read here, never taken from the app) ----------
 
 type Rec = Record<string, unknown>;
-type PersonDoc = { id: string; name?: string; phone?: string; email?: string; unsubscribed?: boolean; textOptOut?: boolean; roles?: string[]; mailingAddress?: string };
-type HouseDoc = { id: string; address?: string; city?: string; state?: string; bedrooms?: number; bathrooms?: number; askingRent?: number; source?: string; ownerId?: string; listing?: { contactKind?: string; noAgent?: boolean }; ownerRecord?: { mailing?: string; personId?: string } };
+export type PersonDoc = { id: string; name?: string; phone?: string; email?: string; unsubscribed?: boolean; textOptOut?: boolean; roles?: string[]; mailingAddress?: string };
+export type HouseDoc = { id: string; address?: string; city?: string; state?: string; bedrooms?: number; bathrooms?: number; askingRent?: number; source?: string; ownerId?: string; listing?: { contactKind?: string; noAgent?: boolean }; ownerRecord?: { mailing?: string; personId?: string } };
 
 async function leadContext(orgId: string, leadId: unknown, personId: unknown) {
   const db = getFirestore();
@@ -378,13 +378,13 @@ const firstOf = (name?: string) => (name ?? "").split(" ")[0] || "them";
 const short = (s: string, n = 80) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 /** The Inbox message and the lead's activity, saved the same way the app saves its own records. */
-function logRecords(tx: Transaction | null, orgId: string, m: { personId: string; houseId?: string; channel: "text" | "email" | "call"; dir: "in" | "out"; body: string; subject?: string; via: "sent" | "received"; twilioSid?: string; mailId?: string; simulated?: boolean; read: boolean; id?: string }, a?: { kind: "text" | "email" | "call" | "note"; text: string }) {
+function logRecords(tx: Transaction | null, orgId: string, m: { personId: string; houseId?: string; channel: "text" | "email" | "call"; dir: "in" | "out"; body: string; subject?: string; via: "sent" | "received"; twilioSid?: string; mailId?: string; simulated?: boolean; read: boolean; id?: string; template?: string }, a?: { kind: "text" | "email" | "call" | "note"; text: string }) {
   const db = getFirestore();
   const at = new Date().toISOString();
   const writes: [DocumentReference, Rec][] = [];
   if (m.channel !== "call") {
     const id = m.id ?? newId("msg");
-    writes.push([db.doc(`orgs/${orgId}/messages/${id}`), compact({ id, orgId, personId: m.personId, channel: m.channel, dir: m.dir, at, subject: m.subject, body: m.body, houseId: m.houseId, read: m.read, via: m.via, twilioSid: m.twilioSid, mailId: m.mailId, simulated: m.simulated ? true : undefined, _o: Date.now() })]);
+    writes.push([db.doc(`orgs/${orgId}/messages/${id}`), compact({ id, orgId, personId: m.personId, channel: m.channel, dir: m.dir, at, subject: m.subject, body: m.body, houseId: m.houseId, read: m.read, via: m.via, twilioSid: m.twilioSid, mailId: m.mailId, simulated: m.simulated ? true : undefined, template: m.template, _o: Date.now() })]);
   }
   if (a) {
     const id = newId("a");
@@ -408,15 +408,26 @@ type Counts = { day?: string; texts?: number; calls?: number };
 
 /** One text to one person, written and sent by the team member who pressed Send. */
 export const sendText = onCall({ secrets: [TWILIO_CRED_KEY], maxInstances: 10, timeoutSeconds: 30 }, async (req) => {
-  const { orgId, personId, leadId, body } = (req.data ?? {}) as Rec;
+  const { orgId, personId, leadId, body, template } = (req.data ?? {}) as Rec;
   const me = await teamMember(orgId, req.auth?.uid);
   const id = orgId as string;
   if (typeof body !== "string" || !body.trim()) throw new HttpsError("invalid-argument", "Write the text first.");
   if (body.length > TEXT_MAX) throw new HttpsError("invalid-argument", `Keep the text under ${TEXT_MAX} characters.`);
+  const { house, person } = await leadContext(id, leadId, personId);
+  // Which message template it came from, so automations don't send the same one again.
+  const tpl = typeof template === "string" && /^[a-z0-9-]{1,60}$/.test(template) ? template : undefined;
+  return deliverText(id, person, house, body, `sent from CoBunk by ${firstOf(me.name)}`, tpl);
+});
+
+/**
+ * One text to one person, through the company's own Twilio number: the same checks whether a
+ * person pressed Send or an automation sent it (STOP, quiet hours, the daily limit). `by` says
+ * who sent it, for the activity on their record.
+ */
+export async function deliverText(id: string, person: PersonDoc, house: HouseDoc | undefined, body: string, by: string, template?: string) {
   const org = await mustBeWritable(id);
   const orgName = String(org.data()?.name ?? "");
   const tw = await loadTwilio(id);
-  const { house, person } = await leadContext(id, leadId, personId);
   const phone = toE164(person.phone);
   if (!phone) throw new HttpsError("failed-precondition", "There's no mobile number on their record.");
   if (person.textOptOut) throw new HttpsError("failed-precondition", "They opted out of texts (they texted STOP). CoBunk won't text them.");
@@ -462,10 +473,39 @@ export const sendText = onCall({ secrets: [TWILIO_CRED_KEY], maxInstances: 10, t
   }
   const now = new Date().toISOString();
   await contactRef.set(compact({ phone, personId: person.id, firstTextAt: claim.first ? now : undefined, lastTextAt: now }), { merge: true });
-  await logRecords(null, id, { personId: person.id, houseId: house?.id, channel: "text", dir: "out", body: text, via: "sent", twilioSid: sid || undefined, simulated: tw.test, read: true },
-    { kind: "text", text: `Text to ${person.name ?? "the owner"} (sent from CoBunk by ${firstOf(me.name)}${tw.test ? ", test mode: not delivered" : ""}): ${short(text)}` });
-  return { sent: true, body: text, first: claim.first, test: tw.test, sentToday: claim.n, limit: TEXT_DAY_LIMIT };
-});
+  await logRecords(null, id, { personId: person.id, houseId: house?.id, channel: "text", dir: "out", body: text, via: "sent", twilioSid: sid || undefined, simulated: tw.test, read: true, template },
+    { kind: "text", text: `Text to ${person.name ?? "the owner"} (${by}${tw.test ? ", test mode: not delivered" : ""}): ${short(text)}` });
+  return { sent: true, body: text, first: claim.first, test: tw.test, sentToday: claim.n, limit: TEXT_DAY_LIMIT, sid };
+}
+
+/**
+ * An alert texted to someone on the team (alerts-send.ts), from the company's Twilio number. It counts
+ * toward the day's texts like any other; nothing goes in a Contact's thread. `test`: not delivered.
+ */
+export async function textTeam(orgId: string, to: string | undefined, body: string): Promise<{ test: boolean }> {
+  const tw = await loadTwilio(orgId);
+  const phone = toE164(to);
+  if (!phone) throw new HttpsError("failed-precondition", "No mobile number in Settings › Team.");
+  const db = getFirestore();
+  const countsRef = db.doc(`orgs/${orgId}/twilio/counts`);
+  const today = dayKey(new Date().toISOString());
+  const ok = await db.runTransaction(async (tx) => {
+    const cur = ((await tx.get(countsRef)).data() ?? {}) as Counts;
+    const n = nextDayCount({ day: cur.day, count: cur.texts }, today, TEXT_DAY_LIMIT);
+    if (n === null) return false;
+    tx.set(countsRef, { day: today, texts: n, calls: cur.day === today ? cur.calls ?? 0 : 0 });
+    return true;
+  });
+  if (!ok) throw new HttpsError("resource-exhausted", `Your company has sent its ${TEXT_DAY_LIMIT} texts for today.`);
+  const text = body.slice(0, TEXT_MAX);
+  if (tw.test) { logger.info("Alert text not sent (Twilio test mode or the emulator)", { orgId, to: phone }); return { test: true }; }
+  try {
+    await twilio(tw.creds.accountSid, keyAuth(tw.creds), "POST", "/Messages.json", { To: phone, From: tw.phone, Body: text });
+  } catch (e) {
+    throw new HttpsError("failed-precondition", friendlyTwilio(e));
+  }
+  return { test: false };
+}
 
 /**
  * A call made by a person. Twilio rings the team member's own phone first; when they press 1, it

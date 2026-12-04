@@ -2,16 +2,20 @@
 // (functions/src/index.ts) saves each one to orgs/{orgId}/webInquiries/{id}; like a partner portal
 // referral, the first open team app adds it to the records here and then removes it.
 //   room        on the waitlist, through the same addApplicant path as referrals
-//   caseworker  a person with the caseworker role
+//   caseworker  a person with the caseworker role. With a referral (the company's Submit a referral
+//               form), also their organization in Referral partners, the client on the waitlist from
+//               them, the beds that fit, and tasks to call them and to start any program's paperwork
 //   landlord    a person with the owner lead role (a landlord or homeowner, no house yet)
 //   other       a person, with the message
 // Every message gets a log entry (its id is made from the message, so two team apps agree) and a
 // task to reply, since the form promises an answer within one business day.
 
-import type { AppState, Person, PersonRole, TaskOwner } from "./types";
+import type { Agency, AgencyKind, AppState, Person, PersonRole, Task, TaskOwner } from "./types";
 import { addApplicant } from "./ops-fill";
 import { addDays, dayString, updatePerson } from "./ops";
-import { KIND_LABEL, type InquiryKind, type WebInquiryDoc } from "../../functions/src/webform";
+import { partnerFor } from "./partner-finder";
+import { bedsThatFit, programsIn, wantsByFrom } from "./referral-fit";
+import { KIND_LABEL, type InquiryKind, type ReferralInfo, type WebInquiryDoc } from "../../functions/src/webform";
 
 export const inquiryMark = (id: string) => `a-web-${id}`;
 
@@ -75,11 +79,99 @@ function addContact(s: AppState, q: WebInquiryDoc, now: string): { state: AppSta
   return { state: { ...s, people: [...s.people, person] }, person };
 }
 
+// ---------- a caseworker's referral ----------
+
+const AGENCY_KIND: [RegExp, AgencyKind][] = [[/hospital|health|behavioral/i, "health"], [/veteran|\bva\b|government/i, "government"], [/employer|staffing|job/i, "jobs"], [/church|faith/i, "faith"]];
+const kindOf = (orgType: string): AgencyKind => AGENCY_KIND.find(([re]) => re.test(orgType))?.[1] ?? "nonprofit";
+
+/** The client as the form names them: first name and last initial. */
+export const clientName = (r: Pick<ReferralInfo, "first" | "last">) => `${r.first}${r.last ? ` ${r.last}.` : ""}`;
+
+/** What a referral asks for, in a few words: "Shared room, as soon as possible, in Charlotte". */
+export function referralWants(r: Pick<ReferralInfo, "room" | "when" | "area">) {
+  return [r.room, r.when.toLowerCase(), r.area && r.area !== "Either" ? `in ${r.area}` : ""].filter(Boolean).join(", ");
+}
+
+const filled = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
+
+/**
+ * A referral from the company's website: the caseworker (and their organization, as a referral partner),
+ * the client on the waitlist from them, what they want on the placement, the beds that fit in the log,
+ * a task to call the caseworker today and, when a program pays, a task to start its paperwork.
+ */
+function takeReferral(s: AppState, q: WebInquiryDoc, r: ReferralInfo, now: string): AppState {
+  const cw = addContact(s, { ...q, message: "" }, now);
+  let state = cw.state;
+  let agencyId = cw.person.agencyId;
+  if (!agencyId && r.org) {
+    agencyId = partnerFor(state, { name: r.org })?.id;
+    if (!agencyId) {
+      const a: Agency = {
+        id: `ag-web-${q.id}`, orgId: state.org.id, name: r.org, kind: kindOf(r.orgType), contactRole: r.title || "Caseworker",
+        providerList: "not_asked", call: "partner", notes: `First referral came through your website form${r.orgType ? ` (${r.orgType.toLowerCase()})` : ""}.`, createdAt: now,
+      };
+      state = { ...state, agencies: [...state.agencies, a] };
+      agencyId = a.id;
+    }
+    state = updatePerson(state, cw.person.id, { agencyId, ...(cw.person.company ? {} : { company: r.org }) });
+  }
+
+  const client = clientName(r);
+  const wantsBy = wantsByFrom(r.when, q.createdAt);
+  const before = state.activities.length;
+  const added = addApplicant(state, {
+    name: client, phone: r.clientPhone, textOk: false, source: "referral", caseworkerId: cw.person.id, wantsBy,
+    income: r.income || undefined, ids: { person: `p-wref-${q.id}`, placement: `pl-wref-${q.id}` },
+  }, now);
+  const pid = added.placementId;
+  const fields = filled({ room: r.room, area: r.area, when: r.when, staying: r.staying.join(", "), funding: r.funding.join(", ") });
+  state = { ...added.state, placements: added.state.placements.map((p) => (p.id !== pid ? p : { ...p, agencyId: p.agencyId ?? agencyId, fields: { ...p.fields, ...fields } })) };
+  const personId = state.placements.find((p) => p.id === pid)?.personId;
+
+  const fits = bedsThatFit(state, { room: r.room, area: r.area, wantsBy });
+  const programs = programsIn(r.funding);
+  const pay = [r.funding.join(", "), r.income ? `about $${r.income.toLocaleString("en-US")} a month` : ""].filter(Boolean).join("; ");
+  const fresh = state.activities.length > before; // addApplicant logged "X applied, referred by Y"
+  const text = [
+    fresh ? "Through your website's referral form." : `${cw.person.name}${r.org ? ` (${r.org})` : ""} referred ${client} through your website.`,
+    referralWants(r) ? `Wants: ${referralWants(r)}.` : "",
+    r.staying.length ? `Staying now: ${r.staying.join(", ")}.` : "",
+    pay ? `Rent from: ${pay}.` : "",
+    fits.length ? `Beds that fit: ${fits.map((f) => `${f.label}, ${f.when.toLowerCase()}`).join("; ")}.` : "No open bed fits yet.",
+    r.notes ? `Notes: “${r.notes}”` : "",
+  ].filter(Boolean).join(" ");
+  const mark = inquiryMark(q.id);
+  if (fresh) {
+    // addApplicant logged "applied": that entry, with the referral, marks this one as taken.
+    const [first, ...rest] = state.activities;
+    state = { ...state, activities: [{ ...first, id: mark, text: `${first.text} ${text}`, agencyId }, ...rest] };
+  } else {
+    state = { ...state, activities: [{ id: mark, orgId: state.org.id, at: now, kind: "system", text, personId, placementId: pid, agencyId }, ...state.activities] };
+  }
+
+  const today = dayString(new Date(now));
+  const base = { orgId: state.org.id, owner: "VA" as TaskOwner, done: false, personId, placementId: pid, agencyId, createdAt: now };
+  const tasks: Task[] = [{
+    ...base, id: `t-wref-${q.id}`, due: today,
+    title: fits.length
+      ? `Call ${cw.person.name} about ${client}: ${fits.length} ${fits.length === 1 ? "bed fits" : "beds fit"}`
+      : `Call ${cw.person.name} today about ${client}: no bed fits yet, so tell them the honest wait`,
+  }];
+  if (programs.length) {
+    tasks.push({ ...base, id: `t-wref-${q.id}-pay`, due: addDays(today, 1), title: `Program paperwork for ${client} (${programs.join(", ")}): ask ${cw.person.name.split(" ")[0]} what the program needs from you, and send it on time` });
+  }
+  return { ...state, tasks: [...state.tasks, ...tasks] };
+}
+
 /** Adds website messages to the records, once each: the ids come from the message, so two team apps agree. */
 export function takeInquiries(s: AppState, qs: WebInquiryDoc[], now: string): AppState {
   let state = s;
   for (const q of qs) {
     if (q.orgId !== state.org.id || inquiryTaken(state, q.id) || !q.name) continue;
+    if (q.kind === "caseworker" && q.referral) {
+      state = takeReferral(state, q, q.referral, now);
+      continue;
+    }
     const mark = inquiryMark(q.id);
     let personId: string;
     let placementId: string | undefined;

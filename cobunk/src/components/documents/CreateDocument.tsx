@@ -12,9 +12,9 @@ import { checkAd } from "@/lib/listing";
 import { saveFile } from "@/lib/files";
 import { attachFile, storagePath } from "@/lib/attach";
 import { formOrigin } from "@/lib/web-form-store";
+import { applyLink } from "@/lib/member-application";
 import { BUILT_INS, builtInBody, type BuiltIn } from "@/lib/esign-library";
-import { LP_SOURCE_LINE } from "@/lib/launch-pack-docs";
-import { CATEGORY_LABEL, ROLES, ROLE_LABEL, type DocCategory, type SignerRole, type SourcePdf } from "@/lib/esign-types";
+import { CATEGORY_LABEL, ROLES, ROLE_LABEL, SHELF_LABEL, SHELVES, shelfOf, type DocCategory, type SignerRole, type SourcePdf } from "@/lib/esign-types";
 import { IMPORT_TYPES, MAX_IMPORT_BYTES, MAX_TEXT, cleanImport, importKind, pageCount, wordingFlags } from "@/lib/esign";
 import { pdfBody, pdfPageCount, sha256Bytes } from "@/lib/esign-pdf";
 import { addSource, duplicateSource } from "@/lib/ops-docs";
@@ -44,7 +44,7 @@ export function CreateDocument({ onClose, onBulk, start = "pick" }: { onClose: (
   return (
     <Modal title="Create new document" onClose={onClose} wide>
       <div className="grid gap-3 sm:grid-cols-2">
-        <button className="card flat flex flex-col items-start gap-1 border-2 border-dashed !border-[#cbd6d2] text-left hover:!border-[var(--acc)]" onClick={() => open((s, now) => addSource(s, { title: "Untitled document", body: "# Untitled document\n\nWrite or paste the text here.", roles: ["member"] }, now))}>
+        <button className="card flat flex flex-col items-start gap-1 border-2 border-dashed !border-[#cbd6d2] text-left hover:!border-[var(--acc)]" onClick={() => open((s, now) => addSource(s, { title: "Untitled document", body: "# Untitled document\n\nWrite or paste the text here.", roles: ["member"], starter: true }, now))}>
           <b className="text-[15px]">Start blank</b><span className="muted text-[13px]">Write the text, then place fields on its pages.</span>
         </button>
         <button className="card flat flex flex-col items-start gap-1 border-2 border-dashed !border-[#cbd6d2] text-left hover:!border-[var(--acc)]" onClick={() => setStep("import")}>
@@ -64,45 +64,37 @@ export function CreateDocument({ onClose, onBulk, start = "pick" }: { onClose: (
         )) : <p className="muted py-2 text-[13.5px]">None yet. Bring in your own with “New template of your own”.</p>}
       </section>
 
-      {(["members", "landlords"] as const).map((g) => (
-        <section key={g} className="flex flex-col gap-1">
-          <h3 className="faint text-[12px] font-bold uppercase tracking-[0.08em]">CoBunk templates · {CATEGORY_LABEL[g]}</h3>
-          {BUILT_INS.filter((t) => t.category === g && t.from !== "pack").map((t) => (
-            <div key={t.key} className="flex flex-wrap items-center gap-2 border-b border-[#f0f2f1] py-2.5 text-[14px] last:border-0">
-              <span className="mr-auto min-w-0 flex-1"><b>{t.title}</b><span className="muted block text-[12.5px]">{t.what}</span></span>
-              <span className={`chip ${t.status === "lawyer" ? "y" : "g"}`}>{t.status === "lawyer" ? "Have a lawyer review" : "Ready"}</span>
-              {!t.roles.length ? <span className="chip">No signature</span> : null}
-              <button className="btn sm" onClick={() => { setTpl(t); setStep("template"); }}>Use</button>
-            </div>
-          ))}
-        </section>
-      ))}
-      <section className="flex flex-col gap-1" aria-labelledby="lp-head">
-        <h3 id="lp-head" className="faint text-[12px] font-bold uppercase tracking-[0.08em]">Launch Pack</h3>
-        <p className="muted text-[12.5px]">{LP_SOURCE_LINE}. Her words, laid out with your letterhead.</p>
-        {BUILT_INS.filter((t) => t.from === "pack").map((t) => (
-          <div key={t.key} className="flex flex-wrap items-center gap-2 border-b border-[#f0f2f1] py-2.5 text-[14px] last:border-0">
-            <span className="mr-auto min-w-0 flex-1"><b>{t.title}</b>{t.note ? <span className="muted block text-[12.5px]">{t.note}</span> : null}</span>
-            <span className="chip">{t.pdfOnly ? "PDF" : t.kind === "guide" ? "Guide" : "Document"}</span>
-            {t.checkWording ? <span className="chip y">Check wording</span> : null}
-            {t.roles.length ? <span className="chip y">Have a lawyer review</span> : <span className="chip">No signature</span>}
-            {t.pdf ? <a className="btn sm ghost" href={t.pdf} target="_blank" rel="noreferrer">Original PDF</a> : null}
-            <button className="btn sm" onClick={() => { setTpl(t); setStep("template"); }}>Use</button>
-          </div>
-        ))}
-      </section>
+      {SHELVES.map((g) => {
+        const ts = BUILT_INS.filter((t) => shelfOf(t.category, t.roles) === g);
+        if (!ts.length) return null;
+        return (
+          <section key={g} className="flex flex-col gap-1">
+            <h3 className="faint text-[12px] font-bold uppercase tracking-[0.08em]">{SHELF_LABEL[g]}</h3>
+            {ts.map((t) => (
+              <div key={t.key} className="flex flex-wrap items-center gap-2 border-b border-[#f0f2f1] py-2.5 text-[14px] last:border-0">
+                <span className="mr-auto min-w-0 flex-1"><b>{t.title}</b><span className="muted block text-[12.5px]">{t.what}</span></span>
+                {t.pdfOnly ? <span className="chip">PDF</span> : null}
+                {t.checkWording ? <span className="chip y">Check wording</span> : null}
+                {t.roles.length ? <span className={`chip ${t.status === "lawyer" ? "y" : "g"}`}>{t.status === "lawyer" ? "Have a lawyer review" : "Ready"}</span> : null}
+                {t.pdf ? <a className="btn sm ghost" href={t.pdf} target="_blank" rel="noreferrer">Original PDF</a> : null}
+                <button className="btn sm" onClick={() => { setTpl(t); setStep("template"); }}>Use</button>
+              </div>
+            ))}
+          </section>
+        );
+      })}
       <p className="faint text-[12.5px]">These are starting points, not legal advice. Laws on room rentals, deposits and fees differ by state and city.</p>
     </Modal>
   );
 }
 
-function FromTemplate({ tpl, onBack, onClose, onCreate }: { tpl: BuiltIn; onBack: () => void; onClose: () => void; onCreate: (fn: (s: AppState, now: string) => { state: AppState; id: string }) => void }) {
+export function FromTemplate({ tpl, onBack, onClose, onCreate }: { tpl: BuiltIn; onBack: () => void; onClose: () => void; onCreate: (fn: (s: AppState, now: string) => { state: AppState; id: string }) => void }) {
   const { state, mode } = useStore();
   const [personId, setPersonId] = useState("");
   const [houseId, setHouseId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A Launch Pack file that's only a PDF: it comes in as an uploaded PDF, with your letterhead on top.
+  // A library file that's only a PDF: it comes in as an uploaded PDF, with your letterhead on top.
   const createPdf = async () => {
     if (!tpl.pdf) return;
     setBusy(true);
@@ -122,7 +114,7 @@ function FromTemplate({ tpl, onBack, onClose, onCreate }: { tpl: BuiltIn; onBack
         title: tpl.title, body: pdfBody(tpl.title, name, sha), template: tpl.key, category: tpl.category, roles: tpl.roles, pdf, letterheadOnPdf: true,
       }, now));
     } catch (e) {
-      setError((e as { code?: string })?.code === "storage/unauthorized" ? "That wasn't saved. Your plan may not allow changes right now: see Settings › Billing." : (e as Error).message || "That didn't save. Try again.");
+      setError((e as { code?: string })?.code === "storage/unauthorized" ? "That file wasn't saved: your account can't add files for this company. Ask the owner to check your spot in Settings › Team." : (e as Error).message || "That didn't save. Try again.");
       setBusy(false);
     }
   };
@@ -132,15 +124,14 @@ function FromTemplate({ tpl, onBack, onClose, onCreate }: { tpl: BuiltIn; onBack
     if (tpl.pdfOnly) return void createPdf();
     const p = state.people.find((x) => x.id === personId);
     const h = state.houses.find((x) => x.id === houseId);
-    const body = builtInBody(state, tpl.key, { applicationLink: `${formOrigin()}/form/${state.org.id}` }, p, h);
+    const body = builtInBody(state, tpl.key, { applicationLink: applyLink(state, formOrigin()) }, p, h);
     onCreate((s, now) => addSource(s, { title: tpl.title, body, template: tpl.key, category: tpl.category, roles: tpl.roles, starter: tpl.roles.length > 0 }, now));
   };
   return (
     <Modal title={tpl.title} onClose={onClose} footer={<><button className="btn ghost" onClick={onBack}>Back</button><button className="btn pri" disabled={busy} onClick={create}>{busy ? "Saving…" : "Create and edit"}</button></>}>
       {tpl.from === "pack" ? (
         <div className="flex flex-col gap-1.5">
-          <p className="muted text-[13px]">{LP_SOURCE_LINE}.</p>
-          {tpl.note ? <p className="text-[14px]">{tpl.note}</p> : null}
+          <p className="text-[14px]">{tpl.note ?? tpl.what}</p>
           <div className="flex flex-wrap items-center gap-2">
             {tpl.checkWording ? <span className="chip y">Check wording</span> : null}
             {tpl.pdf ? <a className="btn sm ghost" href={tpl.pdf} target="_blank" rel="noreferrer">View the original PDF</a> : null}
@@ -148,16 +139,7 @@ function FromTemplate({ tpl, onBack, onClose, onCreate }: { tpl: BuiltIn; onBack
         </div>
       ) : <p className="text-[14px]">{tpl.what}</p>}
       {tpl.status === "lawyer" && !(tpl.from === "pack" && /lawyer/i.test(tpl.note ?? "")) ? <p className="chip y self-start">Have a lawyer in your state review this before the first time you use it.</p> : null}
-      {tpl.from === "draft" ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="field">Fill in from (optional)<select className="input" value={personId} onChange={(e) => setPersonId(e.target.value)}><option value="">Nobody: keep it general</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label className="field">House (optional)<select className="input" value={houseId} onChange={(e) => setHouseId(e.target.value)}><option value="">None</option>{state.houses.map((h) => <option key={h.id} value={h.id}>{h.address}</option>)}</select></label>
-        </div>
-      ) : tpl.from === "pack" ? (
-        <p className="muted text-[13.5px]">{tpl.pdfOnly ? "This one is a PDF: it's added as an uploaded PDF with your letterhead across the top of page 1 (you can turn that off). Place the fields on it in the editor." : "Her wording stays as she wrote it. Your company's details are filled in now; the member's name, the house and the dates fill in when you send it. Her blanks and tick boxes already have fields on them. Any [placeholder] left in brackets needs replacing before you send it."}</p>
-      ) : (
-        <p className="muted text-[13.5px]">Your company&apos;s name and apply link are filled in now. The house, room price and name fill in when you send it; anything your records don&apos;t have stays a blank to fill in.</p>
-      )}
+        <p className="muted text-[13.5px]">{tpl.pdfOnly ? "This one is a PDF: it's added as an uploaded PDF with your letterhead across the top of page 1 (you can turn that off). Place the fields on it in the editor." : tpl.roles.length ? "Your company's details are filled in now; the member's name, the house and the dates fill in when you send it. The blanks and tick boxes already have fields on them. Any [placeholder] left in brackets needs replacing before you send it." : "Your company's details are filled in now. Nobody signs this one: print it, share it or keep it for your records. You can turn the letterhead off in the editor."}</p>
       {error ? <p role="alert" className="text-[13.5px] font-semibold text-[#b42318]">{error}</p> : null}
       <p className="muted text-[13.5px]">{tpl.roles.length ? `Signed by ${tpl.roles.map((r) => ROLE_LABEL[r].toLowerCase()).join(", then ")}. It starts with a name, signature and date for each; move them or add more in the editor.` : "No signatures: print it or hand it out. You can add a signer in the editor."}</p>
     </Modal>
@@ -219,10 +201,10 @@ function ImportTemplate({ onBack, onClose, onCreate }: { onBack?: () => void; on
         const pdf: SourcePdf = { fileId: id, path, name: loaded.file.name, size: loaded.file.size, pages: loaded.pages, sha: loaded.sha };
         onCreate((s, now) => addSource(attachFile(s, { id, name: loaded.file.name, kind: "Template", path, type: "application/pdf", size: loaded.file.size, access: "team" }, now), { ...base, body: pdfBody(base.title, loaded.file.name, loaded.sha), pdf }, now));
       } else if (text) {
-        onCreate((s, now) => addSource(s, { ...base, body: text.text }, now));
+        onCreate((s, now) => addSource(s, { ...base, body: text.text, starter: true }, now));
       }
     } catch (e) {
-      setError((e as { code?: string })?.code === "storage/unauthorized" ? "That wasn't saved. Your plan may not allow changes right now: see Settings › Billing." : (e as Error).message || "That didn't save. Try again.");
+      setError((e as { code?: string })?.code === "storage/unauthorized" ? "That file wasn't saved: your account can't add files for this company. Ask the owner to check your spot in Settings › Team." : (e as Error).message || "That didn't save. Try again.");
       setBusy(false);
     }
   };

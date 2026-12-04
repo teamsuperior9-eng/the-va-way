@@ -1,21 +1,30 @@
 // An owner connects the company's own Resend account and sets up email (mail-model.ts has the
 // whole picture). Exported from index.ts.
-//   connectResend     paste a Full access API key: checked with GET /domains, then sealed
+//   connectResend     paste a Full access API key: checked with GET /domains, then sealed. With the
+//                     company's domain, it also does the one-step setup (autoSetup below).
 //   disconnectResend  forget the key and the webhook secret
-//   resendSetup       refresh, turn on receiving for a domain, add a receiving subdomain, or set up the webhook
+//   resendSetup       the one-step setup ("auto"), check the DNS again ("check"), refresh, turn on
+//                     receiving for a domain, add a receiving subdomain, or set up the webhook
 //   saveMailbox       sending addresses and receiving routes, and a test email to verify a route
-// CoBunk never changes DNS and never creates API keys in the company's account.
+// CoBunk never changes DNS and never creates API keys in the company's account. It only reads the
+// domain's public MX and NS records, to keep the company's own email working and to say where its
+// DNS is managed.
 
 import { randomBytes } from "node:crypto";
+import { Resolver } from "node:dns/promises";
 import { getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/https";
 import * as logger from "firebase-functions/logger";
 import { okDomain, parseAddress } from "./inbound";
-import { MAIL_LIMITS, keyEnd, okResendApp, okResendKey, receivingName, verified, type MailboxDoc, type MailStatusDoc } from "./mail-model";
 import {
-  TWILIO_CRED_KEY, accountRef, clientFor, compact, ensureInboxWebhook, loadAccount, mustBeWritable, okId, ownerOnly, refreshStatus, resendFail, sealApiKey, statusRef,
+  MAIL_LIMITS, REPLY_SUB, cleanDomain, dnsHostOf, keyEnd, okLocalPart, okResendApp, okResendKey, receivingChoice, receivingName, registrableDomain, resendMx, setupDomains, verified,
+  type MailboxDoc, type MailDomain, type MailSetup, type MailStatusDoc,
+} from "./mail-model";
+import {
+  TWILIO_CRED_KEY, accountRef, clientFor, compact, emulated, ensureInboxWebhook, loadAccount, mustBeWritable, okId, ownerOnly, refreshStatus, resendFail, sealApiKey, statusRef,
   type ResendAccountDoc,
 } from "./mail-server";
+import { ResendError, type ResendClient } from "./resend-api";
 
 type Rec = Record<string, unknown>;
 const opts = { secrets: [TWILIO_CRED_KEY], maxInstances: 5, timeoutSeconds: 60 };
@@ -26,10 +35,120 @@ async function account(orgId: string) {
   return a;
 }
 
+// ---------- the one-step setup ----------
+
+/**
+ * The domain's public MX and NS records. The emulator makes no lookups: a domain with "workspace"
+ * in it has email of its own, and one with "cloudflare" in it is managed at Cloudflare.
+ */
+async function lookups(domain: string): Promise<{ mx: string[]; ns: string[] }> {
+  if (emulated()) return { mx: domain.includes("workspace") ? ["aspmx.l.google.com"] : [], ns: domain.includes("cloudflare") ? ["ana.ns.cloudflare.com"] : [] };
+  const r = new Resolver({ timeout: 3000, tries: 2 });
+  const none = (e: unknown): string[] => {
+    if (!/ENOTFOUND|ENODATA|NXDOMAIN/.test(String((e as { code?: string }).code ?? e))) logger.warn("DNS lookup failed", { domain, error: String(e) });
+    return [];
+  };
+  const [mx, ns] = await Promise.all([
+    r.resolveMx(domain).then((l) => l.map((x) => x.exchange), none),
+    r.resolveNs(registrableDomain(domain)).catch(none),
+  ]);
+  return { mx, ns };
+}
+
+const isLimit = (e: unknown) => e instanceof ResendError && e.status === 403 && /limit|plan|upgrade|maximum/i.test(e.message);
+const cleanName = (x: unknown) => (typeof x === "string" ? x.replace(/[\r\n"<>]/g, "").trim().slice(0, MAIL_LIMITS.name) : "");
+
+type AutoInput = { domain?: unknown; local?: unknown; name?: unknown };
+
+/**
+ * Everything after the key, in one go: the domain in the company's Resend account (added if it
+ * isn't there), receiving where it can't break the company's own email, the sending address as
+ * the default, and the receiving route. Then Settings shows only the DNS records left to add.
+ */
+async function autoSetup(orgId: string, uid: string, client: ResendClient, account: ResendAccountDoc, input: AutoInput): Promise<{ status: MailStatusDoc; problem?: string }> {
+  const domain = cleanDomain(input.domain);
+  if (!domain) throw new HttpsError("invalid-argument", "Type your company's domain, like yourcompany.com.");
+  const local = okLocalPart(input.local) ? String(input.local).trim().toLowerCase() : "team";
+  const db = getFirestore();
+  const name = cleanName(input.name) || cleanName((await db.doc(`orgs/${orgId}`).get()).get("name")) || domain;
+
+  const [domains, dns] = await Promise.all([client.domains(), lookups(domain)]);
+  let main: MailDomain | undefined = domains.find((d) => d.name === domain);
+  if (main && main.sending !== "enabled") throw new HttpsError("failed-precondition", `${domain} is in your Resend account for receiving only. Turn on sending for it in Resend → Domains, then try again.`);
+  const choice = receivingChoice({ alreadyReceives: main?.receiving === "enabled", otherMx: dns.mx.some((h) => !resendMx(h)) });
+  const fresh: string[] = [];
+  if (!main) {
+    main = await client.createDomain(domain, choice === "same");
+    fresh.push(main.id);
+  } else if (choice === "same" && main.receiving !== "enabled") {
+    await client.enableReceiving(main.id);
+    fresh.push(main.id);
+  }
+
+  let receiving: MailSetup["receiving"] = choice;
+  let receivingDomain: string | undefined;
+  let problem: string | undefined;
+  if (choice === "subdomain") {
+    // A receiving subdomain already in the account (set up by hand earlier) is used as it is.
+    const have = domains.find((d) => d.name.endsWith(`.${domain}`) && d.receiving === "enabled") ?? domains.find((d) => d.name === `${REPLY_SUB}.${domain}`);
+    try {
+      if (have) {
+        if (have.receiving !== "enabled") {
+          await client.enableReceiving(have.id);
+          fresh.push(have.id);
+        }
+        receivingDomain = have.name;
+      } else {
+        const made = await client.createReceivingDomain(`${REPLY_SUB}.${domain}`, main.region);
+        fresh.push(made.id);
+        receivingDomain = made.name;
+      }
+    } catch (e) {
+      if (!isLimit(e)) throw e;
+      receiving = "none";
+      problem = `Your Resend plan has no room for a second domain, so replies go to ${local}@${domain}'s usual inbox instead of CoBunk. To get them in Inbox → Email, upgrade in Resend, then press Set up again.`;
+    }
+  }
+  // Ask Resend to look now, one domain at a time. Parallel checks can overwrite the
+  // account state in the emulator and leave one of the new domains not started.
+  for (const id of fresh) await client.verifyDomain(id).catch(() => undefined);
+
+  // The sending address becomes the default; the receiving route is added once.
+  const col = db.collection(`orgs/${orgId}/mailboxes`);
+  const boxes = (await col.get()).docs.map((d) => d.data() as MailboxDoc);
+  const now = new Date().toISOString();
+  const address = `${local}@${domain}`;
+  const mine = boxes.find((b) => b.kind === "identity" && b.address === address);
+  const room = MAIL_LIMITS.mailboxes - boxes.length;
+  if (!mine && room < 1) throw new HttpsError("resource-exhausted", `Up to ${MAIL_LIMITS.mailboxes} mailboxes. Remove one under Advanced, then try again.`);
+  const batch = db.batch();
+  const identityId = mine?.id ?? `mb-${randomBytes(5).toString("hex")}`;
+  if (mine) batch.set(col.doc(identityId), { name, isDefault: true }, { merge: true });
+  else batch.set(col.doc(identityId), { id: identityId, kind: "identity", address, name, domain, isDefault: true, createdAt: now, createdBy: uid } satisfies MailboxDoc);
+  for (const b of boxes) if (b.kind === "identity" && b.id !== identityId && b.isDefault) batch.set(col.doc(b.id), { isDefault: false }, { merge: true });
+  if (receivingDomain && !boxes.some((b) => b.kind === "receiving" && b.domain === receivingDomain) && room >= (mine ? 1 : 2)) {
+    const id = `mb-${randomBytes(5).toString("hex")}`;
+    batch.set(col.doc(id), { id, kind: "receiving", address: `replies@${receivingDomain}`, domain: receivingDomain, verifyToken: verifyToken(), createdAt: now, createdBy: uid } satisfies MailboxDoc);
+  }
+  await batch.commit();
+
+  const host = dnsHostOf(dns.ns);
+  const setup: MailSetup = compact({ domain, address, name, receiving, receivingDomain, dnsHost: host ?? undefined, at: now });
+  const status = await refreshStatus(orgId, client, account, { setup, problem });
+  return { status, ...(problem ? { problem } : {}) };
+}
+
+/** The result the app shows after a setup step. */
+const summary = (s: MailStatusDoc) => {
+  const ds = setupDomains(s);
+  return { ready: ds.length > 0 && ds.every((d) => verified(d.status)), domains: s.domains.length, webhook: s.webhook?.state ?? "missing" };
+};
+
 /** An owner pastes a Full access key. It's checked, sealed and never shown or logged again. */
 export const connectResend = onCall(opts, async (req) => {
-  const { orgId, apiKey } = (req.data ?? {}) as Rec;
+  const { orgId, apiKey, domain, local, name } = (req.data ?? {}) as Rec;
   const me = await ownerOnly(orgId, req.auth?.uid, "connect the company's Resend account");
+  if (domain !== undefined && domain !== "" && !cleanDomain(domain)) throw new HttpsError("invalid-argument", "Type your company's domain, like yourcompany.com.");
   const id = orgId as string;
   const key = typeof apiKey === "string" ? apiKey.trim() : "";
   if (!okResendKey(key)) throw new HttpsError("invalid-argument", "That doesn't look like a Resend API key. It starts with re_; copy it from Resend → API Keys.");
@@ -50,6 +169,17 @@ export const connectResend = onCall(opts, async (req) => {
     problem = `Connected, but the webhook isn't set up yet: ${resendFail(e, id, "the webhook").message}`;
   }
   const fresh = (await accountRef(id).get()).data() as ResendAccountDoc;
+  if (domain) {
+    // The key is kept even if the setup stops part way: pressing Set up again finishes it.
+    try {
+      const out = await autoSetup(id, me.uid, client, fresh, { domain, local, name });
+      return { connected: true, ...summary(out.status), problem: problem ?? out.problem ?? null };
+    } catch (e) {
+      const err = resendFail(e, id, "the setup");
+      await refreshStatus(id, client, fresh, { problem: err.message }).catch(() => undefined);
+      return { connected: true, ready: false, problem: err.message };
+    }
+  }
   try {
     const status = await refreshStatus(id, client, fresh, problem ? { problem } : {});
     return { connected: true, domains: status.domains.length, webhook: status.webhook?.state ?? "missing", problem: problem ?? null };
@@ -70,20 +200,33 @@ export const disconnectResend = onCall(opts, async (req) => {
 });
 
 /**
- * One setup step, from the Settings checklist:
+ * One setup step:
+ *   auto              the one-step setup for a domain (autoSetup), for a company already connected
+ *   check             ask Resend to check the setup's DNS records now, then refresh
  *   refresh           domains, their DNS records and the webhook, again
  *   receive           turn on receiving for a domain (PATCH capabilities.receiving)
  *   receivingDomain   add a subdomain that only receives (sending off), e.g. "mail" under the domain
  *   webhook           "Set it up for me": CoBunk's webhook in the company's Resend account
  */
 export const resendSetup = onCall(opts, async (req) => {
-  const { orgId, action, domainId, sub } = (req.data ?? {}) as Rec;
-  await ownerOnly(orgId, req.auth?.uid, "set up the company's email");
+  const { orgId, action, domainId, sub, domain, local, name } = (req.data ?? {}) as Rec;
+  const me = await ownerOnly(orgId, req.auth?.uid, "set up the company's email");
   const id = orgId as string;
   const a = await account(id);
   const client = clientFor(a.key);
   const status = ((await statusRef(id).get()).data() as MailStatusDoc | undefined) ?? { connected: true, domains: [] };
   try {
+    if (action === "auto") {
+      const out = await autoSetup(id, me.uid, client, a.doc, { domain, local, name });
+      return { ok: true, ...summary(out.status), problem: out.problem ?? null };
+    }
+    if (action === "check") {
+      await Promise.all(setupDomains(status).filter((d) => !verified(d.status)).map((d) => client.verifyDomain(d.id).catch(() => undefined)));
+      // A webhook that didn't go in when the key was connected goes in now.
+      if (status.webhook?.state !== "on") await ensureInboxWebhook(id, client, a.doc);
+      const s = await refreshStatus(id, client, (await accountRef(id).get()).data() as ResendAccountDoc);
+      return { ok: true, ...summary(s) };
+    }
     if (action === "receive") {
       const d = status.domains.find((x) => x.id === domainId);
       if (!d) throw new HttpsError("not-found", "Refresh, then pick the domain again.");

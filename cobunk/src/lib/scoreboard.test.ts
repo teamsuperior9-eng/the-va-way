@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
 import { outreachByDay, outreachFunnel, outreachStreak } from "./scoreboard";
-import { outreachToday } from "./leads";
+import { outreachToday, setDailyGoal } from "./leads";
 import { addDays, addLead, logCall } from "./ops";
 import { logMessage } from "./ops-run";
 import type { AppState } from "./types";
@@ -23,7 +23,7 @@ function calls(s: AppState, day: string, n: number, city = "Riverside"): { state
 }
 
 describe("outreach by day", () => {
-  it("counts the same way as today's 20 on 20", () => {
+  it("counts the same way as today's owners reached", () => {
     let s = calls(clean(), TODAY, 3).state;
     s = logMessage(s, { personId: "p-mike", channel: "text", dir: "out", at: at(TODAY), body: "Hi", via: "sent" });
     expect(outreachByDay(s).get(TODAY)!.size).toBe(outreachToday(s, at(TODAY)).count);
@@ -36,15 +36,22 @@ describe("the streak", () => {
     let s = clean();
     for (const d of [-3, -2, -1]) s = calls(s, addDays(TODAY, d), 20).state;
     s = calls(s, addDays(TODAY, -5), 20).state;
-    expect(outreachStreak(s, at(TODAY, 15))).toMatchObject({ days: 3, today: 0, hitToday: false, best: 3 });
+    expect(outreachStreak(s, at(TODAY, 15), 20)).toMatchObject({ days: 3, today: 0, hitToday: false, best: 3, bestDay: 20 });
     s = calls(s, TODAY, 20).state;
-    expect(outreachStreak(s, at(TODAY, 15))).toMatchObject({ days: 4, today: 20, hitToday: true, best: 4 });
+    expect(outreachStreak(s, at(TODAY, 15), 20)).toMatchObject({ days: 4, today: 20, hitToday: true, best: 4 });
   });
   it("breaks on a day under 20", () => {
     let s = calls(clean(), addDays(TODAY, -2), 20).state;
     s = calls(s, addDays(TODAY, -1), 19).state;
-    expect(outreachStreak(s, at(TODAY)).days).toBe(0);
-    expect(outreachStreak(s, at(TODAY)).best).toBe(1);
+    expect(outreachStreak(s, at(TODAY), 20).days).toBe(0);
+    expect(outreachStreak(s, at(TODAY), 20).best).toBe(1);
+  });
+  it("uses your own goal, and with no limit counts days with at least one owner", () => {
+    let s = calls(clean(), addDays(TODAY, -2), 3).state;
+    s = calls(s, addDays(TODAY, -1), 45).state;
+    expect(outreachStreak(s, at(TODAY))).toMatchObject({ days: 2, best: 2, bestDay: 45 });
+    s = setDailyGoal(s, 40);
+    expect(outreachStreak(s, at(TODAY))).toMatchObject({ days: 1, best: 1 });
   });
 });
 

@@ -2,13 +2,18 @@
 
 // Automations & AI sections other than Workflows and To send.
 
+import { AUTO_SCOPE } from "@/lib/auto-scope";
+import { useAutoScope } from "./scope";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { dayString } from "@/lib/ops";
 import type { TwilioStatus } from "@/lib/contact";
-import type { SourceKey } from "@/lib/workflow-types";
-import { AUDIENCE_LABEL, campaignStats } from "@/lib/grow";
+import type { EmojiLevel, Personality, SourceKey } from "@/lib/workflow-types";
+import { DEFAULT_EMOJI, DEFAULT_PERSONALITY, EMOJIS, PERSONALITIES, VOICE_NOTES_MAX } from "@/lib/ai-voice";
+import { AI_REPLIES_PER_DAY } from "@/lib/ai-replies";
+import { useOutreach } from "@/lib/contact";
+import { AUDIENCE_LABEL, campaignStats, dueSends } from "@/lib/grow";
 import { companyValues, profileOf, setProfile } from "@/lib/company-profile";
 import { AUDIENCES, DETAILS, OWNER_DAY_CAP, RUN_LABEL, automationSettings, draftFlags, flatSteps, problems, sourceOf } from "@/lib/workflows";
 import { MERGE_FIELDS, SNIPPETS, fieldsIn } from "@/lib/starter-library";
@@ -47,7 +52,17 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
 // ---------- Home ----------
 
 export function HomeView({ go }: { go: Go }) {
-  const { state } = useStore();
+  const { state, mode } = useStore();
+  const api = useOutreach();
+  const [running, setRunning] = useState<"idle" | "busy" | "done" | string>("idle");
+  const weekAgo = new Date(new Date().getTime() - 7 * 86_400_000).toISOString();
+  const byItself = state.toSend.filter((t) => t.auto && t.status === "sent" && (t.doneAt ?? "") > weekAgo).length;
+  const going = state.toSend.filter((t) => t.status === "queued").length;
+  const failed = state.toSend.filter((t) => t.status === "failed").length;
+  const runNow = async () => {
+    setRunning("busy");
+    try { await api.runNow(); setRunning("done"); } catch (e) { setRunning((e as Error).message); }
+  };
   const live = state.workflows.filter((w) => w.status === "live").length;
   const drafts = state.workflows.filter((w) => w.status === "draft").length;
   const paused = state.workflows.filter((w) => w.status === "paused").length;
@@ -58,7 +73,7 @@ export function HomeView({ go }: { go: Go }) {
   const heldToday = held.filter((r) => r.log.some((e) => dayString(new Date(e.at)) === today)).length;
   const set = automationSettings(state);
   const steps: [string, boolean, SectionKey][] = [
-    ["Your voice for AI drafts", !!set.signOff.trim(), "ai"],
+    ["Your AI's voice and personality", !!set.signOff.trim() && !!set.personality, "ai"],
     ["Mailing address for owner emails", !!state.settings.outreach.mailingAddress.trim(), "settings"],
     ["A lead source bringing in leads", state.leads.length > 0, "sources"],
     ["Rent reminders on", state.workflows.some((w) => w.status === "live" && w.published?.trigger.kind === "rent_due_soon"), "workflows"],
@@ -67,11 +82,20 @@ export function HomeView({ go }: { go: Go }) {
   ];
   return (
     <>
-      <Head title="Home">What runs on its own, what needs you, and what to set up next.</Head>
-      <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="mr-auto"><Head title="Home">What runs on its own, what needs you, and what to set up next. Your automations run every 5 minutes, even when nobody has CoBunk open.</Head></div>
+        {mode !== "local" ? (
+          <div className="flex items-center gap-2">
+            {running === "done" ? <span role="status" className="text-[13px] font-semibold text-[var(--acc-ink)]">Done. Everything is up to date.</span> : running !== "idle" && running !== "busy" ? <span role="alert" className="text-[13px] font-semibold text-[#b42318]">{running}</span> : null}
+            <button className="btn sm" disabled={running === "busy"} onClick={runNow}>{running === "busy" ? "Running…" : "Run now"}</button>
+          </div>
+        ) : null}
+      </div>
+      <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
         <Tile label="Live workflows" value={live} sub={`${drafts} drafts · ${paused} paused`} onClick={() => go("workflows")} />
         <Tile label="People in progress" value={inProgress} sub="in your workflows now" onClick={() => go("activity")} />
         <Tile label="To send, waiting for you" value={waiting} sub="drafts to read and send" onClick={() => go("tosend")} />
+        <Tile label="Went by itself" value={byItself} sub={`in the last 7 days${going ? ` · ${going} going now` : ""}${failed ? ` · ${failed} didn't send` : ""}`} onClick={() => go("tosend")} />
         <Tile label="Held today" value={heldToday} sub="by the sending rules" onClick={() => go("activity")} />
       </div>
       <div className="grid gap-2.5 lg:grid-cols-2">
@@ -95,7 +119,11 @@ export function HomeView({ go }: { go: Go }) {
 // ---------- Campaigns ----------
 
 export function CampaignsView() {
-  const { state } = useStore();
+  const { state: all } = useStore();
+  const scope = useAutoScope();
+  // In a stage, only the campaigns to that stage's audience.
+  const state = scope ? { ...all, campaigns: all.campaigns.filter((c) => c.audience === AUTO_SCOPE[scope].campaign) } : all;
+  const due = dueSends(all, dayString(new Date())).filter((d) => !scope || d.c.audience === AUTO_SCOPE[scope].campaign).length;
   return (
     <>
       <Head title="Campaigns">Email sequences and one-time emails to an audience. Texts to owners stay one at a time.</Head>
@@ -110,6 +138,7 @@ export function CampaignsView() {
           );
         }) : <p className="muted text-[13.5px]">No campaigns yet.</p>}
       </div>
+      {due ? <p className="text-[13.5px] font-semibold">{due} campaign {due === 1 ? "email is" : "emails are"} due today. Send {due === 1 ? "it" : "them"} from Campaigns.</p> : null}
       <div><Link className="btn sm pri" href="/campaigns">Open Campaigns</Link></div>
     </>
   );
@@ -219,44 +248,96 @@ ${x.body}`, set);
 export function AiView() {
   const { state, act } = useStore();
   const set = automationSettings(state);
-  const [form, setForm] = useState({ tone: set.tone, signOff: set.signOff, neverUse: set.neverUse });
+  const start = { tone: set.tone, signOff: set.signOff, neverUse: set.neverUse, personality: set.personality ?? DEFAULT_PERSONALITY, emoji: set.emoji ?? DEFAULT_EMOJI, voiceNotes: set.voiceNotes ?? "" };
+  const [form, setForm] = useState(start);
   const [saved, setSaved] = useState(false);
   const [practice, setPractice] = useState("");
-  const changed = form.tone !== set.tone || form.signOff !== set.signOff || form.neverUse !== set.neverUse;
+  const edit = (p: Partial<typeof form>) => { setForm({ ...form, ...p }); setSaved(false); };
+  const changed = (Object.keys(start) as (keyof typeof start)[]).some((k) => form[k] !== start[k]);
   const flags = practice.trim() ? draftFlags(practice, { neverUse: form.neverUse }) : [];
+  const replies = set.aiReplies !== false;
   return (
     <>
-      <Head title="AI assistant">How the AI writes for you. It drafts; a person sends.</Head>
-      <div className="grid gap-2.5 lg:grid-cols-2">
-        <div className="card flex flex-col gap-3">
-          <h3>Your voice and rules</h3>
-          <label className="field">Tone<select className="select" value={form.tone} onChange={(e) => { setForm({ ...form, tone: e.target.value }); setSaved(false); }}>{["Warm and professional", "Friendly and casual", "Short and direct"].map((t) => <option key={t}>{t}</option>)}</select></label>
-          <label className="field">Sign-off<input className="input" maxLength={80} value={form.signOff} onChange={(e) => { setForm({ ...form, signOff: e.target.value }); setSaved(false); }} /></label>
-          <label className="field">Never use (commas between)<input className="input" maxLength={300} value={form.neverUse} onChange={(e) => { setForm({ ...form, neverUse: e.target.value }); setSaved(false); }} /></label>
-          <div className="au-row"><span>Fair housing check</span><span className="font-bold text-[var(--acc)]">Always on</span></div>
-          <div className="flex items-center gap-2">
-            <button className="btn sm pri" disabled={!changed} onClick={() => { act((s) => updateAutomationSettings(s, form)); setSaved(true); }}>Save</button>
-            {saved ? <span role="status" className="text-[13px] font-semibold text-[var(--acc-ink)]">Saved.</span> : null}
+      <Head title="AI assistant">How the AI sounds, and what it does by itself. The fair housing check and the facts-only rule apply whatever voice you pick.</Head>
+
+      <div className="card flex flex-col gap-3">
+        <h3>Its personality</h3>
+        <div className="ai-voices" role="radiogroup" aria-label="Personality">
+          {(Object.keys(PERSONALITIES) as Personality[]).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={form.personality === k} className={`ai-voice ${form.personality === k ? "on" : ""}`} onClick={() => edit({ personality: k })}>
+              <span className="text-[13.5px] font-bold">{PERSONALITIES[k].label}</span>
+              <span className="text-[12px] text-[var(--muted)]">{PERSONALITIES[k].hint}</span>
+              <span className="ai-bubble">{withEmoji(PERSONALITIES[k].example, form.emoji)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[13px] font-bold">Emojis</span>
+          <div className="ai-seg" role="radiogroup" aria-label="Emojis">
+            {(Object.keys(EMOJIS) as EmojiLevel[]).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={form.emoji === k} className={form.emoji === k ? "on" : ""} onClick={() => edit({ emoji: k })}>{EMOJIS[k].label}</button>
+            ))}
+          </div>
+          <span className="faint text-[12px]">Never in messages about money owed, problems or notices.</span>
+        </div>
+        <label className="field">Anything else about how you talk (optional)
+          <textarea className="textarea" rows={2} maxLength={VOICE_NOTES_MAX} value={form.voiceNotes} placeholder="Say “y'all”. Call members by their first name. Never say “unit”, we say “room”." onChange={(e) => edit({ voiceNotes: e.target.value })} />
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="field">Sign-off<input className="input" maxLength={80} value={form.signOff} onChange={(e) => edit({ signOff: e.target.value })} /></label>
+          <label className="field">Never use (commas between)<input className="input" maxLength={300} value={form.neverUse} onChange={(e) => edit({ neverUse: e.target.value })} /></label>
+        </div>
+        <div className="flex items-center gap-2">
+          <button className="btn sm pri" disabled={!changed} onClick={() => { act((s) => updateAutomationSettings(s, form)); setSaved(true); }}>Save</button>
+          {saved ? <span role="status" className="text-[13px] font-semibold text-[var(--acc-ink)]">Saved.</span> : null}
+        </div>
+      </div>
+
+      <div className="card flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          <h3 className="mr-auto">When someone writes back</h3>
+          <span className="text-[13px] font-semibold">{replies ? "AI answers routine questions" : "Off: every answer is a draft"}</span>
+          <Toggle label="AI answers routine questions" on={replies} onChange={(v) => act((s) => updateAutomationSettings(s, { aiReplies: v }))} />
+        </div>
+        <div className="ai-flow" aria-label="How an answer is decided">
+          <div className="ai-step"><span className="ai-dot">1</span><b>They text or email</b><span>An applicant, member, caseworker or landlord you&apos;re working with.</span></div>
+          <span className="ai-arrow" aria-hidden="true" />
+          <div className="ai-step"><span className="ai-dot">2</span><b>The AI reads their records</b><span>Move-in date, rent due, tour time, documents to sign. Nothing else.</span></div>
+          <span className="ai-arrow" aria-hidden="true" />
+          <div className="ai-split">
+            <div className="ai-step ok"><span className="ai-dot">✓</span><b>Routine: it answers</b><span>In your voice, in the same conversation, up to {AI_REPLIES_PER_DAY} times a day each.</span></div>
+            <div className="ai-step hold"><span className="ai-dot">!</span><b>Anything else: a draft for you</b><span>Money they question, legal, fair housing, a complaint, their application, an accommodation, moving out, or someone new.</span></div>
+            <div className="ai-step urgent"><span className="ai-dot">⚡</span><b>An emergency: a task now</b><span>Gas, fire, flooding, someone hurt. Your house manager gets it, due today.</span></div>
           </div>
         </div>
+        <p className="faint text-[12.5px]">When someone on your team wrote to them in the last 2 hours, the AI stays out of it. STOP and opt-outs are always honored.</p>
+      </div>
+
+      <div className="grid gap-2.5 lg:grid-cols-2">
         <div className="card flex flex-col">
-          <h3 className="mb-1">Where the AI helps</h3>
-          <div className="au-row"><span>Rewrite workflow drafts in your voice</span><Toggle label="AI rewrites workflow drafts" on={set.aiDrafts} onChange={(v) => act((s) => updateAutomationSettings(s, { aiDrafts: v }))} /></div>
+          <h3 className="mb-1">Where else the AI helps</h3>
+          <div className="au-row"><span>Writes your Send steps in your voice, just before they go</span><Toggle label="AI writes workflow messages" on={set.aiDrafts} onChange={(v) => act((s) => updateAutomationSettings(s, { aiDrafts: v }))} /></div>
           <div className="au-row"><span>Draft texts and emails to owners</span><Link className="text-[13px]" href="/leads">In Leads</Link></div>
           <div className="au-row"><span>Read pasted listings</span><Link className="text-[13px]" href="/leads/find">In Find leads</Link></div>
           <div className="au-row"><span>Summarize calls after you hang up</span><Link className="text-[13px]" href="/leads">In Leads</Link></div>
-          <div className="au-row"><span>Sends on its own</span><span className="text-[var(--muted)]">Never</span></div>
+          <div className="au-row"><span>Writes to new owners by itself</span><span className="text-[var(--muted)]">Never</span></div>
           <div className="au-row"><span>Answers or places phone calls</span><span className="text-[var(--muted)]">Not offered</span></div>
         </div>
-      </div>
-      <div className="card flex flex-col gap-2">
-        <h3>Try the wording check</h3>
-        <p className="muted text-[13.5px]">Paste a message and see what the check would flag before anyone sees a draft. Practice only, nothing is saved or sent.</p>
-        <textarea className="textarea" rows={3} value={practice} onChange={(e) => setPractice(e.target.value)} placeholder="Hi! Our home is perfect for…" aria-label="Message to check" />
-        {practice.trim() ? (flags.length ? <ul className="list-disc pl-5 text-[13px] text-[#9b1c1c]">{flags.map((f) => <li key={f.text}>“{f.text}”: {f.why} {f.fix}</li>)}</ul> : <p className="text-[13px] font-semibold text-[var(--acc-ink)]">Nothing flagged.</p>) : null}
+        <div className="card flex flex-col gap-2">
+          <h3>Try the wording check</h3>
+          <p className="muted text-[13.5px]">Paste a message and see what the check would flag. Practice only, nothing is saved or sent.</p>
+          <textarea className="textarea" rows={3} value={practice} onChange={(e) => setPractice(e.target.value)} placeholder="Hi! Our home is perfect for…" aria-label="Message to check" />
+          {practice.trim() ? (flags.length ? <ul className="list-disc pl-5 text-[13px] text-[#9b1c1c]">{flags.map((f) => <li key={f.text}>“{f.text}”: {f.why} {f.fix}</li>)}</ul> : <p className="text-[13px] font-semibold text-[var(--acc-ink)]">Nothing flagged.</p>) : null}
+        </div>
       </div>
     </>
   );
+}
+
+/** The example in a voice card, with the emojis the company picked. */
+function withEmoji(text: string, level: EmojiLevel) {
+  if (level === "none") return text;
+  return level === "some" ? `${text} 🏡` : `🎉 ${text} 🏡✨`;
 }
 
 // ---------- Phone and texts ----------
@@ -281,8 +362,8 @@ export function PhoneView({ status }: { status: TwilioStatus | null | undefined 
 // ---------- Lead sources ----------
 
 export const SOURCE_CARDS: { name: string; how: string; keys: SourceKey[]; setup: string }[] = [
-  { name: "Facebook Marketplace and groups", how: "Pasted posts, or found by the finder", keys: ["facebook"], setup: "/leads/find" },
-  { name: "Zillow", how: "Saved-search emails into your inbox, or pasted listings", keys: ["zillow"], setup: "/leads/find" },
+  { name: "Facebook Marketplace and groups", how: "Pasted posts, or found by the finder", keys: ["facebook"], setup: "/leads/search" },
+  { name: "Zillow", how: "Saved-search emails into your inbox, or pasted listings", keys: ["zillow"], setup: "/leads/search" },
   { name: "Craigslist", how: "Pasted listings", keys: ["craigslist"], setup: "/leads/find" },
   { name: "HotPads and other sites", how: "Pasted listings", keys: ["hotpads", "other_site"], setup: "/leads/find" },
   { name: "Website contact form", how: "The form on your own site", keys: ["website"], setup: "/settings/integrations" },
@@ -379,9 +460,7 @@ export function RulesView({ email }: { email?: boolean }) {
         <div className="au-row"><span>STOP and do-not-contact</span><span className="font-bold text-[var(--acc)]">Always honored</span></div>
         <div className="au-row"><span>Fair housing check on every draft</span><span className="font-bold text-[var(--acc)]">Always on</span></div>
         <div className="au-row"><span>Email sends from</span><span>{email ? "Your company's connected mailbox" : <Link href="/settings/integrations">Connect email</Link>}</span></div>
-        <div className="au-row"><span>Mailing address in every owner email</span><span>{state.settings.outreach.mailingAddress.trim() ? "Set" : <Link href="/campaigns">Add it in Campaigns</Link>}</span></div>
-        <div className="au-row"><span>AI phone calls</span><span className="text-[var(--muted)]">Not offered</span></div>
-      </div>
+        <div className="au-row"><span>Mailing address in every owner email</span><span>{state.settings.outreach.mailingAddress.trim() ? "Set" : <Link href="/campaigns">Add it in Campaigns</Link>}</span></div>      </div>
       <p className="faint text-[12.5px]">Workflows run in the team&apos;s app while it&apos;s open, about once a minute. If no one has CoBunk open, waits that ran out carry on the next time someone does.</p>
     </>
   );

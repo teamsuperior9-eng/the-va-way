@@ -93,7 +93,7 @@ export function WebFormSettings() {
         <h3>Website contact form</h3>
         <span className={`chip ${status.tone}`}>{status.label}</span>
       </div>
-      <p className="text-[14px]">A short contact form for your own website. Each message lands here: room seekers on the waitlist, caseworkers, landlords and everyone else in People, each with a task to reply.</p>
+      <p className="text-[14px]">A short contact form for your own website. Each message lands here: room seekers on the waitlist, caseworkers, landlords and everyone else in Contacts, each with a task to reply.</p>
       <p className="muted text-[13px]">It asks only for a name, an email or phone, what brings them, and a message, so it stays within fair housing rules. Texts need the box they tick themselves.</p>
 
       {saved === undefined ? null : !owner ? (

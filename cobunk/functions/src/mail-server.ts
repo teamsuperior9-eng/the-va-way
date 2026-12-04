@@ -144,9 +144,11 @@ export async function refreshStatus(orgId: string, client: ResendClient, account
   } catch (e) {
     logger.warn("Couldn't list Resend webhooks", { orgId, status: (e as ResendError).status });
   }
+  // The one-step setup's choices outlive a refresh; a new setup or a disconnect replaces them.
+  const setup = extra.setup ?? ((await statusRef(orgId).get()).data() as MailStatusDoc | undefined)?.setup;
   const status: MailStatusDoc = compact({
     connected: true, keyEnd: account.keyEnd, connectedAt: account.connectedAt, connectedBy: account.connectedBy,
-    domains, webhook, checkedAt: new Date().toISOString(), ...extra,
+    domains, webhook, checkedAt: new Date().toISOString(), ...extra, setup,
   });
   await statusRef(orgId).set(JSON.parse(JSON.stringify(status)) as MailStatusDoc);
   return status;

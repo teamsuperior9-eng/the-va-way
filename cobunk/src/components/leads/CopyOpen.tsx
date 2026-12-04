@@ -2,7 +2,7 @@
 
 // Copy a message and open the listing (or post) it goes to, in a new tab, then ask "Sent it?".
 // CoBunk never sends it: you paste it into the site's message box and send it there. Saying yes
-// logs it on the lead (it counts toward 20 on 20) and starts the follow-ups.
+// logs it on the lead (it counts in today's owners reached) and starts the follow-ups.
 
 import { useState } from "react";
 

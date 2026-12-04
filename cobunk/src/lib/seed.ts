@@ -95,7 +95,7 @@ export function seed(): AppState {
 
   const houses: House[] = [
     { id: "oak", orgId: ORG_ID, address: "77 Oak Ct", city: "Riverside", ownerId: undefined, bedrooms: 5, bathrooms: 3, askingRent: 2400, status: "full", source: "listing", rooms: fullHouse("oak", 10, 900, people), managerId: "p-jordan", monthlyProfit: 5200, createdAt: at(400) },
-    { id: "maple", orgId: ORG_ID, address: "1420 Maple Ave", city: "Riverside", bedrooms: 2, bathrooms: 1, askingRent: 1500, status: "full", source: "mailer", channel: "padsplit", rooms: fullHouse("maple", 4, 900, people), managerId: "p-jordan", monthlyProfit: 1650, createdAt: at(300) },
+    { id: "maple", orgId: ORG_ID, address: "1420 Maple Ave", city: "Riverside", bedrooms: 2, bathrooms: 1, askingRent: 1500, status: "full", source: "mailer", rooms: fullHouse("maple", 4, 900, people), managerId: "p-jordan", monthlyProfit: 1650, createdAt: at(300) },
     { id: "birch", orgId: ORG_ID, address: "9 Birch Ln", city: "Riverside", bedrooms: 6, bathrooms: 3, askingRent: 2900, status: "open", source: "records", rooms: birchRooms, managerId: "p-jordan", monthlyProfit: 4900, createdAt: at(250) },
     { id: "elm", orgId: ORG_ID, address: "305 Elm St", city: "Riverside", ownerId: "p-harold", bedrooms: 4, bathrooms: 2, askingRent: 1800, status: "open", source: "listing", rooms: elmRooms, managerId: "p-jordan", monthlyProfit: 4100, createdAt: at(260) },
     { id: "pine", orgId: ORG_ID, address: "418 Pine St", city: "Riverside", ownerId: "p-gloria", bedrooms: 6, bathrooms: 2, askingRent: 1500, status: "launching", source: "listing", rooms: pineRooms, managerId: "p-jordan", monthlyProfit: 3950, dealId: "d-pine", launchId: "ln-pine", createdAt: at(40) },
@@ -194,8 +194,8 @@ export function seed(): AppState {
 
   const allPass = { sr1: "pass", sr2: "pass", sr3: "pass", sr4: "pass" } as const;
   const placements: Placement[] = [
-    { id: "pl-derrick", orgId: ORG_ID, personId: "p-derrick", source: "referral", caseworkerId: "p-alvarez", agencyId: "ag-va", houseId: "pine", bedId: "pine-2a", step: 4, completed: [0, 1, 2, 3], checks: { applied: true, rulesRead: true, id: true, income: true, consent: true }, fields: { wantsBy: "2026-12-20", moveIn: "2026-12-20", moveInTime: "10:00", plan: "weekly", note: "Prefers a ground-floor room." }, screen: { ...allPass }, decision: "approved", status: "active", createdAt: at(5), savedAt: at(1, 16) },
-    { id: "pl-marcus", orgId: ORG_ID, personId: "p-marcus", source: "referral", caseworkerId: "p-ortiz", agencyId: "ag-mission", step: 2, completed: [0, 1], checks: { applied: true, rulesRead: true, id: true, consent: true }, fields: { wantsBy: "2026-12-20", moveIn: "2026-12-20" }, screen: {}, status: "active", createdAt: at(6), savedAt: at(1, 15) },
+    { id: "pl-derrick", orgId: ORG_ID, release: { at: at(5), how: "application" }, personId: "p-derrick", source: "referral", caseworkerId: "p-alvarez", agencyId: "ag-va", houseId: "pine", bedId: "pine-2a", step: 4, completed: [0, 1, 2, 3], checks: { applied: true, rulesRead: true, id: true, income: true, consent: true }, fields: { wantsBy: "2026-12-20", moveIn: "2026-12-20", moveInTime: "10:00", plan: "weekly", note: "Prefers a ground-floor room." }, screen: { ...allPass }, decision: "approved", status: "active", createdAt: at(5), savedAt: at(1, 16) },
+    { id: "pl-marcus", orgId: ORG_ID, release: { at: at(6), how: "signed form" }, personId: "p-marcus", source: "referral", caseworkerId: "p-ortiz", agencyId: "ag-mission", step: 2, completed: [0, 1], checks: { applied: true, rulesRead: true, id: true, consent: true }, fields: { wantsBy: "2026-12-20", moveIn: "2026-12-20" }, screen: {}, status: "active", createdAt: at(6), savedAt: at(1, 15) },
     { id: "pl-tanya", orgId: ORG_ID, personId: "p-tanya", source: "facebook", step: 3, completed: [0, 1, 2], checks: { applied: true, rulesRead: true, id: true, income: true, consent: true }, fields: { wantsBy: "2026-12-05", moveIn: "2026-12-05", note: "Travel nurse, 13-week contract." }, screen: { sr1: "pass", sr3: "pass", sr4: "pass", sr2: "waiting" }, status: "active", createdAt: at(4), savedAt: at(0, 12) },
     { id: "pl-rob", orgId: ORG_ID, personId: "p-rob", source: "referral", caseworkerId: "p-shah", agencyId: "ag-pd", step: 2, completed: [0, 1], checks: { applied: true, rulesRead: true }, fields: { wantsBy: "2026-12-15", moveIn: "2026-12-15" }, screen: {}, status: "active", createdAt: at(6), savedAt: at(3) },
     { id: "pl-greg", orgId: ORG_ID, personId: "p-greg", source: "walk_in", step: 1, completed: [0], checks: {}, fields: { wantsBy: "2026-12-10", moveIn: "" }, screen: {}, status: "active", createdAt: at(2), savedAt: at(2) },
@@ -215,6 +215,10 @@ export function seed(): AppState {
     ag("ag-stluke", "St. Luke Hospital", "health", "Discharge planning", "not_asked", "voicemail", { phone: "(555) 012-4500", lastCallAt: at(2) }),
     ag("ag-church", "New Day Church", "faith", "Outreach ministry", "not_asked", "not_called", { phone: "(555) 012-8800" }),
     ag("ag-jobs", "Westgate Workforce Center", "jobs", "Job placement", "not_asked", "not_called", { phone: "(555) 012-9300" }),
+    // Organizations named in the Referral Partner Desk queue (Part 04). No public phone is given there, so none is invented here.
+    ag("ag-harbor", "Harbor House Family Shelter", "nonprofit", "Housing navigator", "not_asked", "not_called", { area: "Charlotte", notes: "Referral Partner Desk: send E1, the named-contact intro, today." }),
+    ag("ag-coc", "Mecklenburg County CoC", "government", "CE manager", "not_asked", "talked", { area: "Charlotte", lastCallAt: at(1), notes: "Referral Partner Desk: answered; ask for the provider list (C5). It is 1 day late." }),
+    ag("ag-va-homeless", "VA Homeless Programs", "government", "HUD-VASH specialist", "not_asked", "call_back", { area: "Salisbury", lastCallAt: at(3), notes: "Referral Partner Desk: contacted; follow up once tomorrow." }),
   ];
 
   const ev = (id: string, date: string, title: string, kind: CalEvent["kind"], extra: Partial<CalEvent> = {}): CalEvent => ({ id, orgId: ORG_ID, date, title, kind, ...extra });
@@ -227,7 +231,6 @@ export function seed(): AppState {
     ev("e6", "2026-12-21", "Chore chart resets", "care"),
     ev("e7", "2026-12-28", "House meeting · 305 Elm St", "care", { time: "18:00", houseId: "elm" }),
     ev("e8", "2026-12-28", "Renewal talk · 77 Oak Ct", "tour", { houseId: "oak" }),
-    ev("e9", "2026-12-31", "PadSplit payout · 1420 Maple Ave", "money", { houseId: "maple" }),
   ];
 
   const settings = defaultSettings();
@@ -256,6 +259,7 @@ export function seed(): AppState {
     ...growSeed(ORG_ID, runMessages),
     docSources: docSourcesSeed(ORG_ID),
     ...automationSeed(ORG_ID),
+    alerts: [],
   };
 }
 

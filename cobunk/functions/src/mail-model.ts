@@ -77,7 +77,29 @@ export type MailStatusDoc = {
   checkedAt?: string;
   /** The last thing that went wrong, in plain words. */
   problem?: string;
+  /** What the one-step setup chose (autoSetup in mail-account.ts), for the simple screen. */
+  setup?: MailSetup;
   sample?: boolean;
+};
+
+/**
+ * The one-step setup: the company's domain, the address it sends from, and where replies come in.
+ *   same       the domain itself receives (it had no other email, or already received through Resend)
+ *   subdomain  the domain has its own email (Google Workspace and the like), so replies come in at
+ *              a receiving subdomain, reply.<domain>, and the team's own inboxes keep working
+ *   none       no receiving: the plan had no room for the subdomain, so replies go to the sending
+ *              address's usual inbox
+ */
+export type MailSetup = {
+  domain: string;
+  address: string;
+  name: string;
+  receiving: "same" | "subdomain" | "none";
+  /** The receiving subdomain, when receiving is "subdomain". */
+  receivingDomain?: string;
+  /** Where the domain's DNS is managed, when CoBunk can tell from its name servers. */
+  dnsHost?: { name: string; url: string };
+  at: string;
 };
 
 /**
@@ -214,6 +236,120 @@ export function receivingName(sub: string, parent: string): string | null {
   return okDomain(name) && !isRootDomain(name) && name.endsWith(`.${parent}`) ? name : null;
 }
 
+// ---------- the one-step setup ----------
+
+/** "reply.mail.example.co.uk" → "example.co.uk": the zone the DNS records go in. */
+export function registrableDomain(name: string): string {
+  const labels = name.toLowerCase().replace(/\.$/, "").split(".").filter(Boolean);
+  return labels.slice(-(TWO_PART_TLDS.test(name) ? 3 : 2)).join(".");
+}
+
+/** A domain as a person types it: "https://www.Example.com/contact" or "me@example.com" → "example.com". */
+export function cleanDomain(raw: unknown): string | null {
+  let s = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  s = s.replace(/^[a-z]+:\/\//, "").replace(/^[^@/]*@/, "").split(/[/?#:]/)[0].replace(/^www\./, "").replace(/\.$/, "");
+  return okDomain(s) && !RESEND_APP.test(s) ? s : null;
+}
+
+/** The part before @ of the sending address: letters, numbers, dots, dashes and underscores. */
+export const okLocalPart = (x: unknown): x is string => typeof x === "string" && /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/i.test(x.trim()) && !x.includes("..");
+
+/** The receiving subdomain CoBunk adds when the domain already has its own email. */
+export const REPLY_SUB = "reply";
+
+/**
+ * Where replies come in. A domain that already receives through Resend keeps doing so. A domain
+ * with mail servers of its own (an MX record that isn't Resend's) must keep them, so replies go to
+ * reply.<domain>. A domain with no email at all can receive itself.
+ */
+export function receivingChoice(o: { alreadyReceives: boolean; otherMx: boolean }): "same" | "subdomain" {
+  if (o.alreadyReceives) return "same";
+  return o.otherMx ? "subdomain" : "same";
+}
+
+/** An MX host that's Resend's own (receiving, or the "send" return path), not the company's email. */
+export const resendMx = (host: string) => /amazonaws\.com\.?$|amazonses\.com\.?$|rmta\.net\.?$|resend\./i.test(host);
+
+const DNS_HOSTS: { re: RegExp; name: string; url: string }[] = [
+  { re: /cloudflare\.com$/, name: "Cloudflare", url: "https://dash.cloudflare.com/" },
+  { re: /domaincontrol\.com$/, name: "GoDaddy", url: "https://dcc.godaddy.com/control/portfolio" },
+  { re: /registrar-servers\.com$/, name: "Namecheap", url: "https://ap.www.namecheap.com/domains/list/" },
+  { re: /googledomains\.com$/, name: "Google Cloud DNS", url: "https://console.cloud.google.com/net-services/dns/zones" },
+  { re: /squarespacedns\.com$|squarespace\.com$/, name: "Squarespace", url: "https://account.squarespace.com/domains" },
+  { re: /awsdns-/, name: "Amazon Route 53", url: "https://console.aws.amazon.com/route53/v2/hostedzones" },
+  { re: /wixdns\.net$/, name: "Wix", url: "https://manage.wix.com/account/domains" },
+  { re: /dns-parking\.com$|hostinger\./, name: "Hostinger", url: "https://hpanel.hostinger.com/domains" },
+  { re: /porkbun\.com$/, name: "Porkbun", url: "https://porkbun.com/account/domainsSpeedy" },
+  { re: /ui-dns\.|ionos\./, name: "IONOS", url: "https://my.ionos.com/domains" },
+  { re: /bluehost\.com$/, name: "Bluehost", url: "https://my.bluehost.com/hosting/app#/domains" },
+  { re: /hostgator\.com$/, name: "HostGator", url: "https://portal.hostgator.com/domains" },
+  { re: /name\.com$/, name: "Name.com", url: "https://www.name.com/account/domain" },
+  { re: /dnsimple\.com$/, name: "DNSimple", url: "https://dnsimple.com/dashboard" },
+  { re: /vercel-dns\.com$/, name: "Vercel", url: "https://vercel.com/dashboard/domains" },
+  { re: /netlify/, name: "Netlify", url: "https://app.netlify.com/teams/-/dns" },
+  { re: /azure-dns\./, name: "Azure DNS", url: "https://portal.azure.com/#browse/Microsoft.Network%2FdnsZones" },
+];
+
+/** Where a domain's DNS is managed, from its name servers. Null when CoBunk can't tell. */
+export function dnsHostOf(nameServers: string[]): { name: string; url: string } | null {
+  for (const ns of nameServers) {
+    const h = ns.toLowerCase().replace(/\.$/, "");
+    const hit = DNS_HOSTS.find((d) => d.re.test(h));
+    if (hit) return { name: hit.name, url: hit.url };
+  }
+  return null;
+}
+
+/**
+ * A record's name as a DNS provider wants it in the zone (the registrable domain), "@" for the zone
+ * itself. Resend gives names like "send" or "" (the domain); for a subdomain they may already
+ * carry it ("send.reply"), so a name ending in the subdomain's own labels isn't added twice.
+ */
+export function hostIn(recordName: string, domain: string, zone: string): string {
+  const n = recordName.trim().replace(/\.$/, "").toLowerCase();
+  const prefix = domain === zone ? "" : domain.slice(0, -(zone.length + 1));
+  let full: string;
+  if (!n || n === "@" || n === domain) full = domain;
+  else if (n === zone || n.endsWith(`.${zone}`)) full = n;
+  else if (prefix && (n === prefix || n.endsWith(`.${prefix}`))) full = `${n}.${zone}`;
+  else full = `${n}.${domain}`;
+  return full === zone ? "@" : full.endsWith(`.${zone}`) ? full.slice(0, -(zone.length + 1)) : full;
+}
+
+/** One record for the simple screen: what to add, where, and whether Resend has seen it. */
+export type SetupRecord = DnsRecord & { host: string; domainId: string; purpose: "sending" | "receiving" };
+
+/** Every record the company still has to add (or has added) for its setup, in one list. */
+export function setupRecords(s: MailStatusDoc): SetupRecord[] {
+  const setup = s.setup;
+  if (!setup) return [];
+  const zone = registrableDomain(setup.domain);
+  const out: SetupRecord[] = [];
+  const main = s.domains.find((d) => d.name === setup.domain);
+  if (main) {
+    for (const r of sendingRecords(main)) out.push({ ...r, host: hostIn(r.name, main.name, zone), domainId: main.id, purpose: "sending" });
+    if (setup.receiving === "same") for (const r of receivingRecords(main)) out.push({ ...r, host: hostIn(r.name, main.name, zone), domainId: main.id, purpose: "receiving" });
+  }
+  const sub = setup.receiving === "subdomain" ? s.domains.find((d) => d.name === setup.receivingDomain) : undefined;
+  if (sub) for (const r of receivingRecords(sub)) out.push({ ...r, host: hostIn(r.name, sub.name, zone), domainId: sub.id, purpose: "receiving" });
+  return out;
+}
+
+/** The domains the setup uses: the sending domain, and the receiving subdomain if there is one. */
+export function setupDomains(s: MailStatusDoc): MailDomain[] {
+  const setup = s.setup;
+  if (!setup) return [];
+  return s.domains.filter((d) => d.name === setup.domain || (setup.receiving === "subdomain" && d.name === setup.receivingDomain));
+}
+
+/** Where the simple screen is: connect, add the DNS records, or ready. */
+export function setupStage(s: MailStatusDoc | null | undefined): "connect" | "choose" | "dns" | "ready" {
+  if (!s?.connected) return "connect";
+  if (!s.setup) return "choose";
+  const ds = setupDomains(s);
+  return ds.length && ds.every((d) => verified(d.status)) ? "ready" : "dns";
+}
+
 /** Where Resend sends this company's events. The company is in the address, so one secret is checked. */
 export const webhookEndpoint = (base: string, orgId: string) => `${base.replace(/\/+$/, "")}/inboundEmail?org=${encodeURIComponent(orgId)}`;
 
@@ -324,6 +460,22 @@ export function baseAddress(raw: unknown): string {
 export function tagged(address: string, threadId: string): string {
   const at = address.lastIndexOf("@");
   return `${address.slice(0, at).split("+")[0]}+t_${threadId}${address.slice(at)}`;
+}
+
+/**
+ * The domains a company's email is on: its sending and receiving addresses, and the domain (and
+ * receiving subdomain) its setup chose. A Resend account can hold other businesses' domains too;
+ * those are not the company's, so CoBunk neither shows nor receives for them.
+ */
+export function ownDomains(boxes: MailboxDoc[], setup?: Pick<MailSetup, "domain" | "receivingDomain"> | null): string[] {
+  const all = [...boxes.map((b) => b.domain), setup?.domain, setup?.receivingDomain];
+  return [...new Set(all.map((d) => String(d ?? "").trim().toLowerCase()).filter(Boolean))];
+}
+
+/** Whether a received email is for this company: one of its recipients is on one of the company's domains. */
+export function forCompany(recipients: unknown[], domains: string[]): boolean {
+  if (!domains.length) return true; // nothing set up yet to tell by: as before
+  return recipients.map(baseAddress).some((a) => domains.includes(a.slice(a.lastIndexOf("@") + 1)));
 }
 
 /** The mailbox an email was sent to: the exact address first, then a receiving route's domain (resend.app takes any name). */

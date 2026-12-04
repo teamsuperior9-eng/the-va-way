@@ -23,8 +23,7 @@
         ".env.local",
         "node_modules",
         ".git",
-        "*.log",
-        "src"
+        "*.log"
       ],
       "predeploy": [
         "npm --prefix \"$RESOURCE_DIR\" run build"

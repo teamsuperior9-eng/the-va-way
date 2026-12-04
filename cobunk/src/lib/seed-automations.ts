@@ -18,8 +18,9 @@ function live(key: string, id: string, org: string, since: string): Workflow {
 export function automationSeed(org: string): Auto {
   const followUp = live("owner-follow-up", "wf-follow", org, at(10));
   const notNow = live("not-now", "wf-notnow", org, at(12));
-  // The built-in rent reminder is turned on; the other built-ins start off.
+  // The built-in rent reminders (to members, and yours to each landlord) are turned on; the other built-ins start off.
   const rent = live("rent-reminder", builtInId("rent-reminder"), org, at(14));
+  const landlord = live("landlord-rent", builtInId("landlord-rent"), org, at(14));
   const applicant = { ...fromTemplate(TEMPLATES.find((t) => t.key === "applicant") ?? null, "wf-applicant", org, at(20)), edited: true };
   const renewal = { ...fromTemplate(TEMPLATES.find((t) => t.key === "renewal") ?? null, "wf-renewal", org, at(22)), edited: true };
 
@@ -63,5 +64,5 @@ export function automationSeed(org: string): Auto {
     },
   ];
 
-  return { workflows: [followUp, notNow, rent, applicant, renewal], workflowRuns, toSend };
+  return { workflows: [followUp, notNow, rent, landlord, applicant, renewal], workflowRuns, toSend };
 }

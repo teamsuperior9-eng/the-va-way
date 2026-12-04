@@ -5,6 +5,7 @@ import type { Deal, House, Person } from "./types";
 import { buyDeal, leaseDeal, money } from "./deal-math";
 
 import { has, type Need } from "./flow";
+import { withDealBook } from "./book-checks";
 export type { Need, NeedSource } from "./flow";
 
 export type DealStep = {
@@ -57,7 +58,7 @@ export function tourScore(d: Deal) {
   return { done, total: TOUR_ITEMS.length, missingMust, pass: missingMust.length === 0 };
 }
 
-export const DEAL_STEPS: DealStep[] = [
+export const DEAL_STEPS: DealStep[] = withDealBook([
   {
     key: "found",
     title: "Lead found",
@@ -161,7 +162,7 @@ export const DEAL_STEPS: DealStep[] = [
             { label: "Lease start date", source: "needed", value: d.fields.leaseStart, ok: has(d.fields.leaseStart) },
           ],
   },
-];
+]);
 
 export function stepProgress(d: Deal) {
   return { done: d.completed.length, total: DEAL_STEPS.length, current: DEAL_STEPS[Math.min(d.step, DEAL_STEPS.length - 1)] };

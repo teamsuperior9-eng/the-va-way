@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
-import { addStandby, canAskStandby, leadRows, outreachToday, standbyFrom } from "./leads";
+import { addStandby, canAskStandby, leadRows, outreachToday, setDailyGoal, standbyFrom } from "./leads";
 import { logCall } from "./ops";
 import { logMessage } from "./ops-run";
 import type { Activity, AppState } from "./types";
@@ -10,7 +10,7 @@ const NOW = "2026-11-27T18:00:00.000Z";
 const leadOf = (s: AppState, id: string) => s.leads.find((l) => l.id === id)!;
 const houseOf = (s: AppState, id: string) => s.houses.find((h) => h.id === leadOf(s, id).houseId)!;
 
-describe("20 on 20", () => {
+describe("owners reached today", () => {
   const at = new Date("2026-11-27T12:00:00").toISOString();
   const yesterday = new Date("2026-11-26T12:00:00").toISOString();
   const act = (s: AppState, a: Partial<Activity> & Pick<Activity, "kind" | "text">): AppState => ({ ...s, activities: [{ id: `x${s.activities.length}`, orgId: s.org.id, at, ...a }, ...s.activities] });
@@ -25,7 +25,9 @@ describe("20 on 20", () => {
     s = act(s, { kind: "email" as Activity["kind"], text: "Email sent from CoBunk", houseId: c.houseId });
     s = act(s, { kind: "note", text: 'Messaged Pat on Facebook about "3 bd house" (you sent it).' });
     const t = outreachToday(s, at);
-    expect(t).toMatchObject({ goal: 20, count: 4 });
+    expect(t).toMatchObject({ goal: 0, count: 4 });
+    expect(outreachToday(setDailyGoal(s, 60), at).goal).toBe(60);
+    expect(outreachToday(setDailyGoal(s, -3), at).goal).toBe(0);
     expect(t.leadIds.sort()).toEqual([a.id, b.id, c.id].sort());
     // Not outreach: other notes, calls on another day, and replies.
     s = act(s, { kind: "note", text: "Found on Zillow", personId: d.personId });

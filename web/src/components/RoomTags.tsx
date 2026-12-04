@@ -3,9 +3,12 @@
 import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
 import { useState } from "react";
-import type { SampleRoom } from "@/content/site";
+import { BRAND, type SampleRoom } from "@/content/site";
+import { useOpenRooms } from "@/lib/open-rooms";
 
 // Open rooms as modern cards (photo, price, what's close), and the move-in receipt that prints for the chosen one.
+// The rooms come live from CoBunk (lib/open-rooms.ts). Every card is the same size whatever it holds: the grid
+// rows are equal, long names stop at one line, and the button sits at the foot.
 // Animation tool: Motion only (cards rise in and lift on hover; the receipt prints).
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -33,6 +36,7 @@ function Tag({
         damping: 22,
         delay: index * 0.08,
       }}
+      className="h-full"
     >
       <motion.button
         type="button"
@@ -41,7 +45,7 @@ function Tag({
         aria-label={`${room.house}, ${room.kind}, ${money(room.weekly)} a week. Show the move-in total.`}
         whileHover={{ y: -6 }}
         transition={{ type: "spring", stiffness: 300, damping: 22 }}
-        className={`group block w-full rounded-[28px] bg-card p-2.5 text-left shadow-[0_1px_2px_rgba(23,37,29,.06),0_18px_40px_-24px_rgba(23,37,29,.45)] transition-shadow ${chosen ? "ring-2 ring-terra" : "ring-1 ring-line"}`}
+        className={`group flex h-full w-full flex-col rounded-[28px] bg-card p-2.5 text-left shadow-[0_1px_2px_rgba(23,37,29,.06),0_18px_40px_-24px_rgba(23,37,29,.45)] transition-shadow ${chosen ? "ring-2 ring-terra" : "ring-1 ring-line"}`}
       >
         {/* photo slot: the room's real photo goes here */}
         <span
@@ -90,28 +94,43 @@ function Tag({
           <span className="absolute left-3 top-3 rounded-full bg-forest px-2.5 py-1 text-xs font-semibold text-paper">
             {room.available === "Now" ? "Open now" : `Open ${room.available}`}
           </span>
-          <span className="absolute right-3 top-3 rounded-full bg-paper/90 px-2.5 py-1 text-xs font-medium text-ink/70">
-            Sample
-          </span>
+          {room.sample ? (
+            <span className="absolute right-3 top-3 rounded-full bg-paper/90 px-2.5 py-1 text-xs font-medium text-ink/70">
+              Sample
+            </span>
+          ) : null}
         </span>
-        <span className="block px-3 pb-3 pt-4">
+        <span className="flex flex-1 flex-col px-3 pb-3 pt-4">
           <span className="flex items-start justify-between gap-3">
-            <span>
-              <span className="block text-2xl font-bold tracking-[-0.04em]">
+            <span className="min-w-0">
+              <span className="block truncate text-2xl font-bold tracking-[-0.04em]" title={room.house}>
                 {room.house}
               </span>
-              <span className="mt-0.5 block text-sm text-muted">
+              <span className="mt-0.5 block truncate text-sm text-muted">
                 {room.area}
               </span>
             </span>
-            <span className="text-right">
+            <span className="shrink-0 text-right">
               <span className="block text-2xl font-bold tracking-[-0.04em]">
                 {money(room.weekly)}
               </span>
               <span className="block text-xs text-muted">per week</span>
             </span>
           </span>
-          <span className="mt-3 flex flex-wrap gap-1.5">
+          {/* open beds: only when a real count is set for the room; the line keeps its space either way */}
+          {room.openBeds === undefined ? (
+            <span className="mt-3 block h-5" aria-hidden="true" />
+          ) : (
+            <span className="mt-3 flex h-5 items-center gap-2 truncate text-sm font-semibold text-forest">
+              <span className="h-2 w-2 rounded-full bg-forest" aria-hidden="true" />
+              {room.openBeds > 0 && room.bedsInRoom === 1
+                ? `Room open ${room.available === "Now" ? "now" : `from ${room.available}`}`
+                : room.openBeds > 0
+                ? `${room.openBeds}${room.bedsInRoom ? ` of ${room.bedsInRoom}` : ""} ${room.openBeds === 1 && !room.bedsInRoom ? "bed" : "beds"} open ${room.available === "Now" ? "now" : `from ${room.available}`}`
+                : "Full right now · ask about the waitlist"}
+            </span>
+          )}
+          <span className="mt-3 flex h-[26px] flex-wrap gap-1.5 overflow-hidden">
             {[room.kind, ...room.perks.slice(0, 2)].map((p) => (
               <span
                 key={p}
@@ -121,16 +140,23 @@ function Tag({
               </span>
             ))}
           </span>
-          <span className="mt-4 block space-y-1 border-t border-line pt-3 text-sm">
-            {room.near.map((n) => (
-              <span key={n.place} className="flex justify-between gap-3">
-                <span className="text-muted">{n.place}</span>
-                <span className="font-medium">{n.minutes} min</span>
+          {/* two lines: what's close, or (live rooms) what moving in takes */}
+          <span className="my-4 block space-y-1 border-t border-line pt-3 text-sm">
+            {(room.near.length
+              ? room.near.slice(0, 2).map((n) => [n.place, `${n.minutes} min`])
+              : [
+                  ["Move-in fee (one time)", money(room.moveInFee)],
+                  ["Deposit", money(room.deposit)],
+                ]
+            ).map(([k, v]) => (
+              <span key={k} className="flex justify-between gap-3">
+                <span className="truncate text-muted">{k}</span>
+                <span className="shrink-0 font-medium">{v}</span>
               </span>
             ))}
           </span>
           <span
-            className={`mt-4 flex items-center justify-center gap-2 rounded-full py-2.5 text-sm font-semibold transition ${chosen ? "bg-terra text-paper" : "bg-ink text-paper group-hover:bg-forest"}`}
+            className={`mt-auto flex items-center justify-center gap-2 rounded-full py-2.5 text-sm font-semibold transition ${chosen ? "bg-terra text-paper" : "bg-ink text-paper group-hover:bg-forest"}`}
           >
             {chosen ? "Move-in total shown" : "See move-in total"}{" "}
             <span aria-hidden="true">→</span>
@@ -197,6 +223,7 @@ function Receipt({ room }: { room: SampleRoom }) {
           are in that price. Any application fee is shown before you apply.
         </motion.li>
       </motion.ul>
+      {room.sample ? (
       <motion.p
         initial={{ opacity: 0, scale: 1.6, rotate: -16 }}
         animate={{ opacity: 1, scale: 1, rotate: -12 }}
@@ -205,27 +232,84 @@ function Receipt({ room }: { room: SampleRoom }) {
       >
         SAMPLE
       </motion.p>
+      ) : null}
     </motion.div>
   );
 }
 
-export default function RoomTags({ rooms }: { rooms: SampleRoom[] }) {
-  const [chosen, setChosen] = useState(rooms[0]?.id);
+/** A card's outline while the live rooms load, the same size as a real one. */
+function Waiting() {
+  return (
+    <li className="h-full rounded-[28px] bg-card p-2.5 ring-1 ring-line" aria-hidden="true">
+      <span className="block aspect-[4/3] animate-pulse rounded-[20px] bg-paper-2" />
+      <span className="block space-y-3 px-3 pb-3 pt-4">
+        <span className="block h-7 w-2/3 animate-pulse rounded-full bg-paper-2" />
+        <span className="block h-4 w-1/2 animate-pulse rounded-full bg-paper-2" />
+        <span className="block h-[26px] w-3/4 animate-pulse rounded-full bg-paper-2" />
+        <span className="block h-12 animate-pulse rounded-2xl bg-paper-2" />
+        <span className="block h-10 animate-pulse rounded-full bg-paper-2" />
+      </span>
+    </li>
+  );
+}
+
+/** Every bed is taken: say so, and how to get the next one. */
+function AllTaken() {
+  return (
+    <div className="rounded-[28px] bg-card p-8 ring-1 ring-line sm:p-10">
+      <p className="text-sm font-semibold text-forest">Every room is taken right now</p>
+      <p className="mt-2 max-w-xl text-2xl font-bold tracking-[-0.04em]">
+        Rooms open up often. Tell us your move-in window and we&apos;ll let you know first.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <a href="#contact" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper hover:bg-forest">
+          Join the waitlist →
+        </a>
+        <a href={BRAND.phoneHref} className="rounded-full px-5 py-2.5 text-sm font-semibold ring-1 ring-line hover:ring-ink">
+          Call {BRAND.phone}
+        </a>
+      </div>
+    </div>
+  );
+}
+
+export default function RoomTags() {
+  const { state, rooms } = useOpenRooms();
+  const [chosen, setChosen] = useState<string>();
+  if (state === "live" && rooms.length === 0) return <AllTaken />;
   const room = rooms.find((r) => r.id === chosen) ?? rooms[0];
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
       <div>
-        <ul className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-          {rooms.map((r, i) => (
-            <Tag
-              key={r.id}
-              room={r}
-              index={i}
-              chosen={r.id === room.id}
-              onChoose={() => setChosen(r.id)}
-            />
-          ))}
+        {/* auto-rows-fr: every row as tall as the tallest card, so all cards match */}
+        <ul className="grid auto-rows-fr gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+          {state === "loading"
+            ? [0, 1, 2, 3].map((i) => <Waiting key={i} />)
+            : rooms.map((r, i) => (
+                <Tag
+                  key={r.id}
+                  room={r}
+                  index={i}
+                  chosen={r.id === room.id}
+                  onChoose={() => setChosen(r.id)}
+                />
+              ))}
         </ul>
+        <p className="mt-4 flex items-center gap-2 text-sm text-muted">
+          {state === "live" ? (
+            <>
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-forest/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-forest" />
+              </span>
+              Live: this list changes as soon as a bed opens or fills.
+            </>
+          ) : state === "sample" ? (
+            <>Sample rooms: we can&apos;t load what&apos;s open right now. Call or text {BRAND.phone} and we&apos;ll tell you.</>
+          ) : (
+            <>Checking what&apos;s open…</>
+          )}
+        </p>
       </div>
       <div
         className="rounded-[28px] bg-paper-2 p-5 lg:sticky lg:top-28 lg:self-start"
@@ -240,11 +324,22 @@ export default function RoomTags({ rooms }: { rooms: SampleRoom[] }) {
           aria-hidden="true"
         />
         <div className="-mt-2 overflow-hidden px-3 pt-2">
-          <AnimatePresence mode="wait" initial={false}>
-            <Receipt key={room.id} room={room} />
-          </AnimatePresence>
+          {state === "loading" || !room ? (
+            <div className="h-64 animate-pulse bg-card" aria-hidden="true" />
+          ) : (
+            <AnimatePresence mode="wait" initial={false}>
+              <Receipt key={room.id} room={room} />
+            </AnimatePresence>
+          )}
         </div>
       </div>
     </div>
   );
+}
+
+/** "$145/wk": the cheapest open room right now. A soft blank while the live rooms load. */
+export function LowestWeek({ suffix = "" }: { suffix?: string }) {
+  const { state, rooms } = useOpenRooms();
+  if (state === "loading") return <span className="inline-block w-12 animate-pulse rounded bg-current/15">&nbsp;</span>;
+  return <>{rooms.length ? `$${Math.min(...rooms.map((r) => r.weekly))}${suffix}` : "Ask us"}</>;
 }

@@ -6,6 +6,7 @@ import { DEAL_STEPS, dealBeds, dealResult, stepTitle } from "./deal-steps";
 import { money } from "./deal-math";
 import { startLaunch } from "./ops-launch";
 import { recordSellerNote, recordSignedLease } from "./ops-run";
+import { noteSkip } from "./step-skips";
 
 let counter = 0;
 export function uid(prefix: string) {
@@ -158,9 +159,10 @@ export function missingForStep(s: AppState, dealId: string, step?: number): stri
 }
 
 /** Finish the current step and run what that step does automatically. */
-export function completeStep(s: AppState, dealId: string, now: string): { state: AppState; missing: string[] } {
+export function completeStep(s: AppState, dealId: string, now: string, skipReason?: string): { state: AppState; missing: string[] } {
   const missing = missingForStep(s, dealId);
-  if (missing.length) return { state: s, missing };
+  // Unfinished items hold the step unless the person said why they're skipping them (step-skips.ts).
+  if (missing.length && !skipReason?.trim()) return { state: s, missing };
   const d = s.deals.find((x) => x.id === dealId)!;
   const h = s.houses.find((x) => x.id === d.houseId)!;
   const p = s.people.find((x) => x.id === d.ownerId)!;
@@ -179,6 +181,7 @@ export function completeStep(s: AppState, dealId: string, now: string): { state:
     signedAt: last ? now : x.signedAt,
   }), now);
   state = activity(state, { at: now, kind: "step", text: `${title} done for ${h.address}.`, houseId: h.id, personId: p.id, dealId });
+  if (missing.length) state = noteSkip(state, { flow: "deal", id: dealId, step: d.step, title, where: h.address, reason: skipReason!, missing, links: { houseId: h.id, personId: p.id, dealId } }, now);
 
   switch (def.key) {
     case "found":

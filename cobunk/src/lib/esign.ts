@@ -8,11 +8,12 @@
 import type { AppState, Doc, House, Person } from "./types";
 import type { SignRequest } from "./signing";
 import {
-  DEFAULT_DOC_SETTINGS, FIELD_META, ROLE_LABEL,
+  DEFAULT_DOC_SETTINGS, FIELD_META, ROLE_LABEL, deviceLabel,
   type Binding, type DocBrand, type DocEsign, type DocEvent, type DocField, type DocSettings, type DocSigner, type DocSource, type FieldType, type SignerRole,
 } from "./esign-types";
 import { addDays, dayString } from "../../functions/src/rent";
-import { layoutDoc, textBoxes, toPctX, toPctY, PAGE_H, PAGE_W, type Layout } from "./doc-layout";
+import { firstName } from "./names";
+import { layoutDoc, textBoxes, toPctX, toPctY, PAGE_H, PAGE_W, type Layout, type SlotKind } from "./doc-layout";
 import { companyBinding, companyValues, profileOf } from "./company-profile";
 
 const fmtMoney = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -181,7 +182,7 @@ export function bindingValue(s: AppState, binding: Binding, role: SignerRole, ct
     case "signer.name": return rec(role)?.name ?? "";
     case "signer.email": return rec(role)?.email ?? person(role)?.email ?? "";
     case "signer.phone": return person(role)?.phone ?? "";
-    case "signer.first": return (rec(role)?.name ?? "").split(/\s+/)[0] ?? "";
+    case "signer.first": return rec(role)?.name ? firstName(rec(role)!.name) : "";
     case "house.price": {
       const beds = house?.rooms.flatMap((r) => r.beds) ?? [];
       const bed = beds.find((b) => b.memberId === memberId) ?? beds.filter((b) => b.price > 0).sort((a, b) => a.price - b.price)[0];
@@ -235,6 +236,11 @@ export const TOKEN_BINDING: Record<string, Binding> = {
   company_website: "company.website", phone: "company.phone", signer_name: "company.signer", signer_title: "company.signerTitle", sender_name: "company.signer",
   house_address: "house.address", house_area: "house.city", room_price: "house.price", move_in_date: "member.start", first_name: "signer.first", rent_amount: "member.fee",
   member_name: "member.name",
+  // The same names messages use (workflows.ts TOKENS), so one {field} style works everywhere.
+  address: "house.address", house_city: "house.city", bed: "house.bed", room: "house.bed", fee: "member.fee", start_date: "member.start",
+  move_in: "member.start", owner_name: "signer.name", full_name: "signer.name", signer_email: "signer.email", signer_phone: "signer.phone",
+  member_email: "member.email", member_phone: "member.phone", landlord_name: "landlord.name", landlord_email: "landlord.email",
+  landlord_phone: "landlord.phone", company_phone: "company.phone", today: "today", date_sent: "today",
 };
 
 export const BLANK = "__________";
@@ -247,17 +253,28 @@ export function fillTokens(text: string, values: Record<string, string | undefin
 /** The merge fields still in a text, once each. */
 export const tokensIn = (text: string) => [...new Set(Array.from(text.matchAll(/\{([a-z_]+)\}/g), (m) => m[1]))];
 
-/** The text as sent: merge fields filled in from the records, anything unknown left as a blank. */
-export function sendBody(s: AppState, src: Pick<DocSource, "body" | "pdf" | "roles" | "fields">, ctx: SendContext, today: string): string {
-  if (src.pdf) return src.body;
+/**
+ * What each merge field in the text becomes for this send: the company's own details (Settings ›
+ * Business setup), then what the records say about these signers and this house, then anything
+ * the sender typed in (`extra`) for a field CoBunk couldn't fill. Only fields with a value.
+ */
+export function mergeValues(s: AppState, src: Pick<DocSource, "body" | "roles" | "fields">, ctx: SendContext, today: string, extra: Record<string, string> = {}): Record<string, string> {
   const role = rolesOf(src)[0] ?? "member";
-  // The company's own details (Settings › Business setup), then what the records say about this send.
   const values: Record<string, string> = { ...companyValues(s) };
+  const fee = s.settings.money?.lateFee;
+  if (fee) values.late_fee = fmtMoney(fee);
   for (const k of tokensIn(src.body)) {
     const b = TOKEN_BINDING[k];
     if (b) values[k] = bindingValue(s, b, role, ctx, today) || values[k] || "";
   }
-  return fillTokens(src.body, values, true);
+  for (const [k, v] of Object.entries(extra)) if (v.trim()) values[k] = v.trim().slice(0, 300);
+  return Object.fromEntries(Object.entries(values).filter(([, v]) => !!v));
+}
+
+/** The text as sent: merge fields filled in from the records (and `extra`), anything unknown left as a blank. */
+export function sendBody(s: AppState, src: Pick<DocSource, "body" | "pdf" | "roles" | "fields">, ctx: SendContext, today: string, extra: Record<string, string> = {}): string {
+  if (src.pdf) return src.body;
+  return fillTokens(src.body, mergeValues(s, src, ctx, today, extra), true);
 }
 
 /** Pages of the text as sent (never fewer than the source has, so no field loses its page). */
@@ -297,6 +314,7 @@ export function planSend(s: AppState, p: SendPlan, now: string): PlannedSend {
   const esign: DocEsign = {
     sourceId: p.source.id, fields: p.fields, pages, inOrder: p.source.inOrder, signers, brand, roles,
     ...(p.source.pdf && p.source.letterheadOnPdf ? { pdfLetterhead: true } : {}),
+    ...(!p.source.pdf && p.source.noLetterhead ? { noLetterhead: true } : {}),
     events: [{ at: now, what: "Sent for signing" }],
     ...(expiresOn ? { expiresOn } : {}),
     ...(p.source.pdf && p.pdfPath ? { pdf: { path: p.pdfPath, sha: p.source.pdf.sha, name: p.source.pdf.name, pages } } : {}),
@@ -317,6 +335,7 @@ export function planSend(s: AppState, p: SendPlan, now: string): PlannedSend {
       brand, roles,
     };
     if (esign.pdfLetterhead) r.pdfLetterhead = true;
+    if (esign.noLetterhead) r.noLetterhead = true;
     if (p.source.inOrder && i > 0) r.after = signers[i - 1].token;
     if (expiresOn) r.expiresAt = `${expiresOn}T23:59:59.000Z`;
     if (esign.pdf) { r.pdfPath = esign.pdf.path; r.pdfHash = esign.pdf.sha; }
@@ -389,7 +408,8 @@ export function valuesToSave(fields: DocField[], role: SignerRole | undefined, a
 // ---------- the team's copy ----------
 
 const sameSigner = (a: DocSigner, b: DocSigner) =>
-  a.status === b.status && a.openedAt === b.openedAt && a.signedAt === b.signedAt && a.declinedAt === b.declinedAt;
+  a.status === b.status && a.openedAt === b.openedAt && a.signedAt === b.signedAt && a.declinedAt === b.declinedAt
+  && JSON.stringify(a.devices ?? {}) === JSON.stringify(b.devices ?? {});
 
 /** Copies opens, signatures and declines from the requests onto one sent document. Same object if nothing's new. */
 export function mergeSigners(d: Doc, reqs: SignRequest[]): Doc {
@@ -410,6 +430,7 @@ export function mergeSigners(d: Doc, reqs: SignRequest[]): Doc {
       if (r.declineReason) next.declineReason = r.declineReason;
     }
     next.status = next.signedAt ? "signed" : next.declinedAt ? "declined" : next.openedAt ? "opened" : "sent";
+    if (r.devices && Object.keys(r.devices).length) next.devices = { ...sg.devices, ...r.devices };
     if (sameSigner(next, sg)) return sg;
     changed = true;
     return next;
@@ -471,7 +492,7 @@ export function reminderDue(d: Doc, cfg: DocSettings, today: string): boolean {
   return addDays(sent, wait) <= today;
 }
 
-export type AuditEntry = { at: string; what: string; who?: string };
+export type AuditEntry = { at: string; what: string; who?: string; from?: string };
 
 /** Everything that happened to a sent document, oldest first. Times are the server's for the signers. */
 export function auditTrail(d: Doc): AuditEntry[] {
@@ -486,9 +507,10 @@ export function auditTrail(d: Doc): AuditEntry[] {
   for (const ev of e.events) out.push({ at: ev.at, what: ev.what });
   for (const sg of e.signers) {
     const role = ROLE_LABEL[sg.role].toLowerCase();
-    if (sg.openedAt) out.push({ at: sg.openedAt, what: `Opened (${role})`, who: sg.name });
-    if (sg.signedAt) out.push({ at: sg.signedAt, what: `Signed (${role}, ${sg.method === "drawn" ? "drawn" : "typed"} signature)`, who: sg.signedName ?? sg.name });
-    if (sg.declinedAt) out.push({ at: sg.declinedAt, what: `Declined (${role})${sg.declineReason ? `: “${sg.declineReason}”` : ""}`, who: sg.name });
+    const from = (k: keyof NonNullable<DocSigner["devices"]>) => (sg.devices?.[k] ? { from: deviceLabel(sg.devices[k]!) } : {});
+    if (sg.openedAt) out.push({ at: sg.openedAt, what: `Opened (${role})`, who: sg.name, ...from("opened") });
+    if (sg.signedAt) out.push({ at: sg.signedAt, what: `Signed (${role}, ${sg.method === "drawn" ? "drawn" : "typed"} signature)`, who: sg.signedName ?? sg.name, ...from("signed") });
+    if (sg.declinedAt) out.push({ at: sg.declinedAt, what: `Declined (${role})${sg.declineReason ? `: “${sg.declineReason}”` : ""}`, who: sg.name, ...from("declined") });
   }
   if (d.status === "signed" && e.signers.every((x) => x.signedAt)) {
     const last = e.signers.map((x) => x.signedAt!).sort().pop()!;
@@ -502,26 +524,90 @@ export const withEvent = (e: DocEsign, ev: DocEvent): DocEsign => ({ ...e, event
 
 // ---------- starting points ----------
 
-/** The fields a template starts with: a name, signature and date for each signer, below the text. */
-export function starterFields(body: string, roles: SignerRole[], _extraPages: number, id: (i: number) => string): DocField[] {
-  void _extraPages;
+/** One line of a signer's signature block, as a spot for a field (percent of the page). */
+export type BlockSlot = { role: SignerRole; kind: SlotKind; type: FieldType; page: number; x: number; y: number; w: number; h: number };
+
+/** The field that goes on each line of a signature block: Signature, Printed name, Title, Date. */
+const SLOT_TYPE: Record<SlotKind, FieldType> = { signature: "signature", name: "full_name", title: "text", date: "date_signed" };
+/** Fields that count as filling a line already (someone may have put a Date on the Date line). */
+const SLOT_FITS: Record<SlotKind, FieldType[]> = { signature: ["signature"], name: ["full_name", "text"], title: ["text"], date: ["date_signed", "date"] };
+
+function slotsOf(body: string, roles: SignerRole[]): BlockSlot[] {
   const l = layoutFor(body, roles);
-  const out: DocField[] = [];
-  let i = 0;
+  const out: BlockSlot[] = [];
   for (const slot of l.slots) {
     const party = l.parties[slot.party];
     const role = party?.role !== undefined ? roles[party.role] : undefined;
     if (!role) continue;
-    const type: FieldType = slot.kind === "signature" ? "signature" : slot.kind === "name" ? "full_name" : slot.kind === "date" ? "date_signed" : "text";
-    const base = newField(id(i++), type, role, slot.page, 0, 0);
-    out.push({
-      ...base,
-      x: round(toPctX(slot.x)), y: round(toPctY(slot.y)), w: round(toPctX(slot.w)), h: round(toPctY(slot.h)),
-      label: slot.kind === "signature" ? `${ROLE_LABEL[role]} signature` : slot.kind === "name" ? `${ROLE_LABEL[role]} name` : slot.kind === "title" ? "Title" : "Date signed",
-      ...(slot.kind === "title" ? { binding: "company.signerTitle" as Binding, required: true } : {}),
-    });
+    out.push({ role, kind: slot.kind, type: SLOT_TYPE[slot.kind], page: slot.page, x: round(toPctX(slot.x)), y: round(toPctY(slot.y)), w: round(toPctX(slot.w)), h: round(toPctY(slot.h)) });
   }
   return out;
+}
+
+/** The lines of every signer's signature block on a written document (none on an uploaded PDF). */
+export const blockSlots = (src: Pick<DocSource, "body" | "pdf" | "roles" | "fields">): BlockSlot[] => (src.pdf ? [] : slotsOf(src.body, rolesOf(src)));
+
+/** The field for one line of a signature block. */
+export function slotField(sl: BlockSlot, id: string): DocField {
+  const base = newField(id, sl.type, sl.role, sl.page, 0, 0);
+  return {
+    ...base,
+    x: sl.x, y: sl.y, w: sl.w, h: sl.h,
+    label: sl.kind === "signature" ? `${ROLE_LABEL[sl.role]} signature` : sl.kind === "name" ? `${ROLE_LABEL[sl.role]} name` : sl.kind === "title" ? "Title" : "Date signed",
+    ...(sl.kind === "title" ? { binding: "company.signerTitle" as Binding, required: true } : {}),
+  };
+}
+
+/** A field sitting on a block's line: the same signer, a field that fits the line, overlapping it. */
+export function sitsOn(f: Pick<DocField, "role" | "type" | "page" | "x" | "y" | "w" | "h">, sl: BlockSlot): boolean {
+  if (f.role !== sl.role || f.page !== sl.page || !SLOT_FITS[sl.kind].includes(f.type)) return false;
+  const padX = 1.5, padY = 0.9;
+  return f.x < sl.x + sl.w + padX && f.x + f.w > sl.x - padX && f.y < sl.y + sl.h + padY && f.y + f.h > sl.y - padY;
+}
+
+/** The fields a template starts with: a name, signature and date for each signer, below the text. */
+export function starterFields(body: string, roles: SignerRole[], _extraPages: number, id: (i: number) => string): DocField[] {
+  void _extraPages;
+  return slotsOf(body, roles).map((sl, i) => slotField(sl, id(i)));
+}
+
+/**
+ * Fields for signature blocks that have none yet (a block printed on the page with nothing placed
+ * on it), for `only` these signers or all of them. A signer who already has a signature somewhere
+ * else doesn't get a second one, and a block with any of its fields placed is left as it is.
+ */
+export function missingBlockFields(src: Pick<DocSource, "body" | "pdf" | "roles" | "fields">, id: () => string, only?: SignerRole[]): DocField[] {
+  const slots = blockSlots(src);
+  const out: DocField[] = [];
+  for (const role of [...new Set(slots.map((sl) => sl.role))]) {
+    if (only && !only.includes(role)) continue;
+    const mine = slots.filter((sl) => sl.role === role);
+    if (mine.some((sl) => src.fields.some((f) => sitsOn(f, sl)))) continue;
+    const signs = src.fields.some((f) => f.role === role && f.type === "signature");
+    for (const sl of mine) if (!(sl.kind === "signature" && signs)) out.push(slotField(sl, id()));
+  }
+  return out;
+}
+
+/** The signers whose signature block is only printed on the page, with no fields on it. */
+export const emptyBlocks = (src: Pick<DocSource, "body" | "pdf" | "roles" | "fields">): SignerRole[] =>
+  [...new Set(missingBlockFields(src, () => "").map((f) => f.role))];
+
+/**
+ * When the text or the signers change, the signature blocks move (a longer text pushes them down,
+ * a new signing order swaps them). Fields that sat on a block's line go with it, keeping any nudge
+ * they had; every other field stays where it was put.
+ */
+export function followBlocks(prev: Pick<DocSource, "body" | "pdf" | "roles" | "fields">, next: Pick<DocSource, "body" | "pdf" | "roles" | "fields">): DocField[] {
+  if (prev.pdf || next.pdf) return next.fields;
+  const from = blockSlots(prev);
+  const to = blockSlots(next);
+  return next.fields.map((f) => {
+    const a = from.find((sl) => sitsOn(f, sl));
+    const b = a && to.find((sl) => sl.role === a.role && sl.kind === a.kind);
+    if (!a || !b || (a.page === b.page && a.x === b.x && a.y === b.y)) return f;
+    return { ...f, page: b.page, x: round(clamp(f.x + b.x - a.x, 0, 100 - f.w)), y: round(clamp(f.y + b.y - a.y, 0, 100 - f.h)) };
+  });
 }
 
 /** The fields a sample of a field type shows in the editor before anyone fills it in. */

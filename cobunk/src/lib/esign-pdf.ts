@@ -5,7 +5,7 @@
 // Tests: esign-pdf.test.ts.
 
 import type { DocBrand, DocField, DocSigner, DocEvent } from "./esign-types";
-import { ROLE_LABEL } from "./esign-types";
+import { ROLE_LABEL, deviceLabel } from "./esign-types";
 import type { Layout } from "./doc-layout";
 import { CONTENT_W, FOOTER_Y, LETTERHEAD_H, LETTERHEAD_TOP, MARGIN, PAGE_H, PAGE_W, RUNNING_Y } from "./doc-layout";
 import type { PDFDocument as PDFDoc, PDFFont, PDFPage, PDFImage } from "pdf-lib";
@@ -107,13 +107,14 @@ export function auditLines(d: StampDoc, signedSha?: string): string[] {
   ];
   for (const s of [...d.signers].sort((a, b) => a.order - b.order)) {
     out.push(`${s.order}. ${s.name} (${ROLE_LABEL[s.role]})${s.email ? ` · ${s.email}` : ""}`);
-    if (s.openedAt) out.push(`   Opened: ${when(s.openedAt)}`);
-    if (s.signedAt) out.push(`   Signed: ${when(s.signedAt)} · ${s.method === "drawn" ? "drawn" : "typed"} signature as “${s.signedName ?? s.name}”`);
-    if (s.declinedAt) out.push(`   Declined: ${when(s.declinedAt)}`);
+    const from = (k: "opened" | "signed" | "declined") => (s.devices?.[k] ? ` · from ${deviceLabel(s.devices[k]!)}` : "");
+    if (s.openedAt) out.push(`   Opened: ${when(s.openedAt)}${from("opened")}`);
+    if (s.signedAt) out.push(`   Signed: ${when(s.signedAt)} · ${s.method === "drawn" ? "drawn" : "typed"} signature as “${s.signedName ?? s.name}”${from("signed")}`);
+    if (s.declinedAt) out.push(`   Declined: ${when(s.declinedAt)}${from("declined")}`);
   }
   out.push("", "# History");
   for (const e of [...d.events].sort((a, b) => a.at.localeCompare(b.at))) out.push(`${when(e.at)}  ${e.what}`);
-  out.push("", "Times are recorded by the signing server's clock. Each signer agreed to sign electronically before signing.");
+  out.push("", "Times, browsers and IP addresses are recorded by the signing server. Each signer agreed to sign electronically before signing.");
   if (signedSha) out.push(`SHA-256 of this signed copy, before this page: ${signedSha}`);
   return out;
 }
@@ -332,7 +333,7 @@ function drawFooter(page: PDFPage, title: string, n: number, total: number, f: F
  * on page 1, a running header on later pages, the text, blanks and signature lines. Blank pages
  * are added up to `pages`. Footers are added by stampSignedPdf (they count the audit pages too).
  */
-export async function renderTextPdf(layout: Layout, brand: DocBrand, title: string, pages: number): Promise<Uint8Array> {
+export async function renderTextPdf(layout: Layout, brand: DocBrand, title: string, pages: number, noLetterhead = false): Promise<Uint8Array> {
   const { PDFDocument, StandardFonts } = await import("pdf-lib");
   const pdf = await PDFDocument.create();
 
@@ -343,7 +344,7 @@ export async function renderTextPdf(layout: Layout, brand: DocBrand, title: stri
   pdf.setTitle(title);
   for (let i = 0; i < Math.max(pages, layout.pages.length, 1); i++) {
     const page = pdf.addPage([PAGE_W, PAGE_H]);
-    if (i === 0) drawLetterhead(page, brand, fonts, logo);
+    if (i === 0) { if (!noLetterhead) drawLetterhead(page, brand, fonts, logo); }
     else drawRunningHeader(page, brand, fonts, logo);
     const lp = layout.pages[i];
     if (!lp) continue;

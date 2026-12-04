@@ -6,13 +6,15 @@ import { useStore } from "@/lib/store";
 import { dayString } from "@/lib/ops";
 import { BILL_KIND, METHOD_LABEL, addMonths, billsFor, download, monthCsv, monthLabel, monthSummary, profitByHouse, rentReminder, type RentRow } from "@/lib/money";
 import { addBill, logReminder, recordPayment, removeBill, setBillPaid, settleDeposit } from "@/lib/ops-run";
+import { addCharge, addLateFee, chargeProblem, lateId, waiveCharge } from "@/lib/charges";
 import type { Bill, Deposit, PayMethod } from "@/lib/types";
 import { Empty, NumberField, Stat, TextField, fmtDate, money, useToast } from "@/components/ui";
+import { CleaningFees } from "@/components/cleaning/CleaningFees";
 
 type View = "rent" | "bills" | "profit" | "deposits";
 type Filter = "all" | "late" | "unpaid";
 
-const PAYER_LABEL = { member: "Member", agency: "Agency", payee: "Payee for member", padsplit: "PadSplit" } as const;
+const PAYER_LABEL = { member: "Member", agency: "Agency", payee: "Payee for member" } as const;
 
 export default function MoneyPage() {
   const { state, act } = useStore();
@@ -21,7 +23,9 @@ export default function MoneyPage() {
   const [view, setView] = useState<View>("rent");
   const [filter, setFilter] = useState<Filter>("all");
   const [paying, setPaying] = useState<RentRow | null>(null);
+  const [charging, setCharging] = useState(false);
   const toast = useToast();
+  const fee = state.settings.money.lateFee;
   const m = monthSummary(state, ym, today);
   const late = m.rows.filter((r) => r.status === "late");
 
@@ -47,14 +51,15 @@ export default function MoneyPage() {
         <div className="ml-auto flex flex-wrap gap-2">
           <button className="btn sm" onClick={() => { download(`cobunk-${ym}.csv`, monthCsv(state, ym)); toast.show("Saved a CSV of this month's payments and paid bills."); }}>Export for QuickBooks</button>
           <button className="btn sm" onClick={copyReminders} disabled={!late.length}>Copy rent reminders{late.length ? ` (${late.length})` : ""}</button>
-          <button className="btn sm pri" onClick={() => { setView("rent"); setPaying(m.rows.find((r) => r.status !== "paid") ?? null); }}>Record a payment</button>
+          <button className="btn sm" onClick={() => { setView("rent"); setPaying(null); setCharging(true); }}>Add a fee</button>
+          <button className="btn sm pri" onClick={() => { setView("rent"); setCharging(false); setPaying(m.rows.find((r) => r.status !== "paid") ?? null); }}>Record a payment</button>
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Stat label="Rent collected" value={money(m.collected)} sub={`of ${money(m.expected)} expected`} tone="g" />
         <Stat label="Late" value={money(m.lateAmount)} sub={m.latePeople ? `${m.latePeople} ${m.latePeople === 1 ? "member" : "members"} · ${state.settings.money.graceDays}-day grace` : "Nobody late"} tone={m.lateAmount ? "r" : undefined} />
-        <Stat label="Bills going out" value={money(m.billTotal)} sub="Rent, loans, utilities, insurance" />
+        <Stat label="Bills going out" value={money(m.billTotal)} sub="Rent, mortgages, utilities, insurance" />
         <Stat label="Profit this month" value={money(m.profit)} sub="If all rent comes in" tone={m.profit >= 0 ? "g" : "r"} />
         <Stat label="Deposits held" value={money(m.deposits)} sub="Kept apart from income" tone="y" />
       </div>
@@ -68,6 +73,7 @@ export default function MoneyPage() {
       {view === "rent" ? (
         <div className="flex flex-col gap-4">
           {paying ? <PaymentForm key={paying.key} row={paying} rows={m.rows.filter((r) => r.status !== "paid")} onPick={setPaying} onDone={(msg) => { setPaying(null); toast.show(msg); }} /> : null}
+          {charging ? <ChargeForm onDone={(msg) => { setCharging(false); toast.show(msg); }} /> : null}
           <section className="card !p-0">
             <div className="flex flex-wrap items-center gap-2 p-4 pb-2">
               <h3 className="mr-auto">Rent in · {monthLabel(ym)}</h3>
@@ -80,7 +86,10 @@ export default function MoneyPage() {
                 <table className="tbl">
                   <thead><tr><th>Member</th><th>House · bed</th><th>Amount</th><th>Due</th><th className="hidden lg:table-cell">Paid by</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
                   <tbody>
-                    {rows.map((r) => <RentLine key={r.key} r={r} onPay={() => setPaying(r)} onRemind={() => {
+                    {rows.map((r) => <RentLine key={r.key} r={r} fee={fee} onPay={() => setPaying(r)}
+                      onWaive={() => { act((s, now) => waiveCharge(s, r.account!.id, r.charge!.id, now)); toast.show(`Waived: ${(r.label ?? "fee").replace(/^./, (x) => x.toLowerCase())}. ${r.person?.name ?? "The member"} no longer owes it.`); }}
+                      onLateFee={() => { act((s, now) => addLateFee(s, r.account!.id, r.due, now)); toast.show(`${r.person?.name ?? "The member"} now owes a ${money(fee)} late fee. It shows in their member app.`); }}
+                      onRemind={() => {
                       navigator.clipboard?.writeText(rentReminder(state, r));
                       act((s, now) => logReminder(s, r.person?.id, r.house.id, now));
                       toast.show(r.person?.textOk ? `Reminder for ${r.person.name} copied. Text it from your phone.` : `Copied. ${r.person?.name ?? "They"} haven't said yes to texts, so email or call instead.`);
@@ -89,8 +98,9 @@ export default function MoneyPage() {
                 </table>
               </div>
             ) : <div className="p-5"><Empty title="Nothing here">No rent rows match this filter for {monthLabel(ym)}.</Empty></div>}
-            <p className="faint px-4 py-3 text-[12.5px]">Record each payment as it arrives. Rent members pay online through your Stripe account records itself (<Link className="underline" href="/settings/integrations">Stripe</Link>). Late fee: {money(state.settings.money.lateFee)} after a {state.settings.money.graceDays}-day grace period (<Link className="underline" href="/money/plans">change</Link>).</p>
+            <p className="faint px-4 py-3 text-[12.5px]">Record each payment as it arrives. Rent members pay online through your Stripe account records itself (<Link className="underline" href="/settings/integrations">Stripe</Link>). {fee > 0 ? <>Late fee: {money(fee)} after a {state.settings.money.graceDays}-day grace period, {state.settings.money.autoLateFrom ? "added by itself" : "added when you click Add late fee"}</> : <>No late fee set. Rent counts as late after a {state.settings.money.graceDays}-day grace period</>} (<Link className="underline" href="/money/plans">change</Link>). Fees are owed like rent and show in the member app.</p>
           </section>
+          <CleaningFees ym={ym} />
         </div>
       ) : null}
 
@@ -113,9 +123,11 @@ function statusChip(r: RentRow) {
   return <span className="chip">Upcoming</span>;
 }
 
-function RentLine({ r, onPay, onRemind }: { r: RentRow; onPay: () => void; onRemind: () => void }) {
+function RentLine({ r, fee, onPay, onRemind, onWaive, onLateFee }: { r: RentRow; fee: number; onPay: () => void; onRemind: () => void; onWaive: () => void; onLateFee: () => void }) {
   const a = r.account;
-  const name = r.person?.name ?? (r.house.channel === "padsplit" ? "PadSplit payout" : "Rent");
+  const name = r.person?.name ?? "Rent";
+  // Late rent the member pays themselves, with no late fee added (or waived) for it yet.
+  const canFee = r.status === "late" && !r.charge && fee > 0 && a?.payer === "member" && !a.charges?.some((c) => c.id === lateId(r.due));
   const paidBy = r.payments.length ? r.payments.map((p) => (p.online ? `${METHOD_LABEL[p.method]}, online` : METHOD_LABEL[p.method])).filter((v, i, x) => x.indexOf(v) === i).join(" + ") : a ? (a.autopay ? "Autopay" : PAYER_LABEL[a.payer]) : "";
   return (
     <tr>
@@ -126,12 +138,14 @@ function RentLine({ r, onPay, onRemind }: { r: RentRow; onPay: () => void; onRem
       <td className="text-[13.5px]"><Link className="underline-offset-2 hover:underline" href={`/houses/${r.house.id}`}>{r.house.address}</Link> · {r.bed}</td>
       <td className="font-semibold">{money(r.amount)}</td>
       <td className="text-[13.5px]">{fmtDate(r.due)}</td>
-      <td className="hidden text-[13px] lg:table-cell">{a?.payer === "agency" && !r.payments.length ? "Agency pays" : paidBy}</td>
+      <td className="hidden text-[13px] lg:table-cell">{a?.payer === "agency" && !r.payments.length ? "Agency pays" : !r.payments.length && a?.payBy ? METHOD_LABEL[a.payBy] : paidBy}{a?.payNote ? <span className="faint block text-[12px]">{a.payNote}</span> : null}</td>
       <td>{statusChip(r)}</td>
       <td className="whitespace-nowrap text-right">
         {r.status !== "paid" ? (
           <span className="inline-flex gap-1.5">
             {r.status === "late" && r.person ? <button className="btn sm" onClick={onRemind}>Reminder</button> : null}
+            {canFee ? <button className="btn sm" onClick={onLateFee}>Add late fee</button> : null}
+            {r.charge ? <button className="btn sm ghost" onClick={onWaive}>Waive</button> : null}
             <button className="btn sm" onClick={onPay}>Record</button>
           </span>
         ) : null}
@@ -144,8 +158,8 @@ function PaymentForm({ row, rows, onPick, onDone }: { row: RentRow; rows: RentRo
   const { act } = useStore();
   const [amount, setAmount] = useState(row.amount - row.paid);
   const [on, setOn] = useState(dayString(new Date()));
-  const [method, setMethod] = useState<PayMethod>(row.account?.payer === "agency" ? "agency" : row.account?.payer === "padsplit" ? "padsplit" : "cash");
-  const who = row.person?.name ?? (row.house.channel === "padsplit" ? "PadSplit" : "Rent");
+  const [method, setMethod] = useState<PayMethod>(row.account?.payer === "agency" ? "agency" : row.account?.payBy ?? "cash");
+  const who = row.person?.name ?? "Rent";
   return (
     <section className="card flex flex-col gap-4 border-[var(--acc)]" aria-label="Record a payment">
       <div className="flex flex-wrap items-center gap-3">
@@ -156,7 +170,7 @@ function PaymentForm({ row, rows, onPick, onDone }: { row: RentRow; rows: RentRo
         <label className="field">
           For
           <select className="input" value={row.key} onChange={(e) => { const r = rows.find((x) => x.key === e.target.value); if (r) onPick(r); }}>
-            {rows.map((r) => <option key={r.key} value={r.key}>{r.person?.name ?? (r.house.channel === "padsplit" ? "PadSplit" : "Rent")} · {r.house.address} {r.bed} · due {fmtDate(r.due)} · {money(r.amount - r.paid)}</option>)}
+            {rows.map((r) => <option key={r.key} value={r.key}>{r.person?.name ?? "Rent"} · {r.house.address} {r.bed} · due {fmtDate(r.due)} · {money(r.amount - r.paid)}</option>)}
           </select>
         </label>
         <NumberField label="Amount" prefix="$" value={amount} onChange={setAmount} />
@@ -170,10 +184,59 @@ function PaymentForm({ row, rows, onPick, onDone }: { row: RentRow; rows: RentRo
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn pri" disabled={!(amount > 0) || !row.account || !on} onClick={() => {
-          act((s, now) => recordPayment(s, { accountId: row.account!.id, amount, on, forDue: row.due, method }, now));
+          act((s, now) => recordPayment(s, { accountId: row.account!.id, amount, on, forDue: row.due, method, charge: row.charge?.id }, now));
           onDone(`${money(amount)} from ${who} recorded.${amount < row.amount - row.paid ? " The rest stays open." : ""}`);
         }}>Record {money(amount || 0)}</button>
         <span className="faint text-[12.5px]">{amount < row.amount - row.paid ? `Partial: ${money(row.amount - row.paid - amount)} will still be owed.` : "Pays this due date in full."}</span>
+      </div>
+    </section>
+  );
+}
+
+/** A one-time fee on a member's rent, owed like rent. */
+function ChargeForm({ onDone }: { onDone: (msg: string) => void }) {
+  const { state, act } = useStore();
+  const accounts = state.accounts.filter((a) => a.personId && !a.endOn && a.payer === "member");
+  const nameOf = (id?: string) => state.people.find((p) => p.id === id)?.name ?? "Member";
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [label, setLabel] = useState("Admin fee");
+  const [amount, setAmount] = useState(0);
+  const [due, setDue] = useState(dayString(new Date()));
+  const problem = chargeProblem({ label, amount, due });
+  if (!accounts.length) {
+    return (
+      <section className="card flex flex-wrap items-center gap-3 border-[var(--acc)]" aria-label="Add a fee">
+        <p className="mr-auto text-[14px]">No member pays rent here yet. Fees go on a member&apos;s rent, so set up their rent first.</p>
+        <button className="btn sm ghost" onClick={() => onDone("Nothing added.")}>Close</button>
+      </section>
+    );
+  }
+  return (
+    <section className="card flex flex-col gap-4 border-[var(--acc)]" aria-label="Add a fee">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="mr-auto">Add a fee</h3>
+        <button className="btn sm ghost" onClick={() => onDone("Nothing added.")}>Cancel</button>
+      </div>
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_1fr_1fr]">
+        <label className="field">
+          Member
+          <select className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{nameOf(a.personId)} · {state.houses.find((h) => h.id === a.houseId)?.address ?? ""}</option>)}
+          </select>
+        </label>
+        <label className="field">
+          For
+          <input className="input" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} />
+        </label>
+        <NumberField label="Amount" prefix="$" value={amount} onChange={setAmount} />
+        <TextField label="Due" type="date" value={due} onChange={setDue} />
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="btn pri" disabled={!!problem || !accountId} onClick={() => {
+          act((s, now) => addCharge(s, accountId, { label, amount, due }, now));
+          onDone(`${nameOf(accounts.find((a) => a.id === accountId)?.personId)} now owes ${money(amount)}: ${label.trim()}. It shows in their member app.`);
+        }}>Add {money(amount || 0)}</button>
+        <span className="faint text-[12.5px]">{problem && amount > 0 ? problem : "They owe it on the due date, like rent. Paying online covers it."}</span>
       </div>
     </section>
   );
@@ -212,7 +275,7 @@ function BillsView({ ym }: { ym: string }) {
                         <span>{b.paidOn ? fmtDate(b.paidOn) : "Not yet"}</span>
                       </label>
                     </td>
-                    <td className="text-right">{!b.bill.loanId ? <button className="btn sm ghost danger" onClick={() => { if (confirm(`Remove "${b.bill.payee}" from every month?`)) act((s) => removeBill(s, b.bill.id)); }}>Remove</button> : <Link className="text-[13px] font-bold text-[var(--acc-ink)]" href="/money/loans">Loan →</Link>}</td>
+                    <td className="text-right"><button className="btn sm ghost danger" onClick={() => { if (confirm(`Remove "${b.bill.payee}" from every month?`)) act((s) => removeBill(s, b.bill.id)); }}>Remove</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -264,11 +327,11 @@ function ProfitView({ ym }: { ym: string }) {
       <div className="p-4 pb-2"><h3>Profit by house · {monthLabel(ym)}</h3><p className="muted text-[13.5px]">Expected rent minus this month&apos;s bills. Collected shows what has actually come in.</p></div>
       <div className="overflow-x-auto">
         <table className="tbl">
-          <thead><tr><th>House</th><th>Expected rent</th><th>Collected</th><th>Rent or loan</th><th>Utilities &amp; other</th><th>Profit</th></tr></thead>
+          <thead><tr><th>House</th><th>Expected rent</th><th>Collected</th><th>Rent or mortgage</th><th>Utilities &amp; other</th><th>Profit</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.house?.id ?? "shared"}>
-                <td className="font-semibold">{r.house ? <Link className="underline-offset-2 hover:underline" href={`/houses/${r.house.id}`}>{r.house.address}</Link> : "Shared by all houses"}{r.house?.channel === "padsplit" ? <span className="chip ml-2">PadSplit</span> : null}</td>
+                <td className="font-semibold">{r.house ? <Link className="underline-offset-2 hover:underline" href={`/houses/${r.house.id}`}>{r.house.address}</Link> : "Shared by all houses"}</td>
                 <td>{money(r.income)}</td>
                 <td>{money(r.collected)}</td>
                 <td>{money(r.rent)}</td>

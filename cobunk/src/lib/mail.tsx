@@ -19,7 +19,8 @@ export { DAY_LIMIT, footer, mailProblem, senderName, type MailKind, type MailSta
 
 export type Outgoing = { kind: MailKind; personId?: string; inviteEmail?: string; subject: string; text: string };
 /** What an email to a person is about, for their inbox thread. */
-export type About = { houseId?: string; dealId?: string; placementId?: string };
+/** What an email is about. `template`: the message template it came from, so automations don't send it again. */
+export type About = { houseId?: string; dealId?: string; placementId?: string; template?: string };
 
 type Mail = {
   /** local: sample mode, nothing is really sent. */

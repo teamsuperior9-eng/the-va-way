@@ -24,6 +24,7 @@ import { NEGOTIATE_DEFAULT, NEGOTIATE_MAX, TEXT_DRAFT_MAX, type DraftFacts, type
 import { Icon } from "@/components/Icon";
 import { CopyOpen } from "@/components/leads/CopyOpen";
 import { fmtDate } from "@/components/ui";
+import { ScriptView } from "@/components/calls/ScriptPanel";
 
 type Mode = "text" | "email" | "call" | "paste";
 type Outcome = Exclude<LeadStatus, "new" | "deal">;
@@ -341,11 +342,9 @@ function Composer({ channel, purpose = "first", nudge, url, lead, house, person,
   );
 }
 
-/** Call: the AI's call notes beside the call button, then your notes, a summary, and saving it to the lead. */
+/** Call: the script beside the call buttons and your notes (saved to the lead), and AI notes about the owner if you want them. */
 function CallPanel({ lead, house, person, reach, me, onDone }: { lead: Lead; house?: House; person: Person; reach: Reach; me: ReturnType<typeof useMyPhone>; onDone: (m: string) => void }) {
-  const { state, act, mode } = useStore();
-  const acc = useAccount();
-  const myName = (acc?.me?.name || state.org.ownerName || "me").split(" ")[0];
+  const { act, mode } = useStore();
   const api = useOutreach();
   const ai = useDraft(lead, person, "call");
   const [script, setScript] = useState<DraftResult | null>(null);
@@ -384,15 +383,16 @@ function CallPanel({ lead, house, person, reach, me, onDone }: { lead: Lead; hou
 
   return (
     <div className="flex flex-col gap-3 rounded-[12px] bg-[#f6f8f7] p-3">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,220px)]">
+      <div className="@container">
+      <div className="grid gap-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
         <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <b className="text-[14px]">What to say</b>
-            <button type="button" className="btn sm" disabled={ai.busy} onClick={async () => { const d = await ai.write(); if (d) setScript(d); }}>{ai.busy ? "Writing…" : script ? "Write it again with AI" : "Write call notes with AI"}</button>
+          {/* Brandi's script for this owner, word for word, with a switcher for any other. */}
+          <ScriptView ctx={{ personId: person.id, leadId: lead.id, houseId: house?.id }} />
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
+            <b className="text-[13px]">Notes about this owner</b>
+            <button type="button" className="btn sm" disabled={ai.busy} onClick={async () => { const d = await ai.write(); if (d) setScript(d); }}>{ai.busy ? "Writing…" : script ? "Write them again with AI" : "Write call notes with AI"}</button>
           </div>
-          {script?.script ? <Script d={script} /> : (
-            <p className="text-[13.5px] leading-relaxed">&ldquo;Hi{person.name && !/^Owner of |^Unknown number/.test(person.name) ? ` ${first}` : ""}, this is {myName} with {state.org.name}. We&apos;re an organization that leases whole houses long term, and your house looks right for our needs. Would you be open to an organization holding the lease?&rdquo;</p>
-          )}
+          {script?.script ? <Script d={script} /> : null}
           {ai.error ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{ai.error}</p> : null}
         </div>
         <div className="flex min-w-0 flex-col gap-2">
@@ -409,12 +409,13 @@ function CallPanel({ lead, house, person, reach, me, onDone }: { lead: Lead; hou
               <button className="btn sm" disabled={!toE164(myPhone)}>Save my phone</button>
             </form>
           ) : <p className="faint text-[12px]">Rings {prettyPhone(toE164(me.phone)!)}. <button type="button" className="underline" onClick={() => me.save("")}>Change</button></p>}
+          {off ? <p id={offId} className="text-[13px] font-semibold text-[#8a5a00]">{off}</p> : null}
+          {status ? <p role="status" className="text-[13px] font-semibold text-[#0b7a55]">{status}</p> : null}
+          {error ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{error}</p> : null}
+          <CallNotes lead={lead} person={person} placed={placed} onDone={onDone} />
         </div>
       </div>
-      {off ? <p id={offId} className="text-[13px] font-semibold text-[#8a5a00]">{off}</p> : null}
-      {status ? <p role="status" className="text-[13px] font-semibold text-[#0b7a55]">{status}</p> : null}
-      {error ? <p role="alert" className="text-[13px] font-semibold text-[#b42318]">{error}</p> : null}
-      <CallNotes lead={lead} person={person} placed={placed} onDone={onDone} />
+      </div>
     </div>
   );
 }

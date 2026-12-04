@@ -7,6 +7,11 @@ import { checkAd, fixAd, SHOTS } from "./listing";
 import { planAmount, proRated } from "./placement-steps";
 import { calendarItems, monthGrid } from "./calendar";
 import { setupDone } from "./settings-data";
+import { LAUNCH_BOOK, PLACEMENT_BOOK } from "./book-checks";
+
+// The operating manual's checks on every launch and placement step, all ticked (book-checks.test.ts covers them).
+const LAUNCH_DONE = Object.fromEntries(Object.values(LAUNCH_BOOK).flat().map((c) => [c.key, true]));
+const PLACEMENT_DONE = Object.fromEntries(Object.values(PLACEMENT_BOOK).flat().map((c) => [c.key, true]));
 
 const NOW = "2026-11-26T18:00:00.000Z";
 const bed = (s: AppState, houseId: string, bedId: string) => s.houses.find((h) => h.id === houseId)!.rooms.flatMap((r) => r.beds).find((b) => b.id === bedId)!;
@@ -39,7 +44,7 @@ describe("guided launch (418 Pine St)", () => {
       expect(r.missing).toEqual([]);
       s = r.state;
     };
-    s = updateLaunch(s, "ln-pine", (l) => ({ ...l, checks: { ...l.checks, co: true, extinguisher: true, exits: true } }), NOW);
+    s = updateLaunch(s, "ln-pine", (l) => ({ ...l, checks: { ...l.checks, ...LAUNCH_DONE, co: true, extinguisher: true, exits: true } }), NOW);
     go(); // safety
     expect(s.events.some((e) => e.title.startsWith("Yearly safety check · 418 Pine St"))).toBe(true);
     expect(missingForLaunch(s, "ln-pine")).toEqual(["Poster printed and posted"]);
@@ -87,6 +92,7 @@ describe("placements", () => {
 
   it("moves Derrick in: bed lit, member role, caseworker told", () => {
     let s = seed();
+    s = updatePlacement(s, "pl-derrick", (p) => ({ ...p, checks: { ...p.checks, ...PLACEMENT_DONE } }), NOW);
     expect(missingForPlacement(s, "pl-derrick")).toEqual(["Agreement signed", "Deposit paid"]);
     s = updatePlacement(s, "pl-derrick", (p) => ({ ...p, checks: { ...p.checks, agreement: true, deposit: true } }), NOW);
     s = completePlacementStep(s, "pl-derrick", NOW).state;
@@ -119,7 +125,11 @@ describe("placements", () => {
     s = declinePlacement(s, "pl-derrick", "nope", NOW);
     expect(s.placements.find((p) => p.id === "pl-derrick")!.status).toBe("active"); // no rule, no decline
     s = declinePlacement(s, "pl-derrick", "sr4", NOW);
+    expect(s.placements.find((p) => p.id === "pl-derrick")!.status).toBe("active"); // a rule they meet can't be the reason
+    s = updatePlacement(s, "pl-derrick", (p) => ({ ...p, screen: { ...p.screen, sr4: "fail" } }), NOW);
+    s = declinePlacement(s, "pl-derrick", "sr4", NOW);
     const p = s.placements.find((x) => x.id === "pl-derrick")!;
+    expect(p.screenedWith?.rules.find((r) => r.id === "sr4")?.result).toBe("fail");
     expect(p).toMatchObject({ status: "declined", declineRule: "Can move in by the date" });
     expect(bed(s, "pine", "pine-2a").matchedId).toBeUndefined();
     expect(s.tasks.some((t) => t.title.includes("written notice"))).toBe(true);

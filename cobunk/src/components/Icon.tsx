@@ -1,7 +1,7 @@
 import type { ModuleKey } from "@/lib/arch";
 
 // Simple line icons, 20px, drawn with the text color.
-const PATHS: Record<ModuleKey | "menu" | "close" | "check" | "arrow" | "phone" | "plus" | "search", string> = {
+const PATHS: Record<ModuleKey | "rooms" | "launch" | "menu" | "close" | "check" | "arrow" | "phone" | "plus" | "search" | "fold" | "bell", string> = {
   home: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z",
   inbox: "M4 13h4l1.5 3h5L16 13h4M5 5h14l1 8v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-6z",
   calendar: "M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 3v5M16 3v5",
@@ -27,6 +27,9 @@ const PATHS: Record<ModuleKey | "menu" | "close" | "check" | "arrow" | "phone" |
   phone: "M6.5 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16 16 0 0 1 4.5 5.5a2 2 0 0 1 2-2z",
   plus: "M12 5v14M5 12h14",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+  // Fold the sidebar: a double chevron pointing left (turned around by CSS when it's folded).
+  fold: "M12 6l-6 6 6 6M18 6l-6 6 6 6",
+  bell: "M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
 };
 
 export type IconName = keyof typeof PATHS;

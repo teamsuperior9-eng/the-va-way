@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
-import { COURSE_FILTERS, addSearchArea, areaName, areaProblem, craigslistSite, craigslistUrl, facebookPlace, facebookUrl, isCourse, removeSearchArea, setSiteFilters, siteLinks, siteSearchOf, updateSearchArea, zillowUrl } from "./site-search";
+import { COURSE_FILTERS, addSearchArea, areaName, areaProblem, craigslistSite, craigslistUrl, facebookPlace, facebookUrl, isCourse, markLookStep, removeSearchArea, setSiteFilters, siteLinks, siteSearchOf, updateSearchArea, zillowUrl } from "./site-search";
 import type { SearchArea } from "./types";
 
 const SA: SearchArea = { id: "a1", city: "San Antonio", state: "TX", zip: "" };
@@ -14,7 +14,13 @@ describe("course search links", () => {
     const fs = state(u).filterState;
     expect(fs).toMatchObject({ fr: { value: true }, beds: { min: 3 }, mp: { max: 2000 }, sqft: { min: 1100 }, frbo: { value: true }, tow: { value: false }, apa: { value: false }, apco: { value: false }, con: { value: false }, mf: { value: false }, manu: { value: false }, land: { value: false } });
     expect(fs.sf).toBeUndefined();
+    expect((state(u) as { usersSearchTerm?: string }).usersSearchTerm).toBe("San Antonio, TX");
+    // A ZIP comes first (the book's class B ZIP codes), named the way Zillow names its ZIP pages.
     expect(zillowUrl(ZIP, COURSE_FILTERS)).toMatch(/^https:\/\/www\.zillow\.com\/78201\/rentals\/\?/);
+    expect((state(zillowUrl(ZIP, COURSE_FILTERS)) as { usersSearchTerm?: string }).usersSearchTerm).toBe("78201");
+    const both = zillowUrl({ id: "a3", city: "Riverside", state: "ca", zip: "92501" }, COURSE_FILTERS);
+    expect(both).toMatch(/^https:\/\/www\.zillow\.com\/riverside-ca-92501\/rentals\/\?/);
+    expect((state(both) as { usersSearchTerm?: string }).usersSearchTerm).toBe("Riverside, CA 92501");
     const loose = state(zillowUrl(SA, { minBeds: "", minSqft: "", maxRent: "$2,500", housesOnly: false, ownersOnly: false })).filterState;
     expect(loose.mp).toEqual({ max: 2500 });
     expect(loose.beds).toBeUndefined();
@@ -39,8 +45,8 @@ describe("course search links", () => {
     expect(site.origin + site.pathname).toBe("https://sanantonio.craigslist.org/search/apa");
     expect(site.searchParams.get("cat")).toBeNull();
     expect(Object.fromEntries(new URL(craigslistUrl({ ...ZIP, craigslist: "sanantonio" }, COURSE_FILTERS)!).searchParams)).toMatchObject({ postal: "78201", search_distance: "10" });
-    // Zillow searches the whole city when the area has one, even with a ZIP.
-    expect(zillowUrl({ ...SA, zip: "78201" }, COURSE_FILTERS)).toMatch(/zillow\.com\/san-antonio-tx\/rentals\//);
+    // Zillow searches the ZIP when the area has one, even with a city.
+    expect(zillowUrl({ ...SA, zip: "78201" }, COURSE_FILTERS)).toMatch(/zillow\.com\/san-antonio-tx-78201\/rentals\//);
   });
 
   it("says what each site can't do in its link", () => {
@@ -62,9 +68,12 @@ describe("course search links", () => {
 
 describe("saved areas and filters", () => {
   it("checks an area", () => {
-    expect(areaProblem({ city: "", state: "", zip: "" })).toMatch(/city and state, or a ZIP/);
+    expect(areaProblem({ city: "", state: "", zip: "" })).toMatch(/Add a city and state/);
     expect(areaProblem({ city: "Riverside", state: "", zip: "" })).toMatch(/two letters/);
     expect(areaProblem({ city: "", state: "", zip: "9250" })).toMatch(/5 digits/);
+    // A ZIP needs its city and state: Zillow's checked link is /riverside-ca-92501/.
+    expect(areaProblem({ city: "", state: "", zip: "92501" })).toMatch(/ZIP's city and state/);
+    expect(areaProblem({ city: "Riverside", state: "ca", zip: "92501" })).toBeNull();
     expect(areaProblem({ city: "Riverside", state: "ca", zip: "" })).toBeNull();
     expect(areaName({ city: "Riverside", state: "ca", zip: "" })).toBe("Riverside, CA");
     expect(areaName({ city: "", state: "", zip: "92501" })).toBe("ZIP 92501");
@@ -76,6 +85,7 @@ describe("saved areas and filters", () => {
     let s = addSearchArea(s0, { city: "Riverside", state: "ca", zip: "", craigslist: "https://inlandempire.craigslist.org" });
     expect(addSearchArea(s, { city: "riverside", state: "CA", zip: "" })).toBe(s);
     expect(addSearchArea(s, { city: "", state: "", zip: "12" })).toBe(s);
+    expect(addSearchArea(s, { city: "", state: "", zip: "92501" })).toBe(s);
     const a = siteSearchOf(s).areas[0];
     expect(a).toMatchObject({ city: "Riverside", state: "CA", craigslist: "inlandempire" });
     s = updateSearchArea(s, a.id, { ...a, facebook: "riverside" });
@@ -86,5 +96,18 @@ describe("saved areas and filters", () => {
     expect(isCourse(siteSearchOf(s).filters)).toBe(true);
     s = removeSearchArea(s, a.id);
     expect(siteSearchOf(s).areas).toEqual([]);
+  });
+
+  it("ticks the steps of What to look for once each, and unticks them", () => {
+    let s = markLookStep(seed(), "ring");
+    expect(siteSearchOf(s).done).toEqual(["ring"]);
+    expect(markLookStep(s, "ring")).toBe(s);
+    s = markLookStep(s, "hunt");
+    s = setSiteFilters(s, { maxRent: "1800" });
+    expect(siteSearchOf(s).done).toEqual(["ring", "hunt"]);
+    s = markLookStep(s, "ring", false);
+    expect(siteSearchOf(s).done).toEqual(["hunt"]);
+    expect(markLookStep(s, "pins" as never)).toBe(s);
+    expect(siteSearchOf(markLookStep(s, "hunt", false)).done).toBeUndefined();
   });
 });

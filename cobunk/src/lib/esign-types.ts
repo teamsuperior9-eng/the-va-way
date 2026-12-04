@@ -76,6 +76,10 @@ export type DocSource = {
   inOrder: boolean;
   /** Uploaded PDFs: draw the company's letterhead over the top of page 1 (off unless turned on). */
   letterheadOnPdf?: boolean;
+  /** Written documents: leave the company's letterhead off page 1 (it's on unless turned off). */
+  noLetterhead?: boolean;
+  /** Which of CoBunk's documents this is, edited by the company: it takes that one's place in the library (library.ts). */
+  builtIn?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -84,6 +88,22 @@ export type DocSource = {
 export type SourcePdf = { fileId: string; path: string; name: string; size: number; pages: number; sha: string };
 
 export type SignerStatus = "sent" | "opened" | "signed" | "declined";
+
+/** Where a signer was when they opened, signed or declined, as the signing server saw it. */
+export type SignerDevice = { ip: string; ua: string };
+export type SignerStep = "opened" | "signed" | "declined";
+export type SignerDevices = Partial<Record<SignerStep, SignerDevice>>;
+
+/** "Safari on iPhone, IP 203.0.113.7": the browser and device from its user agent, then the address. */
+export function deviceLabel(d: SignerDevice): string {
+  const ua = d.ua;
+  const browser = /Edg(e|A|iOS)?\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /CriOS|Chrome\//.test(ua) ? "Chrome"
+    : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows"
+    : /CrOS/.test(ua) ? "Chromebook" : /Mac OS X|Macintosh/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
+  const what = browser && os ? `${browser} on ${os}` : browser || os || "Unknown browser";
+  return d.ip ? `${what}, IP ${d.ip}` : what;
+}
 
 /** One person signing a sent document, with their own private link. */
 export type DocSigner = {
@@ -104,6 +124,8 @@ export type DocSigner = {
   values?: Record<string, string>;
   declinedAt?: string;
   declineReason?: string;
+  /** The browser and IP address each step came from. */
+  devices?: SignerDevices;
 };
 
 /** The company details printed on a document's letterhead, copied when it's sent. */
@@ -138,11 +160,26 @@ export type DocEsign = {
   /** Who signs, in order (the signature blocks are laid out from these). */
   roles?: SignerRole[];
   pdfLetterhead?: boolean;
-  /** The signed PDF with the audit page, once everyone has signed (saved with the company's files). */
-  signedFile?: { fileId: string; path: string; sha: string };
+  /** A written document sent without the letterhead on page 1. */
+  noLetterhead?: boolean;
+  /** The signed PDF with the audit page, once everyone has signed (saved with the company's files).
+   *  `copyKey`: the signers' copy of it, at signingFiles/{orgId}/{copyKey}/document.pdf (their link + ?copy=). */
+  signedFile?: { fileId: string; path: string; sha: string; copyKey?: string };
   /** The team's own steps (created, sent, reminded, voided), for the audit trail. */
   events: DocEvent[];
+  /** Which version of the template went out (doc-flow.ts templateVersion). */
+  version?: TemplateVersion;
+  /** Sent with other documents as one packet: one email and one link per signer, signed in order. */
+  packet?: PacketInfo;
+  /** When the signed copies were emailed to the signers, and to whom. */
+  copies?: { at: string; to: string[] };
 };
+
+/** A template's version: the same text and fields sent again keep their number; a change makes the next one. */
+export type TemplateVersion = { n: number; sha: string; updatedAt: string };
+
+/** One document's place in a packet. `docIds` are all of the packet's documents, in signing order. */
+export type PacketInfo = { id: string; title: string; n: number; of: number; docIds: string[] };
 
 export type DocSettings = {
   expireDays: number;
@@ -153,6 +190,8 @@ export type DocSettings = {
   drawn: boolean;
   consent: boolean;
   senderName: string;
+  /** CoBunk's documents this company deleted from its library (library.ts). */
+  hiddenBuiltIns?: string[];
 };
 
 export const DEFAULT_DOC_SETTINGS: DocSettings = {
@@ -164,6 +203,12 @@ export const ROLE_COLOR: Record<SignerRole, string> = { member: "#119a6c", landl
 export const ROLES: SignerRole[] = ["member", "landlord", "company", "witness"];
 
 export const CATEGORY_LABEL: Record<DocCategory, string> = { members: "Members", landlords: "Landlords & sellers", other: "Other" };
+
+/** Where a document sits in the library: by who it's for, except that anything nobody signs has its own shelf. */
+export type DocShelf = DocCategory | "unsigned";
+export const SHELF_LABEL: Record<DocShelf, string> = { members: "Members", landlords: "Landlords & sellers", unsigned: "No signature needed", other: "Other" };
+export const SHELVES: DocShelf[] = ["members", "landlords", "unsigned", "other"];
+export const shelfOf = (category: DocCategory, roles: readonly SignerRole[]): DocShelf => (roles.length ? category : "unsigned");
 
 export type FieldMeta = { label: string; glyph: string; w: number; h: number; binding: Binding; hint: string };
 

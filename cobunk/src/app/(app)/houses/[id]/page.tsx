@@ -8,6 +8,13 @@ import { addNote, bedsOf, dayString, toggleTask, updateHouse } from "@/lib/ops";
 import { DEAL_STEPS, stepTitle } from "@/lib/deal-steps";
 import { monthOf, profitByHouse } from "@/lib/money";
 import { SAFETY_ITEMS, safetyCell } from "@/lib/run-data";
+import { HouseMessage } from "@/components/HouseMessage";
+import { MonthRhythm } from "@/components/steps/MonthRhythm";
+import { HouseNotices } from "@/components/HouseNotices";
+import { OpeningTimeline } from "@/components/OpeningTimeline";
+import { HousePlan } from "@/components/plan/HousePlan";
+import { HouseCleaning } from "@/components/cleaning/HouseCleaning";
+import { houseMembers } from "@/lib/house-message";
 import { ago, dueLabel, Empty, HouseChip, money, NumberField, PersonLink, SOURCE_LABEL, Stat, TextField, useToast } from "@/components/ui";
 
 export default function HouseRecord() {
@@ -16,6 +23,7 @@ export default function HouseRecord() {
   const toast = useToast();
   const [note, setNote] = useState("");
   const [edit, setEdit] = useState(false);
+  const [writing, setWriting] = useState(false);
   const h = state.houses.find((x) => x.id === id);
   if (!h) return <Empty title="We couldn't find that house"><Link className="underline" href="/houses">Back to all houses</Link></Empty>;
 
@@ -33,7 +41,7 @@ export default function HouseRecord() {
   const files = state.files.filter((f) => f.houseId === h.id).length;
   const run = [
     { label: "Money", href: "/money", text: hp ? `${money(hp.collected)} collected of ${money(hp.income)} this month · ${money(hp.profit)} profit` : "No rent or bills this month yet" },
-    { label: "Upkeep & safety", href: "/upkeep", text: `${repairs ? `${repairs} open ${repairs === 1 ? "repair" : "repairs"}` : "No open repairs"} · safety checks ${safetyOk ? "up to date" : "due"}${h.lease ? ` · lease ends ${new Date(h.lease.end + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}` },
+    { label: "Repairs & safety", href: "/upkeep", text: `${repairs ? `${repairs} open ${repairs === 1 ? "repair" : "repairs"}` : "No open repairs"} · safety checks ${safetyOk ? "up to date" : "due"}${h.lease ? ` · lease ends ${new Date(h.lease.end + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}` },
     { label: "Documents", href: "/documents", text: `${docs.filter((d) => d.status === "signed" || d.status === "signed_both").length} signed · ${docs.filter((d) => d.status === "sent" || d.status === "opened").length} waiting · ${files} ${files === 1 ? "file" : "files"}` },
   ];
 
@@ -57,9 +65,12 @@ export default function HouseRecord() {
         <div className="flex gap-2">
           {deal ? <Link className="btn pri" href={`/deals/${deal.id}`}>{deal.status === "signed" ? "Open the signed deal" : `Deal: ${stepTitle(deal.step, deal)}`}</Link> : null}
           {h.launchId && h.status === "launching" ? <Link className="btn gold" href={`/launch/${h.launchId}`}>Launch steps</Link> : null}
+          {houseMembers(state, h.id).length ? <button className="btn" onClick={() => setWriting((v) => !v)} aria-expanded={writing}>Message the house</button> : null}
           <button className="btn" onClick={() => setEdit((v) => !v)} aria-expanded={edit}>{edit ? "Done" : "Edit details"}</button>
         </div>
       </section>
+
+      {writing ? <HouseMessage h={h} onDone={(m) => { setWriting(false); if (m) toast.show(m); }} /> : null}
 
       {edit ? (
         <section className="card grid gap-4 md:grid-cols-3">
@@ -85,6 +96,16 @@ export default function HouseRecord() {
         <Stat label="Profit" value={h.monthlyProfit ? money(h.monthlyProfit) : "—"} sub="From the deal check" tone="y" />
         <Stat label="Late rent" value={b.late} tone={b.late ? "r" : undefined} sub={b.late ? "Reminder task on Today" : "All paid"} />
       </div>
+
+      <OpeningTimeline house={h} />
+
+      <MonthRhythm house={h} />
+
+      <HousePlan h={h} />
+
+      {h.status === "open" || h.status === "full" || h.status === "launching" ? <HouseCleaning h={h} /> : null}
+
+      <HouseNotices house={h} />
 
       <section className="card flex flex-col gap-4">
         <h3>Rooms & members</h3>

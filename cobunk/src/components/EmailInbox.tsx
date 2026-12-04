@@ -40,7 +40,7 @@ export function EmailInbox({ compose }: { compose?: string }) {
   const mail = useResend();
   const [folder, setFolder] = useState<MailFolder>("inbox");
   const [sel, setSel] = useState<string | null>(null);
-  // A new email being written (Compose). `to` comes from a link such as /inbox?view=email&compose=owner@x.com.
+  // A new email being written (Compose). `to` comes from a link such as /inbox/email?compose=owner@x.com.
   const [writing, setWriting] = useState<{ to: string } | null>(compose ? { to: compose } : null);
   const counts = folderCounts(threads ?? []);
   const list = (threads ?? []).filter((t) => t.folder === folder);

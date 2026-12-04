@@ -47,7 +47,35 @@ export type WebFormInput = {
   website: string;
   /** Milliseconds between the form appearing and being sent. */
   elapsed: number;
+  /** A caseworker's referral, field by field, from the company's own Submit a referral form. */
+  referral?: ReferralInfo;
 };
+
+/**
+ * A caseworker's referral from the company's own website, as the team needs it to place someone.
+ * Fair housing: nothing about health, disability, diagnoses, age beyond 18+, sex or family. The
+ * caseworker confirms those boxes on the form; only what's here is kept.
+ */
+export type ReferralInfo = {
+  org: string;
+  orgType: string;
+  title: string;
+  /** The client: first name and last initial only. */
+  first: string;
+  last: string;
+  clientPhone: string;
+  staying: string[];
+  room: string;
+  when: string;
+  area: string;
+  funding: string[];
+  /** Monthly income in dollars, 0 when not given. */
+  income: number;
+  notes: string;
+};
+
+export const REFERRAL_WHEN = ["As soon as possible", "Within 7 days", "Within 30 days", "Flexible"] as const;
+export const REFERRAL_LIMITS = { short: 80, word: 60, list: 12, notes: 400, income: 100_000 } as const;
 
 /** orgs/{orgId}/webInquiries/{id}: one message, cleaned. Only the webForm function writes it. */
 export type WebInquiryDoc = {
@@ -62,6 +90,8 @@ export type WebInquiryDoc = {
   message: string;
   textOk: boolean; // the SMS consent box, ticked by them
   createdAt: string;
+  /** Caseworkers only: their referral, field by field, when it came from a Submit a referral form. */
+  referral?: ReferralInfo;
 };
 
 /** publicForms/{orgId}. firestore.rules checks its shape. */
@@ -107,6 +137,31 @@ export function readInput(body: unknown): WebFormInput {
     moveIn: raw("moveIn"), city: raw("city"), message: raw("message"), website: raw("website"),
     textOk: b.textOk === true,
     elapsed: typeof b.elapsed === "number" && Number.isFinite(b.elapsed) ? b.elapsed : 0,
+    referral: readReferral(b.referral),
+  };
+}
+
+/** A referral as sent, cleaned and cut to size; undefined when there's no client's first name. */
+export function readReferral(x: unknown): ReferralInfo | undefined {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return undefined;
+  const b = x as Record<string, unknown>;
+  const L = REFERRAL_LIMITS;
+  const list = (v: unknown) => (Array.isArray(v) ? v : []).map((s) => str(s, L.word)).filter(Boolean).slice(0, L.list);
+  const first = str(b.first, 40);
+  if (!first) return undefined;
+  const last = str(b.last, 1).toUpperCase();
+  const phone = str(b.clientPhone, LIMITS.phone);
+  const income = typeof b.income === "number" && Number.isFinite(b.income) ? Math.round(b.income) : 0;
+  const when = str(b.when, L.word);
+  return {
+    org: str(b.org, L.short), orgType: str(b.orgType, L.word), title: str(b.title, L.short),
+    first, last: /^[A-Z]$/.test(last) ? last : "",
+    clientPhone: phoneDigits(phone).length >= 10 && phoneDigits(phone).length <= 15 && !/[^\d\s()+.\-x]/i.test(phone) ? phone : "",
+    staying: list(b.staying), room: str(b.room, L.word),
+    when: (REFERRAL_WHEN as readonly string[]).includes(when) ? when : "",
+    area: str(b.area, L.word), funding: list(b.funding),
+    income: income > 0 && income <= L.income ? income : 0,
+    notes: text(b.notes, L.notes),
   };
 }
 
@@ -149,6 +204,7 @@ export function newInquiry(f: WebFormInput, o: { id: string; now: string }): Web
     message: text(f.message, LIMITS.message),
     textOk: f.textOk === true && !!phone,
     createdAt: o.now,
+    ...(kind === "caseworker" && f.referral ? { referral: f.referral } : {}),
   };
 }
 

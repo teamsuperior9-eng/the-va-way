@@ -106,7 +106,17 @@ export function editToSend(s: AppState, id: string, d: { body: string; subject?:
 }
 
 export function skipToSend(s: AppState, id: string, now: string): AppState {
-  return { ...s, toSend: s.toSend.map((t) => (t.id === id && t.status === "waiting" ? { ...t, status: "skipped", doneAt: now } : t)) };
+  return { ...s, toSend: s.toSend.map((t) => (t.id === id && (t.status === "waiting" || t.status === "failed") ? { ...t, status: "skipped", doneAt: now } : t)) };
+}
+
+/** Stops a message that was going out by itself (or didn't send): it becomes a draft for a person. */
+export function holdToSend(s: AppState, id: string): AppState {
+  return { ...s, toSend: s.toSend.map((t) => (t.id === id && (t.status === "queued" || t.status === "failed") ? { ...t, status: "waiting", auto: false, note: "Stopped by your team, so a person sends it." } : t)) };
+}
+
+/** Sample mode: a person sends a document from To send. It goes the way a send step's would (marked sent; nothing leaves CoBunk). */
+export function queueToSendSample(s: AppState, id: string, d: { body: string; subject?: string }): AppState {
+  return { ...s, toSend: s.toSend.map((t) => (t.id === id && t.status === "waiting" ? { ...t, body: d.body, ...(d.subject !== undefined ? { subject: d.subject } : {}), status: "queued", auto: true } : t)) };
 }
 
 /** Why this draft can't be sent yet, or null. */
@@ -117,8 +127,9 @@ export function sendProblem(s: AppState, t: ToSend): string | null {
   if (t.channel === "text" && p.textOptOut) return "They texted STOP. CoBunk won't text them.";
   if (t.flags?.length) return "Fix what the fair housing check found first.";
   if (!t.body.trim()) return "The message is empty.";
+  // A document's {signing_link} is filled in as it goes.
   const blank = unfilled(`${t.subject ?? ""}
-${t.body}`);
+${t.body}`).filter((f) => !(f === "signing_link" && t.docId));
   if (blank.length) return `Fill in ${blank.map((f) => `{${f}}`).join(", ")} first.`;
   const brackets = bracketsIn(`${t.subject ?? ""}
 ${t.body}`);
