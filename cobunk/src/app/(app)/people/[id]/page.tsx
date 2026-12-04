@@ -68,9 +68,9 @@ export default function PersonRecord() {
 
           {p.application ? (
             <section className="card flex flex-col gap-4">
-              <div>
+              <div className="flex flex-col gap-1">
                 <h3>Application</h3>
-                <p className="faint text-[12.5px]">
+                <p className="muted text-[12.5px]">
                   From the website form, {ago(p.application.at)}. Saved as they answered it, question by question, so it
                   outlives the message it came in.
                 </p>
@@ -81,7 +81,7 @@ export default function PersonRecord() {
                   <dl className="flex flex-col gap-2">
                     {sec.answers.map((x) => (
                       <div key={x.q} className="border-t pt-2" style={{ borderColor: "var(--line)" }}>
-                        <dt className="faint text-[12.5px]">{x.q}</dt>
+                        <dt className="muted text-[12.5px]">{x.q}</dt>
                         <dd className="text-[13.5px] whitespace-pre-wrap">{x.a}</dd>
                       </div>
                     ))}
