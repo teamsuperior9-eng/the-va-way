@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { EMAIL_SCRIPTS, TEXT_SCRIPTS, fillReferral, suggestedForAgency, type ReferralContext } from "./referral-scripts";
+import {
+  EMAIL_SCRIPTS,
+  PHONE_SCRIPTS,
+  TEXT_SCRIPTS,
+  fillReferral,
+  suggestedForAgency,
+  unfilledReferralSlots,
+  type ReferralContext,
+  type ReferralScript,
+} from "./referral-scripts";
 
 const full: ReferralContext = {
   orgName: "Sunrise Co-Living",
@@ -48,6 +57,44 @@ describe("referral email and text scripts", () => {
   it("writes the room text without a count placeholder", () => {
     const room = TEXT_SCRIPTS.find((s) => s.id === "text-room")!;
     expect(fillReferral(room.body ?? "", full)).toContain("we have rooms at 9 Birch Ln");
+  });
+});
+
+const scriptText = (s: ReferralScript) =>
+  [s.subject, s.body, ...(s.steps ?? []).map((st) => st.say), ...(s.qa ?? []).flatMap((qa) => [qa.q, qa.a]), ...(s.checklist ?? [])]
+    .filter(Boolean)
+    .join("\n");
+
+describe("referral script placeholders", () => {
+  it("gives every placeholder in every script a fill value", () => {
+    for (const script of [...PHONE_SCRIPTS, ...EMAIL_SCRIPTS, ...TEXT_SCRIPTS]) {
+      expect(unfilledReferralSlots(scriptText(script)), script.title).toEqual([]);
+    }
+  });
+
+  it("reads the public agency opener as a sentence", () => {
+    const open = fillReferral(PHONE_SCRIPTS.find((s) => s.id === "public-agency")!.steps![0].say, full);
+    expect(open).toContain("we provide shared, room-based housing in Westgate for adults");
+    expect(open).not.toContain("type of housing");
+  });
+
+  it("answers the VA criteria, capacity and cost questions as written", () => {
+    const answers = (PHONE_SCRIPTS.find((s) => s.id === "va-qa")!.qa ?? []).map((qa) => fillReferral(qa.a, full)).join("\n");
+    expect(answers).toContain("Our current criteria are available in writing on request.");
+    expect(answers).toContain("Current capacity is 3 rooms (shared and private), and availability as of the date we confirm is current.");
+    expect(answers).toContain("The room cost is our approved monthly rate, including utilities, Wi-Fi, and furnished rooms.");
+  });
+
+  it("names the meeting place once", () => {
+    const line = fillReferral(PHONE_SCRIPTS.find((s) => s.id === "meeting-confirm")!.steps![0].say, full);
+    expect(line).toContain("at 9 Birch Ln.");
+    expect(line).not.toContain("at our home at");
+  });
+
+  it("reads the VA close instead of bare slot words", () => {
+    const close = fillReferral(PHONE_SCRIPTS.find((s) => s.id === "va-caseworker")!.steps!.at(-1)!.say, full);
+    expect(close).toContain("I will send our program overview to the right contact by the date we confirm.");
+    expect(close).not.toMatch(/item to person\/channel/);
   });
 });
 

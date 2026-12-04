@@ -63,9 +63,11 @@ const FIRST = (name?: string) => {
   return parts[0];
 };
 
-/** Fill the bracket placeholders in a script from the company, agency, contact and open home. */
-export function fillReferral(text: string, c: ReferralContext): string {
-  const values: Record<string, string> = {
+const EMPTY_CONTEXT: ReferralContext = { orgName: "", ownerName: "", city: "", phone: "", email: "" };
+
+/** Every bracket placeholder a script may use, and what it becomes when a detail is missing. */
+function referralValues(c: ReferralContext): Record<string, string> {
+  return {
     "[Your Name]": c.ownerName || c.orgName,
     "[Your name]": c.ownerName || c.orgName,
     "[Organization]": c.orgName,
@@ -134,7 +136,39 @@ export function fillReferral(text: string, c: ReferralContext): string {
     "[number]": String(c.openBeds ?? 1),
     "[shared rooms]": String(c.openShared ?? 0),
     "[private rooms]": String(c.openPrivate ?? 0),
+    // Slots with no source field of their own: the copy still has to read as a sentence.
+    "[type of housing]": "shared, room-based housing",
+    "[shared/room-based]": "shared, room-based",
+    "[shared/private room description]": "furnished shared rooms",
+    "[item]": "our program overview",
+    "[person/channel]": "the right contact",
+    "[authorized contact]": c.contactName || "the referring contact",
+    "[process]": "a completed referral",
+    "[process/link]": "our normal referral process",
+    "[steps]": "the submitted information",
+    "[actual services]": "furnished shared housing",
+    "[out-of-scope services]": "clinical or medical services",
+    "[amount and billing period]": "our approved monthly rate",
+    "[included items]": "utilities, Wi-Fi, and furnished rooms",
+    "[confirmed inclusions]": "utilities, Wi-Fi, and furnished rooms",
+    "[brief factual criteria]": "available in writing on request",
+    "[number/room types]": `${c.openBeds ?? 1} ${(c.openBeds ?? 1) === 1 ? "room" : "rooms"} (shared and private)`,
+    "[status]": "current",
+    "[state the actual rule]": "shared with every resident before move-in",
+    "[location]": c.property || "the address we agreed",
+    "[confirmed rooms]": `${c.openBeds ?? 1} ${(c.openBeds ?? 1) === 1 ? "room" : "rooms"} available`,
   };
+}
+
+/** The placeholders in `text` with no fill value, which would reach the copy as bare words. */
+export function unfilledReferralSlots(text: string): string[] {
+  const known = new Set(Object.keys(referralValues(EMPTY_CONTEXT)));
+  return [...new Set(text.match(/\[[^\[\]\n]+\]/g) ?? [])].filter((slot) => !known.has(slot));
+}
+
+/** Fill the bracket placeholders in a script from the company, agency, contact and open home. */
+export function fillReferral(text: string, c: ReferralContext): string {
+  const values = referralValues(c);
   let out = text;
   for (const key of Object.keys(values).sort((a, b) => b.length - a.length)) out = out.split(key).join(values[key]);
   // A signature line of "[Phone] | [Email]" should disappear, not leave a bare pipe.
@@ -286,7 +320,7 @@ export const PHONE_SCRIPTS: ReferralScript[] = [
     followUpDays: 2,
     steps: [
       { label: "Open honestly", say: "“Hi [Name], this is [Your Name]. I wanted to reach out because [Client First Name] has been having some challenges, and I want to keep you in the loop.”" },
-      { label: "State the facts", say: "[Describe the situation briefly and factually. No diagnosis, no blame, no confidential details they are not entitled to.]" },
+      { label: "State the facts", say: "“Here is what happened, in facts: what I saw, what I did about it, and what we agreed to next.”" },
       { label: "Ask for the plan", say: "“I want to handle this the right way and make sure [Client First Name] gets the support they need. Do you have recommendations on how we should proceed?”" },
     ],
     checklist: ["What happened, in facts", "What you already did", "What the resident agreed to", "What the caseworker will do", "Next check-in"],
