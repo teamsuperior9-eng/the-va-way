@@ -125,7 +125,6 @@ export function CallSession() {
   const queue = sessionQueue(state.agencies, state.agencies.find((a) => a.id === picked));
   // Once a call is logged the agency can leave the queue, but this session stays on it.
   const agency = sessionAgency(state.agencies, picked, queue);
-  const position = agency ? queue.findIndex((a) => a.id === agency.id) : -1;
   const contact = caseworkerFor(state, agency);
   const ctx = referralContext(state, agency, contact);
   const suggested = agency ? suggestedForAgency(agency) : undefined;
@@ -146,7 +145,7 @@ export function CallSession() {
   const planScript = agency ? scriptById(script?.channel === "phone" ? suggestedForAgency(agency).email : script.id) ?? EMAIL_SCRIPTS[0] : undefined;
   const steps = script?.steps ?? [];
 
-  const syncUrl = (agencyId?: string, nextScript?: string) => {
+  const syncUrl = ({ agencyId, nextScript }: { agencyId?: string; nextScript?: string } = {}) => {
     const q = new URLSearchParams();
     if (agencyId) q.set("agency", agencyId);
     if (nextScript) q.set("script", nextScript);
@@ -175,7 +174,7 @@ export function CallSession() {
     setDays(DEFAULT_DAYS);
     const keep = at === "call" ? s?.phone : channel === "email" ? s?.email : s?.text;
     setScriptId(keep ?? "");
-    syncUrl(id, keep);
+    syncUrl({ agencyId: id, nextScript: keep });
   };
 
   // Changing step swaps the panel under the step bar, so focus follows the new content.
@@ -187,7 +186,7 @@ export function CallSession() {
   const go = (next: Stage) => {
     if (next === "call" && script?.channel !== "phone") {
       setScriptId(suggested?.phone ?? "");
-      syncUrl(agency?.id, suggested?.phone);
+      syncUrl({ agencyId: agency?.id, nextScript: suggested?.phone });
     }
     show(next);
   };
@@ -218,12 +217,12 @@ export function CallSession() {
   const chooseChannel = (c: Channel) => {
     setChannel(c);
     setScriptId(c === "email" ? suggested?.email ?? "" : suggested?.text ?? "");
-    syncUrl(agency?.id, c === "email" ? suggested?.email : suggested?.text);
+    syncUrl({ agencyId: agency?.id, nextScript: c === "email" ? suggested?.email : suggested?.text });
   };
 
   const chooseScript = (id: string) => {
     setScriptId(id);
-    syncUrl(agency?.id, id);
+    syncUrl({ agencyId: agency?.id, nextScript: id });
   };
 
   const save = () => {
@@ -238,10 +237,10 @@ export function CallSession() {
     if (chosen.next) {
       setChannel(chosen.next.channel);
       setScriptId(chosen.next.script);
-      syncUrl(agency.id, chosen.next.script);
+      syncUrl({ agencyId: agency.id, nextScript: chosen.next.script });
       show("followup");
     } else {
-      syncUrl(agency.id);
+      syncUrl({ agencyId: agency.id });
       show("plan");
     }
   };
@@ -258,14 +257,14 @@ export function CallSession() {
     setPicked(null);
     setSaved("");
     setFinished(true);
-    syncUrl(undefined);
+    syncUrl();
     requestAnimationFrame(() => doneRef.current?.focus());
   };
 
   const backToQueue = () => {
     setFinished(false);
     setPicked(null);
-    syncUrl(undefined);
+    syncUrl();
     show("call");
   };
 
@@ -355,7 +354,7 @@ export function CallSession() {
                 {agency.phone
                   ? <a className="btn pri cs-call" href={`tel:${agency.phone.replace(/[^\d+]/g, "")}`}><Icon name="phone" size={15} /> Call {agency.phone}</a>
                   : <span className="chip y">No phone saved</span>}
-                {position >= 0 ? <span className="cs-of">Agency {position + 1} of {queue.length}</span> : null}
+                {queue.indexOf(agency) >= 0 ? <span className="cs-of">Agency {queue.indexOf(agency) + 1} of {queue.length}</span> : null}
               </div>
             </header>
 
