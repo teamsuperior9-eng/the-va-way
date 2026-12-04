@@ -64,7 +64,7 @@ export default function PeoplePage() {
           <tbody>
             {rows.map(({ p, answers }) => (
               <tr key={p.id}>
-                <td>
+                <td className={answers.count ? "min-w-[300px] align-top" : undefined}>
                   <Link className="font-semibold underline decoration-[#cfe0d8] underline-offset-4" href={`/people/${p.id}`}>{p.name}</Link>
                   {p.company || p.title ? <div className="muted text-[12.5px]">{p.company ?? p.title}</div> : null}
                   {answers.count ? (
