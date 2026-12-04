@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: web (typecheck + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  cobunk:
+    name: cobunk (typecheck + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cobunk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cobunk/package-lock.json
+      - run: npm ci
+      - run: npm --prefix functions ci
+      - run: npx next typegen
+      - run: npm run typecheck
+      - run: npm run build
+
+  rules:
+    name: rules (Firestore + Storage)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cobunk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cobunk/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm install --global firebase-tools@15.38.1
+      - run: firebase experiments:enable webframeworks
+      - run: npm run test:rules
+
+  functions:
+    name: functions (Cloud Functions)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cobunk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            cobunk/package-lock.json
+            cobunk/functions/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm --prefix functions ci
+      - run: npm install --global firebase-tools@15.38.1
+      - run: firebase experiments:enable webframeworks
+      - run: npm run test:functions
