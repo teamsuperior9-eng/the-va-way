@@ -1,4 +1,6 @@
 // Referral partner playbook: the phone, email and text words, in one typed source.
+
+import type { AgencyKind } from "./types";
 // The partner screens, the call queue and the Message center all read from here, so the
 // script a caseworker sees is the same script the team logs against the agency record.
 
@@ -956,8 +958,24 @@ export const CATEGORY_LABEL: Record<ReferralCategory, string> = {
   relationship: "Relationship",
 };
 
+/** The phone script that fits the kind of organization, before any call history exists. */
+function phoneForAgency(a: { kind?: AgencyKind; name?: string; contactRole?: string }): string {
+  const who = `${a.name ?? ""} ${a.contactRole ?? ""}`.toLowerCase();
+  if (/\bva\b|veteran|vash|ssvf|hud/.test(who)) return "va-caseworker";
+  if (a.kind === "health" || /hospital|clinic|medical|discharge/.test(who)) return "hospital";
+  if (a.kind === "nonprofit" || /shelter|re-?entry|mission|public defender|legal aid|outreach/.test(who)) return "public-agency";
+  if (a.kind === "government" || /county|state|continuum of care|\bcoc\b|social services|housing authority/.test(who)) return "va-caseworker";
+  return "key-person";
+}
+
 /** The three actions that fit where this agency is right now. */
-export function suggestedForAgency(a: { call: string; providerList: string }): { phone: string; email: string; text: string } {
+export function suggestedForAgency(a: {
+  call: string;
+  providerList: string;
+  kind?: AgencyKind;
+  name?: string;
+  contactRole?: string;
+}): { phone: string; email: string; text: string } {
   if (a.call === "partner" || a.providerList === "approved") {
     return { phone: "weekly-check-in", email: "weekly-beds", text: "text-followup" };
   }
@@ -965,5 +983,5 @@ export function suggestedForAgency(a: { call: string; providerList: string }): {
   if (a.call === "talked") return { phone: "follow-up-call", email: "home-intro", text: "text-room" };
   if (a.call === "call_back" || a.call === "voicemail") return { phone: "follow-up-call", email: "follow-up", text: "text-followup" };
   if (a.call === "not_now") return { phone: "weekly-check-in", email: "weekly-beds", text: "text-room" };
-  return { phone: "key-person", email: "intro", text: "text-room" };
+  return { phone: phoneForAgency(a), email: "intro", text: "text-room" };
 }
