@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { callStats, doneLine } from "./call-stats";
+import { logAgencyCall } from "./ops-fill";
+import { seed } from "./seed";
 import type { Activity } from "./types";
 
 const NOW = new Date("2026-12-04T15:00:00.000Z");
-const today = (id: string, text: string, agencyId = "ag"): Activity => ({ id, orgId: "org", at: "2026-12-04T12:00:00.000Z", kind: "call", text, agencyId });
+const today = (id: string, text: string, extra: Partial<Activity> = {}): Activity => ({
+  id, orgId: "org", at: "2026-12-04T12:00:00.000Z", kind: "call", text, agencyId: "ag", ...extra,
+});
 
 describe("callStats", () => {
   const activities: Activity[] = [
@@ -22,18 +26,44 @@ describe("callStats", () => {
     expect(stats.meetings).toBe(1);
   });
 
-  it("counts a not-now as talked, because someone picked up", () => {
-    expect(callStats([today("a", "Called X: Not now.")], NOW).talked).toBe(1);
+  it("reads the outcome from the activity, not from its wording", () => {
+    const misleading = [
+      today("x", "Called X: Talked to someone.", { outcome: "not_now" }),
+      today("y", "Called Y: Not now.", { outcome: "voicemail" }),
+      today("z", "Called Z: Left voicemail.", { outcome: "meeting" }),
+    ];
+    const stats = callStats(misleading, NOW);
+    expect(stats.calls).toBe(3);
+    // not_now and meeting both mean someone picked up; the voicemail does not.
+    expect(stats.talked).toBe(2);
+    expect(stats.meetings).toBe(1);
   });
 
-  it("leaves out a voicemail, a word in the note, and yesterday's call", () => {
-    expect(callStats([today("v", "Called X: Left voicemail.")], NOW).talked).toBe(0);
-    expect(callStats([today("n", "Called X: Left voicemail. Talked to the front desk first.")], NOW).talked).toBe(0);
-    expect(callStats([today("y", "Called X: Talked to someone.", "yesterday")], new Date("2026-12-05T09:00:00.000Z")).calls).toBe(0);
+  it("still counts a call logged before the outcome was stored, from its label", () => {
+    expect(callStats([today("old", "Called X: Not now.")], NOW).talked).toBe(1);
+    expect(callStats([today("old", "Called X: Left voicemail.")], NOW).talked).toBe(0);
+  });
+
+  it("counts a not-now as talked, because someone picked up", () => {
+    expect(callStats([today("a", "Called X.", { outcome: "not_now" })], NOW).talked).toBe(1);
+  });
+
+  it("leaves out yesterday's call and the agencies for other days", () => {
+    expect(callStats([today("y", "Called X: Talked to someone.", { outcome: "talked" })], new Date("2026-12-05T09:00:00.000Z")).calls).toBe(0);
   });
 
   it("lists the agencies called today, for the queue walk to skip", () => {
     expect([...callStats(activities, NOW).logged]).toEqual(["ag"]);
+  });
+});
+
+describe("logging a call", () => {
+  it("stores the outcome on the activity, so the stats never parse the wording", () => {
+    const s = logAgencyCall(seed(), "ag-social", "meeting", "Housing contact is R. Lee.", "2026-12-04T12:00:00.000Z");
+    const logged = s.activities.filter((a) => a.kind === "call" && a.agencyId === "ag-social");
+    expect(logged).toHaveLength(1);
+    expect(logged[0].outcome).toBe("meeting");
+    expect(callStats(s.activities, new Date("2026-12-04T15:00:00.000Z")).meetings).toBe(1);
   });
 });
 

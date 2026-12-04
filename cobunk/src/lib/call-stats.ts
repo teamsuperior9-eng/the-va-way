@@ -4,10 +4,14 @@ import { dayString } from "./ops";
 import { AGENCY_CALL_LABEL } from "./ops-fill";
 import type { Activity, AgencyCall } from "./types";
 
+type LoggedCall = Exclude<AgencyCall, "not_called">;
+
 /** Outcomes where we actually spoke to someone: a conversation, a booking, a partner, or a clear not-now. */
-const SPOKE: Exclude<AgencyCall, "not_called">[] = ["talked", "meeting", "partner", "not_now"];
-const SPOKE_LABELS = SPOKE.map((outcome) => `: ${AGENCY_CALL_LABEL[outcome]}.`);
-const MEETING_LABEL = `: ${AGENCY_CALL_LABEL.meeting}.`;
+const SPOKE: LoggedCall[] = ["talked", "meeting", "partner", "not_now"];
+const EVERY: LoggedCall[] = ["call_back", "voicemail", "talked", "meeting", "partner", "not_now"];
+
+/** Calls logged before the outcome was stored on the activity: read it off the label once, here. */
+const legacyOutcome = (text: string) => EVERY.find((outcome) => text.includes(`: ${AGENCY_CALL_LABEL[outcome]}.`));
 
 export type CallStats = {
   /** Calls logged today. */
@@ -19,7 +23,7 @@ export type CallStats = {
   logged: ReadonlySet<string>;
 };
 
-/** One pass over today's calls. The activity reads “Called <agency>: <outcome>.”, with the note after it. */
+/** One pass over today's calls. The outcome comes from the activity itself, not from its wording. */
 export function callStats(activities: Activity[], now: Date): CallStats {
   const today = dayString(now);
   const stats: { calls: number; talked: number; meetings: number; logged: Set<string> } = { calls: 0, talked: 0, meetings: 0, logged: new Set() };
@@ -28,8 +32,9 @@ export function callStats(activities: Activity[], now: Date): CallStats {
     if (a.kind !== "call" || !id || dayString(new Date(a.at)) !== today) continue;
     stats.calls += 1;
     stats.logged.add(id);
-    if (SPOKE_LABELS.some((label) => a.text.includes(label))) stats.talked += 1;
-    if (a.text.includes(MEETING_LABEL)) stats.meetings += 1;
+    const outcome = a.outcome ?? legacyOutcome(a.text);
+    if (outcome && SPOKE.includes(outcome)) stats.talked += 1;
+    if (outcome === "meeting") stats.meetings += 1;
   }
   return stats;
 }
