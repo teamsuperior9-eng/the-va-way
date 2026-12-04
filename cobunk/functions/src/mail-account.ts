@@ -109,8 +109,9 @@ async function autoSetup(orgId: string, uid: string, client: ResendClient, accou
       problem = `Your Resend plan has no room for a second domain, so replies go to ${local}@${domain}'s usual inbox instead of CoBunk. To get them in Inbox → Email, upgrade in Resend, then press Set up again.`;
     }
   }
-  // Ask Resend to look now; records nobody has added yet just stay pending.
-  await Promise.all(fresh.map((id) => client.verifyDomain(id).catch(() => undefined)));
+  // Ask Resend to look now, one domain at a time. Parallel checks can overwrite the
+  // account state in the emulator and leave one of the new domains not started.
+  for (const id of fresh) await client.verifyDomain(id).catch(() => undefined);
 
   // The sending address becomes the default; the receiving route is added once.
   const col = db.collection(`orgs/${orgId}/mailboxes`);
