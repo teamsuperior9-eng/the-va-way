@@ -11,6 +11,7 @@ import type { AgencyCall } from "@/lib/types";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/ui";
 import { AgencyMark, KIND } from "@/components/partners/kit";
+import { AgencyPlaybook } from "@/components/partners/AgencyPlaybook";
 
 const ORDER: AgencyCall[] = ["call_back", "not_called", "voicemail", "talked"];
 const noSubscribe = () => () => {};
@@ -67,7 +68,8 @@ export default function AgencyCalls() {
   const calls = state.activities.filter((a) => a.kind === "call" && a.agencyId && dayString(new Date(a.at)) === today);
   const talked = calls.filter((a) => /Talked|Meeting|Partner/.test(a.text)).length;
   const meetings = calls.filter((a) => a.text.includes("Meeting booked")).length;
-  const script = scriptById(scriptId || askedScript || "key-person") ?? PHONE_SCRIPTS[0];
+  const pickedScript = scriptById(scriptId || askedScript || "key-person");
+  const script = pickedScript?.channel === "phone" ? pickedScript : PHONE_SCRIPTS[0];
   const ctx = referralContext(state, cur, cur ? caseworkerFor(state, cur) : undefined);
   const SCRIPT = (script.steps ?? []).map((x) => [x.label, fillReferral(x.say, ctx)] as const);
   const QA = (script.qa ?? []).map((x) => [x.q, fillReferral(x.a, ctx)] as const);
@@ -154,7 +156,7 @@ export default function AgencyCalls() {
                     </select>
                   </label>
                   <span className="pc-full-badge">{SCRIPT.length} steps · all on this screen</span>
-                  <Link className="pc-pick-link" href={`/partners/scripts?agency=${encodeURIComponent(cur.id)}&script=${encodeURIComponent(script.id)}`}>All referral scripts <Icon name="arrow" size={12} /></Link>
+                  <a className="pc-pick-link" href="#agency-playbook">Email, text &amp; sequences <Icon name="arrow" size={12} /></a>
                 </div>
 
                 <div className="pc-full" aria-label={`${script.title}, full script`}>
@@ -204,6 +206,7 @@ export default function AgencyCalls() {
           </section>
         </div>
       )}
+      <AgencyPlaybook agencyId={cur?.id} contactId={cur ? caseworkerFor(state, cur)?.id : undefined} initialScriptId={askedScript ?? ""} />
       {toast.node}
     </div>
   );
