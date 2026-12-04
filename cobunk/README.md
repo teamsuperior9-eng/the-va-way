@@ -57,6 +57,7 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
     - Every email gets your mailing address and a way to stop.
     - Texts go only to people who agreed to texts, and landlord sequences have no text steps.
     - Unsubscribed people are skipped, and there is a daily limit and a sending window.
+    - Address checks: before a send, every address is checked for valid syntax and a mail server (MX). Bounced, complained-about and Resend-suppressed addresses are blocked; catch-all or unknown ones are held for a person. A separate verifier worker can do deep SMTP checks for high-value addresses.
   - Announcements: one message to a whole group, copied for BCC and logged on each person.
 - **Grow plan**: set a monthly profit goal and see the filled beds, new houses, quarters, launch cash and team milestones it takes. It starts from this month's real profit per bed, and you can save the plan.
 - **Facebook finder** (now part of Leads)

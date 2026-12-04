@@ -19,6 +19,7 @@
 //   orgs/{orgId}/emailThreads/{id}    one conversation. Team reads; may change only its folder, unread count and lead.
 //   orgs/{orgId}/emailMessages/{id}   one email in or out, plain text. Team reads.
 //   orgs/{orgId}/inboundEmails/{id}   a received email for the team's app to add to the lead's thread (inbound.ts).
+//   orgs/{orgId}/emailChecks/{hash}   syntax/MX/SMTP verdicts and Resend bounces for the send guard (email-verify.ts).
 //
 // Resend docs followed (read 2026-11-28):
 //   https://resend.com/docs/api-reference/domains/list-domains      GET /domains: id, name, status, capabilities
@@ -41,7 +42,7 @@ import { okDomain, parseAddress } from "./inbound";
 export const MAIL_LIMITS = { subject: 300, text: 20_000, snippet: 160, references: 20, mailboxes: 20, name: 80, to: 10 } as const;
 
 /** The events CoBunk's webhook asks Resend for: mail in, and what happened to mail out. */
-export const WEBHOOK_EVENTS = ["email.received", "email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed", "email.delivery_delayed"] as const;
+export const WEBHOOK_EVENTS = ["email.received", "email.sent", "email.delivered", "email.bounced", "email.complained", "email.suppressed", "suppression.added", "email.failed", "email.delivery_delayed"] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 export type MailFolder = "inbox" | "sent" | "other" | "spam" | "done";

@@ -142,6 +142,9 @@ describe("spam, verify codes, delivery, retries", () => {
     expect(nextStatus("sent", "email.bounced")).toBe("bounced");
     expect(nextStatus("bounced", "email.delivered")).toBeNull();
     expect(nextStatus(undefined, "email.opened")).toBeNull();
+    // Suppression changes the address's send guard, not the already-sent message's status.
+    expect(nextStatus("sent", "email.suppressed")).toBeNull();
+    expect(nextStatus("sent", "suppression.added")).toBeNull();
   });
 
   it("backs off, then gives up", () => {

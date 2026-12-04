@@ -12,6 +12,7 @@
 import { getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/https";
 import * as logger from "firebase-functions/logger";
+import { assertRecipientsSendable } from "./email-verify";
 import { tidy } from "./inbound";
 import {
   COMPOSE_MODES, MAIL_LIMITS, answerParent, answerRecipients, composeProblem, forwardSubject, newThreadId, okThreadId, quoteOf, receivingDomains, replyHeaders,
@@ -84,6 +85,8 @@ async function sendOne(s: Send): Promise<{ id: string; threadId: string; status:
   if (!from) throw new HttpsError("failed-precondition", "Add the address your team sends from in Settings → Integrations → Email.");
   const account = await loadAccount(org);
   if (!account) throw new HttpsError("failed-precondition", "Connect your Resend account in Settings → Integrations.");
+  // No address goes to Resend unchecked: a bounce or complaint blocks it, catch-all/unknown holds it.
+  await assertRecipientsSendable(org, [...to.ok, ...cc.ok, ...bcc.ok]);
 
   const threadId = thread?.id ?? newThreadId(requestId);
   const threadRef = db.doc(`orgs/${org}/emailThreads/${threadId}`);

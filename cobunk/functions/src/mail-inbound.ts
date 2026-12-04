@@ -13,6 +13,7 @@ import { FieldValue, getFirestore, type DocumentReference } from "firebase-admin
 import { onRequest } from "firebase-functions/https";
 import * as logger from "firebase-functions/logger";
 import { onSchedule } from "firebase-functions/scheduler";
+import { markEmailEvent } from "./email-verify";
 import { attachmentNames, gmailConfirmation, htmlToText, inboundId, okEmailId, tidy, toInboundDoc, type ReceivedEmail } from "./inbound";
 import {
   MAIL_LIMITS, baseAddress, findMailbox, forCompany, header, ownDomains, type MailStatusDoc, messageIdsIn, nextStatus, normalizeMessageId, retryDelay, snippetOf, suspicious, threadTokenOf, verifyTokenIn,
@@ -114,18 +115,32 @@ export const retryMailEvents = onSchedule({ schedule: "every 10 minutes", secret
 async function handle(orgId: string, event: ResendEvent, key: string): Promise<string> {
   const d = event.data ?? {};
   if (event.type === "email.received") return received(orgId, d, key);
-  if (typeof event.type === "string" && /^email\.(sent|delivered|delivery_delayed|bounced|complained|failed)$/.test(event.type)) return delivery(orgId, event.type, d);
+  // Resend adds an address to its team-wide suppression list after a hard bounce or complaint,
+  // and when someone adds one by hand. The send guard should know before the next attempt.
+  if (event.type === "suppression.added") {
+    await markEmailEvent(orgId, String(d.email ?? ""), "email.suppressed");
+    return "suppressed";
+  }
+  if (typeof event.type === "string" && /^email\.(sent|delivered|delivery_delayed|bounced|complained|suppressed|failed)$/.test(event.type)) return delivery(orgId, event.type, d);
   return "ignored";
 }
 
 // ---------- delivery of sent email ----------
 
 async function delivery(orgId: string, type: string, d: Rec): Promise<string> {
-  if (!okEmailId(d.email_id)) return "ignored";
+  if (!okEmailId(d.email_id)) {
+    // A suppression event can arrive without a sent-message id; the address is still bad.
+    if (type === "email.suppressed") await Promise.all(list(d.to).map((to) => markEmailEvent(orgId, String(to), type)));
+    return "ignored";
+  }
   const db = getFirestore();
   const found = await db.collection(`orgs/${orgId}/emailMessages`).where("emailId", "==", d.email_id).limit(1).get();
   if (found.empty) return "ignored"; // not sent from CoBunk
   const ref = found.docs[0].ref;
+  // Bounces, complaints and Resend suppressions teach the send guard this address is bad.
+  if (/^email\.(bounced|complained|suppressed)$/.test(type)) {
+    await Promise.all(list(d.to).map((to) => markEmailEvent(orgId, String(to), type)));
+  }
   await db.runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data() as EmailMessageDoc | undefined;
     if (!cur) return;
