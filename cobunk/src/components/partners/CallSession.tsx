@@ -109,11 +109,13 @@ export function CallSession() {
     window.history.replaceState(null, "", `/partners/calls${qs ? `?${qs}` : ""}${window.location.hash}`);
   };
 
-  // Old links end in #agency-playbook: open the follow-up step and bring it into view.
+  // Old links end in #agency-playbook: bring the workspace into view. A link to a phone script opens
+  // the call step with that script; every other one opens the follow-up, as it used to.
   useEffect(() => {
     if (window.location.hash !== "#agency-playbook") return;
+    const linked = scriptById(new URLSearchParams(window.location.search).get("script") ?? "");
     const frame = requestAnimationFrame(() => {
-      setStage("followup");
+      if (linked?.channel !== "phone") setStage("followup");
       stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return () => cancelAnimationFrame(frame);
