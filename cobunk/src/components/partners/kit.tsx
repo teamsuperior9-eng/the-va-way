@@ -101,7 +101,8 @@ export function Drawer({ open, onClose, label, children }: { open: boolean; onCl
     const back = document.activeElement as HTMLElement | null;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", key);
-    ref.current?.focus();
+    ref.current?.scrollTo({ top: 0 });
+    ref.current?.focus({ preventScroll: true });
     return () => { window.removeEventListener("keydown", key); back?.focus?.(); };
   }, [open, onClose]);
   return (

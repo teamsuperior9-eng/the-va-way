@@ -24,6 +24,7 @@ function readQuery(x: unknown): FinderQuery {
   const b = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
   const cats = Array.isArray(b.categories) ? b.categories.filter((c): c is FinderCategory => typeof c === "string" && c in FINDER_CATEGORIES) : [];
   return {
+    name: typeof b.name === "string" ? b.name.trim().slice(0, 100) : "",
     where: typeof b.where === "string" ? b.where.slice(0, 100) : "",
     state: typeof b.state === "string" ? b.state.toUpperCase().slice(0, 2) : "",
     radius: Number(b.radius),
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
   const problem = findProblem(q);
   if (problem) return Response.json({ error: problem }, { status: 400 });
 
-  const key = JSON.stringify([q.where.trim().toLowerCase(), q.state, q.radius, [...q.categories].sort()]);
+  const key = JSON.stringify([q.name?.trim().toLowerCase() ?? "", q.where.trim().toLowerCase(), q.state, q.radius, [...q.categories].sort()]);
   const had = kept.get(key);
   if (had && Date.now() - had.at < 6 * HOUR) return Response.json(had.result);
 

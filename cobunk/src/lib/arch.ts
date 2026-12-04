@@ -86,7 +86,7 @@ export const MODULES: Record<ModuleKey, Module> = {
       { key: "living", label: "Life in the house", href: "/members/living", hint: "The first 30 days, everyday life, and notices. When a bed opens, back to step 2", owner: "House manager", loopTo: { key: "listings", when: "A bed opens" } },
     ] },
   partners: { key: "partners", area: "members", label: "Referral partners", purpose: "Caseworkers and agencies who send residents", owner: "VA", next: "placement", buildStage: 2,
-    tabs: [{ key: "find", label: "Find partners", href: "/partners/find" }, { key: "partnerlist", label: "Partners", href: "/partners" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }] },
+    tabs: [{ key: "find", label: "Find partners", href: "/partners/find" }, { key: "partnerlist", label: "Partners", href: "/partners" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }, { key: "scripts", label: "Scripts", href: "/partners/scripts" }] },
   house: { key: "house", area: "run", label: "Houses", purpose: "One record per house: rooms, members, money, upkeep, documents", owner: "House manager", next: "money", buildStage: 1,
     tabs: [{ key: "record", label: "All houses", href: "/houses" }] },
   money: { key: "money", area: "run", label: "Rent & bills", purpose: "Rent, rent plans, bills and deposits", owner: "Bookkeeper", next: "upkeep", buildStage: 3,

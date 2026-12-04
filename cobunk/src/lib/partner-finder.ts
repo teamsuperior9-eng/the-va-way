@@ -13,11 +13,11 @@ import type { LookupContact, LookupPlace } from "../../functions/src/contact-loo
 import { activity, addDays, task } from "./ops";
 import { addAgency, updateAgency } from "./ops-fill";
 
-export type FinderCategory = "va" | "hospital" | "treatment" | "veterans" | "shelter" | "reentry" | "services" | "jobs" | "faith";
+export type FinderCategory = "va" | "hospital" | "treatment" | "veterans" | "shelter" | "reentry" | "services" | "jobs" | "faith" | "furniture" | "food" | "clothing" | "benefits";
 
 /** Each kind of place: who to ask for there, and why they refer. Government and health first, as in the book. */
 export const FINDER_CATEGORIES: Record<FinderCategory, { label: string; kind: AgencyKind; ask: string; why: string }> = {
-  va: { label: "VA medical centers", kind: "government", ask: "HUD-VASH social worker", why: "Veterans leaving the hospital or waiting on a housing voucher." },
+  va: { label: "VA medical centers & clinics", kind: "government", ask: "HUD-VASH social worker", why: "Veterans leaving the hospital or waiting on a housing voucher." },
   hospital: { label: "Hospitals", kind: "health", ask: "Discharge planner", why: "Patients who can't go home and need a room fast." },
   treatment: { label: "Treatment programs", kind: "health", ask: "Discharge or aftercare coordinator", why: "Clients finishing a program who are ready to live on their own." },
   veterans: { label: "Veteran groups", kind: "nonprofit", ask: "Program or case manager", why: "Veterans who need housing, often with rental help." },
@@ -26,6 +26,10 @@ export const FINDER_CATEGORIES: Record<FinderCategory, { label: string; kind: Ag
   services: { label: "Case management agencies", kind: "nonprofit", ask: "Caseworker", why: "Caseworkers placing clients on fixed incomes." },
   jobs: { label: "Job programs", kind: "jobs", ask: "Job coach", why: "People starting work who need a room near it." },
   faith: { label: "Churches and faith groups", kind: "faith", ask: "Pastor or outreach lead", why: "Members of their community who need a place to live." },
+  furniture: { label: "Furniture & household goods", kind: "nonprofit", ask: "Furniture bank intake", why: "Beds, dressers and household goods for a new room." },
+  food: { label: "Food", kind: "nonprofit", ask: "Food pantry", why: "Groceries and meals while money is tight." },
+  clothing: { label: "Clothing & daily needs", kind: "nonprofit", ask: "Intake or donation desk", why: "Clothing, hygiene and household basics." },
+  benefits: { label: "Benefits & referrals", kind: "government", ask: "Benefits counselor", why: "Benefits, local referrals and crisis help." },
 };
 /**
  * The job titles a contact lookup (Hunter, Apollo) asks for at each kind of place, closest first: the people
@@ -72,17 +76,25 @@ export const LOOKUP_TITLES: Record<FinderCategory, string[]> = {
     "Pastor", "Outreach pastor", "Outreach coordinator", "Community outreach director", "Benevolence coordinator", "Care ministry leader",
     "Missions director", "Associate pastor", "Senior pastor", "Deacon", "Church administrator",
   ],
+  furniture: ["Furniture bank intake", "Client services", "Donation coordinator", "Store manager"],
+  food: ["Food pantry", "Intake coordinator", "Client services", "Volunteer coordinator"],
+  clothing: ["Intake or donation desk", "Client services", "Store manager", "Outreach coordinator"],
+  benefits: ["Benefits counselor", "Intake specialist", "Resource navigator", "Community services"],
 };
 
-export const FINDER_ORDER: FinderCategory[] = ["va", "hospital", "treatment", "veterans", "shelter", "reentry", "services", "jobs", "faith"];
+export const FINDER_ORDER: FinderCategory[] = ["va", "hospital", "treatment", "veterans", "shelter", "reentry", "services", "jobs", "faith", "furniture", "food", "clothing", "benefits"];
 export const RADII = [5, 10, 25, 50, 100] as const;
 
-export type FinderSource = "SAMHSA" | "CMS" | "NPI" | "IRS";
+export type FinderSource = "SAMHSA" | "CMS" | "VA" | "NPI" | "IRS" | "OSM" | "PDF" | "COMMUNITY";
 export const SOURCE_LABEL: Record<FinderSource, string> = {
   SAMHSA: "SAMHSA treatment locator",
   CMS: "CMS hospital list",
+  VA: "VA facility directory",
   NPI: "NPI Registry",
   IRS: "IRS nonprofit list",
+  OSM: "OpenStreetMap",
+  PDF: "Partner PDF directory",
+  COMMUNITY: "Community resource directory",
 };
 
 export type FoundPlace = {
@@ -109,27 +121,39 @@ export type FoundPlace = {
   tags: string[];
   /** A named person the source lists (the NPI Registry's authorized official). */
   contact?: { name: string; title?: string; phone?: string };
+  /** The role to ask for when the source names one more precisely than its category. */
+  askFor?: string;
+  /** Listed for the whole state, not tied to a street address or distance. */
+  statewide?: boolean;
+  /** A national network or resource, shown in every state. */
+  nationwide?: boolean;
   source: FinderSource;
-  /** The day the server read it from the source. */
+  /** The day the server read it from the source; empty when the source gives no date. */
   checkedOn: string;
 };
 
-export type FinderQuery = { where: string; state: string; radius: number; categories: FinderCategory[] };
+export type FinderQuery = { name?: string; where: string; state: string; radius: number; categories: FinderCategory[] };
 export type FinderCenter = { label: string; lat: number; lng: number };
-export type FinderResult = { center: FinderCenter; places: FoundPlace[]; notes: string[] };
+export type FinderResult = { center: FinderCenter; places: FoundPlace[]; notes: string[]; nameOnly?: boolean; queryName?: string };
 
 export const US_STATES = [
   "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT",
   "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "PR", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
 ] as const;
 
-/** Why this search can't run, or null. */
+/** Why this search can't run, or null. A name search can run without a place; an area search needs one. */
 export function findProblem(q: Partial<FinderQuery>): string | null {
-  if (!q.where?.trim()) return "Type a city or a ZIP code.";
-  if (q.where.trim().length > 80) return "Keep the place short: a city or a ZIP code.";
-  if (!US_STATES.includes(q.state as (typeof US_STATES)[number])) return "Pick the state.";
-  if (!RADII.includes(q.radius as (typeof RADII)[number])) return "Pick how far to look.";
-  if (!q.categories?.length || q.categories.some((c) => !FINDER_CATEGORIES[c])) return "Pick at least one kind of place.";
+  const name = q.name?.trim() ?? "";
+  if (name.length > 100) return "Keep the organization name short.";
+  if (q.where?.trim()) {
+    if (q.where.trim().length > 80) return "Keep the place short: a city or a ZIP code.";
+    if (!US_STATES.includes(q.state as (typeof US_STATES)[number])) return "Pick the state.";
+    if (!RADII.includes(q.radius as (typeof RADII)[number])) return "Pick how far to look.";
+  } else if (!name) {
+    return "Type a city or a ZIP code, or search an organization name.";
+  }
+  if (q.categories?.some((c) => !FINDER_CATEGORIES[c])) return "Pick a kind of place from the list.";
+  if (!name && !q.categories?.length) return "Pick at least one kind of place.";
   return null;
 }
 
@@ -148,14 +172,33 @@ export function milesBetween(a: { lat: number; lng: number }, b: { lat: number; 
 /** A name compared without case, punctuation or "Inc". */
 export const placeKey = (name: string) => name.toLowerCase().replace(/&/g, " and ").replace(/\b(inc|llc|corp|corporation|the|co)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
 
-/** The same place from two sources once, keeping the one with more to go on. Nearest first. */
+/** The same place from two sources once. Keep the best identity, but fill missing fields from the other source. */
 export function dedupe(places: FoundPlace[]): FoundPlace[] {
-  const score = (p: FoundPlace) => (p.phone ? 2 : 0) + (p.website ? 2 : 0) + (p.contact ? 1 : 0) + (p.milesApprox ? 0 : 1);
+  const score = (p: FoundPlace) =>
+    (p.source === "CMS" || p.source === "SAMHSA" ? 4 : p.source === "NPI" || p.source === "IRS" ? 3 : 1) +
+    (p.phone ? 2 : 0) + (p.website ? 2 : 0) + (p.contact ? 1 : 0) + (p.milesApprox ? 0 : 1);
   const best = new Map<string, FoundPlace>();
   for (const p of places) {
-    const k = `${placeKey(p.name)}|${p.zip.slice(0, 5)}`;
+    const k = p.source === "PDF" ? `${placeKey(p.name)}|${p.state}` : p.source === "COMMUNITY" ? placeKey(p.name) : `${placeKey(p.name)}|${p.zip.slice(0, 5)}`;
     const had = best.get(k);
-    if (!had || score(p) > score(had)) best.set(k, had ? { ...p, tags: Array.from(new Set([...p.tags, ...had.tags])) } : p);
+    if (!had) { best.set(k, p); continue; }
+    const [winner, other] = score(p) > score(had) ? [p, had] : [had, p];
+    best.set(k, {
+      ...winner,
+      phone: winner.phone ?? other.phone,
+      website: winner.website ?? other.website,
+      address: winner.address || other.address,
+      city: winner.city || other.city,
+      state: winner.state || other.state,
+      zip: winner.zip || other.zip,
+      lat: winner.lat ?? other.lat,
+      lng: winner.lng ?? other.lng,
+      miles: winner.miles ?? other.miles,
+      milesApprox: winner.milesApprox ?? other.milesApprox,
+      about: winner.about ?? other.about,
+      contact: winner.contact ?? other.contact,
+      tags: Array.from(new Set([...winner.tags, ...other.tags])),
+    });
   }
   return [...best.values()].sort((a, b) => (a.miles ?? 999) - (b.miles ?? 999) || a.name.localeCompare(b.name));
 }
@@ -187,8 +230,9 @@ export function addFoundPartner(s: AppState, p: FoundPlace, now: string): { stat
   const had = partnerFor(s, p);
   if (had) return { state: s, agencyId: had.id };
   const c = FINDER_CATEGORIES[p.category];
+  const ask = p.askFor ?? c.ask;
   const kind: AgencyKind = p.source === "NPI" && /\b(county|department|dept|state of|city of)\b/i.test(p.name) ? "government" : c.kind;
-  const r = addAgency(s, { name: p.name, area: p.city, kind, contactRole: c.ask, phone: p.phone }, now);
+  const r = addAgency(s, { name: p.name, area: p.city, kind, contactRole: ask, phone: p.phone }, now);
   const contact = p.contact ? ` Listed contact: ${p.contact.name}${p.contact.title ? `, ${p.contact.title}` : ""}${p.contact.phone ? `, ${p.contact.phone}` : ""}.` : "";
   let state = updateAgency(r.state, r.agencyId, {
     address: [p.address, p.city, `${p.state} ${p.zip}`.trim()].filter(Boolean).join(", "),
@@ -196,14 +240,14 @@ export function addFoundPartner(s: AppState, p: FoundPlace, now: string): { stat
     found: { source: p.source, checkedOn: p.checkedOn, type: p.type },
     notes: `${p.type}.${contact}`,
   });
-  state = activity(state, { at: now, kind: "system", text: `${p.name} added from Find partners (${SOURCE_LABEL[p.source]}). Ask for the ${c.ask.toLowerCase()}.`, agencyId: r.agencyId });
+  state = activity(state, { at: now, kind: "system", text: `${p.name} added from Find partners (${SOURCE_LABEL[p.source]}). Ask for the ${ask.toLowerCase()}.`, agencyId: r.agencyId });
   return { state, agencyId: r.agencyId };
 }
 
 /** What a contact lookup is told about a place: its public details only. */
 export function lookupPlace(p: FoundPlace): LookupPlace {
   const c = FINDER_CATEGORIES[p.category];
-  return { name: p.name, website: p.website, address: p.address, city: p.city, state: p.state, zip: p.zip, phone: p.phone, kind: `${c.label.replace(/s$/, "")} · ${p.type}`, askFor: c.ask };
+  return { name: p.name, website: p.website, address: p.address, city: p.city, state: p.state, zip: p.zip, phone: p.phone, kind: `${c.label.replace(/s$/, "")} · ${p.type}`, askFor: p.askFor ?? c.ask };
 }
 
 const sameContact = (a: Pick<PartnerContact, "name" | "email">, b: Pick<PartnerContact, "name" | "email">) =>
@@ -258,7 +302,7 @@ export function planVisits(s: AppState, places: FoundPlace[], day: string, now: 
   places.forEach((p, i) => {
     const r = addFoundPartner(state, p, now);
     state = r.state;
-    const ask = FINDER_CATEGORIES[p.category].ask.toLowerCase();
+    const ask = (p.askFor ?? FINDER_CATEGORIES[p.category].ask).toLowerCase();
     state = task(state, { title: `Visit ${i + 1} of ${places.length}: drop in at ${p.name}, ${p.address}. Ask for the ${ask} and leave a flyer.`, owner: "VA", due: day, agencyId: r.agencyId, fromWorkflow: "Find partners", cal: "care" }, now);
   });
   return activity(state, { at: now, kind: "system", text: `Visit day planned for ${day}: ${places.length} ${places.length === 1 ? "place" : "places"}.` });

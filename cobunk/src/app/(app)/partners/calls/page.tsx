@@ -1,16 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useStore } from "@/lib/store";
 import { dayString } from "@/lib/ops";
 import { AGENCY_CALL_LABEL, logAgencyCall } from "@/lib/ops-fill";
+import { PHONE_SCRIPTS, fillReferral, scriptById } from "@/lib/referral-scripts";
+import { caseworkerFor, referralContext } from "@/lib/referral-context";
 import type { AgencyCall } from "@/lib/types";
 import { Icon } from "@/components/Icon";
-import { money, useToast } from "@/components/ui";
+import { useToast } from "@/components/ui";
 import { AgencyMark, KIND } from "@/components/partners/kit";
 
 const ORDER: AgencyCall[] = ["call_back", "not_called", "voicemail", "talked"];
+const noSubscribe = () => () => {};
 type Outcome = Exclude<AgencyCall, "not_called">;
 const OUTCOMES: { v: Outcome; t: string; after: string; c: string }[] = [
   { v: "partner", t: "They'll refer people", after: "Task: send the one-page sheet and portal invite today", c: "#119a6c" },
@@ -40,36 +43,43 @@ function Ring({ value, of, color, children }: { value: number; of: number; color
 export default function AgencyCalls() {
   const { state, act } = useStore();
   const toast = useToast();
-  const queue = state.agencies.filter((a) => ORDER.includes(a.call)).sort((a, b) => ORDER.indexOf(a.call) - ORDER.indexOf(b.call));
   const [id, setId] = useState<string | null>(null);
-  const [part, setPart] = useState(0);
-  const [q, setQ] = useState<number | null>(null);
+  const asked = useSyncExternalStore(noSubscribe, () => new URLSearchParams(window.location.search).get("agency"), () => null);
+  const requested = asked ? state.agencies.find((a) => a.id === asked) : undefined;
+  const inQueue = state.agencies.filter((a) => ORDER.includes(a.call)).sort((a, b) => ORDER.indexOf(a.call) - ORDER.indexOf(b.call));
+  // Opening a specific agency from its record starts a session with it even if it has already moved past the call queue.
+  const queue = requested && !inQueue.some((a) => a.id === requested.id) ? [requested, ...inQueue] : inQueue;
   const [out, setOut] = useState<Outcome | "">("");
   const [note, setNote] = useState("");
-  const cur = queue.find((a) => a.id === id) ?? queue[0];
+  const askedScript = useSyncExternalStore(noSubscribe, () => new URLSearchParams(window.location.search).get("script"), () => null);
+  const [scriptId, setScriptId] = useState("");
+  const cur = queue.find((a) => a.id === (id ?? asked)) ?? queue[0];
+  const jumpedToOutcome = useRef(false);
+  // The session renders from the browser store, so wait until the outcome form exists before honoring the anchor.
+  useEffect(() => {
+    if (jumpedToOutcome.current || window.location.hash !== "#call-outcome") return;
+    const el = document.getElementById("call-outcome");
+    if (!el) return;
+    jumpedToOutcome.current = true;
+    el.scrollIntoView({ block: "start" });
+  }, [cur?.id]);
   const today = dayString(new Date());
   const calls = state.activities.filter((a) => a.kind === "call" && a.agencyId && dayString(new Date(a.at)) === today);
   const talked = calls.filter((a) => /Talked|Meeting|Partner/.test(a.text)).length;
   const meetings = calls.filter((a) => a.text.includes("Meeting booked")).length;
-  const beds = state.houses.flatMap((h) => h.rooms.flatMap((r) => r.beds));
-  const prices = beds.map((b) => b.price).filter(Boolean);
-  const lo = prices.length ? Math.min(...prices) : 0;
-  const hi = prices.length ? Math.max(...prices) : 0;
+  const script = scriptById(scriptId || askedScript || "key-person") ?? PHONE_SCRIPTS[0];
+  const ctx = referralContext(state, cur, cur ? caseworkerFor(state, cur) : undefined);
+  const SCRIPT = (script.steps ?? []).map((x) => [x.label, fillReferral(x.say, ctx)] as const);
+  const QA = (script.qa ?? []).map((x) => [x.q, fillReferral(x.a, ctx)] as const);
+  const switchScript = (next: string) => {
+    setScriptId(next);
+    const u = new URLSearchParams(window.location.search);
+    u.set("script", next);
+    if (cur) u.set("agency", cur.id);
+    window.history.replaceState(null, "", `/partners/calls?${u.toString()}`);
+  };
 
-  const SCRIPT = [
-    ["Opener", `Hi, this is ${state.org.ownerName} with ${state.org.name}. I run furnished shared homes here in ${state.org.city}. Do you have two minutes? I'd like to see if we could be a housing option for the people you serve.`],
-    ["What we offer", "We rent furnished private and shared rooms in clean, managed homes. Utilities and Wi-Fi are included, move-in can be quick, and every house has clear rules and a house manager."],
-    ["Their need", "What kind of housing are your clients looking for right now? What budgets or benefits do they usually have, and how fast do they need to move?"],
-    ["Next step", "Could I email you a one-page sheet and invite you to our caseworker portal? You'll see open beds and can refer someone in two minutes."],
-  ];
-  const QA = [
-    ["What does it cost?", `Rooms are ${money(lo)} to ${money(hi)} a month with utilities and Wi-Fi. VA benefits, SSI, vouchers and program payments count the same as a paycheck.`],
-    ["How fast can someone move in?", "Once their documents are in and screening is done, often within a week."],
-    ["What are the house rules?", "The same written rules for everyone: quiet hours, guests, chores, and no drugs, threats or weapons. A house manager checks in every week."],
-    ["Do you take people with a record?", "We review backgrounds case by case, and the person can explain. The rules are written down and the same for everyone."],
-  ];
-
-  function pick(next: string) { setId(next); setOut(""); setNote(""); setPart(0); setQ(null); }
+  function pick(next: string) { setId(next); setOut(""); setNote(""); }
 
   function log() {
     if (!cur || !out) return;
@@ -126,7 +136,7 @@ export default function AgencyCalls() {
 
           <section className="pc-sheet" aria-label={`Call with ${cur.name}`} style={{ "--k": KIND[cur.kind].color, "--ks": KIND[cur.kind].soft } as React.CSSProperties}>
             <header className="pc-who">
-              <AgencyMark a={cur} size={60} />
+              <AgencyMark a={cur} size={46} />
               <div>
                 <p className="pp-eyebrow dark"><i className="pp-kdot" />{KIND[cur.kind].label}{cur.area ? ` · ${cur.area}` : ""}</p>
                 <h2>{cur.name}</h2>
@@ -135,41 +145,61 @@ export default function AgencyCalls() {
               {cur.phone ? <a className="btn pri pc-call" href={`tel:${cur.phone.replace(/[^\d+]/g, "")}`}><Icon name="phone" size={16} /> Call {cur.phone}</a> : <span className="chip y">No phone saved</span>}
             </header>
 
-            <div className="pc-script">
-              <div className="pc-steps" role="tablist" aria-label="Call script">
-                {SCRIPT.map(([t], i) => (
-                  <button key={t} role="tab" aria-selected={part === i} className={i < part ? "done" : i === part ? "on" : ""} onClick={() => setPart(i)}>
-                    <span>{i + 1}</span>{t}
-                  </button>
-                ))}
-              </div>
-              <blockquote role="tabpanel" className="pc-say">
-                <span className="pc-say-l">You say</span>
-                {SCRIPT[part][1]}
-              </blockquote>
-              {part < SCRIPT.length - 1 ? <button className="btn sm ghost pc-next" onClick={() => setPart(part + 1)}>Next: {SCRIPT[part + 1][0]} <Icon name="arrow" size={14} strokeWidth={2.2} /></button> : null}
-            </div>
+            <div className="pc-one">
+              <div className="pc-read">
+                <div className="pc-pick">
+                  <label>Full call script
+                    <select className="select" value={script.id} onChange={(e) => switchScript(e.target.value)}>
+                      {PHONE_SCRIPTS.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+                    </select>
+                  </label>
+                  <span className="pc-full-badge">{SCRIPT.length} steps · all on this screen</span>
+                  <Link className="pc-pick-link" href={`/partners/scripts?agency=${encodeURIComponent(cur.id)}&script=${encodeURIComponent(script.id)}`}>All referral scripts <Icon name="arrow" size={12} /></Link>
+                </div>
 
-            <div className="pc-qa">
-              <h4>If the caseworker asks…</h4>
-              <div className="pc-asks">
-                {QA.map(([question], i) => <button key={question} className={q === i ? "on" : ""} aria-pressed={q === i} onClick={() => setQ(q === i ? null : i)}>{question}</button>)}
+                <div className="pc-full" aria-label={`${script.title}, full script`}>
+                  {SCRIPT.map(([label, say], i) => (
+                    <section key={`${label}-${i}`} className="pc-block">
+                      <span className="pc-block-n">{String(i + 1).padStart(2, "0")}</span>
+                      <div>
+                        <h5>{label}</h5>
+                        <p>{say}</p>
+                      </div>
+                    </section>
+                  ))}
+                  {script.checklist?.length ? (
+                    <div className="pc-check">
+                      <h4>Before you hang up</h4>
+                      <ul>{script.checklist.map((x) => <li key={x}>{x}</li>)}</ul>
+                    </div>
+                  ) : null}
+                </div>
               </div>
-              {q !== null ? <p className="pp-bubble pc-answer">{QA[q][1]}</p> : null}
-            </div>
 
-            <div className="pc-out">
-              <h4>How did it go?</h4>
-              <div className="pc-outs" role="radiogroup" aria-label="How did it go?">
-                {OUTCOMES.map((o) => (
-                  <button key={o.v} role="radio" aria-checked={out === o.v} className={out === o.v ? "on" : ""} style={{ "--o": o.c } as React.CSSProperties} onClick={() => setOut(o.v)}>
-                    <i aria-hidden="true" />{o.t}
-                  </button>
-                ))}
-              </div>
-              <textarea className="pp-line-in pc-notes" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Who you spoke with, how many people they serve, budgets, what they need…" aria-label="Call notes" rows={3} />
-              {out ? <p className="pp-dv-note">After this call: {OUTCOMES.find((o) => o.v === out)!.after}.</p> : null}
-              <button className="btn pri" disabled={!out} onClick={log}>Log call &amp; next <Icon name="arrow" size={15} strokeWidth={2.2} /></button>
+              <aside className="pc-rail" aria-label="Answers and call outcome">
+                {QA.length ? (
+                  <details className="pc-qa">
+                    <summary>If the caseworker asks… <span>{QA.length}</span></summary>
+                    <dl>
+                      {QA.map(([question, answer]) => <div key={question}><dt>{question}</dt><dd>{answer}</dd></div>)}
+                    </dl>
+                  </details>
+                ) : null}
+
+                <div className="pc-out" id="call-outcome">
+                  <h4>How did it go?</h4>
+                  <div className="pc-outs" role="radiogroup" aria-label="How did it go?">
+                    {OUTCOMES.map((o) => (
+                      <button key={o.v} role="radio" aria-checked={out === o.v} className={out === o.v ? "on" : ""} style={{ "--o": o.c } as React.CSSProperties} onClick={() => setOut(o.v)}>
+                        <i aria-hidden="true" />{o.t}
+                      </button>
+                    ))}
+                  </div>
+                  <textarea className="pp-line-in pc-notes" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Who you spoke with, how many people they serve, budgets, what they need…" aria-label="Call notes" rows={2} />
+                  {out ? <p className="pp-dv-note">After this call: {OUTCOMES.find((o) => o.v === out)!.after}.</p> : null}
+                  <button className="btn pri" disabled={!out} onClick={log}>Log call &amp; next <Icon name="arrow" size={15} strokeWidth={2.2} /></button>
+                </div>
+              </aside>
             </div>
           </section>
         </div>

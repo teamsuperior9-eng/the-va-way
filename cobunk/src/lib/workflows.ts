@@ -1614,7 +1614,7 @@ export const BUILT_INS: Template[] = [
     trigger: { kind: "partner_added" }, goals: goals(),
     steps: (id) => [
       st(id("s1"), "draft_email", fromSnippet("partner-intro")),
-      st(id("s2"), "wait_for", { event: "reply", timeoutDays: 4 }, { yes: [], no: [st(id("s3"), "draft_email", fromSnippet("partner-follow-up"))] }),
+      st(id("s2"), "wait_for", { event: "reply", timeoutDays: 4 }, { yes: [], no: [st(id("s3"), "draft_email", fromSnippet("partner-follow-up")), st(id("s4"), "task", { title: "Call {first_name} and ask for a first referral", owner: "VA", dueDays: 0 })] }),
     ],
   },
   // ---------- landlords ----------

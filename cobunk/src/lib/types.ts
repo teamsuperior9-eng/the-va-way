@@ -317,7 +317,7 @@ export type Agency = {
   address?: string;
   website?: string;
   /** Added from Find partners (partner-finder.ts): the public directory it came from, when, and what the place is. */
-  found?: { source: "SAMHSA" | "CMS" | "NPI" | "IRS"; checkedOn: string; type: string };
+  found?: { source: "SAMHSA" | "CMS" | "VA" | "NPI" | "IRS" | "OSM" | "PDF" | "COMMUNITY"; checkedOn: string; type: string };
   /** The people to talk to there, saved from a contact lookup (Hunter, Apollo) in Find partners. */
   contacts?: PartnerContact[];
   createdAt: ISO;

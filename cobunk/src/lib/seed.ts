@@ -215,6 +215,10 @@ export function seed(): AppState {
     ag("ag-stluke", "St. Luke Hospital", "health", "Discharge planning", "not_asked", "voicemail", { phone: "(555) 012-4500", lastCallAt: at(2) }),
     ag("ag-church", "New Day Church", "faith", "Outreach ministry", "not_asked", "not_called", { phone: "(555) 012-8800" }),
     ag("ag-jobs", "Westgate Workforce Center", "jobs", "Job placement", "not_asked", "not_called", { phone: "(555) 012-9300" }),
+    // Organizations named in the Referral Partner Desk queue (Part 04). No public phone is given there, so none is invented here.
+    ag("ag-harbor", "Harbor House Family Shelter", "nonprofit", "Housing navigator", "not_asked", "not_called", { area: "Charlotte", notes: "Referral Partner Desk: send E1, the named-contact intro, today." }),
+    ag("ag-coc", "Mecklenburg County CoC", "government", "CE manager", "not_asked", "talked", { area: "Charlotte", lastCallAt: at(1), notes: "Referral Partner Desk: answered; ask for the provider list (C5). It is 1 day late." }),
+    ag("ag-va-homeless", "VA Homeless Programs", "government", "HUD-VASH specialist", "not_asked", "call_back", { area: "Salisbury", lastCallAt: at(3), notes: "Referral Partner Desk: contacted; follow up once tomorrow." }),
   ];
 
   const ev = (id: string, date: string, title: string, kind: CalEvent["kind"], extra: Partial<CalEvent> = {}): CalEvent => ({ id, orgId: ORG_ID, date, title, kind, ...extra });

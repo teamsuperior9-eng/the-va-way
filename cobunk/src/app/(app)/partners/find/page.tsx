@@ -9,12 +9,12 @@ import { useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { dayString } from "@/lib/ops";
 import {
-  FINDER_CATEGORIES, FINDER_ORDER, RADII, SOURCE_LABEL, US_STATES, addFoundPartner, directionsUrl, findProblem, nextVisitDay, partnerFor, planVisits, visitOrder,
+  FINDER_CATEGORIES, FINDER_ORDER, RADII, SOURCE_LABEL, US_STATES, addFoundPartner, directionsUrl, findProblem, milesBetween, nextVisitDay, partnerFor, planVisits, visitOrder,
   type FinderCategory, type FinderResult, type FoundPlace,
 } from "@/lib/partner-finder";
 import { Icon } from "@/components/Icon";
 import { ContactLookup } from "@/components/partners/ContactLookup";
-import { MAPS_KEY, PartnerMap } from "@/components/partners/PartnerMap";
+import { PartnerMap } from "@/components/partners/PartnerMap";
 import { fmtDate, useToast } from "@/components/ui";
 
 const CAT: Record<FinderCategory, { color: string; soft: string }> = {
@@ -27,6 +27,10 @@ const CAT: Record<FinderCategory, { color: string; soft: string }> = {
   services: { color: "#0f7d8c", soft: "#dcf1f3" },
   jobs: { color: "#d99a12", soft: "#fff1cc" },
   faith: { color: "#8a5cf0", soft: "#eee6fe" },
+  furniture: { color: "#b5652e", soft: "#f8e9dc" },
+  food: { color: "#7a8f1e", soft: "#edf3d3" },
+  clothing: { color: "#a34b8a", soft: "#f7e3f1" },
+  benefits: { color: "#4d6f8a", soft: "#e2edf5" },
 };
 const COLORS: Record<string, string> = Object.fromEntries(Object.entries(CAT).map(([k, v]) => [k, v.color]));
 
@@ -47,6 +51,7 @@ function homeState(addresses: string[]): string {
 export default function FindPartnersPage() {
   const { state, act } = useStore();
   const toast = useToast();
+  const [name, setName] = useState("");
   const [where, setWhere] = useState(() => state.houses[0]?.city || state.org.city || "");
   const [st, setSt] = useState(() => homeState(state.houses.map((h) => h.address)));
   const [radius, setRadius] = useState<number>(10);
@@ -63,7 +68,7 @@ export default function FindPartnersPage() {
   const cards = useRef<Record<string, HTMLElement | null>>({});
 
   const search = async () => {
-    const q = { where: where.trim(), state: st, radius, categories: cats };
+    const q = { name: name.trim(), where: where.trim(), state: st, radius, categories: cats };
     const p = findProblem(q);
     if (p) { setError(p); return; }
     setBusy(true);
@@ -83,20 +88,24 @@ export default function FindPartnersPage() {
     }
   };
 
-  const places = useMemo(() => result?.places ?? [], [result]);
+  const places = useMemo(() => {
+    const all = result?.places ?? [];
+    if (!result || result.nameOnly) return all;
+    // Keep the map and cards inside the distance the person chose, even if a stale API response is cached.
+    return all.filter((p) => !p.beyond && !p.statewide && !p.nationwide && (p.miles == null || p.miles <= searched));
+  }, [result, searched]);
   const counts = useMemo(() => {
     const c = new Map<FinderCategory, number>();
     for (const p of places) c.set(p.category, (c.get(p.category) ?? 0) + 1);
     return c;
   }, [places]);
   const shown = show === "all" ? places : places.filter((p) => p.category === show);
-  const inside = places.filter((p) => !p.beyond).length;
   const added = places.filter((p) => partnerFor(state, p)).length;
-  const stops = useMemo(() => (result ? visitOrder(result.center, places.filter((p) => visit.includes(p.id))) : []), [result, places, visit]);
+  const stops = useMemo(() => (result && !result.nameOnly ? visitOrder(result.center, places.filter((p) => visit.includes(p.id))) : []), [result, places, visit]);
 
   const add = (p: FoundPlace) => {
     act((s, now) => addFoundPartner(s, p, now).state);
-    toast.show(`${p.name} is in your partners. Ask for the ${FINDER_CATEGORIES[p.category].ask.toLowerCase()}.`);
+    toast.show(`${p.name} is in your partners. Ask for the ${(p.askFor ?? FINDER_CATEGORIES[p.category].ask).toLowerCase()}.`);
   };
   const toggleVisit = (id: string) => setVisit((v) => (v.includes(id) ? v.filter((x) => x !== id) : v.length >= 8 ? v : [...v, id]));
   const pick = (id: string) => {
@@ -117,10 +126,13 @@ export default function FindPartnersPage() {
       <section className="pp-hero">
         <form className="pf-form" onSubmit={(e) => { e.preventDefault(); void search(); }} noValidate>
           <p className="pp-eyebrow">Find partners</p>
-          <h2>Who near you sends people who need a room?</h2>
-          <p className="pp-hero-sub">Hospitals, VA medical centers, treatment programs, veteran groups, shelters and reentry programs near you, from public directories. Add the ones you want and start calling.</p>
+          <h2>Who near you can help?</h2>
+          <p className="pp-hero-sub">Hospitals, VA medical centers and clinics, treatment programs, veteran groups, shelters and reentry programs near you, from public directories, plus everyday needs like furniture, food and clothing. Add the ones you want and start calling.</p>
+          <label className="pf-field">Organization name <span className="pf-hint">Search a name across public directories, or leave it blank to browse the area.</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Like: Westchester Medical Center" maxLength={100} />
+          </label>
           <div className="pf-row">
-            <label className="pf-field">City or ZIP code<input value={where} onChange={(e) => setWhere(e.target.value)} placeholder="Like: Bronx or 10451" maxLength={80} /></label>
+            <label className="pf-field">City, county or ZIP code<input value={where} onChange={(e) => setWhere(e.target.value)} placeholder="Like: Bronx, Westchester County or 10451" maxLength={80} /></label>
             <label className="pf-field">State
               <select value={st} onChange={(e) => setSt(e.target.value)}>
                 <option value="">—</option>
@@ -144,15 +156,12 @@ export default function FindPartnersPage() {
             </div>
           </div>
           {error ? <p role="alert" className="rounded-[12px] bg-[#fde4e7] px-3 py-2 text-[13.5px] font-semibold text-[#9b1c1c]">{error}</p> : null}
-          <button className="btn gold pf-go" type="submit" disabled={busy || !cats.length}><Icon name="search" size={16} /> {busy ? "Searching…" : !cats.length ? "Pick what to look for" : cats.length === 1 ? `Find ${FINDER_CATEGORIES[cats[0]].label}` : `Find ${cats.length} kinds of places`}</button>
+          <button className="btn gold pf-go" type="submit" disabled={busy || (!name.trim() && !cats.length)}><Icon name="search" size={16} /> {busy ? "Searching…" : name.trim() && !cats.length ? "Find by name" : !cats.length ? "Pick what to look for" : cats.length === 1 ? `Find ${FINDER_CATEGORIES[cats[0]].label}` : `Find ${cats.length} kinds of places`}</button>
           <p className="pf-legal">Directory details are collected from public sources and can change. Call to confirm services, who they serve and how they refer. The first search in a state can take up to a minute.</p>
         </form>
-        {MAPS_KEY ? (
-          <PartnerMap center={result?.center ?? null} radius={searched} places={shown} colors={COLORS} focus={focus} visit={visit} onPick={pick}
-            caption={result ? `${result.center.label}: tap a dot to see the place.` : busy ? "Looking…" : "Your search area. Places show up here as dots."} />
-        ) : (
-          <Radar result={result ? { ...result, places: shown } : null} busy={busy} radius={radius} focus={focus} visit={visit} onPick={pick} />
-        )}
+        <PartnerMap center={result?.center ?? null} radius={searched} places={shown} colors={COLORS} focus={focus} visit={visit} onPick={pick}
+          caption={result ? (result.nameOnly ? `${result.places.length} matches for “${result.queryName ?? name.trim()}”. Tap a dot to see the place.` : `${result.center.label}: tap a dot to see the place.`) : busy ? "Looking…" : "Your search area. Places show up here as dots."} />
+        {result && shown.length ? <MapLegend places={shown} /> : null}
       </section>
 
       {busy && !result ? (
@@ -161,8 +170,8 @@ export default function FindPartnersPage() {
         <div className="pf-main">
           <section aria-labelledby="pf-results-h">
             <div className="pp-sec-h">
-              <h3 id="pf-results-h">{inside} {inside === 1 ? "place" : "places"} within {searched} miles of {result.center.label}{places.length > inside ? ` · ${places.length - inside} nearest past that` : ""}</h3>
-              <p>Nearest first. {added ? `${added} already in your partners. ` : ""}Pick up to 8 for a visit day.</p>
+              <h3 id="pf-results-h">{result.nameOnly ? `${places.length} ${places.length === 1 ? "match" : "matches"} for “${result.queryName ?? name.trim()}”` : `${places.length} ${places.length === 1 ? "place" : "places"} within ${searched} miles of ${result.center.label}`}</h3>
+              <p>{result.nameOnly ? "From public directories, with missing phones filled from the NPI Registry and OpenStreetMap, and websites from OpenStreetMap when available." : "Nearest first."} {added ? `${added} already in your partners. ` : ""}{result.nameOnly ? "" : "Pick up to 8 for a visit day."}</p>
             </div>
             <div className="pf-tabs" role="group" aria-label="Show one kind of place">
               <button type="button" className="pf-tab" aria-pressed={show === "all"} onClick={() => setShow("all")}>All <b>{places.length}</b></button>
@@ -178,22 +187,22 @@ export default function FindPartnersPage() {
                 const partner = partnerFor(state, p);
                 const c = FINDER_CATEGORIES[p.category];
                 const picked = visit.includes(p.id);
+                const distance = p.miles ?? (result && !result.nameOnly && p.lat != null && p.lng != null ? Math.round(milesBetween(result.center, { lat: p.lat, lng: p.lng }) * 10) / 10 : null);
                 return (
                   <li key={p.id} ref={(el) => { cards.current[p.id] = el; }} className={`pf-card${focus === p.id ? " on" : ""}`} style={{ "--k": CAT[p.category].color, "--ks": CAT[p.category].soft } as React.CSSProperties}>
                     <span className="pf-badge" aria-hidden="true">{initialsOf(p.name)}</span>
                     <div className="pf-head">
                       <h4>{p.name}</h4>
-                      {p.miles != null ? <span className="pf-miles">{p.milesApprox ? "about " : ""}{p.miles} mi</span> : null}
-                      {p.beyond ? <span className="pf-far">Nearest one, past {searched} mi</span> : null}
+                      {p.nationwide ? <span className="pf-far">Nationwide</span> : p.statewide ? <span className="pf-far">Listed statewide</span> : null}
                     </div>
-                    <p className="pf-type">{c.label.replace(/s$/, "")} · {p.type}</p>
+                    <p className="pf-type">{c.label} · {p.type}{distance != null ? ` · ${p.milesApprox ? "about " : ""}${distance} mi away` : ""}</p>
                     <div className="pf-body">
                       <p className="pf-line"><Pin />{[p.address, p.city, `${p.state} ${p.zip}`].filter(Boolean).join(", ")}</p>
                       {p.phone ? <p className="pf-line"><Icon name="phone" size={14} />{p.phone}</p> : null}
                       {p.about ? <p className="pf-line text-[var(--muted)]">{p.about}</p> : null}
                       {p.tags.length ? <div className="pf-tags">{p.tags.map((t) => <span key={t}>{t}</span>)}</div> : null}
-                      <p className="pf-ask">Ask for: <b>{c.ask}</b>{p.contact ? <> · Listed contact: <b>{p.contact.name}</b>{p.contact.title ? `, ${p.contact.title}` : ""}{p.contact.phone && p.contact.phone !== p.phone ? `, ${p.contact.phone}` : ""}</> : null}</p>
-                      <p className="pf-meta">Last checked {fmtDate(p.checkedOn, { month: "short", day: "numeric", year: "numeric" })} · {SOURCE_LABEL[p.source]}</p>
+                      <p className="pf-ask">Ask for: <b>{p.askFor ?? c.ask}</b>{p.contact ? <> · Listed contact: <b>{p.contact.name}</b>{p.contact.title ? `, ${p.contact.title}` : ""}{p.contact.phone && p.contact.phone !== p.phone ? `, ${p.contact.phone}` : ""}</> : null}</p>
+                      <p className="pf-meta">{p.checkedOn ? <>Last checked {fmtDate(p.checkedOn, { month: "short", day: "numeric", year: "numeric" })} · </> : null}{SOURCE_LABEL[p.source]}</p>
                       <div className="pf-acts">
                         {p.phone ? <a className="pf-act" href={tel(p.phone)}><Icon name="phone" size={16} />Call</a> : <a className="pf-act" href={lookUp(p)} target="_blank" rel="noreferrer"><Icon name="search" size={16} />Look it up</a>}
                         {p.website ? <a className="pf-act" href={p.website} target="_blank" rel="noreferrer"><Globe />Website</a> : <a className="pf-act" href={lookUp(p)} target="_blank" rel="noreferrer"><Globe />Find site</a>}
@@ -249,47 +258,19 @@ export default function FindPartnersPage() {
   );
 }
 
-/** The places around you, by direction and distance. A dot per place; yours is the gold one in the middle. */
-function Radar({ result, busy, radius, focus, visit, onPick }: { result: FinderResult | null; busy: boolean; radius: number; focus: string | null; visit: string[]; onPick: (id: string) => void }) {
-  const R = 190;
-  const C = 220;
-  const reach = result ? Math.max(1, ...result.places.map((p) => p.miles ?? 0)) : radius;
-  const scale = R / Math.max(reach, 1);
-  const pos = (p: FoundPlace) => {
-    if (!result || p.lat == null || p.lng == null) return null;
-    const dy = (p.lat - result.center.lat) * 69;
-    const dx = (p.lng - result.center.lng) * 69 * Math.cos((result.center.lat * Math.PI) / 180);
-    const d = Math.hypot(dx, dy);
-    const k = d > reach ? reach / d : 1;
-    return { x: C + dx * k * scale, y: C - dy * k * scale };
-  };
-  const rings = [1 / 3, 2 / 3, 1];
+/** A compact legend under the map: what each dot color means and how many are showing. */
+function MapLegend({ places }: { places: FoundPlace[] }) {
+  const counts = new Map<FinderCategory, number>();
+  for (const p of places) counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+  const kinds = FINDER_ORDER.filter((c) => counts.get(c));
+  if (!kinds.length) return null;
   return (
-    <figure className="pf-radar" aria-label={result ? `Map of ${result.places.length} places around ${result.center.label}` : "Map of places around you"}>
-      <svg viewBox="0 0 440 440" role="img">
-        <defs>
-          <radialGradient id="pf-glow"><stop offset="0%" stopColor="rgba(79,209,161,.35)" /><stop offset="100%" stopColor="rgba(79,209,161,0)" /></radialGradient>
-          <linearGradient id="pf-sw" x1="0" x2="1"><stop offset="0%" stopColor="rgba(255,212,94,0)" /><stop offset="100%" stopColor="rgba(255,212,94,.28)" /></linearGradient>
-        </defs>
-        <circle cx={C} cy={C} r={R} fill="url(#pf-glow)" />
-        {rings.map((f) => <circle key={f} className="ring" cx={C} cy={C} r={R * f} />)}
-        {rings.map((f) => <text key={`l${f}`} className="ring-l" x={C + 4} y={C - R * f - 4}>{Math.round(reach * f * 10) / 10} mi</text>)}
-        {busy ? <path className="sweep" d={`M${C} ${C} L${C + R} ${C} A${R} ${R} 0 0 0 ${C + R * Math.cos(Math.PI / 5)} ${C - R * Math.sin(Math.PI / 5)} Z`} fill="url(#pf-sw)" /> : null}
-        {result?.places.map((p) => {
-          const at = pos(p);
-          if (!at) return null;
-          const on = focus === p.id || visit.includes(p.id);
-          return (
-            <circle key={p.id} className={`dot${on ? " on" : ""}`} cx={at.x} cy={at.y} r={on ? 7 : 5} fill={CAT[p.category].color} onClick={() => onPick(p.id)}>
-              <title>{`${p.name}${p.miles != null ? ` · ${p.miles} mi` : ""}`}</title>
-            </circle>
-          );
-        })}
-        <circle className="you" cx={C} cy={C} r={8} />
-        <circle cx={C} cy={C} r={14} fill="none" stroke="rgba(255,212,94,.5)" strokeWidth={2} />
-      </svg>
-      <figcaption>{result ? `${result.center.label}: tap a dot to see the place.` : busy ? "Looking…" : "Your search area. Places show up here as dots."}</figcaption>
-    </figure>
+    <div className="pf-map-legend" aria-label="Map legend">
+      {kinds.map((c) => (
+        <span key={c}><i style={{ background: CAT[c].color }} aria-hidden="true" />{FINDER_CATEGORIES[c].label} <b>{counts.get(c)}</b></span>
+      ))}
+      <span className="pf-map-you"><i aria-hidden="true" />Your area</span>
+    </div>
   );
 }
 

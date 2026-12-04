@@ -6,13 +6,14 @@ import { useStore } from "@/lib/store";
 import { AGENCY_CALL_LABEL, addAgency, addCaseworker, updateAgency } from "@/lib/ops-fill";
 import { PLACEMENT_STEPS } from "@/lib/placement-steps";
 import { partnerRecord } from "@/lib/referral-fit";
-import type { Agency, AgencyKind, Placement } from "@/lib/types";
+import type { Agency, AgencyCall, AgencyKind, Placement } from "@/lib/types";
 import { Icon } from "@/components/Icon";
 import { ago, fmtDate, PersonLink, useToast } from "@/components/ui";
 import { LinkedInFinder } from "@/components/linkedin/LinkedInFinder";
 import { CaseworkerAccess, useCaseworkers } from "@/components/CaseworkerAccess";
 import { useAccount } from "@/lib/cloud/auth";
 import { AgencyMark, bedsSoon, Drawer, Faces, faceColor, initials, KIND, KIND_ORDER, LIST, LIST_ORDER, PATH, PathDots, pathStep } from "@/components/partners/kit";
+import { ReferralPlaybook } from "@/components/partners/ReferralPlaybook";
 
 type View = { t: "agency"; id: string } | { t: "add" } | { t: "announce" };
 
@@ -250,6 +251,33 @@ function TrackRecord({ placements }: { placements: Placement[] }) {
   );
 }
 
+/** The one thing to do next, written from where this agency actually is in the relationship. */
+function nextMove(a: Agency) {
+  switch (a.call) {
+    case "not_called":
+      return { title: "Call and ask who handles housing.", body: "Ask for the housing contact, introduce yourself, and learn how they refer clients before you pitch the rooms." };
+    case "voicemail":
+      return { title: "Try the main line once more, then follow up in writing.", body: "Ask for the housing contact. If you reach voicemail again, leave your number and the kind of rooms you have." };
+    case "call_back":
+      return { title: "Call back when they asked you to.", body: "Ask for the housing contact and have your open-bed details ready. Confirm the best way to receive a referral." };
+    case "talked":
+      return { title: "Send the one-page sheet and ask what a first referral needs.", body: "Follow up within a day, while the conversation is fresh. Find out what would make a referral easy." };
+    case "meeting":
+      return { title: "Confirm the meeting and bring your open-bed sheet.", body: "Ask who else needs to approve a placement, and what happens after they send someone." };
+    case "partner":
+      return { title: "Ask for their next referral.", body: "Check in with the housing contact, confirm what they need this month, and keep the relationship warm." };
+    case "not_now":
+      return { title: "Leave the door open.", body: "They said not now. Note why, set a reminder for 90 days, and do not keep pushing." };
+  }
+}
+
+/** A readable host for the agency's website without the protocol and www. */
+function siteHost(url?: string) {
+  if (!url) return "";
+  try { return new URL(url).host.replace(/^www\./, ""); }
+  catch { return url.replace(/^https?:\/\//, "").replace(/\/.*$/, ""); }
+}
+
 function AgencyView({ a, placements, onToast }: { a: Agency; placements: Placement[]; onToast: (m: string) => void }) {
   const { state, act } = useStore();
   const acc = useAccount();
@@ -258,54 +286,110 @@ function AgencyView({ a, placements, onToast }: { a: Agency; placements: Placeme
   const people = state.people.filter((p) => p.roles.includes("caseworker") && p.agencyId === a.id);
   const k = KIND[a.kind];
   const s = pathStep(a.call);
+  const move = nextMove(a);
+  const host = siteHost(a.website);
+  const callHref = `/partners/calls?agency=${encodeURIComponent(a.id)}`;
+  const logHref = `${callHref}#call-outcome`;
   return (
-    <div className="pp-dv" style={{ "--k": k.color, "--ks": k.soft } as React.CSSProperties}>
-      <header className="pp-dv-h">
-        <AgencyMark a={a} size={68} />
-        <div>
+    <div className="pp-dv pp-agency" style={{ "--k": k.color, "--ks": k.soft } as React.CSSProperties}>
+      <header className="pp-dv-hero pp-ag-hero">
+        <div className="pp-dv-hero-head">
           <p className="pp-eyebrow dark"><i className="pp-kdot" />{k.label}{a.area ? ` · ${a.area}` : ""}</p>
-          <h2>{a.name}</h2>
-          <p className="pp-dv-sub">{a.contactRole}{a.phone ? ` · ${a.phone}` : ""}</p>
+          <div className="pp-dv-chips">
+            <span className="pp-dv-chip stage">{AGENCY_CALL_LABEL[a.call]}</span>
+            <span className={`pp-dv-chip list ${a.providerList}`}>{LIST[a.providerList]}</span>
+          </div>
+        </div>
+        <div className="pp-dv-hero-id">
+          <AgencyMark a={a} size={76} />
+          <div className="pp-ag-id">
+            <h2>{a.name}</h2>
+            <p className="pp-ag-role">{a.contactRole}</p>
+            <div className="pp-ag-links">
+              {a.phone ? <a className="pp-ag-link" href={`tel:${a.phone.replace(/[^\d+]/g, "")}`}><Icon name="phone" size={13} /> {a.phone}</a> : <span className="pp-ag-link muted">No main phone saved</span>}
+              {a.website ? <a className="pp-ag-link" href={a.website} target="_blank" rel="noopener noreferrer">{host} <span aria-hidden="true">↗</span></a> : null}
+              {a.address ? <span className="pp-ag-link muted">{a.address}</span> : null}
+            </div>
+          </div>
         </div>
       </header>
-      <div className="pp-dv-acts">
-        {a.phone ? <a className="btn sm pri" href={`tel:${a.phone.replace(/[^\d+]/g, "")}`}><Icon name="phone" size={14} /> Call</a> : null}
-        <Link className="btn sm" href="/partners/calls">Log a call in the call session</Link>
-      </div>
 
-      <div className="pp-dv-sec">
-        <h4>Where you are</h4>
+      <section className="pp-next" aria-labelledby="pp-next-h">
+        <div className="pp-next-top">
+          <p className="pp-next-kicker" id="pp-next-h"><span aria-hidden="true" />Next move</p>
+        </div>
+        <h3>{move.title}</h3>
+        <p>{move.body}</p>
+        <Link className="pp-next-link" href={callHref}>Open the call script <Icon name="arrow" size={14} /></Link>
+      </section>
+
+      <div className="pp-dv-body">
+      <ReferralPlaybook a={a} onToast={onToast} />
+      <section className="pp-dv-sec pp-rel">
+        <h4>Relationship</h4>
         <ol className="pp-track" aria-label={`Where you are: ${s < 0 ? "Not now" : PATH[s].label}`}>
           {PATH.map((p, i) => <li key={p.key} className={i < s ? "done" : i === s ? "now" : ""}><i />{p.label}</li>)}
         </ol>
-        <p className="pp-dv-note">{AGENCY_CALL_LABEL[a.call]}{a.lastCallAt ? `, ${ago(a.lastCallAt)}` : ""}</p>
-      </div>
+        <p className="pp-rel-touch"><b>{AGENCY_CALL_LABEL[a.call]}</b>{a.lastCallAt ? <span>Last touch {ago(a.lastCallAt)}</span> : <span>No calls logged yet</span>}</p>
+        <div className="pp-rel-provider">
+          <div className="pp-rel-provider-h">
+            <b id="pp-list-label">Provider list</b>
+            <span>Can they place with you?</span>
+          </div>
+          <div className="pp-seg" role="radiogroup" aria-labelledby="pp-list-label">
+            {LIST_ORDER.map((v) => (
+              <button key={v} role="radio" aria-checked={a.providerList === v} className={a.providerList === v ? "on" : ""} onClick={() => act((st) => updateAgency(st, a.id, { providerList: v }))}>{LIST[v]}</button>
+            ))}
+          </div>
+          <p className="pp-dv-note">Approved means their caseworkers can place clients with you.</p>
+        </div>
+      </section>
 
       {placements.length ? <TrackRecord placements={placements} /> : null}
 
-      <div className="pp-dv-sec">
-        <h4 id="pp-list-label">Provider list</h4>
-        <div className="pp-seg" role="radiogroup" aria-labelledby="pp-list-label">
-          {LIST_ORDER.map((v) => (
-            <button key={v} role="radio" aria-checked={a.providerList === v} className={a.providerList === v ? "on" : ""} onClick={() => act((st) => updateAgency(st, a.id, { providerList: v }))}>{LIST[v]}</button>
-          ))}
-        </div>
-        <p className="pp-dv-note">Being on their approved provider list means caseworkers there can place people with you.</p>
-      </div>
-
-      {a.notes ? <div className="pp-dv-sec"><h4>Notes</h4><p className="pp-quote">{a.notes}</p></div> : null}
+      <section className="pp-dv-sec pp-people">
+        <h4>People <span>{people.length}</span></h4>
+        <p className="pp-dv-note">Save the person you actually talk to. Add them once, then every follow-up has a name.</p>
+        {people.length ? (
+          <ul className="pp-cws pp-people-list">
+            {people.map((p) => (
+              <li key={p.id}>
+                <span className="pp-face lg" style={{ background: faceColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>
+                <span className="pp-person-main"><PersonLink p={p} /><span className="pp-dv-note">{[p.title, p.email].filter(Boolean).join(" · ") || "No email yet"}</span></span>
+                <span className="pp-cw-portal">
+                  {acc ? <CaseworkerAccess person={p} links={links} onDone={onToast} /> : null}
+                  <a className="btn sm" href={`/partner?as=${encodeURIComponent(p.id)}`} onClick={() => localStorage.setItem("cobunk:sample-partner", p.id)}>{acc ? "Preview their portal" : "Open their portal"}</a>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="pp-people-none">No one saved yet. Start with the person who answers the main line.</p>}
+        <details className="pp-cw-add">
+          <summary>
+            <span className="pp-add-label"><Icon name="plus" size={13} strokeWidth={2.4} /> Add a caseworker</span>
+            <span className="pp-add-hint">Name, title, email</span>
+          </summary>
+          <form className="pp-addcw" onSubmit={(e) => { e.preventDefault(); if (!cw.name.trim()) return; const name = cw.name.trim(); act((st, now) => addCaseworker(st, a.id, { ...cw, name }, now).state); setCw({ name: "", title: "", email: "", phone: "" }); onToast(`${name} added to ${a.name}.`); }}>
+            <input className="pp-line-in" placeholder="Name" value={cw.name} onChange={(e) => setCw({ ...cw, name: e.target.value })} aria-label="Caseworker name" />
+            <input className="pp-line-in" placeholder="Job title" value={cw.title} onChange={(e) => setCw({ ...cw, title: e.target.value })} aria-label="Job title" />
+            <input className="pp-line-in" type="email" placeholder="Work email" value={cw.email} onChange={(e) => setCw({ ...cw, email: e.target.value })} aria-label="Work email" />
+            <button className="btn sm" disabled={!cw.name.trim()}><Icon name="plus" size={13} strokeWidth={2.4} /> Add caseworker</button>
+          </form>
+        </details>
+      </section>
 
       {a.contacts?.length ? (
-        <div className="pp-dv-sec">
-          <h4>Who to talk to <span>{a.contacts.length}</span></h4>
-          <ul className="pp-cws">
+        <section className="pp-dv-sec">
+          <h4>Found contacts <span>{a.contacts.length}</span></h4>
+          <p className="pp-dv-note">Found in a public directory. Check the details before you reach out.</p>
+          <ul className="pp-cws pp-contact-list">
             {a.contacts.map((c) => (
               <li key={`${c.name}-${c.email ?? ""}`}>
                 <span className="pp-face lg" style={{ background: faceColor(c.name) }} aria-hidden="true">{initials(c.name)}</span>
-                <span>
+                <span className="pp-person-main">
                   <b>{c.name}</b>
                   <span className="pp-dv-note">{[c.title, c.email, c.phone].filter(Boolean).join(" · ")}{c.linkedin ? <> · <a className="underline" href={c.linkedin} target="_blank" rel="noreferrer">LinkedIn</a></> : null}</span>
-                  <span className="pp-dv-note">From {c.source}, {fmtDate(c.foundOn, { month: "short", day: "numeric", year: "numeric" })}. Check it when you reach them.</span>
+                  <span className="pp-dv-note">From {c.source} · {fmtDate(c.foundOn, { month: "short", day: "numeric", year: "numeric" })}</span>
                 </span>
                 <span className="pp-cw-portal">
                   {c.email ? <a className="btn sm" href={`mailto:${c.email}`}>Email</a> : null}
@@ -314,35 +398,10 @@ function AgencyView({ a, placements, onToast }: { a: Agency; placements: Placeme
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       ) : null}
 
-      <div className="pp-dv-sec">
-        <h4>Caseworkers <span>{people.length}</span></h4>
-        <p className="pp-dv-note">Each one can have the partner portal: they refer clients and follow them to move-in, and see only their own clients and your open beds.</p>
-        {people.length ? (
-          <ul className="pp-cws">
-            {people.map((p) => (
-              <li key={p.id}>
-                <span className="pp-face lg" style={{ background: faceColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>
-                <span><PersonLink p={p} /><span className="pp-dv-note">{[p.title, p.email].filter(Boolean).join(" · ") || "No email yet"}</span></span>
-                <span className="pp-cw-portal">
-                  {acc ? <CaseworkerAccess person={p} links={links} onDone={onToast} /> : null}
-                  <a className="btn sm" href={`/partner?as=${encodeURIComponent(p.id)}`} onClick={() => localStorage.setItem("cobunk:sample-partner", p.id)}>{acc ? "Preview their portal" : "Open their portal"}</a>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="pp-dv-note">None yet. Ask who handles housing, and add them here.</p>}
-        <form className="pp-addcw" onSubmit={(e) => { e.preventDefault(); if (!cw.name.trim()) return; act((st, now) => addCaseworker(st, a.id, { ...cw, name: cw.name.trim() }, now).state); setCw({ name: "", title: "", email: "", phone: "" }); }}>
-          <input className="pp-line-in" placeholder="Name" value={cw.name} onChange={(e) => setCw({ ...cw, name: e.target.value })} aria-label="Caseworker name" />
-          <input className="pp-line-in" placeholder="Job title" value={cw.title} onChange={(e) => setCw({ ...cw, title: e.target.value })} aria-label="Job title" />
-          <input className="pp-line-in" type="email" placeholder="Work email" value={cw.email} onChange={(e) => setCw({ ...cw, email: e.target.value })} aria-label="Work email" />
-          <button className="btn sm" disabled={!cw.name.trim()}><Icon name="plus" size={13} strokeWidth={2.4} /> Add caseworker</button>
-        </form>
-      </div>
-
-      <LinkedInFinder a={a} />
+      {a.notes ? <section className="pp-dv-sec"><h4>Notes</h4><p className="pp-quote">{a.notes}</p></section> : null}
 
       <div className="pp-dv-sec">
         <h4>Referrals <span>{placements.length}</span></h4>
@@ -359,7 +418,15 @@ function AgencyView({ a, placements, onToast }: { a: Agency; placements: Placeme
               );
             })}
           </ul>
-        ) : <p className="pp-dv-note">None yet. Once they refer someone, each person shows here on the way to move-in.</p>}
+        ) : <p className="pp-dv-note pp-dv-empty">None yet. Once they refer someone, each person shows here on the way to move-in.</p>}
+      </div>
+
+      <LinkedInFinder a={a} />
+      </div>
+
+      <div className="pp-ag-dock" role="group" aria-label="Agency actions">
+        {a.phone ? <a className="btn pri" href={`tel:${a.phone.replace(/[^\d+]/g, "")}`}><Icon name="phone" size={15} /> Call main line</a> : null}
+        <Link className="btn" href={logHref}>Log outcome</Link>
       </div>
     </div>
   );

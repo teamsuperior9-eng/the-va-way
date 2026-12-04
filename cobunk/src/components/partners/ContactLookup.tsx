@@ -16,11 +16,11 @@ type Searchable = "hunter" | "apollo";
 /** "Discharge planner" → "discharge planner", but "HUD-VASH social worker" stays as it is. */
 const lower = (t: string) => (/^[A-Z]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
 
-export function ContactLookup({ place, onSaved }: { place: FoundPlace; onSaved: (text: string) => void }) {
+export function ContactLookup({ place, onSaved, startOpen = false }: { place: FoundPlace; onSaved: (text: string) => void; startOpen?: boolean }) {
   const { state, act } = useStore();
   const lk = useContactLookup();
   const can: Searchable[] = (["hunter", "apollo"] as const).filter((p) => lk.on(p));
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [via, setVia] = useState<Searchable | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [found, setFound] = useState<LookupContact[] | null>(null);
@@ -67,9 +67,29 @@ export function ContactLookup({ place, onSaved }: { place: FoundPlace; onSaved: 
         <button type="button" className="btn sm ghost" onClick={() => setOpen(false)} aria-expanded>Close</button>
       </div>
       {!can.length ? (
-        <p className="text-[13px] text-[var(--muted)]">
-          {lk.status === undefined ? "Checking…" : <>Find the {lower(titles[0])} here and their email with your own Hunter or Apollo account. <Link className="underline" href="/settings/integrations?section=lookup">Connect one in Integrations</Link>.</>}
-        </p>
+        <div className="flex flex-col gap-2">
+          {place.contact ? (
+            <ul className="pf-people">
+              <li>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-bold">{place.contact.name}{place.contact.title ? <span className="font-semibold text-[var(--muted)]"> · {place.contact.title}</span> : null}</div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12.5px]">
+                    {place.contact.phone ? <a className="underline" href={`tel:${place.contact.phone.replace(/[^\d+]/g, "")}`}>{place.contact.phone}</a> : null}
+                    <span className="text-[var(--muted)]">NPI Registry · authorized official</span>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          ) : null}
+          {place.phone ? (
+            <p className="text-[13px] text-[var(--muted)]">
+              Main line <a className="underline" href={`tel:${place.phone.replace(/[^\d+]/g, "")}`}>{place.phone}</a> · ask for the {lower(titles[0])}.
+            </p>
+          ) : null}
+          <p className="text-[13px] text-[var(--muted)]">
+            {lk.status === undefined ? "Checking…" : <>For a named person and work email, use your own Hunter or Apollo account. <Link className="underline" href="/settings/integrations?section=lookup">Connect one in Integrations</Link>.</>}
+          </p>
+        </div>
       ) : (
         <>
           <p className="pf-meta">Looking for: {titles.slice(0, 4).join(", ")}{titles.length > 4 ? ` and ${titles.length - 4} more titles` : ""}.</p>

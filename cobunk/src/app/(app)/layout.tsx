@@ -1,4 +1,5 @@
 import "../globals.css";
+import "leaflet/dist/leaflet.css";
 import { AuthProvider } from "@/lib/cloud/auth";
 import { StoreProvider } from "@/lib/store";
 import { MailProvider } from "@/lib/mail";
