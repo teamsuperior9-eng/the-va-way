@@ -80,7 +80,7 @@ describe("automations on the server", () => {
   it("emails an approved applicant and sends their document to sign by themselves, once", async () => {
     await put(`orgs/${ORG}/workflows/wf-approved`, flow("wf-approved", { kind: "applicant_approved" }, [
       { id: "s1", type: "send_email", config: { subject: "Good news, {first_name}", body: "Hi {first_name}, your application for {house_address} is accepted. Next: your agreement." } },
-      { id: "s2", type: "send_document", config: { doc: "membership", subject: "{doc_title} to sign", body: "Hi {first_name}, please sign here: {signing_link}" } },
+      { id: "s2", type: "send_document", config: { doc: "lp-31", subject: "{doc_title} to sign", body: "Hi {first_name}, please sign here: {signing_link}" } },
     ]));
     expect((await call("runAutomationsNow", stranger.token, { orgId: ORG })).error?.status).toBe("PERMISSION_DENIED");
     expect((await call("runAutomationsNow", owner.token, { orgId: ORG })).result).toMatchObject({ ran: true });

@@ -74,7 +74,7 @@ beforeEach(async () => {
   await put(`orgs/${ORG}/placements/pl1`, { id: "pl1", orgId: ORG, personId: "p-dana", source: "website", houseId: "h1", bedId: "b1", step: 3, completed: [], checks: {}, fields: { moveIn: "2030-05-06" }, screen: {}, decision: "approved", status: "active", createdAt: PAST, savedAt: NOW, _o: 0 });
   const trigger = { kind: "applicant_approved" };
   const goals = [{ kind: "opted_out", on: true }];
-  const steps = [{ id: "s1", type: "send_document", config: { doc: "membership", subject: "{doc_title} to sign", body: "Hi {first_name}, please sign here: {signing_link}" } }];
+  const steps = [{ id: "s1", type: "send_document", config: { doc: "lp-31", subject: "{doc_title} to sign", body: "Hi {first_name}, please sign here: {signing_link}" } }];
   await put(`orgs/${ORG}/workflows/wf-doc`, { id: "wf-doc", orgId: ORG, name: "wf-doc", status: "live", trigger, goals, steps, published: { n: 1, at: PAST, trigger, goals, steps }, liveSince: PAST, createdAt: PAST, updatedAt: PAST, _o: 0 });
   expect((await call("connectResend", owner.token, { orgId: ORG, apiKey: KEY })).result?.webhook).toBe("on");
   expect((await call("saveMailbox", owner.token, { orgId: ORG, action: "add", kind: "identity", address: "hello@sunrisehomes.test", name: "Sunrise Homes" })).result?.ok).toBe(true);
