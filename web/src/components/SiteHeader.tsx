@@ -1,11 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { WordmarkMockup } from "@/components/brand";
-import { BRAND, NAV } from "@/content/site";
+import { BRAND } from "@/content/site";
 
 // The header sits clear over the hero video (white logo and links), then turns solid white
 // once the visitor scrolls. Animation tool: CSS transitions only.
+// It is used on the home page and on the search pages (components/seo/SpokePage.tsx), so every link is a full
+// path: "/#how" still scrolls in place on the home page and comes home from anywhere else.
+
+const LINKS = [
+  { href: "/rooms", label: "Rooms" },
+  { href: "/#how", label: "How it works" },
+  { href: "/residents", label: "For residents" },
+  { href: "/referral", label: "Caseworkers" },
+  { href: "/#contact", label: "Contact" },
+];
 
 function subscribe(onChange: () => void) {
   window.addEventListener("scroll", onChange, { passive: true });
@@ -13,7 +24,11 @@ function subscribe(onChange: () => void) {
 }
 const scrolled = () => window.scrollY > 20;
 
-export default function SiteHeader() {
+/**
+ * `current`: this page's path, so its link is marked as the current page.
+ * `seeRoomsHref`: where "See rooms" goes. The home page keeps its own room list ("/#rooms").
+ */
+export default function SiteHeader({ current, seeRoomsHref = "/#rooms" }: { current?: string; seeRoomsHref?: string } = {}) {
   const solid = useSyncExternalStore(subscribe, scrolled, () => false);
   const tone = solid ? "ink" : "paper";
   return (
@@ -27,8 +42,8 @@ export default function SiteHeader() {
       <div
         className={`wrap flex items-center justify-between gap-6 transition-[height] duration-300 ${solid ? "h-[72px]" : "h-[88px]"}`}
       >
-        <a
-          href="#"
+        <Link
+          href="/"
           aria-label={`${BRAND.name}, home`}
           className={`shrink-0 transition-[filter] duration-300 ${solid ? "" : "[filter:drop-shadow(0_1px_10px_rgba(23,37,29,.55))]"}`}
         >
@@ -38,24 +53,25 @@ export default function SiteHeader() {
           <span className="hidden md:block">
             <WordmarkMockup size={38} tone={tone} />
           </span>
-        </a>
+        </Link>
         <div className="flex items-center gap-8">
           <nav aria-label="Main" className="hidden lg:block">
             <ul className="flex items-center gap-7 text-sm font-medium">
-              {NAV.map((n) => (
+              {LINKS.map((n) => (
                 <li key={n.href}>
-                  <a
+                  <Link
                     href={n.href}
+                    aria-current={current && current.startsWith(n.href) ? "page" : undefined}
                     className={`whitespace-nowrap transition ${solid ? "text-ink/70 hover:text-terra" : "text-paper/90 [text-shadow:0_1px_12px_rgba(23,37,29,.65)] hover:text-paper"}`}
                   >
                     {n.label}
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
           </nav>
           <a
-            href="#rooms"
+            href={seeRoomsHref}
             className={`hidden whitespace-nowrap text-sm font-semibold underline decoration-2 underline-offset-4 transition sm:block ${
               solid
                 ? "text-forest hover:text-terra"

@@ -1,5 +1,5 @@
+import Link from "next/link";
 import HeroVideo from "@/components/HeroVideo";
-import { BUSINESS_JSON_LD } from "@/content/seo";
 import RoomTags, { LowestWeek, RoomsClaim } from "@/components/RoomTags";
 import SiteHeader from "@/components/SiteHeader";
 import StepsRail from "@/components/StepsRail";
@@ -458,7 +458,7 @@ function Footer() {
       ],
     },
     {
-      h: "For agencies",
+      h: "Caseworkers",
       links: [
         ["Refer a client", "/referral"],
         ["For residents", "/residents"],
@@ -480,9 +480,9 @@ function Footer() {
       <div className="wrap">
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
-            <a href="/" aria-label="Fortwell Living home">
+            <Link href="/" aria-label="Fortwell Living home">
               <WordmarkMockup size={38} />
-            </a>
+            </Link>
             <p className="mt-5 max-w-[26ch] text-sm text-muted">
               {BRAND.tagline} Furnished rooms in {BRAND.area}.
             </p>
@@ -523,10 +523,6 @@ function Footer() {
 export default function Home() {
   return (
     <div>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(BUSINESS_JSON_LD).replace(/</g, "\\u003c") }}
-      />
       <SiteHeader />
       <main>
         <Hero />
