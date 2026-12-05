@@ -256,12 +256,19 @@ a.thumb:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 }
 
 /* ---------- Automations & AI (components/automations) ---------- */
-.au-rail { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 18px; border: 1px solid var(--line); background: #fff; position: sticky; top: 12px; }
-.au-rl { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 11px; font-weight: 700; font-size: 13.5px; color: var(--muted); text-align: left; }
-.au-rl:hover { background: var(--paper); }
-.au-rl.on { background: var(--mint); color: #0b5c41; }
-.au-rl .ct { margin-left: auto; font-size: 11px; border-radius: 999px; padding: 1px 7px; background: var(--red); color: #fff; }
-.au-rl .ct.a { background: #b7791f; }
+/* Three section cards: Waiting for you, Plans, Rules & voice. Each shows its number before you open it. */
+.au-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.au-tab { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: #fff; text-align: left; transition: border-color .15s, background .15s; }
+.au-tab:hover { border-color: #c4d0cb; }
+.au-tab.on { background: var(--mint); border-color: #8fd3b5; box-shadow: inset 0 -3px 0 var(--acc); }
+.au-tab-ic { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 12px; background: var(--paper); color: var(--muted); }
+.au-tab.on .au-tab-ic { background: var(--acc); color: #fff; }
+.au-tab-l { display: block; font-weight: 800; font-size: 15px; color: var(--ink); }
+.au-tab-n { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+.au-tab-n b { font-size: 20px; font-weight: 800; color: var(--ink); margin-right: 2px; font-variant-numeric: tabular-nums; }
+.au-tab-n b.a { color: #b7791f; }
+.au-tab-n b.r { color: var(--red); }
+.au-tab-w { display: block; margin-top: 4px; font-size: 12px; color: var(--faint); }
 .au-hc { display: inline-flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, 0.08); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; color: #d8e6e4; }
 .au-hc b { color: #fff; font-weight: 700; }
 .au-dot { width: 8px; height: 8px; border-radius: 50%; background: #4fd1a1; flex: none; }
@@ -527,7 +534,7 @@ button.mc-node:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(
 .au-tok { font-family: ui-monospace, monospace; font-size: 11px; background: #ecebfb; color: #5b4fc4; border-radius: 5px; padding: 0 4px; }
 .au-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
 .au-row:first-child { border-top: 0; }
-@media (max-width: 1023px) { .au-rail { position: static; flex-direction: row; overflow-x: auto; } .au-rl { white-space: nowrap; } }
+@media (max-width: 767px) { .au-tabs { grid-template-columns: 1fr; } .au-tab-w { display: none; } }
 @media (max-width: 640px) { .au-split { grid-template-columns: 1fr; } }
 
 /* Automations: a canvas you can look at but not change (a built-in before it is turned on) */

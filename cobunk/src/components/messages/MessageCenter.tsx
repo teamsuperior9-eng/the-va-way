@@ -233,7 +233,7 @@ function AutoBubble({ t, onDone }: { t: ToSend; onDone: (m: string) => void }) {
           {t.status === "queued" ? <button className="btn sm" onClick={() => { act((s) => holdToSend(s, t.id)); onDone("Stopped. It's a draft now, for a person to send."); }}>Stop, make it a draft</button> : null}
           {(t.status === "waiting" || t.status === "failed") && !t.leadId ? <button className="btn sm pri" disabled={busy || !!problem} title={problem ?? undefined} onClick={send}>{busy ? "Sending…" : "Send it"}</button> : null}
           {t.status === "waiting" || t.status === "failed" ? <button className="btn sm ghost" onClick={() => { act((s, now) => skipToSend(s, t.id, now)); onDone("Skipped."); }}>Skip</button> : null}
-          <Link className="btn sm ghost" href="/automations?s=tosend">{t.leadId ? "Send from To send" : "Edit in To send"}</Link>
+          <Link className="btn sm ghost" href="/automations?s=waiting">{t.leadId ? "Send from To send" : "Edit in To send"}</Link>
         </span>
       </div>
       <span className="mc-meta">{t.channel === "text" ? "Text" : t.doc ? "Document" : "Email"} · {when(t.createdAt)}</span>

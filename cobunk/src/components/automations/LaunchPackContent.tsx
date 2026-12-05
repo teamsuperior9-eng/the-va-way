@@ -1,8 +1,8 @@
 "use client";
 
-// Automations › Content: the Launch Pack's emails, texts and scripts, in course order and in
-// Brandi Jones's own words. Emails and texts can start a workflow's draft step; scripts are for
-// calls, voicemails, tours and DMs. Leases, forms and checklists are in Documents.
+// Message center › Templates: the Launch Pack's scripts for calls, voicemails, tours and DMs, in
+// course order and in Brandi Jones's own words. Her emails and texts are templates in the same
+// library above, so a plan's draft step can use them. Leases, forms and checklists are in Documents.
 
 import Link from "next/link";
 import { useState } from "react";
@@ -10,11 +10,11 @@ import { useStore } from "@/lib/store";
 import { draftFlags, automationSettings, flatSteps } from "@/lib/workflows";
 import { LAUNCH_PACK, LP_CHECK_WORDING, LP_KIND_LABEL, LP_NOTES, LP_SOURCE, bracketsIn, type LpFile, type LpKind } from "@/lib/launch-pack";
 
-const KINDS: LpKind[] = ["email", "text", "script"];
+const ALL_KINDS: LpKind[] = ["email", "text", "script"];
 const CHIP: Record<LpKind, string> = { email: "", text: "b", script: "y", document: "", guide: "" };
 const ONE: Record<LpKind, string> = { email: "Email", text: "Text", script: "Script", document: "Document", guide: "Guide" };
 
-export function LaunchPackContent() {
+export function LaunchPackContent({ kinds: KINDS = ALL_KINDS }: { kinds?: LpKind[] } = {}) {
   const { state } = useStore();
   const set = automationSettings(state);
   const [kind, setKind] = useState<LpKind | "all">("all");
@@ -27,18 +27,18 @@ export function LaunchPackContent() {
   return (
     <section className="card flex flex-col gap-3" id="launch-pack">
       <div className="flex flex-wrap items-baseline gap-2">
-        <h3 className="mr-auto">Launch Pack</h3>
+        <h3 className="mr-auto">{KINDS.length === 1 && KINDS[0] === "script" ? "Launch Pack scripts" : "Launch Pack"}</h3>
         <span className="muted text-[12.5px]">{LP_SOURCE}, in her own words</span>
       </div>
       <p className="muted text-[13px]">
-        Every email, text and script from the pack, in course order. Use an email or text in a workflow&apos;s draft step: [First Name], [Your Name] and your company fill in for you, and Send waits until any other [brackets] are filled. Its {docs} leases, forms, checklists and guides are in <Link href="/documents" className="font-semibold text-[var(--acc-ink)]">Documents</Link>.
+        {KINDS.includes("email") ? <>Every email, text and script from the pack, in course order. Use an email or text in a plan&apos;s draft step: [First Name], [Your Name] and your company fill in for you, and Send waits until any other [brackets] are filled.</> : <>Her scripts to read or say on calls, voicemails, tours and DMs, in course order. Her emails and texts are templates above.</>} Its {docs} leases, forms, checklists and guides are in <Link href="/documents" className="font-semibold text-[var(--acc-ink)]">Documents</Link>.
       </p>
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Show">
+      {KINDS.length > 1 ? <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Show">
         <button role="tab" aria-selected={kind === "all"} className={`chip ${kind === "all" ? "dark" : ""}`} onClick={() => setKind("all")}>All {KINDS.reduce((n, k) => n + count(k), 0)}</button>
         {KINDS.map((k) => (
           <button key={k} role="tab" aria-selected={kind === k} className={`chip ${kind === k ? "dark" : ""}`} onClick={() => setKind(k)}>{LP_KIND_LABEL[k]} {count(k)}</button>
         ))}
-      </div>
+      </div> : null}
       <div>
         {files.map((f) => <FileRow key={f.id} f={f} isOpen={open === f.id} onToggle={() => setOpen(open === f.id ? null : f.id)} n={used(f.id)} flagged={LP_CHECK_WORDING.has(f.id) || (f.pieces ?? []).some((p) => draftFlags(`${p.subject ?? ""}\n${p.body}`, set).length > 0)} />)}
       </div>

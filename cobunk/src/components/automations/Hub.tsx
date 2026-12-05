@@ -1,6 +1,8 @@
 "use client";
 
-// Automations & AI: one place for workflows, AI drafts, texts and email, and the rules they follow.
+// Automations & AI in three places: what's waiting for a person, the plans that run on their own,
+// and the rules and AI voice every plan follows. Message templates live in the Message center and
+// lead sources in House leads, so each thing has one home.
 // Send steps go by themselves only to people already working with the company; new owners and cold leads get drafts (lib/workflows.ts).
 
 import { AUTO_SCOPE, toSendInScope, triggerInScope, type AutoScope } from "@/lib/auto-scope";
@@ -8,42 +10,41 @@ import { AutoScopeProvider } from "./scope";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { useResend } from "@/lib/resend-store";
-import { useTwilio } from "@/lib/contact";
-import { automationSettings, problems, sourceOf } from "@/lib/workflows";
+import { useOutreach, useTwilio } from "@/lib/contact";
+import { automationSettings, problems } from "@/lib/workflows";
 import { dueSends } from "@/lib/grow";
 import { dayString } from "@/lib/ops";
 import { WorkflowsView } from "./Workflows";
 import { ToSendView } from "./ToSendList";
-import { ActivityView, AiView, AudiencesView, CampaignsView, ContentView, HomeView, PhoneView, RulesView, SourcesView, SOURCE_CARDS } from "./Sections";
+import { ActivityView, AiView, CampaignsView, ProblemsCard, RulesView, SetupCard } from "./Sections";
 
-export type SectionKey = "home" | "tosend" | "workflows" | "campaigns" | "audiences" | "content" | "ai" | "phone" | "sources" | "activity" | "settings";
+export type SectionKey = "waiting" | "plans" | "rules";
+
+/** Old links (?s=tosend, ?s=workflows…) still open the section that now holds that view. */
+const OLD_KEYS: Record<string, SectionKey> = {
+  home: "waiting", tosend: "waiting", activity: "waiting",
+  workflows: "plans", campaigns: "plans", audiences: "plans",
+  ai: "rules", phone: "rules", settings: "rules",
+};
+/** Views that moved out of Automations & AI, and where they live now. */
+export const MOVED: Record<string, string> = { content: "/inbox/templates", sources: "/leads/find#lead-sources" };
+
+export function sectionFor(s: string | null): SectionKey | undefined {
+  if (!s) return undefined;
+  if (s === "waiting" || s === "plans" || s === "rules") return s;
+  return OLD_KEYS[s];
+}
 
 const P: Record<SectionKey, string> = {
-  home: "M3 11l9-8 9 8M5 10v10h14V10",
-  tosend: "M4 5h16v11H8l-4 4z",
-  workflows: "M6 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8 6h6a4 4 0 0 1 0 8h-4a4 4 0 0 0 0 8h6",
-  campaigns: "M3 11v2l13 6V5L3 11zM16 8a4 4 0 0 1 0 8",
-  audiences: "M9 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3 20a6 6 0 0 1 12 0M17 11a3 3 0 1 0 0-6M21 20a6 6 0 0 0-4-5.6",
-  content: "M6 3h9l4 4v14H6zM9 12h7M9 16h7",
-  ai: "M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z",
-  phone: "M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2",
-  sources: "M4 13h5l1 3h4l1-3h5M4 13l3-8h10l3 8v6H4z",
-  activity: "M3 12h4l3 8 4-16 3 8h4",
-  settings: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
+  waiting: "M4 5h16v11H8l-4 4z",
+  plans: "M6 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8 6h6a4 4 0 0 1 0 8h-4a4 4 0 0 0 0 8h6",
+  rules: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
 };
 
-export const SECTIONS: { key: SectionKey; label: string }[] = [
-  { key: "home", label: "Home" },
-  { key: "tosend", label: "To send" },
-  { key: "workflows", label: "Workflows" },
-  { key: "campaigns", label: "Campaigns" },
-  { key: "audiences", label: "Audiences" },
-  { key: "content", label: "Content" },
-  { key: "ai", label: "AI assistant" },
-  { key: "phone", label: "Phone and texts" },
-  { key: "sources", label: "Lead sources" },
-  { key: "activity", label: "Activity" },
-  { key: "settings", label: "Settings and rules" },
+export const SECTIONS: { key: SectionKey; label: string; what: string }[] = [
+  { key: "waiting", label: "Waiting for you", what: "Drafts to read and send, and anything a rule stopped" },
+  { key: "plans", label: "Plans", what: "What runs on its own, step by step, and who is in each" },
+  { key: "rules", label: "Rules & voice", what: "Sending rules, connections and how the AI sounds" },
 ];
 
 export function SectionIcon({ k, size = 18 }: { k: SectionKey; size?: number }) {
@@ -58,36 +59,54 @@ function windowNow() {
 
 export function AutomationsHub({ start, scope }: { start?: SectionKey; scope?: AutoScope } = {}) {
   const { state, mode } = useStore();
-  const sections = SECTIONS.filter((x) => !scope || x.key !== "sources" || scope === "houses");
-  const [section, setSection] = useState<SectionKey>(start ?? "workflows");
+  const [section, setSection] = useState<SectionKey>(start ?? "waiting");
   const [openWorkflow, setOpenWorkflow] = useState<string | null>(null);
   const resend = useResend();
   const twilio = useTwilio();
+  const api = useOutreach();
+  const [running, setRunning] = useState<"idle" | "busy" | "done" | string>("idle");
   const set = automationSettings(state);
   const held = problems(state);
+  const failed = state.toSend.filter((t) => t.status === "failed").length;
+  const stopped = held.length + failed;
   const waiting = state.toSend.filter((t) => t.status === "waiting" && toSendInScope(state, scope, t)).length;
-  const edited = state.workflows.filter((w) => (w.status === "draft" || w.edited) && triggerInScope(scope, w.published?.trigger ?? w.trigger)).length;
+  const inScope = state.workflows.filter((w) => triggerInScope(scope, w.published?.trigger ?? w.trigger));
+  const live = inScope.filter((w) => w.status === "live").length;
+  const edited = inScope.filter((w) => w.status === "draft" || w.edited).length;
+  const inProgress = state.workflowRuns.filter((r) => r.status === "active" || r.status === "waiting" || r.status === "held" || r.status === "paused").length;
   const win = windowNow();
   const due = dueSends(state, dayString(new Date())).filter((d) => !scope || d.c.audience === AUTO_SCOPE[scope].campaign).length;
-  const [opened] = useState(() => Date.now());
-  const since = new Date(opened - 30 * 86_400_000).toISOString();
-  const used = new Set(state.leads.filter((l) => l.createdAt >= since).map((l) => sourceOf(state, l)));
-  const sourcesOn = SOURCE_CARDS.filter((c) => c.keys.some((k) => used.has(k))).length;
   const go = (k: SectionKey, wf?: string) => { setSection(k); if (wf) setOpenWorkflow(wf); };
+  const runNow = async () => {
+    setRunning("busy");
+    try { await api.runNow(); setRunning("done"); } catch (e) { setRunning((e as Error).message); }
+  };
 
   const health: { label: string; value: string; tone: "" | "a" | "r"; to: SectionKey }[] = [
-    { label: "Email", value: resend.status === undefined ? "Checking" : resend.status?.connected ? "Connected" : "Not connected", tone: resend.status?.connected ? "" : "a", to: "settings" },
-    { label: "Texts", value: twilio.status?.connected ? "Connected" : "Twilio not connected", tone: twilio.status?.connected ? "" : "a", to: "phone" },
-    { label: "Sending window", value: win.text, tone: win.open ? "" : "a", to: "settings" },
-    ...(!scope || scope === "houses" ? [{ label: "Lead sources", value: `${sourcesOn} of ${SOURCE_CARDS.length}`, tone: (sourcesOn >= 3 ? "" : "a") as "" | "a", to: "sources" as SectionKey }] : []),
-    { label: "AI writing", value: set.aiDrafts ? "On" : "Off", tone: set.aiDrafts ? "" : "a", to: "ai" },
-    { label: "Problems", value: held.length ? `${held.length} to look at` : "None", tone: held.length ? "r" : "", to: "activity" },
+    { label: "Email", value: resend.status === undefined ? "Checking" : resend.status?.connected ? "Connected" : "Not connected", tone: resend.status?.connected ? "" : "a", to: "rules" },
+    { label: "Texts", value: twilio.status?.connected ? "Connected" : "Twilio not connected", tone: twilio.status?.connected ? "" : "a", to: "rules" },
+    { label: "Sending window", value: win.text, tone: win.open ? "" : "a", to: "rules" },
+    { label: "AI writing", value: set.aiDrafts ? "On" : "Off", tone: set.aiDrafts ? "" : "a", to: "rules" },
+    { label: "Problems", value: stopped ? `${stopped} to look at` : "None", tone: stopped ? "r" : "", to: "waiting" },
   ];
-  const badge: Partial<Record<SectionKey, { n: number; tone?: "a" }>> = {
-    tosend: waiting ? { n: waiting } : undefined,
-    workflows: edited ? { n: edited, tone: "a" } : undefined,
-    activity: held.length ? { n: held.length, tone: "a" } : undefined,
-    campaigns: due ? { n: due } : undefined,
+
+  // Each tab says what's in it before you open it: a number and one line.
+  const tab: Record<SectionKey, { n: number | string; sub: string; tone?: "r" | "a" }> = {
+    waiting: {
+      n: waiting,
+      sub: `${waiting === 1 ? "draft" : "drafts"} to send${stopped ? ` · ${stopped} stopped` : ""}`,
+      tone: stopped ? "r" : waiting ? "a" : undefined,
+    },
+    plans: {
+      n: live,
+      sub: `live · ${inProgress} ${inProgress === 1 ? "contact" : "contacts"} in them${edited ? ` · ${edited} unpublished` : ""}${due ? ` · ${due} campaign ${due === 1 ? "email" : "emails"} due` : ""}`,
+      tone: edited ? "a" : undefined,
+    },
+    rules: {
+      n: set.paused ? "Paused" : "On",
+      sub: set.paused ? "nothing is moving" : `sending ${win.open ? "now" : "from 8 AM"} · AI ${set.aiDrafts ? "on" : "off"}`,
+      tone: set.paused ? "a" : undefined,
+    },
   };
 
   return (
@@ -95,8 +114,14 @@ export function AutomationsHub({ start, scope }: { start?: SectionKey; scope?: A
     <div className="flex flex-col gap-4">
       <section className="dusk rounded-[22px] px-5 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-[13.5px] text-[#bcd2cf]">{state.org.name} · {scope ? `workflows, AI writing, texts and email for ${AUTO_SCOPE[scope].who}.` : "workflows, AI writing, texts and email in one place."} Messages go by themselves only to people already working with you. New owners always get a draft a person sends.</p>
+          <p className="mr-auto text-[13.5px] text-[#bcd2cf]">{state.org.name} · {scope ? `plans, AI writing, texts and email for ${AUTO_SCOPE[scope].who}.` : "plans, AI writing, texts and email in one place."} They run every 5 minutes, even when nobody has CoBunk open. New owners always get a draft a person sends.</p>
           {set.paused ? <span className="chip y">Paused: nothing is moving</span> : null}
+          {mode !== "local" ? (
+            <span className="flex items-center gap-2">
+              {running === "done" ? <span role="status" className="text-[12.5px] font-semibold text-white">Up to date.</span> : running !== "idle" && running !== "busy" ? <span role="alert" className="text-[12.5px] font-semibold text-[#ffb4b4]">{running}</span> : null}
+              <button className="btn sm" disabled={running === "busy"} onClick={runNow}>{running === "busy" ? "Running…" : "Run now"}</button>
+            </span>
+          ) : null}
         </div>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {health.map((h) => (
@@ -107,33 +132,47 @@ export function AutomationsHub({ start, scope }: { start?: SectionKey; scope?: A
         </div>
       </section>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[210px_minmax(0,1fr)]">
-        <nav className="au-rail" aria-label="Automations sections">
-          {sections.map((x) => (
-            <button key={x.key} className={`au-rl ${section === x.key ? "on" : ""}`} onClick={() => go(x.key)} aria-current={section === x.key ? "page" : undefined}>
-              <SectionIcon k={x.key} />{x.label}
-              {badge[x.key] ? <span className={`ct ${badge[x.key]!.tone ?? ""}`}>{badge[x.key]!.n}</span> : null}
+      <nav className="au-tabs" aria-label="Automations sections">
+        {SECTIONS.map((x) => {
+          const t = tab[x.key];
+          return (
+            <button key={x.key} className={`au-tab ${section === x.key ? "on" : ""}`} onClick={() => go(x.key)} aria-current={section === x.key ? "page" : undefined}>
+              <span className="au-tab-ic"><SectionIcon k={x.key} size={20} /></span>
+              <span className="min-w-0">
+                <span className="au-tab-l">{x.label}</span>
+                <span className="au-tab-n"><b className={t.tone ?? ""}>{t.n}</b> {t.sub}</span>
+                <span className="au-tab-w">{x.what}</span>
+              </span>
             </button>
-          ))}
-        </nav>
-        <section className="flex min-w-0 flex-col gap-3" aria-live="polite">
-          <div>
-            <div className="text-[12px] text-[var(--faint)]">Automations &amp; AI › {SECTIONS.find((x) => x.key === section)?.label}</div>
-          </div>
-          {section === "home" ? <HomeView go={go} /> : null}
-          {section === "tosend" ? <ToSendView /> : null}
-          {section === "workflows" ? <WorkflowsView open={openWorkflow} setOpen={setOpenWorkflow} /> : null}
-          {section === "campaigns" ? <CampaignsView /> : null}
-          {section === "audiences" ? <AudiencesView /> : null}
-          {section === "content" ? <ContentView go={go} /> : null}
-          {section === "ai" ? <AiView /> : null}
-          {section === "phone" ? <PhoneView status={twilio.status} /> : null}
-          {section === "sources" ? <SourcesView go={go} /> : null}
-          {section === "activity" ? <ActivityView go={go} /> : null}
-          {section === "settings" ? <RulesView email={resend.status?.connected} /> : null}
-        </section>
-      </div>
-      {mode === "local" ? <p className="faint text-center text-[12px]">Sample company and people. All names, addresses and numbers are made up.</p> : null}
+          );
+        })}
+      </nav>
+
+      <section className="flex min-w-0 flex-col gap-3" aria-live="polite">
+        {section === "waiting" ? (
+          <>
+            <ProblemsCard go={go} />
+            <ToSendView />
+          </>
+        ) : null}
+        {section === "plans" ? (
+          <>
+            <WorkflowsView open={openWorkflow} setOpen={setOpenWorkflow} />
+            <div className="grid items-start gap-3 xl:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-3"><CampaignsView /></div>
+              <div className="flex min-w-0 flex-col gap-3"><ActivityView go={go} /></div>
+            </div>
+          </>
+        ) : null}
+        {section === "rules" ? (
+          <>
+            <SetupCard go={go} />
+            <RulesView email={resend.status?.connected} twilio={twilio.status} />
+            <AiView />
+          </>
+        ) : null}
+      </section>
+      {mode === "local" ? <p className="faint text-center text-[12px]">Sample company and contacts. All names, addresses and numbers are made up.</p> : null}
     </div>
     </AutoScopeProvider>
   );
