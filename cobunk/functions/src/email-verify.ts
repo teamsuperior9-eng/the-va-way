@@ -16,6 +16,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/https";
 import * as logger from "firebase-functions/logger";
 import { gateEmail, holdReason, normalizeEmail, type EmailCheck, type EmailVerdict } from "../../src/lib/email-verify";
+import { emulated } from "./mail-server";
 
 const DNS_TIMEOUT_MS = 5_000;
 const MAX_AGE_MS = 30 * 24 * 60 * 60_000;
@@ -43,8 +44,15 @@ async function save(orgId: string, check: EmailCheck) {
   });
 }
 
+/** RFC 6761 keeps these for tests and documentation: no real domain, so no real MX record either. */
+const RESERVED = /\.(test|example|invalid|localhost)$/i;
+
 /** The domain's mail servers, or a verdict when DNS can't answer. */
 async function mxCheck(domain: string): Promise<{ verdict: EmailVerdict; reason?: string; mx?: string[] }> {
+  // The emulator's tests write made-up addresses (ana@sunrisehomes.test), which have no MX record
+  // by design. Asking the real DNS would block every send there, so a reserved domain counts as
+  // unverified instead. Deployed, the same address is checked like any other.
+  if (emulated() && RESERVED.test(domain)) return { verdict: "unverified", mx: [`mx.${domain}`] };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const records = await Promise.race([
