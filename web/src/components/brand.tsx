@@ -91,6 +91,48 @@ export function WordmarkGrotesk({
 }
 
 /**
+ * The mockup's wordmark: a thin outlined doorway with a rust inner arch, FORTWELL in bold spaced sans caps and
+ * Living in small rust caps beneath it. Used in the header and footer, where the mockup sets the logo this way.
+ */
+export function WordmarkMockup({ className = "", tone = "ink", size = 38 }: LockupProps) {
+  const ink = tone === "ink" ? "text-forest" : "text-paper";
+  const living = tone === "ink" ? "text-terra" : "text-[#f7b49b]";
+  return (
+    <span
+      className={`inline-flex items-center gap-[0.36em] ${ink} ${className}`}
+      role="img"
+      aria-label="Fortwell Living"
+    >
+      <svg
+        width={(size * 30) / 38}
+        height={size}
+        viewBox="0 0 30 38"
+        fill="none"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <path d="M2 37V17C2 9.3 7.8 2 15 2s13 7.3 13 15v20" stroke="currentColor" strokeWidth="2.1" />
+        <path d="M9.5 37V21c0-4 2.4-7 5.5-7s5.5 3 5.5 7v16" stroke="#C05B3B" strokeWidth="2.1" />
+      </svg>
+      <span className="flex flex-col leading-none" aria-hidden="true">
+        <span
+          className="font-display font-extrabold uppercase leading-none"
+          style={{ fontSize: size * 0.56, letterSpacing: "0.07em" }}
+        >
+          Fortwell
+        </span>
+        <span
+          className={`mt-[0.4em] font-display font-semibold uppercase leading-none ${living}`}
+          style={{ fontSize: Math.max(7.5, size * 0.21), letterSpacing: "0.44em" }}
+        >
+          Living
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/**
  * The logo: the doorway on the left, FORTWELL in bold spaced serif capitals standing on the door's floor, and LIVING
  * spread to exactly the same width beneath it. On hover the door swings wider (CSS only, .fw-leaf).
  */

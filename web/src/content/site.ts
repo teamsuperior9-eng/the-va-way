@@ -20,7 +20,7 @@ export const NAV = [
   { href: "#rooms", label: "Rooms" },
   { href: "#how", label: "How it works" },
   { href: "/residents", label: "For residents" },
-  { href: "#partners", label: "Caseworkers" },
+  { href: "/referral", label: "Caseworkers" },
   { href: "#contact", label: "Contact" },
 ];
 
