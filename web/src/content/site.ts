@@ -325,8 +325,3 @@ export type HouseLayout = {
   rooms: { name: string; kind: "Private" | "Shared"; beds: number; ownBath?: boolean; openBeds?: number; from?: string }[];
 };
 export const HOUSE_LAYOUTS: HouseLayout[] = [];
-
-// ---------- Listings and badges ----------
-// Only listings we're really on. Nothing shows while this is empty.
-export type Listing = { name: string; href: string; note: string };
-export const LISTINGS: Listing[] = [];

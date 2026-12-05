@@ -52,16 +52,29 @@ export default function StepsRail() {
             );
         },
       );
+      // Next's router can reset the scroll after a cold /#how load; once hydration and the pin spacers have
+      // settled, put the deep link back on the rail.
+      if (window.location.hash === "#how") {
+        const jump = () => document.getElementById("how")?.scrollIntoView({ block: "start" });
+        const timer = window.setTimeout(jump, 900);
+        window.addEventListener("load", jump, { once: true });
+        return () => {
+          window.clearTimeout(timer);
+          window.removeEventListener("load", jump);
+          mm.revert();
+        };
+      }
       return () => mm.revert();
     },
     { scope: root },
   );
 
+  // The anchor sits on this stable wrapper, not the pinned section: its pin spacer moves, and a cold
+  // load of /#how would otherwise land at the top of the page.
   return (
-    <div ref={root} className="mt-24">
+    <div ref={root} id="how" className="mt-24 scroll-mt-28">
       <section
-        id="how"
-        className="relative scroll-mt-28 overflow-hidden bg-ink text-paper"
+        className="relative overflow-hidden bg-ink text-paper"
       >
         <div className="flex flex-col justify-center py-20 md:min-h-[calc(100svh-72px)] md:py-10">
           <div className="wrap">

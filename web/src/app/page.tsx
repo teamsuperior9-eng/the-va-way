@@ -268,12 +268,7 @@ function Rooms() {
         kicker="Open rooms"
         title="Keys ready"
         accent="now."
-        intro={
-          <RoomsClaim
-            live="Every open room, straight from our booking system. Pick one to see its full move-in total: first week, one-time move-in fee and deposit."
-            sample="Our booking system is out of reach, so these are sample rooms, marked Sample; the real open ones appear here as soon as it answers. Pick one to see a full move-in total: first week, one-time move-in fee and deposit."
-          />
-        }
+        intro={<RoomsClaim claim="homeRooms" />}
       />
       <div className="mt-12">
         <RoomTags />
@@ -862,7 +857,7 @@ function Footer() {
           </div>
           {cols.map((c) => (
             <div key={c.h}>
-              <h4 className="text-[11px] font-bold uppercase tracking-[0.18em] text-terra">{c.h}</h4>
+              <h3 className="text-[11px] font-bold uppercase tracking-[0.18em] text-terra-2">{c.h}</h3>
               <ul className="mt-4 space-y-2.5">
                 {c.links.map(([label, href]) => (
                   <li key={label}>

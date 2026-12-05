@@ -119,9 +119,9 @@ export default function ResidentsPage() {
                 />
               </div>
               <p className="absolute bottom-5 left-5 right-5 flex items-center justify-between gap-3 rounded-2xl bg-white/95 px-4 py-3 text-sm font-medium shadow-sm">
-                <RoomsClaim live="Every room, straight from our records" sample="Room details and move-in totals" />
+                <RoomsClaim claim="residentsStamp" />
                 <span className="text-xs text-muted">
-                  <RoomsClaim live="Updated live" sample="Sample rooms" />
+                  <RoomsClaim claim="residentsStatus" />
                 </span>
               </p>
             </div>
@@ -147,7 +147,7 @@ export default function ResidentsPage() {
           <div className="wrap">
             <p className="eyebrow text-terra">What&rsquo;s open</p>
             <h2 className="mt-3 max-w-3xl text-[clamp(2.2rem,4.5vw,3.6rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-              <RoomsClaim live="Real rooms, real totals." sample="Sample rooms, real totals." />
+              <RoomsClaim claim="residentsHeading" />
             </h2>
             <p className="mt-4 max-w-2xl text-lg text-ink/70">
               Pick a room and see the exact move-in total: the first week, the one-time move-in fee and the deposit.

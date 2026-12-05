@@ -6,10 +6,10 @@ import { useState } from "react";
 import { BRAND, type SampleRoom } from "@/content/site";
 import { useOpenRooms } from "@/lib/open-rooms";
 
-// Open rooms as modern cards (photo, price, what's close), and the move-in receipt that prints for the chosen one.
-// The rooms come live from CoBunk (lib/open-rooms.ts). Every card is the same size whatever it holds: the grid
-// rows are equal, long names stop at one line, and the button sits at the foot.
-// Animation tool: Motion only (cards rise in and lift on hover; the receipt prints).
+// Open rooms as the mockup's cards (arch photo, availability pill, name, meta, price), and the move-in receipt
+// that prints for the chosen one. The rooms come live from CoBunk (lib/open-rooms.ts); without its settings the
+// sample rooms show, every card marked Sample. Animation tool: Motion only (cards rise in, photo zooms on hover,
+// the receipt prints).
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
@@ -19,6 +19,8 @@ const photoFor = (room: SampleRoom, index: number) =>
 
 /** The pill on the photo: real bed count when CoBunk sends one, otherwise the move-in date. */
 function tagFor(room: SampleRoom) {
+  // A sample room has no real availability to quote.
+  if (room.sample) return "Sample";
   if (room.openBeds !== undefined) return room.openBeds > 0 ? `${room.openBeds} open` : "Waitlist";
   return room.available === "Now" ? "Open now" : `Open ${room.available}`;
 }
@@ -54,7 +56,7 @@ function Tag({
         aria-label={`${room.house}, ${room.kind}, ${money(room.weekly)} a week. Show the move-in total.`}
         whileHover={{ y: -6 }}
         transition={{ type: "spring", stiffness: 300, damping: 22 }}
-        className={`group flex h-full w-full flex-col text-left`}
+        className="group flex h-full w-full flex-col text-left"
       >
         {/* the mockup's card: an arch-topped photo, the availability pill on it, then name, meta and price */}
         <span
@@ -81,16 +83,13 @@ function Tag({
             <span className="mt-0.5 block text-[13px] text-muted">
               Furnished · utilities included · week to week
             </span>
-            {room.sample ? (
-              <span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-terra">
-                Sample room
-              </span>
-            ) : null}
-            <span className={`mt-2 inline-flex items-center gap-1 text-[13px] font-semibold ${chosen ? "text-terra" : "text-forest"}`}>
-              {chosen ? "Move-in total shown" : "See move-in total"}{" "}
-              <span className="transition group-hover:translate-x-0.5" aria-hidden="true">
-                →
-              </span>
+            <span className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-forest">
+              {chosen ? `Due at move-in · ${money(room.weekly + room.moveInFee + room.deposit)}` : "See move-in total"}{" "}
+              {chosen ? null : (
+                <span className="transition group-hover:translate-x-0.5" aria-hidden="true">
+                  →
+                </span>
+              )}
             </span>
           </span>
           <span className="shrink-0 text-right font-bold">
@@ -212,10 +211,8 @@ export default function RoomTags() {
   if (state === "live" && rooms.length === 0) return <AllTaken />;
   const room = rooms.find((r) => r.id === chosen) ?? rooms[0];
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-      {/* min-w-0: a card's widest line must wrap instead of stretching the column past a 320px phone */}
-      <div className="min-w-0">
-        <p className="mb-4 flex items-center gap-2 text-sm text-muted">
+    <div>
+      <p className="mb-4 flex items-center gap-2 text-sm text-muted">
           {state === "live" ? (
             <>
               <span className="relative flex h-2 w-2" aria-hidden="true">
@@ -229,7 +226,11 @@ export default function RoomTags() {
           ) : (
             <>Checking what&apos;s open…</>
           )}
-        </p>
+      </p>
+      {/* The chosen card prints its own move-in total, so a phone never has to scroll to the receipt. */}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* min-w-0: a card's widest line must wrap instead of stretching the column past a 320px phone */}
+        <div className="min-w-0">
         {/* auto-rows-fr: every row as tall as the tallest card, so all cards match */}
         {/* grid-cols-1: an explicit minmax(0,1fr) track, so one long room line wraps instead of
             widening the list past a 320px phone */}
@@ -269,17 +270,34 @@ export default function RoomTags() {
           )}
         </div>
       </div>
+      </div>
     </div>
   );
 }
 
 /**
  * Copy that must not claim a live feed on a sample build: the sample rooms are not open rooms.
- * The room state owns both the cards and the sentence above them, so the two cannot disagree.
+ * The words live here rather than in props so the server HTML carries only the true one for its build.
  */
-export function RoomsClaim({ live, sample }: { live: string; sample: string }) {
+const ROOMS_COPY = {
+  homeRooms: {
+    live: "Every open room, straight from our booking system. Pick one to see its full move-in total: first week, one-time move-in fee and deposit.",
+    sample:
+      "Our booking system is out of reach, so these are sample rooms, marked Sample; the real open ones appear here as soon as it answers. Pick one to see a full move-in total: first week, one-time move-in fee and deposit.",
+  },
+  residentsStamp: {
+    live: "Every room, straight from our records",
+    sample: "Room details and move-in totals",
+  },
+  residentsStatus: { live: "Updated live", sample: "Sample rooms" },
+  residentsHeading: { live: "Real rooms, real totals.", sample: "Sample rooms, real totals." },
+} as const;
+
+export type RoomsClaimKey = keyof typeof ROOMS_COPY;
+
+export function RoomsClaim({ claim }: { claim: RoomsClaimKey }) {
   const { state } = useOpenRooms();
-  return <>{state === "sample" ? sample : live}</>;
+  return <>{state === "sample" ? ROOMS_COPY[claim].sample : ROOMS_COPY[claim].live}</>;
 }
 
 /** "$145/wk": the cheapest open room right now. A soft blank while the live rooms load. */
