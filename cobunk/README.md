@@ -321,6 +321,8 @@ For houses PadSplit fills: **Money → Import PadSplit**. There's no live link w
 - **app.cobunk.com** is the app. Its root opens Today, which sends signed-out people to sign-in.
 - A small script in the root layout does this before the page draws (`src/lib/hosts.ts`). Other addresses (localhost, cobunk-app.web.app) are left alone.
 
+**Sign-in on a hosting deploy**: the build reads the Firebase web values from `NEXT_PUBLIC_FIREBASE_*` (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`). They are baked in at build time, so put them in `.env.production` (not tracked) before `firebase deploy --only hosting`; without them the deploy serves the sample company, with no accounts. The values are the project's web app config (Firebase console → Project settings → Your apps, or `firebase apps:sdkconfig web <appId>`).
+
 ## Run it
 
 ```
