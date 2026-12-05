@@ -120,7 +120,9 @@ describe("partner bed alerts", () => {
   });
 
   it("says nothing about a bed that opened before alerts were switched on", () => {
-    const s = tickAlerts(bedOpens(base()), "2026-11-29T23:00:00.000Z");
+    // Alerts went on at 8 PM UTC, after the turnover (9 AM local, in any US time zone the tests run in).
+    const on = base();
+    const s = tickAlerts(bedOpens({ ...on, settings: { ...on.settings, alertsSince: "2026-11-29T20:00:00.000Z" } }), "2026-11-29T23:00:00.000Z");
     expect(s.alerts.some((x) => x.kind === "partner_beds")).toBe(false);
   });
 
