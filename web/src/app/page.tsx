@@ -43,6 +43,26 @@ const TILE = "rounded-[28px] p-7 sm:p-8";
 // forest ink, so the right side of the picture stays bright. Lines rise in on load (CSS only, .rise).
 const delay = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 
+/** The one tick the page uses: the hero's promises and the Who-we-serve checklist. */
+function Tick({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M20 6L9 17l-5-5" />
+    </svg>
+  );
+}
+
 function Hero() {
   // The mockup's opening screen: the words sit on the left, the glass bar is both the price receipt and
   // the way in, then the two ways a visitor arrives (a referral or their own room) and the promises that
@@ -52,7 +72,6 @@ function Hero() {
     ["Included", "Power, water, Wi-Fi"],
     ["Terms", "Week to week"],
   ];
-  const proof = HERO_PROOF;
   return (
     <section className="relative isolate flex min-h-[min(94svh,54rem)] items-end overflow-hidden bg-ink text-paper">
       <HeroVideo clip={HERO_CLIP} />
@@ -157,25 +176,12 @@ function Hero() {
             className="rise mt-7 flex max-w-[58rem] flex-wrap gap-x-7 gap-y-3 border-t border-paper/20 pt-5 text-sm text-paper/85"
             style={delay(460)}
           >
-            {proof.map((line, i) => (
+            {HERO_PROOF.map((line, i) => (
               <li
                 key={line}
                 className={`flex items-center gap-2.5 ${i > 0 ? "sm:border-l sm:border-paper/20 sm:pl-7" : ""}`}
               >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0 text-sun"
-                  aria-hidden="true"
-                >
-                  <path d="M20 6L9 17l-5-5" />
-                </svg>
+                <Tick className="shrink-0 text-sun" />
                 {line}
               </li>
             ))}
@@ -568,20 +574,7 @@ function RightFit() {
           <li key={w.t} className="border-b border-line py-5">
             <Reveal delay={(i % 2) * 0.05}>
               <p className="flex gap-3.5">
-                <svg
-                  width="17"
-                  height="17"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="mt-1 shrink-0 text-terra"
-                  aria-hidden="true"
-                >
-                  <path d="M20 6L9 17l-5-5" />
-                </svg>
+                <Tick className="mt-1 shrink-0 text-terra" />
                 <span>
                   <b className="font-bold">{w.t}</b>{" "}
                   <span className="text-ink/70">— {w.d}</span>

@@ -341,5 +341,8 @@ export default function RoomTags() {
 export function LowestWeek({ suffix = "" }: { suffix?: string }) {
   const { state, rooms } = useOpenRooms();
   if (state === "loading") return <span className="inline-block w-12 animate-pulse rounded bg-current/15">&nbsp;</span>;
-  return <>{rooms.length ? `$${Math.min(...rooms.map((r) => r.weekly))}${suffix}` : "Ask us"}</>;
+  // Only a live feed can quote a price: a sample room's number is not real availability, and a
+  // hosting build without the CoBunk settings must not put one in the hero.
+  if (state !== "live" || rooms.length === 0) return <>Ask us</>;
+  return <>{`$${Math.min(...rooms.map((r) => r.weekly))}${suffix}`}</>;
 }
