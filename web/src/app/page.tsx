@@ -8,7 +8,7 @@ import ReferralTracker from "@/components/ReferralTracker";
 import ContactForm from "@/components/ContactForm";
 import CtaStrip from "@/components/CtaStrip";
 import { BUSINESS_JSON_LD } from "@/content/seo";
-import RoomTags, { LowestWeek } from "@/components/RoomTags";
+import RoomTags, { LowestWeek, RoomsClaim } from "@/components/RoomTags";
 import SiteHeader from "@/components/SiteHeader";
 import StepsRail from "@/components/StepsRail";
 import {
@@ -236,7 +236,7 @@ function SectionHead({
   kicker: string;
   title: string;
   accent: string;
-  intro?: string;
+  intro?: React.ReactNode;
   dark?: boolean;
 }) {
   return (
@@ -270,7 +270,12 @@ function Rooms() {
         kicker="Open rooms"
         title="Keys ready"
         accent="now."
-        intro="Every open room, straight from our booking system. Pick one to see its full move-in total: first week, one-time move-in fee and deposit."
+        intro={
+          <RoomsClaim
+            live="Every open room, straight from our booking system. Pick one to see its full move-in total: first week, one-time move-in fee and deposit."
+            sample="Our booking system is out of reach, so these are sample rooms, marked Sample; the real open ones appear here as soon as it answers. Pick one to see a full move-in total: first week, one-time move-in fee and deposit."
+          />
+        }
       />
       <div className="mt-12">
         <RoomTags />
