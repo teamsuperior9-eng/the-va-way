@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>For residents — Fortwell Living mockup</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ============ HEADER ============ -->
+<header class="site-header is-solid" id="header" data-solid="true">
+  <div class="wrap site-header__inner">
+    <a class="wordmark" href="index.html" aria-label="Fortwell Living home">
+      <span class="wordmark__mark" aria-hidden="true">
+        <svg viewBox="0 0 30 38" fill="none">
+          <path d="M2 37V17C2 9.3 7.8 2 15 2s13 7.3 13 15v20" stroke="currentColor" stroke-width="2.1"/>
+          <path d="M9.5 37V21c0-4 2.4-7 5.5-7s5.5 3 5.5 7v16" stroke="#C05B3B" stroke-width="2.1"/>
+        </svg>
+      </span>
+      <span class="wordmark__text">
+        <span class="wordmark__name">FORTWELL</span>
+        <span class="wordmark__sub">Living</span>
+      </span>
+    </a>
+    <nav class="nav" id="nav">
+      <a href="index.html#rooms">Rooms</a>
+      <a href="index.html#how">How it works</a>
+      <a href="residents.html" class="is-active">For residents</a>
+      <a href="agencies.html">For agencies</a>
+      <a href="index.html#contact">Contact</a>
+    </nav>
+    <div class="header-cta">
+      <a class="header-see" href="index.html#rooms">See rooms</a>
+      <a class="btn btn--rust" href="agencies.html">Refer a client <span class="arw">→</span></a>
+      <button class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ============ HERO ============ -->
+<section class="res-hero">
+  <div class="wrap res-hero__grid">
+    <div>
+      <p class="eyebrow">For residents · Rock Hill &amp; Charlotte</p>
+      <h1>Move in this week.<br>Bring a <span class="em">bag.</span></h1>
+      <p class="res-hero__sub">A furnished room of your own in a shared, managed house. One weekly price covers the room, the power, the Wi-Fi and the laundry — and there are no bills in your name.</p>
+
+      <div class="res-hero__actions">
+        <a class="btn btn--rust" href="#apply-now">Apply now <span class="arw">→</span></a>
+        <a class="btn btn--outline" href="#total">See what it costs</a>
+      </div>
+
+      <ul class="chips">
+        <li class="chip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg> Furnished on day one</li>
+        <li class="chip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg> One weekly price</li>
+        <li class="chip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg> Week to week</li>
+      </ul>
+    </div>
+
+    <div class="res-hero__arch">
+      <img src="assets/shared-room.webp" alt="A furnished room with two made beds, a nightstand and a lamp">
+      <div class="res-hero__badge">
+        <b>Every room, straight from our records</b>
+        <span>Updated live</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ JUMP BAR ============ -->
+<nav class="jump" aria-label="On this page">
+  <div class="wrap">
+    <ul>
+      <li><a href="#open">What's open</a></li>
+      <li><a href="#included">What's included</a></li>
+      <li><a href="#total">Your total</a></li>
+      <li><a href="#fit">Do I qualify?</a></li>
+      <li><a href="#apply">How it works</a></li>
+      <li><a href="#house">In the house</a></li>
+      <li><a href="#faq">Questions</a></li>
+      <li><a href="#apply-now">Apply</a></li>
+    </ul>
+  </div>
+</nav>
+
+<!-- ============ OPEN ROOMS ============ -->
+<section class="section" id="open">
+  <div class="wrap">
+    <p class="eyebrow">What's open</p>
+    <div style="display:flex;flex-wrap:wrap;gap:32px;align-items:flex-end;justify-content:space-between">
+      <div>
+        <h2 class="h2">Keys ready <span class="em">now.</span></h2>
+        <p class="lede" style="margin-top:20px">Every open room, straight from our booking system. Pick one to see its exact move-in total — first week, one-time move-in fee and deposit. Nothing is added later.</p>
+      </div>
+      <a class="link-arrow" href="#total">Work out a total →</a>
+    </div>
+
+    <div class="rooms">
+      <a class="room" href="#total">
+        <div class="room__shot">
+          <img src="assets/shared-room.webp" alt="Furnished shared room with two made beds">
+          <span class="room__tag">2 open</span>
+        </div>
+        <div class="room__body">
+          <div>
+            <div class="room__name">Shared room · Rock Hill</div>
+            <div class="room__meta">Furnished · utilities included · week to week</div>
+          </div>
+          <div class="room__price">$145<span>/wk</span></div>
+        </div>
+      </a>
+      <a class="room" href="#total">
+        <div class="room__shot">
+          <img src="assets/front-door.webp" alt="Private furnished room seen from the doorway">
+          <span class="room__tag">1 open</span>
+        </div>
+        <div class="room__body">
+          <div>
+            <div class="room__name">Private room · Charlotte</div>
+            <div class="room__meta">Furnished · door that locks · month to month</div>
+          </div>
+          <div class="room__price">$195<span>/wk</span></div>
+        </div>
+      </a>
+      <a class="room" href="#total">
+        <div class="room__shot">
+          <img src="assets/shared-room.webp" alt="Furnished shared room with natural light">
+          <span class="room__tag">3 open</span>
+        </div>
+        <div class="room__body">
+          <div>
+            <div class="room__name">Shared room · Charlotte</div>
+            <div class="room__meta">Furnished · utilities included · week to week</div>
+          </div>
+          <div class="room__price">$155<span>/wk</span></div>
+        </div>
+      </a>
+    </div>
+
+    <p style="margin-top:26px;font-size:.9rem;color:var(--muted)">Rooms change weekly. If nothing's open today, <a href="#apply-now" style="border-bottom:1px solid currentColor">apply anyway</a> — we'll call you the day one opens.</p>
+  </div>
+</section>
+
+<!-- ============ WHAT'S INCLUDED ============ -->
+<section class="section section--paper2" id="included">
+  <div class="wrap">
+    <p class="eyebrow">What's included</p>
+    <h2 class="h2" style="max-width:20ch">Everything a room needs, in the <span class="em">rent.</span></h2>
+    <p class="lede" style="margin-top:20px">Walk in with your clothes and your toothbrush. The rest is already there, and it's already paid for.</p>
+
+    <div class="cards">
+      <article class="card">
+        <div class="card__icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18v-5a2 2 0 012-2h14a2 2 0 012 2v5"/><path d="M3 18h18M6 11V8a2 2 0 012-2h8a2 2 0 012 2v3"/><path d="M7 18v2M17 18v2"/></svg></div>
+        <h3 class="h3">Bed, made up</h3>
+        <p>Twin bed with mattress and linens, lamp, nightstand and a dresser of your own. Bring your clothes; the room is ready.</p>
+      </article>
+      <article class="card">
+        <div class="card__icon card__icon--forest"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5z"/></svg></div>
+        <h3 class="h3">Power, water &amp; Wi-Fi</h3>
+        <p>Every bill is in our name, not yours. No deposits with the utility company, no shut-off letters, no surprise invoices.</p>
+      </article>
+      <article class="card">
+        <div class="card__icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="4"/></svg></div>
+        <h3 class="h3">Kitchen &amp; laundry</h3>
+        <p>A full shared kitchen with cookware, and in-house laundry you don't pay for. No coins, no laundromat runs.</p>
+      </article>
+      <article class="card">
+        <div class="card__icon card__icon--forest"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></div>
+        <h3 class="h3">A door that locks</h3>
+        <p>Your room is yours, with a lock only you hold. Shared spaces have written rules so everyone knows where they stand.</p>
+      </article>
+      <article class="card">
+        <div class="card__icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></div>
+        <h3 class="h3">A kept-up house</h3>
+        <p>Common areas cleaned on a schedule, repairs sent from your phone, and a house manager you can actually reach.</p>
+      </article>
+      <article class="card">
+        <div class="card__icon card__icon--forest"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div>
+        <h3 class="h3">No long lease</h3>
+        <p>Week to week or month to month. Good for a 13-week contract, a new job, or a fresh start that needs a steady base.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MOVE-IN TOTAL ============ -->
+<section class="section" id="total">
+  <div class="wrap">
+    <p class="eyebrow">Your move-in total</p>
+    <h2 class="h2" style="max-width:24ch">One number, before you even <span class="em">ask.</span></h2>
+    <p class="lede" style="margin-top:20px">Pick a room and we'll show exactly what it takes to move in: the first week, the one-time move-in fee, and the deposit. No application fee, no admin fee, nothing added at signing.</p>
+
+    <div class="calc">
+      <div class="calc__card">
+        <p class="calc__label">1 · Choose a room</p>
+        <div class="roompick" role="radiogroup" aria-label="Choose a room">
+          <label>
+            <input type="radio" name="room" value="Shared room · Rock Hill" data-weekly="145" checked>
+            <span class="r"><b>Shared room · Rock Hill</b><span>Two single beds, own dresser · week to week</span></span>
+            <span class="p">$145<span style="font-size:.7rem">/wk</span></span>
+          </label>
+          <label>
+            <input type="radio" name="room" value="Private room · Charlotte" data-weekly="195">
+            <span class="r"><b>Private room · Charlotte</b><span>Your own room, door that locks · month to month</span></span>
+            <span class="p">$195<span style="font-size:.7rem">/wk</span></span>
+          </label>
+          <label>
+            <input type="radio" name="room" value="Shared room · Charlotte" data-weekly="155">
+            <span class="r"><b>Shared room · Charlotte</b><span>Two single beds, own dresser · week to week</span></span>
+            <span class="p">$155<span style="font-size:.7rem">/wk</span></span>
+          </label>
+        </div>
+
+        <p class="calc__label" style="margin-top:26px">2 · What's in the total</p>
+        <p style="font-size:.9rem;color:var(--muted);line-height:1.6">
+          The <b style="color:var(--forest)">first week</b> starts your stay. The <b style="color:var(--forest)">move-in fee</b> is one-time and covers the furnished room, linens and keys — it isn't a deposit. The <b style="color:var(--forest)">deposit</b> is one week's rent and comes back when you leave by the terms of your agreement.
+        </p>
+        <p class="calc__note">Paying from a program or an employer? We send them the paperwork they need, on time. Ask us and we'll put the exact total in writing for them.</p>
+      </div>
+
+      <div class="receipt" aria-live="polite">
+        <h3>Your move-in total</h3>
+        <p class="receipt__room" id="receiptRoom">Shared room · Rock Hill</p>
+        <div class="receipt__row"><span>First week</span><span id="rWeek">$145</span></div>
+        <div class="receipt__row receipt__row--muted"><span>Move-in fee (one-time)</span><span id="rFee">$100</span></div>
+        <div class="receipt__row receipt__row--muted"><span>Deposit (refundable)</span><span id="rDep">$145</span></div>
+        <div class="receipt__row receipt__row--muted"><span>Application fee</span><span>$0</span></div>
+        <div class="receipt__total"><span>Due at move-in</span><span id="rTotal">$390</span></div>
+        <p class="receipt__foot">Then <b id="rPerWeek">$145</b> a week, everything included. No utilities, no Wi-Fi bill, no furniture to buy.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DO I QUALIFY (their exact list) ============ -->
+<section class="section section--paper2" id="fit">
+  <div class="wrap">
+    <p class="eyebrow">Do I qualify?</p>
+    <h2 class="h2" style="max-width:26ch">The program is for adults who are <span class="em">ready.</span></h2>
+    <p class="lede" style="margin-top:20px">This is independent living — not assisted living. To live here, you need to be able to manage your own daily activities and follow the house rules.</p>
+
+    <div class="elig" style="margin-top:40px">
+      <div class="elig__card">
+        <div class="elig__hd">
+          <span class="elig__mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg></span>
+          <h3>You qualify if you</h3>
+        </div>
+        <ul>
+          <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1D4634" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg><span>Are 18 years or older</span></li>
+          <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1D4634" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg><span>Can manage your own daily living activities</span></li>
+          <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1D4634" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg><span>Have a verifiable income source</span></li>
+          <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1D4634" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg><span>Can follow structured community guidelines</span></li>
+          <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1D4634" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg><span>Are ready to live respectfully with others</span></li>
+        </ul>
+      </div>
+
+      <div class="elig__card elig__card--no">
+        <div class="elig__hd">
+          <span class="elig__mark elig__mark--no"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          <h3>We're not set up for</h3>
+        </div>
+        <ul>
+          <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#C05B3B" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Nursing or medical care — there's no medical staff in the house</span></li>
+          <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#C05B3B" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Someone to give or manage medication</span></li>
+          <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#C05B3B" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Help with personal care, like bathing or dressing, from house staff</span></li>
+          <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#C05B3B" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Staff awake in the house around the clock</span></li>
+        </ul>
+        <div class="note" style="margin-top:22px;padding:18px 22px;font-size:1rem">
+          Support from your own providers — a home health aide, case manager or peer support worker — is welcome in the house. We just don't provide that care ourselves.
+        </div>
+      </div>
+    </div>
+
+    <p style="margin-top:28px"><a class="link-arrow" href="#apply-now">Not sure if you qualify? Reach out first — we'd rather have the conversation →</a></p>
+  </div>
+</section>
+
+<!-- ============ HOW IT WORKS ============ -->
+<section class="section" id="apply">
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h2 class="h2" style="max-width:24ch">From “hi” to your keys, in about a <span class="em">week.</span></h2>
+
+    <div class="steps">
+      <article class="step">
+        <div class="step__n">01</div>
+        <div class="step__when">Today</div>
+        <h3 class="h3">Tell us what you need</h3>
+        <p>Move-in window, budget and who's paying. Two minutes, no ID or records.</p>
+      </article>
+      <article class="step">
+        <div class="step__n">02</div>
+        <div class="step__when">1 to 2 days</div>
+        <h3 class="h3">Talk and tour</h3>
+        <p>A short call, then a tour in person or by video. Bring a friend or your caseworker if you like.</p>
+      </article>
+      <article class="step">
+        <div class="step__n">03</div>
+        <div class="step__when">1 to 3 days</div>
+        <h3 class="h3">Apply</h3>
+        <p>One application, the same written criteria for everyone, and a clear yes or no.</p>
+      </article>
+      <article class="step">
+        <div class="step__n">04</div>
+        <div class="step__when">Room ready</div>
+        <h3 class="h3">Sign and move in</h3>
+        <p>Sign online, pay the move-in total once, get your keys and walk through the room together.</p>
+      </article>
+    </div>
+
+    <div style="margin-top:34px;display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <span style="font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;font-weight:700;color:var(--muted);margin-right:6px">To apply you need</span>
+      <span class="chip">18 or older</span>
+      <span class="chip">A way to pay rent</span>
+      <span class="chip">To sign the room agreement</span>
+      <span class="chip">To agree to the house rules</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ IN THE HOUSE ============ -->
+<section class="section section--paper2" id="house">
+  <div class="wrap">
+    <p class="eyebrow">In the house</p>
+    <h2 class="h2" style="max-width:22ch">Four rules, the same in every <span class="em">house.</span></h2>
+    <p class="lede" style="margin-top:20px">You get the full house rules in writing before you sign. They exist so everyone can relax — including you.</p>
+
+    <div class="rules4">
+      <article class="rule">
+        <div class="rule__x"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+        <h3>No illegal drugs</h3>
+        <p>Not in the house and not on the property.</p>
+      </article>
+      <article class="rule">
+        <div class="rule__x"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+        <h3>No alcohol in the house</h3>
+        <p>None kept or used on the property.</p>
+      </article>
+      <article class="rule">
+        <div class="rule__x"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+        <h3>No weapons</h3>
+        <p>Not in the house and not on the property.</p>
+      </article>
+      <article class="rule">
+        <div class="rule__x"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+        <h3>No smoking indoors</h3>
+        <p>That includes vaping. Smoke outside, away from the doors.</p>
+      </article>
+    </div>
+
+    <div class="privacy">
+      <div>
+        <h3>Your room is yours.</h3>
+        <p>We don't walk into rooms. When we have to, it's for one of three reasons, and you always know which.</p>
+      </div>
+      <ul>
+        <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg><span><b>Emergencies</b> — a fire, a flood, or someone hurt. We go in, then tell you.</span></li>
+        <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg><span><b>Repairs you asked for</b> — with a time agreed with you.</span></li>
+        <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg><span><b>Routine checks</b> — with written notice, and never more than monthly.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WAYS TO PAY ============ -->
+<section class="section--tight" style="padding:64px 0;background:var(--paper)">
+  <div class="wrap">
+    <p class="eyebrow">Ways to pay</p>
+    <h2 class="h2" style="max-width:26ch">Every lawful source <span class="em">counts.</span></h2>
+    <p class="lede" style="margin-top:18px">Rent can come from you, an employer or a program. We send programs the paperwork they need, on time.</p>
+    <ul class="chips" style="margin-top:24px">
+      <li class="chip">SSI</li><li class="chip">SSDI</li><li class="chip">VA benefits</li><li class="chip">HUD-VASH</li>
+      <li class="chip">SSVF</li><li class="chip">Wages from a job</li><li class="chip">Pension</li><li class="chip">Self-pay</li>
+      <li class="chip">Employer pays</li><li class="chip">Agency payments</li><li class="chip">Community funding</li><li class="chip">Any other lawful income</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ FAQ — their exact questions ============ -->
+<section class="section" id="faq">
+  <div class="wrap">
+    <p class="eyebrow">Frequently asked</p>
+    <h2 class="h2">Common <span class="em">questions.</span></h2>
+
+    <div class="faq">
+      <details open>
+        <summary>Do I need good credit or rental history?</summary>
+        <p>No. There's no credit check and no landlord reference. We ask that you have a way to pay the rent — wages, benefits, a program or an employer — and we look at each application individually against written criteria.</p>
+      </details>
+      <details>
+        <summary>Can my caseworker visit?</summary>
+        <p>Yes. Case managers, social workers, home health aides and peer support workers are welcome in the common areas, with a little notice so someone can be there. We don't provide that care ourselves, but your own support is welcome in the house.</p>
+      </details>
+      <details>
+        <summary>How long can I stay?</summary>
+        <p>As long as the room works for you. Stays are week to week or month to month, with no fixed end date — many people stay for a 13-week contract, others stay a year or more. When you're ready to go, give us written notice under your agreement.</p>
+      </details>
+      <details>
+        <summary>What if I have a disability or need an accommodation?</summary>
+        <p>Ask us in writing and we'll work through what's possible in the house — a ground-floor room, a different door, help getting a form filled in. We follow fair housing law, we'll tell you honestly what we can and can't do, and a request for an accommodation is never held against you.</p>
+      </details>
+      <details>
+        <summary>What happens if I can't pay on time?</summary>
+        <p>Tell us before the day it's due, not after. If a program payment is running late, we'll chase the paperwork with you. Repeated non-payment ends the agreement, but a conversation first fixes most of it.</p>
+      </details>
+      <details>
+        <summary>Is my room private?</summary>
+        <p>Yes — your own room, with a door that locks and a key only you hold. We only go in for an emergency, a repair you asked for, or a routine check with written notice (never more than monthly).</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ APPLICATION (their exact questions) ============ -->
+<section class="section section--paper2" id="apply-now">
+  <div class="wrap">
+    <div class="form-intro">
+      <p class="eyebrow">Apply now</p>
+      <h2 class="h2">Take the first step <span class="em">today.</span></h2>
+      <p class="lede" style="margin-top:20px">Fill out the application below or reach out directly. We respond within one business day, and most people go from application to move-in inside a week.</p>
+      <div class="badges">
+        <span class="badge-safe"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg> About 6 minutes</span>
+        <span class="badge-safe">Six short steps</span>
+        <span class="badge-safe">No account needed</span>
+      </div>
+    </div>
+
+    <form class="form-shell" id="appForm" action="#" method="post" novalidate>
+      <div class="form-card">
+        <!-- progress -->
+        <div class="app-bar">
+          <span id="appStep">Step 1 of 6 · Personal information</span>
+          <div class="app-bar__track"><i id="appBar" style="width:16.6%"></i></div>
+        </div>
+
+        <!-- 01 PERSONAL INFORMATION -->
+        <div class="step-panel" data-step="0">
+          <div class="form-card__hd" style="margin-bottom:20px">
+            <span class="form-card__n">01</span>
+            <h3 class="h3">Personal Information</h3>
+          </div>
+          <div class="frow">
+            <div class="field"><label for="a-first">First Name <span class="req">*</span></label><input id="a-first" name="firstName" type="text" autocomplete="given-name" required placeholder="First name"></div>
+            <div class="field"><label for="a-last">Last Name <span class="req">*</span></label><input id="a-last" name="lastName" type="text" autocomplete="family-name" required placeholder="Last name"></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label for="a-dob">Date of Birth <span class="req">*</span></label><input id="a-dob" name="dob" type="date" required></div>
+            <div class="field"><label for="a-birth">Birth Place</label><input id="a-birth" name="birthPlace" type="text" placeholder="City, State"></div>
+          </div>
+          <div class="field" style="margin-top:18px">
+            <label>Gender</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="gender" value="Male"><span>Male</span></label>
+              <label class="pill"><input type="radio" name="gender" value="Female"><span>Female</span></label>
+              <label class="pill"><input type="radio" name="gender" value="Non-binary"><span>Non-binary</span></label>
+              <label class="pill"><input type="radio" name="gender" value="Other"><span>Other</span></label>
+            </div>
+          </div>
+          <div class="frow" style="margin-top:18px">
+            <div class="field">
+              <label for="a-marital">Marital Status</label>
+              <select id="a-marital" name="maritalStatus">
+                <option value="" selected>Select...</option>
+                <option>Single</option><option>Married</option><option>Divorced</option><option>Widowed</option><option>Separated</option>
+              </select>
+            </div>
+            <div class="field"><label for="a-phone">Phone Number <span class="req">*</span></label><input id="a-phone" name="phone" type="tel" autocomplete="tel" required placeholder="(205) 000-0000"></div>
+          </div>
+          <div class="field" style="margin-top:18px"><label for="a-email">Email Address</label><input id="a-email" name="email" type="email" autocomplete="email" placeholder="you@email.com"></div>
+          <label class="checkline"><input type="checkbox" name="needsEmailHelp"><span>I need help setting up an email address</span></label>
+
+          <div class="field" style="margin-top:18px">
+            <label>Preferred Communication Method <span class="opt">(select all that apply)</span></label>
+            <div class="pills">
+              <label class="pill"><input type="checkbox" name="commMethod" value="Text"><span>Text</span></label>
+              <label class="pill"><input type="checkbox" name="commMethod" value="Email"><span>Email</span></label>
+              <label class="pill"><input type="checkbox" name="commMethod" value="Phone Call"><span>Phone Call</span></label>
+              <label class="pill"><input type="checkbox" name="commMethod" value="In Person"><span>In Person</span></label>
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:18px"><label for="a-address">Current Full Address</label><input id="a-address" name="address" type="text" autocomplete="street-address" placeholder="Street address, city, state, zip"></div>
+
+          <div class="field" style="margin-top:18px">
+            <label>Current Living Situation</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="livingSituation" value="By Self"><span>By Self</span></label>
+              <label class="pill"><input type="radio" name="livingSituation" value="With Family"><span>With Family</span></label>
+              <label class="pill"><input type="radio" name="livingSituation" value="With Friends"><span>With Friends</span></label>
+              <label class="pill"><input type="radio" name="livingSituation" value="With Roommate"><span>With Roommate</span></label>
+              <label class="pill"><input type="radio" name="livingSituation" value="Homeless / Shelter"><span>Homeless / Shelter</span></label>
+              <label class="pill"><input type="radio" name="livingSituation" value="Other"><span>Other</span></label>
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:18px">
+            <label>Form of Identification</label>
+            <div class="pills">
+              <label class="pill"><input type="checkbox" name="idType" value="Driver's License"><span>Driver's License</span></label>
+              <label class="pill"><input type="checkbox" name="idType" value="Birth Certificate"><span>Birth Certificate</span></label>
+              <label class="pill"><input type="checkbox" name="idType" value="Social Security Card"><span>Social Security Card</span></label>
+              <label class="pill"><input type="checkbox" name="idType" value="State ID"><span>State ID</span></label>
+              <label class="pill"><input type="checkbox" name="idType" value="Other"><span>Other</span></label>
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:18px">
+            <label for="a-children">Children <span class="opt">(number, ages, genders — would any be living with you?)</span></label>
+            <textarea id="a-children" name="children" placeholder="e.g. 2 children — boy age 4, girl age 7. Neither would be living with me."></textarea>
+          </div>
+        </div>
+
+        <!-- 02 HOUSING PREFERENCES -->
+        <div class="step-panel" data-step="1" hidden>
+          <div class="form-card__hd" style="margin-bottom:20px">
+            <span class="form-card__n">02</span>
+            <h3 class="h3">Housing Preferences</h3>
+          </div>
+          <div class="frow">
+            <div class="field"><label for="a-movein">Desired Move-In Date</label><input id="a-movein" name="moveInDate" type="date"></div>
+            <div class="field">
+              <label>Room Type Preference</label>
+              <div class="pills" style="margin-top:9px">
+                <label class="pill"><input type="radio" name="roomType" value="Private Room"><span>Private Room</span></label>
+                <label class="pill"><input type="radio" name="roomType" value="Shared Room"><span>Shared Room</span></label>
+              </div>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px">
+            <label>How Long Would You Like to Stay?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="stayLength" value="2–3 Months"><span>2–3 Months</span></label>
+              <label class="pill"><input type="radio" name="stayLength" value="4–6 Months"><span>4–6 Months</span></label>
+              <label class="pill"><input type="radio" name="stayLength" value="7–12 Months"><span>7–12 Months</span></label>
+              <label class="pill"><input type="radio" name="stayLength" value="1–2 Years"><span>1–2 Years</span></label>
+              <label class="pill"><input type="radio" name="stayLength" value="2+ Years"><span>2+ Years</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px">
+            <label>Preferred Home Location(s)</label>
+            <div class="pills">
+              <label class="pill"><input type="checkbox" name="location" value="Rock Hill"><span>Rock Hill</span></label>
+              <label class="pill"><input type="checkbox" name="location" value="Charlotte"><span>Charlotte</span></label>
+              <label class="pill"><input type="checkbox" name="location" value="Other / No Preference"><span>Other / No Preference</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px">
+            <label>Primary Mode of Transportation</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="transportation" value="Private Vehicle"><span>Private Vehicle</span></label>
+              <label class="pill"><input type="radio" name="transportation" value="Public Transportation"><span>Public Transportation</span></label>
+              <label class="pill"><input type="radio" name="transportation" value="Other"><span>Other</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px">
+            <label>Do you need a parking spot?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="parking" value="Yes"><span>Yes</span></label>
+              <label class="pill"><input type="radio" name="parking" value="No"><span>No</span></label>
+            </div>
+          </div>
+
+          <div style="margin-top:22px;display:grid;gap:10px">
+            <label class="checkline" style="margin-top:0"><input type="checkbox" name="confirmShared"><span>I understand this is a shared living home</span></label>
+            <label class="checkline" style="margin-top:0"><input type="checkbox" name="confirmRules"><span>I am able to abide by home rules for safety and harmony</span></label>
+            <label class="checkline" style="margin-top:0"><input type="checkbox" name="confirmIndependent"><span>I am able to live independently and do not require in-home care</span></label>
+          </div>
+
+          <div class="field" style="margin-top:18px">
+            <label>Have you lived in a shared living home before?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="priorShared" value="Yes"><span>Yes</span></label>
+              <label class="pill"><input type="radio" name="priorShared" value="No"><span>No</span></label>
+            </div>
+          </div>
+          <div class="frow" style="margin-top:18px">
+            <div class="field"><label for="a-referred">Referred By</label><input id="a-referred" name="referralName" type="text" placeholder="Agency or person's name"></div>
+            <div class="field"><label for="a-hear">How Did You Hear About Us?</label><input id="a-hear" name="hearAboutUs" type="text" placeholder="If not referred..."></div>
+          </div>
+        </div>
+
+        <!-- 03 MILITARY & HEALTH -->
+        <div class="step-panel" data-step="2" hidden>
+          <div class="form-card__hd" style="margin-bottom:20px">
+            <span class="form-card__n">03</span>
+            <h3 class="h3">Military &amp; Health</h3>
+          </div>
+          <div class="frow">
+            <div class="field"><label for="a-milyears">Years in the Military</label><input id="a-milyears" name="militaryYears" type="text" placeholder="Leave blank if N/A"></div>
+            <div class="field"><label for="a-milbranch">Branch &amp; Type of Discharge</label><input id="a-milbranch" name="militaryBranch" type="text" placeholder="e.g. Army, Honorable"></div>
+          </div>
+
+          <div class="field" style="margin-top:18px">
+            <label>Have you ever been diagnosed with any health problems?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="healthDiagnosis" value="Yes"><span>Yes</span></label>
+              <label class="pill"><input type="radio" name="healthDiagnosis" value="No"><span>No</span></label>
+              <label class="pill"><input type="radio" name="healthDiagnosis" value="Not diagnosed officially"><span>Not diagnosed officially</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px"><label for="a-healthtx">If yes, list treatments received</label><textarea id="a-healthtx" name="healthTreatments" placeholder="Describe any treatments or medications..."></textarea></div>
+
+          <div class="field" style="margin-top:18px">
+            <label>Have you ever had an alcohol or drug problem?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="substanceHistory" value="Yes"><span>Yes</span></label>
+              <label class="pill"><input type="radio" name="substanceHistory" value="No"><span>No</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px"><label for="a-subtx">If yes, what programs or treatment have you received?</label><textarea id="a-subtx" name="substanceTreatment" placeholder="Programs, rehab, AA/NA, etc..."></textarea></div>
+          <div class="field" style="margin-top:18px"><label for="a-allergies">Do you have any food or drug allergies?</label><textarea id="a-allergies" name="allergies" placeholder="Please describe any allergies..."></textarea></div>
+        </div>
+
+        <!-- 04 EMPLOYMENT & FINANCES -->
+        <div class="step-panel" data-step="3" hidden>
+          <div class="form-card__hd" style="margin-bottom:20px">
+            <span class="form-card__n">04</span>
+            <h3 class="h3">Employment &amp; Finances</h3>
+          </div>
+          <div class="field">
+            <label>Are you currently employed?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="employed" value="Yes"><span>Yes</span></label>
+              <label class="pill"><input type="radio" name="employed" value="No"><span>No</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px"><label for="a-emp">If employed, where and how long?</label><input id="a-emp" name="employerDetails" type="text" placeholder="Employer name and length of employment"></div>
+          <div class="field" style="margin-top:18px"><label for="a-plans">Future Employment Plans</label><textarea id="a-plans" name="employmentPlans" placeholder="What are your plans for employment going forward?"></textarea></div>
+          <div class="field" style="margin-top:18px"><label for="a-benefits">Do you receive SSI, SSDI, or similar benefits?</label><input id="a-benefits" name="benefits" type="text" placeholder="List which benefits you receive, if any"></div>
+
+          <div class="field" style="margin-top:18px">
+            <label>How Would You Pay?</label>
+            <div class="pills">
+              <label class="pill"><input type="checkbox" name="paymentMethod" value="Self-Pay"><span>Self-Pay</span></label>
+              <label class="pill"><input type="checkbox" name="paymentMethod" value="Voucher"><span>Voucher</span></label>
+              <label class="pill"><input type="checkbox" name="paymentMethod" value="SSI"><span>SSI</span></label>
+              <label class="pill"><input type="checkbox" name="paymentMethod" value="SSDI"><span>SSDI</span></label>
+              <label class="pill"><input type="checkbox" name="paymentMethod" value="Government / State Assistance"><span>Government / State Assistance</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px">
+            <label>Preferred Payment Schedule</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="paySchedule" value="Monthly"><span>Monthly</span></label>
+              <label class="pill"><input type="radio" name="paySchedule" value="Weekly"><span>Weekly</span></label>
+              <label class="pill"><input type="radio" name="paySchedule" value="Every 2 Weeks"><span>Every 2 Weeks</span></label>
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:18px">
+            <label>Do you have the funds to move in?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="hasFunds" value="Yes"><span>Yes</span></label>
+              <label class="pill"><input type="radio" name="hasFunds" value="No"><span>No</span></label>
+              <label class="pill"><input type="radio" name="hasFunds" value="It's complicated"><span>It's complicated</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px"><label for="a-funds">If no or complicated, please explain</label><textarea id="a-funds" name="fundsExplanation" placeholder="Explain your situation..."></textarea></div>
+
+          <div class="field" style="margin-top:18px">
+            <label>Is a non-profit organization providing rent assistance?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="nonprofitAssist" value="Yes"><span>Yes</span></label>
+              <label class="pill"><input type="radio" name="nonprofitAssist" value="No"><span>No</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px"><label for="a-np">If yes, describe how and for how long</label><input id="a-np" name="nonprofitDetails" type="text" placeholder="Organization name and assistance details"></div>
+        </div>
+
+        <!-- 05 CRIMINAL HISTORY -->
+        <div class="step-panel" data-step="4" hidden>
+          <div class="form-card__hd" style="margin-bottom:20px">
+            <span class="form-card__n">05</span>
+            <h3 class="h3">Criminal History</h3>
+          </div>
+          <div class="field">
+            <label>Have you ever been convicted of a criminal offense (felony or misdemeanor)?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="convicted" value="Yes"><span>Yes</span></label>
+              <label class="pill"><input type="radio" name="convicted" value="No"><span>No</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px"><label for="a-conv">If yes, state the nature of the crime(s), when and where convicted, and the outcome</label><textarea id="a-conv" name="convictionDetails" placeholder="Nature of crime, date, location, outcome..."></textarea></div>
+
+          <div class="field" style="margin-top:18px">
+            <label>Do you have any current pending legal charges?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="pendingCharges" value="Yes"><span>Yes</span></label>
+              <label class="pill"><input type="radio" name="pendingCharges" value="No"><span>No</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px"><label for="a-pending">If yes, list charges and upcoming court dates</label><textarea id="a-pending" name="pendingDetails" placeholder="Charges and court dates..."></textarea></div>
+
+          <div class="field" style="margin-top:18px">
+            <label>Are you currently on probation or parole?</label>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="probation" value="Yes"><span>Yes</span></label>
+              <label class="pill"><input type="radio" name="probation" value="No"><span>No</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:18px"><label for="a-prob">If yes, name and contact info for your probation/parole officer</label><input id="a-prob" name="probationOfficer" type="text" placeholder="Officer name and phone number"></div>
+        </div>
+
+        <!-- 06 ABOUT YOU -->
+        <div class="step-panel" data-step="5" hidden>
+          <div class="form-card__hd" style="margin-bottom:20px">
+            <span class="form-card__n">06</span>
+            <h3 class="h3">About You</h3>
+          </div>
+          <div class="field"><label for="a-skills">What skills do you have? What do you consider yourself good at?</label><textarea id="a-skills" name="skills" placeholder="Share whatever comes to mind..."></textarea></div>
+          <div class="field" style="margin-top:18px"><label for="a-interests">What interests you? Hobbies, passions, etc.</label><textarea id="a-interests" name="interests" placeholder="Sports, music, cooking, reading — anything..."></textarea></div>
+          <div class="field" style="margin-top:18px"><label for="a-anything">What would you like us to know about you?</label><textarea id="a-anything" name="anythingElse" placeholder="Anything else you'd like to share..."></textarea></div>
+          <div class="field" style="margin-top:18px"><label for="a-self">How would you describe yourself?</label><textarea id="a-self" name="selfDescription" placeholder="In your own words..."></textarea></div>
+
+          <label class="checkline" style="margin-top:20px">
+            <input type="checkbox" name="certify" id="a-certify" required>
+            <span><b>I certify that all information is true and correct.</b> By sending, you agree to our Privacy Policy and Terms, and to us contacting you about this application.</span>
+          </label>
+        </div>
+
+        <p class="app-err" id="appErr" role="alert" aria-live="assertive"></p>
+
+        <div class="form-foot" style="justify-content:space-between">
+          <div style="display:flex;gap:10px">
+            <button class="btn btn--outline" type="button" id="appBack">← Back</button>
+            <button class="btn btn--forest" type="button" id="appNext">Next step →</button>
+            <button class="btn btn--rust" type="submit" id="appSend" hidden>Submit application →</button>
+          </div>
+          <small>We respond within one business day · Mon–Fri 9 AM – 5 PM</small>
+        </div>
+      </div>
+    </form>
+
+    <p style="margin-top:22px;text-align:center;font-size:.86rem;color:var(--muted)">
+      Have questions first? <a href="tel:+16099775129" style="color:var(--forest);border-bottom:1px solid currentColor">Call (609) 977-5129</a>
+      or <a href="mailto:marvel@fortwellliving.com" style="color:var(--forest);border-bottom:1px solid currentColor">email us</a>.
+    </p>
+  </div>
+</section>
+
+<!-- ============ CLOSING ============ -->
+<section class="band">
+  <div class="wrap">
+    <div class="band__grid">
+      <div>
+        <p class="eyebrow eyebrow--light">Ready when you are</p>
+        <h2 class="h2">The <span class="em">door's</span> open.</h2>
+        <p>Tell us your move-in window and budget, and we'll show you what's open. One form, one call, and a clear answer — usually within a day.</p>
+      </div>
+      <div class="band__cta">
+        <a class="btn btn--amber" href="#apply-now">Apply now <span class="arw">→</span></a>
+        <a class="btn btn--ghost" href="tel:+16099775129">Call (609) 977-5129</a>
+      </div>
+    </div>
+    <div class="band__foot">
+      <a href="tel:+16099775129">(609) 977-5129</a>
+      <a href="mailto:marvel@fortwellliving.com">marvel@fortwellliving.com</a>
+      <span>Mon–Fri, 9 AM – 5 PM</span>
+      <span>Fortwell Living · Rock Hill &amp; Charlotte</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FOOTER ============ -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer__cols">
+      <div class="footer__brand">
+        <a class="wordmark" href="index.html" style="color:var(--forest)">
+          <span class="wordmark__mark" aria-hidden="true">
+            <svg viewBox="0 0 30 38" fill="none">
+              <path d="M2 37V17C2 9.3 7.8 2 15 2s13 7.3 13 15v20" stroke="currentColor" stroke-width="2.1"/>
+              <path d="M9.5 37V21c0-4 2.4-7 5.5-7s5.5 3 5.5 7v16" stroke="#C05B3B" stroke-width="2.1"/>
+            </svg>
+          </span>
+          <span class="wordmark__text">
+            <span class="wordmark__name">FORTWELL</span>
+            <span class="wordmark__sub">Living</span>
+          </span>
+        </a>
+        <p>A place to land. Furnished rooms in Rock Hill &amp; Charlotte.</p>
+      </div>
+      <div>
+        <h4>Residents</h4>
+        <ul>
+          <li><a href="#open">Open rooms</a></li>
+          <li><a href="#total">Move-in total</a></li>
+          <li><a href="#fit">Do I qualify?</a></li>
+          <li><a href="#apply-now">Apply now</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>For agencies</h4>
+        <ul>
+          <li><a href="agencies.html">Refer a client</a></li>
+          <li><a href="agencies.html#eligibility">Eligibility</a></li>
+          <li><a href="agencies.html#tour">Schedule a tour</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Contact</h4>
+        <ul>
+          <li><a href="tel:+16099775129">(609) 977-5129</a></li>
+          <li><a href="mailto:marvel@fortwellliving.com">marvel@fortwellliving.com</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
+          <li><a href="terms.html">Terms</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="eho">
+      <span class="eho__mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 11l9-7 9 7"/><path d="M6 10v10h12V10"/><path d="M9.5 20v-5h5v5"/></svg>
+      </span>
+      <p><b>Equal Housing Opportunity.</b> We rent without regard to race, color, religion, sex, disability, familial status, national origin, or any other status protected by law, and we accept lawful sources of income. Ask us about reasonable accommodations.</p>
+    </div>
+
+    <div class="footer__bottom">
+      <span>© 2026 Fortwell Living, LLC</span>
+      <span>Layout mockup — not the live site</span>
+    </div>
+  </div>
+</footer>
+
+<div class="mockbar">
+  <b>Layout mockup <span>Fortwell Living · not the live site</span></b>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="agencies.html">For agencies</a>
+    <a class="on" href="residents.html">Residents</a>
+  </nav>
+</div>
+
+<script>
+  /* header + mobile nav */
+  var header = document.getElementById('header');
+  var onScroll = function(){ header.classList.toggle('is-solid', window.scrollY > 20 || header.dataset.solid === 'true'); };
+  onScroll(); window.addEventListener('scroll', onScroll, {passive:true});
+  document.getElementById('navToggle').addEventListener('click', function(){
+    var open = header.classList.toggle('nav-open');
+    this.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  /* jump bar: mark the section you're in */
+  var links = [].slice.call(document.querySelectorAll('.jump a'));
+  var targets = links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+  var spy = function(){
+    var at = window.scrollY + 220, found = -1;
+    targets.forEach(function(el, i){ if (el && el.offsetTop <= at) found = i; });
+    links.forEach(function(a, i){ a.classList.toggle('on', i === found); });
+  };
+  spy(); window.addEventListener('scroll', spy, {passive:true});
+
+  /* move-in total */
+  var money = function(n){ return '$' + n.toLocaleString('en-US'); };
+  var rooms = [].slice.call(document.querySelectorAll('.roompick input'));
+  var FEE = 100;
+  function total(){
+    var picked = rooms.filter(function(i){ return i.checked; })[0] || rooms[0];
+    var weekly = Number(picked.dataset.weekly) || 0;
+    document.getElementById('receiptRoom').textContent = picked.value;
+    document.getElementById('rWeek').textContent = money(weekly);
+    document.getElementById('rDep').textContent = money(weekly);
+    document.getElementById('rPerWeek').textContent = money(weekly);
+    document.getElementById('rTotal').textContent = money(weekly + FEE + weekly);
+  }
+  rooms.forEach(function(i){ i.addEventListener('change', total); });
+  total();
+
+  /* six-step application */
+  var panels = [].slice.call(document.querySelectorAll('.step-panel'));
+  var NAMES = ['Personal information','Housing preferences','Military & health','Employment & finances','Criminal history','About you'];
+  var at = 0, form = document.getElementById('appForm');
+  var err = document.getElementById('appErr');
+  var back = document.getElementById('appBack');
+  var next = document.getElementById('appNext');
+  var send = document.getElementById('appSend');
+
+  function draw(){
+    panels.forEach(function(p, i){ p.hidden = i !== at; });
+    document.getElementById('appStep').textContent = 'Step ' + (at + 1) + ' of ' + panels.length + ' · ' + NAMES[at];
+    document.getElementById('appBar').style.width = ((at + 1) / panels.length * 100) + '%';
+    back.style.visibility = at === 0 ? 'hidden' : 'visible';
+    next.hidden = at === panels.length - 1;
+    send.hidden = at !== panels.length - 1;
+    err.textContent = '';
+  }
+
+  function checkPanel(){
+    var missing = null;
+    panels[at].querySelectorAll('[required]').forEach(function(el){
+      if (!missing && ((el.type === 'checkbox' && !el.checked) || (el.type !== 'checkbox' && !el.value.trim()))) missing = el;
+    });
+    if (!missing) return true;
+    missing.setAttribute('aria-invalid', 'true');
+    missing.focus({ preventScroll: false });
+    err.textContent = 'Please fill that in before moving on.';
+    return false;
+  }
+
+  next.addEventListener('click', function(){
+    if (!checkPanel()) return;
+    if (at < panels.length - 1) { at++; draw(); panels[at].scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  });
+  back.addEventListener('click', function(){
+    if (at > 0) { at--; draw(); }
+  });
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    if (!checkPanel()) return;
+    var first = (form.querySelector('#a-first').value || '').trim();
+    form.innerHTML = '<div class="app-done">' +
+      '<span class="app-done__tick" aria-hidden="true">✓</span>' +
+      '<h3>Application received' + (first ? ', ' + first : '') + '.</h3>' +
+      '<p>We’ll call you within one business day to talk about rooms, timing and next steps. If you need us sooner, call <a href="tel:+16099775129">(609) 977-5129</a>.</p>' +
+      '<p style="margin-top:14px;font-size:.8rem;opacity:.6">Mockup only — nothing was sent.</p>' +
+      '</div>';
+  });
+
+  draw();
+</script>
+</body>
+</html>

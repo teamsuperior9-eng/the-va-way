@@ -77,7 +77,7 @@ function FileRow({ f, isOpen, onToggle, n, flagged }: { f: LpFile; isOpen: boole
           ))}
           <div className="flex flex-wrap gap-2">
             {f.pdf ? <a className="btn sm ghost" href={f.pdf} target="_blank" rel="noreferrer">Open the original PDF</a> : null}
-            {f.kind !== "script" ? <span className="faint self-center text-[12px]">In a workflow, pick it under “Launch Pack” in a draft {f.kind} step.</span> : <span className="faint self-center text-[12px]">A script to read or say. CoBunk never sends it.</span>}
+            {f.kind !== "script" ? <span className="faint self-center text-[12px]">In a draft {f.kind} step, pick it under its group: Members, Caseworkers and partners, House owners, or People asking about a room.</span> : <span className="faint self-center text-[12px]">A script to read or say. CoBunk never sends it.</span>}
           </div>
         </div>
       ) : null}

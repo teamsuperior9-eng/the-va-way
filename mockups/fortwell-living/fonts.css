@@ -1,0 +1,22 @@
+/* Self-hosted so the mockup renders the same offline */
+@font-face{
+  font-family:"Inter Tight";
+  font-style:normal;
+  font-weight:400 800;
+  font-display:swap;
+  src:url("assets/fonts/intertight.woff2") format("woff2");
+}
+@font-face{
+  font-family:"Instrument Serif";
+  font-style:normal;
+  font-weight:400;
+  font-display:swap;
+  src:url("assets/fonts/instrument.woff2") format("woff2");
+}
+@font-face{
+  font-family:"Instrument Serif";
+  font-style:italic;
+  font-weight:400;
+  font-display:swap;
+  src:url("assets/fonts/instrument-italic.woff2") format("woff2");
+}

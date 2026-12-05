@@ -135,14 +135,15 @@ export function allWrites(s: AppState, orders: Orders): Write[] {
 
 /** Builds the app's state from what was read. Missing settings fall back to the defaults. */
 export function assemble(org: Org, meta: Rec | undefined, lists: Partial<Record<ListKey, Rec[]>>): AppState {
-  const saved = (meta?.settings ?? {}) as Partial<Settings>;
+  // The Grow plan was removed; drop the setting companies already have saved.
+  const { grow: _oldGrow, ...saved } = (meta?.settings ?? {}) as Partial<Settings> & { grow?: unknown };
+  void _oldGrow;
   const base = defaultSettings();
   const settings: Settings = {
     ...base,
     ...saved,
     money: { ...base.money, ...saved.money },
     outreach: { ...base.outreach, ...saved.outreach },
-    grow: { ...base.grow, ...saved.grow },
     memberApp: { ...base.memberApp, ...saved.memberApp },
   };
   const out: Rec = { version: 4, org, settings };

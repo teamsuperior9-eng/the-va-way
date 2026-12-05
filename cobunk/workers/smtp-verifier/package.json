@@ -1,0 +1,12 @@
+{
+  "name": "cobunk-smtp-verifier",
+  "private": true,
+  "type": "module",
+  "description": "Out-of-band SMTP mailbox verifier for high-value CoBunk addresses",
+  "scripts": {
+    "start": "node src/server.mjs"
+  },
+  "engines": {
+    "node": "22"
+  }
+}

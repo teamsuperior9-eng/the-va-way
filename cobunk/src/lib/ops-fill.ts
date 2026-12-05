@@ -266,7 +266,7 @@ export function logAgencyCall(s: AppState, id: string, outcome: Exclude<AgencyCa
   const a = s.agencies.find((x) => x.id === id);
   if (!a) return s;
   let state = updateAgency(s, id, { call: outcome, lastCallAt: now, notes: note.trim() ? [a.notes, note.trim()].filter(Boolean).join("\n") : a.notes });
-  state = activity(state, { at: now, kind: "call", text: `Called ${a.name}: ${AGENCY_CALL_LABEL[outcome]}.${note.trim() ? " " + note.trim() : ""}`, agencyId: id });
+  state = activity(state, { at: now, kind: "call", text: `Called ${a.name}: ${AGENCY_CALL_LABEL[outcome]}.${note.trim() ? " " + note.trim() : ""}`, agencyId: id, outcome });
   if (outcome === "meeting") state = task(state, { title: `Meet with ${a.name} about open beds`, owner: "Owner", due: addDays(now, 3), fromWorkflow: "Agency calls", cal: "tour" }, now);
   if (outcome === "call_back" || outcome === "voicemail") state = task(state, { title: `Call ${a.name} again`, owner: "VA", due: addDays(now, outcome === "voicemail" ? 2 : 1), fromWorkflow: "Agency calls" }, now);
   if (outcome === "talked" || outcome === "partner") state = task(state, { title: `Send ${a.name} the one-page sheet and portal invite`, owner: "VA", due: dayString(new Date(now)), fromWorkflow: "Agency calls" }, now);

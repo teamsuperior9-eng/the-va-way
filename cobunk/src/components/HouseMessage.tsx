@@ -12,7 +12,7 @@ import { useAccount } from "@/lib/cloud/auth";
 import { markThreadRead } from "@/lib/ops-run";
 import { sampleText } from "@/lib/ops-contact";
 import { afterHandSend, type Channel2 } from "@/lib/message-center";
-import { snippetOf } from "@/lib/message-library";
+import { snippetFor } from "@/lib/template-library";
 import { houseMessageFor, houseRecipients, houseTemplates } from "@/lib/house-message";
 import { GROUP_LABEL as TPL_GROUP } from "@/components/automations/content-groups";
 import { MailNote } from "@/components/Email";
@@ -31,8 +31,8 @@ export function HouseMessage({ h, onDone, start }: { h: House; onDone: (m?: stri
   const twilioOn = storeMode === "local" || !!tw.status?.connected;
   const [channel, setChannel] = useState<Channel2>("email");
   const [tpl, setTpl] = useState<string | undefined>(start);
-  const [subject, setSubject] = useState(() => (start ? snippetOf(start)?.subject ?? "" : ""));
-  const [body, setBody] = useState(() => (start ? snippetOf(start)?.body ?? "" : ""));
+  const [subject, setSubject] = useState(() => (start ? snippetFor(state, start)?.subject ?? "" : ""));
+  const [body, setBody] = useState(() => (start ? snippetFor(state, start)?.body ?? "" : ""));
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -44,11 +44,11 @@ export function HouseMessage({ h, onDone, start }: { h: House; onDone: (m?: stri
   const copies = to.map((r) => ({ p: r.p, ...houseMessageFor(state, r.p, { subject, body }, channel, nowIso) }));
   const missing = [...new Set(copies.flatMap((c) => c.missing))];
   const preview = copies[0];
-  const choices = houseTemplates(channel);
+  const choices = houseTemplates(state, channel);
   const groups = [...new Set<(typeof choices)[number]["group"]>(["members", ...choices.map((x) => x.group)])].filter((g) => choices.some((x) => x.group === g));
 
   const pick = (key: string) => {
-    const x = snippetOf(key);
+    const x = snippetFor(state, key);
     setTpl(key || undefined);
     setPicked({});
     if (!x) return;

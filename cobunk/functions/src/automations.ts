@@ -255,6 +255,8 @@ ${t.body}`, set) });
     return finish("sent", { body, ...(subject ? { subject } : {}), note: manual ? `Sent by ${manual.by}.` : t.replyTo ? "The AI answered a routine question." : "Sent by the automation." });
   } catch (e) {
     const msg = e instanceof HttpsError ? e.message : "It didn't send.";
+    // A blocked or held address is a person's decision, not a failed automation.
+    if (e instanceof HttpsError && /^(Held|Blocked):/.test(msg)) return toPerson(msg);
     if (e instanceof HttpsError && /8am-9pm|8 AM|outside|for today|texts for today|limit/i.test(msg)) return later(`Waiting: ${msg}`);
     if (e instanceof HttpsError && /isn't connected|Connect your Resend|Add the address your team sends from|aren't set up|no mobile number/i.test(msg)) return toPerson(`${msg} A person can send this one.`);
     logger.warn("Automatic send failed", { orgId, id, error: String(e) });

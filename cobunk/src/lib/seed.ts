@@ -64,8 +64,59 @@ export function seed(): AppState {
     person("p-alvarez", "Ms. Alvarez", ["caseworker"], { company: "Westgate VA Medical Center", agencyId: "ag-va", title: "HUD-VASH social worker", email: "alvarez@westgate-va.example", phone: "(555) 011-4000" }),
     person("p-ortiz", "J. Ortiz", ["caseworker"], { company: "Riverside Mission", agencyId: "ag-mission", title: "Case manager", phone: "(555) 011-7788" }),
     person("p-shah", "P. Shah", ["caseworker"], { company: "Public Defender's Office", agencyId: "ag-pd", title: "Social worker", email: "pshah@pd.example" }),
-    person("p-derrick", "Derrick H.", ["applicant"], { phone: "(555) 015-2299", textOk: true, notes: "Referred by Ms. Alvarez. Matched to 418 Pine St, Room 2. Moving in Dec 20." }),
-    person("p-marcus", "Marcus L.", ["applicant"], { phone: "(555) 015-8812", notes: "Referred by J. Ortiz. Documents due." }),
+    person("p-derrick", "Derrick H.", ["applicant"], {
+      phone: "(555) 015-2299",
+      textOk: true,
+      notes: "Referred by Ms. Alvarez. Matched to 418 Pine St, Room 2. Moving in Dec 20.",
+      // What he answered on the resident application, as the website form sends it (application-search.ts).
+      application: {
+        at: at(5),
+        sections: [
+          {
+            title: "Personal Information",
+            answers: [
+              { q: "First Name", a: "Derrick" },
+              { q: "Last Name", a: "Hall" },
+              { q: "Referred By", a: "Ms. Alvarez, Westgate VA Medical Center" },
+            ],
+          },
+          {
+            title: "Military & Health",
+            answers: [
+              { q: "Have you ever been diagnosed with any health problems?", a: "Yes" },
+              {
+                q: "If yes, list treatments received",
+                a: "Outpatient counseling at Piedmont Medical for about eight months in 2025, and medication for blood pressure since 2020.",
+              },
+            ],
+          },
+        ],
+      },
+    }),
+    person("p-marcus", "Marcus L.", ["applicant"], {
+      phone: "(555) 015-8812",
+      notes: "Referred by J. Ortiz. Documents due.",
+      application: {
+        at: at(9),
+        sections: [
+          {
+            title: "Personal Information",
+            answers: [
+              { q: "First Name", a: "Marcus" },
+              { q: "Last Name", a: "Lang" },
+              { q: "Referred By", a: "J. Ortiz, Riverside Mission" },
+            ],
+          },
+          {
+            title: "Military & Health",
+            answers: [
+              { q: "Have you ever been diagnosed with any health problems?", a: "No" },
+              { q: "Do you have any food or drug allergies?", a: "Penicillin" },
+            ],
+          },
+        ],
+      },
+    }),
     person("p-tanya", "Tanya R.", ["applicant"], { phone: "(555) 015-3307", email: "tanya.r@example.com", textOk: true, createdAt: at(4) }),
     person("p-rob", "Rob M.", ["applicant"], { phone: "(555) 015-6620", createdAt: at(6) }),
     person("p-sam", "Sam O.", ["applicant"], { email: "sam.o@example.com", createdAt: at(0) }),

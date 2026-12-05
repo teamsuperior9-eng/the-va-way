@@ -19,7 +19,7 @@ export const BRAND = {
 export const NAV = [
   { href: "#rooms", label: "Rooms" },
   { href: "#how", label: "How it works" },
-  { href: "#fit", label: "Right fit" },
+  { href: "/residents", label: "For residents" },
   { href: "#partners", label: "Caseworkers" },
   { href: "#contact", label: "Contact" },
 ];
@@ -165,6 +165,45 @@ export const FAQ = [
   { q: "Do you check backgrounds?", a: "We use written screening criteria and look at each application individually. A past record doesn't automatically rule you out. Ask us for the criteria before you apply." },
   { q: "Are the rooms furnished?", a: "Yes: bed, mattress, dresser, desk and lamp. Kitchens have cookware and the houses have laundry." },
   { q: "Can I see the room first?", a: "Yes. Tours are by appointment, in person or by video. We share the street address when the tour is booked." },
+];
+
+// ---------- For residents (/residents) ----------
+// The questions are the ones the reference resident page asks, word for word, so people get straight answers to
+// the things they already went looking for. The answers are ours.
+export const RESIDENT_FAQ = [
+  {
+    q: "Do I need good credit or rental history?",
+    a: "No. There's no credit check and no landlord reference. We ask that you have a way to pay the rent — wages, benefits, a program or an employer — and we look at each application individually against written criteria.",
+  },
+  {
+    q: "Can my caseworker visit?",
+    a: "Yes. Case managers, social workers, home health aides and peer support workers are welcome in the common areas, with a little notice so someone can be there. We don't provide that care ourselves, but your own support is welcome in the house.",
+  },
+  {
+    q: "How long can I stay?",
+    a: "As long as the room works for you. Stays are week to week or month to month, with no fixed end date — many people stay for a 13-week contract, others stay a year or more. When you're ready to go, give us written notice under your agreement.",
+  },
+  {
+    q: "What if I have a disability or need an accommodation?",
+    a: "Ask us in writing and we'll work through what's possible in the house — a ground-floor room, a different door, help getting a form filled in. We follow fair housing law, we'll tell you honestly what we can and can't do, and a request for an accommodation is never held against you.",
+  },
+  {
+    q: "What happens if I can't pay on time?",
+    a: "Tell us before the day it's due, not after. If a program payment is running late, we'll chase the paperwork with you. Repeated non-payment ends the agreement, but a conversation first fixes most of it.",
+  },
+  {
+    q: "Is my room private?",
+    a: "Yes — your own room, with a door that locks and a key only you hold. We only go in for an emergency, a repair you asked for, or a routine check with written notice (never more than monthly).",
+  },
+];
+
+/** Who we rent to, in the reference page's words: what the house needs from a resident, not who they are. */
+export const RESIDENT_QUALIFY = [
+  "Are 18 years or older",
+  "Can manage your own daily living activities",
+  "Have a verifiable income source",
+  "Can follow structured community guidelines",
+  "Are ready to live respectfully with others",
 ];
 
 // The hero's background. Files go in public/hero/: `poster` is a wide still (it shows first, and on big screens it

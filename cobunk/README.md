@@ -36,7 +36,7 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
 
 ## Stage 3: Run your homes
 
-- **Inbox**: one conversation per person, filtered by landlords, caseworkers, members and applicants. Ready-made replies for each role (templates, not AI). "Copy & log as sent" puts the message on their record; you can also log calls and messages you got. Text is turned off for anyone who hasn't agreed to texts. An owner who replies can be moved to Interested in Leads.
+- **Inbox**: one conversation per person, filtered by landlords, caseworkers, members and applicants. Ready-made replies for each role (templates, not AI); a company can edit one, remove and restore it, or write its own, and every use picks up its words. "Copy & log as sent" puts the message on their record; you can also log calls and messages you got. Text is turned off for anyone who hasn't agreed to texts. An owner who replies can be moved to Interested in Leads.
 - **Money**
   - Rent & bills: every payment due this month (weekly, every two weeks or monthly), what came in, who is late after the grace days, bills you pay, profit by house and deposits held apart from income. Record payments (including part payments), copy rent reminders and export the month for QuickBooks as CSV.
   - Rent plans: a default plan per house, late and returned-payment fees, and each member's plan.
@@ -57,8 +57,8 @@ The CRM for rent-by-the-room operators. A separate product from The VA Way's own
     - Every email gets your mailing address and a way to stop.
     - Texts go only to people who agreed to texts, and landlord sequences have no text steps.
     - Unsubscribed people are skipped, and there is a daily limit and a sending window.
+    - Address checks: before a send, every address is checked for valid syntax and a mail server (MX). Bounced, complained-about and Resend-suppressed addresses are blocked; catch-all or unknown ones are held for a person. A separate verifier worker can do deep SMTP checks for high-value addresses.
   - Announcements: one message to a whole group, copied for BCC and logged on each person.
-- **Grow plan**: set a monthly profit goal and see the filled beds, new houses, quarters, launch cash and team milestones it takes. It starts from this month's real profit per bed, and you can save the plan.
 - **Facebook finder** (now part of Leads)
   - Posts are sorted into owner, agent and not-a-house. CoBunk reads the bedrooms, rent, phone and email and runs a quick deal check.
   - New posts show in Leads as New finds. You get a first message to edit and copy, and you can make the post a lead.
@@ -321,12 +321,14 @@ For houses PadSplit fills: **Money → Import PadSplit**. There's no live link w
 - **app.cobunk.com** is the app. Its root opens Today, which sends signed-out people to sign-in.
 - A small script in the root layout does this before the page draws (`src/lib/hosts.ts`). Other addresses (localhost, cobunk-app.web.app) are left alone.
 
+**Sign-in on a hosting deploy**: the build reads the Firebase web values from `NEXT_PUBLIC_FIREBASE_*` (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`). They are baked in at build time, so put them in `.env.production` (not tracked) before `firebase deploy --only hosting`; without them the deploy serves the sample company, with no accounts. The values are the project's web app config (Firebase console → Project settings → Your apps, or `firebase apps:sdkconfig web <appId>`).
+
 ## Run it
 
 ```
 npm install
 npm run dev        # http://localhost:3100
-npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, the grow plan, saving to Firestore, the member app, uploads, email, leads, rent paid online, CoBunk's plans, the partner portal, e-signing and PadSplit import
+npm test           # deal math, guided steps, launches, placements, calendar, rent, loans, campaigns, saving to Firestore, the member app, uploads, email, leads, rent paid online, CoBunk's plans, the partner portal, e-signing and PadSplit import
 npm run test:rules # firestore.rules and storage.rules against the emulators (needs Java)
 npm run test:functions  # the email, Stripe and billing functions on the emulators
 npm run emulators  # local sign-in, Firestore, file storage, email and Stripe (test mode) for accounts mode
@@ -350,8 +352,8 @@ npm run build
 | `src/lib/ops-run.ts` | Stage 3 changes: rent accounts and payments, bills, deposits, loans, repairs, turnovers, safety, documents, files and messages. Also the hooks the earlier flows call (move-in, signed lease, seller note). |
 | `src/lib/money.ts` | Rent due dates and status (paid, part, late, due), the month summary, profit by house, loan schedules and balloons, CSV exports. Pure functions with tests. |
 | `src/lib/run-data.ts` | Safety status, renewals, turnover checklist, document templates and the inbox threads and ready-made replies. |
-| `src/lib/grow.ts` | Campaign audiences, who can be sent what, templates with the email footer, steps due today, the grow plan, reading Facebook posts and the homeowner and ADU math. Pure functions with tests. |
-| `src/lib/ops-grow.ts` | Stage 4 changes: campaigns, adding people, sending or skipping steps, stopping on reply, unsubscribes, announcements, outreach safeguards, Facebook posts and searches, the grow plan. |
+| `src/lib/grow.ts` | Campaign audiences, who can be sent what, templates with the email footer, steps due today, reading Facebook posts and the homeowner and ADU math. Pure functions with tests. |
+| `src/lib/ops-grow.ts` | Stage 4 changes: campaigns, adding people, sending or skipping steps, stopping on reply, unsubscribes, announcements, outreach safeguards, Facebook posts and searches. |
 | `src/lib/listing.ts` | The photo shot list and the ad wording check. |
 | `src/lib/calendar.ts` | Builds the calendar from tasks, events, launches, move-ins, each member's rent dates and bills. |
 | `src/lib/settings-data.ts` | Default house rules, screening rules, alerts, money rules, setup and business checklists, integrations. |

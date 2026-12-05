@@ -12,7 +12,7 @@
 // Content page marks them "Check wording". Read the note before you send them.
 
 import { LP_FILES } from "./launch-pack-data";
-import type { Snippet } from "./starter-library";
+import type { Snippet, SnippetGroup } from "./starter-library";
 
 export type LpKind = "email" | "text" | "script" | "document" | "guide";
 
@@ -129,11 +129,47 @@ export function bracketsIn(text: string): string[] {
 
 const pieceKey = (f: LpFile, i: number) => `lp-${f.id}-${i + 1}`;
 
+// The Launch Pack is a source, not a category. Every piece belongs in the same groups as CoBunk's own
+// messages: a resident email is a member template, a caseworker email is a partner template, and so on.
+// A few files need a different group per piece (the funding emails include a landlord one).
+const FILE_GROUP: Record<string, SnippetGroup> = {
+  "01": "members",
+  "02": "members",
+  "03": "partners",
+  "04": "leads",
+  "05": "owners",
+  "08": "leads",
+  "09": "partners",
+  "12": "members",
+  "13": "partners",
+  "16": "partners",
+  "18": "leads",
+  "19": "members",
+  "20": "leads",
+  "21": "partners",
+  "29": "leads",
+  "32": "owners",
+  "36": "partners",
+  "41": "partners",
+  "42-1": "partners",
+  "42-4": "partners",
+  "46": "owners",
+  "47": "partners",
+  "49": "leads",
+  "50": "listing",
+  "51": "listing",
+  "53": "partners",
+  "54": "partners",
+};
+const PIECE_GROUP: Record<string, SnippetGroup> = {
+  "47:3": "owners",
+};
+
 /** Her emails, texts and scripts as messages a workflow's draft step can start from. */
 export const LP_SNIPPETS: Snippet[] = LP_FILES.flatMap((f) =>
   (f.pieces ?? []).map((p, i): Snippet => ({
     key: pieceKey(f, i),
-    group: "pack",
+    group: PIECE_GROUP[`${f.id}:${i + 1}`] ?? FILE_GROUP[f.id] ?? "launch",
     channel: f.kind === "email" ? "email" : f.kind === "text" ? "text" : "script",
     title: p.title && f.pieces!.length > 1 ? `${p.title} (${f.title})` : f.title,
     when: p.when ?? `Launch Pack lesson ${f.lesson}`,

@@ -14,8 +14,9 @@ describe("message center", () => {
     const all = templateChoices();
     expect(all.length).toBeGreaterThan(20);
     expect(all.some((x) => x.channel === "script")).toBe(false);
-    expect(templateChoices("text").every((x) => x.channel === "text")).toBe(true);
-    expect(all.some((x) => x.group === "pack")).toBe(true);
+    expect(templateChoices(undefined, "text").every((x) => x.channel === "text")).toBe(true);
+    expect(all.some((x) => (x.group as string) === "pack")).toBe(false);
+    expect(all.every((x) => !!x.group)).toBe(true);
   });
 
   it("fills a template from the person's record and lists what's left", () => {

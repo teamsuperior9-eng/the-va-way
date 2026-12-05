@@ -1,9 +1,8 @@
-// Stage 4 read helpers and math: campaigns, the Grow plan and the Facebook finder.
+// Stage 4 read helpers: campaigns and the Facebook finder.
 // Changes live in ops-grow.ts.
 
-import type { AppState, Audience, Campaign, CampaignStep, Enrollment, FbPost, GrowInputs, House, Person } from "./types";
+import type { AppState, Audience, Campaign, CampaignStep, Enrollment, FbPost, House, Person } from "./types";
 import { bedsOf } from "./ops";
-import { monthOf, monthSummary } from "./money";
 import { leaseDeal } from "./deal-math";
 import { marketPrice, marketRoomsOf } from "./market";
 import { readListingText } from "../../functions/src/listing-read";
@@ -101,65 +100,6 @@ export function campaignStats(s: AppState, c: Campaign) {
 export function stepWhen(step: CampaignStep, i: number) {
   if (step.day === 0) return i === 0 ? "Right away" : "Same day";
   return `${step.day} ${step.day === 1 ? "day" : "days"} later, if no reply`;
-}
-
-// ---------- grow plan ----------
-
-export const TEAM_STEPS: { at: number; who: string }[] = [
-  { at: 6, who: "Second house manager" },
-  { at: 8, who: "Second VA for calls and the inbox" },
-  { at: 10, who: "Part-time bookkeeper" },
-  { at: 15, who: "Operations lead" },
-];
-
-/** Today's real numbers: houses and beds running or launching, and profit per filled bed this month. */
-export function growStart(s: AppState, today: string) {
-  const houses = s.houses.filter((h) => h.status === "open" || h.status === "full" || h.status === "launching");
-  const beds = houses.flatMap((h) => h.rooms.flatMap((r) => r.beds));
-  const filled = beds.filter((b) => b.status === "filled").length;
-  const m = monthSummary(s, monthOf(today), today);
-  const perBed = filled ? Math.round(m.profit / filled) : 0;
-  return { houses: houses.length, beds: beds.length, filled, profit: m.profit, perBed };
-}
-
-function quarterLabel(today: string, k: number) {
-  const y = Number(today.slice(0, 4));
-  const q = Math.floor((Number(today.slice(5, 7)) - 1) / 3); // 0..3, this quarter
-  const idx = q + 1 + k; // k = 0 is next quarter
-  return `Q${(idx % 4) + 1} ${y + Math.floor(idx / 4)}`;
-}
-
-export type GrowResult = {
-  perBed: number;
-  bedsNeeded: number;
-  newHouses: number;
-  totalHouses: number;
-  quarters: number;
-  when: string;
-  cash: number;
-  schedule: { quarter: string; houses: number }[];
-  team: { at: number; who: string; inPlan: boolean }[];
-};
-
-export function growPlan(g: GrowInputs, start: ReturnType<typeof growStart>, today: string): GrowResult {
-  const perBed = Math.max(1, g.perBed ?? start.perBed);
-  const bedsNeeded = Math.ceil(g.goal / perBed);
-  const newHouses = Math.max(0, Math.ceil((bedsNeeded - start.beds) / Math.max(1, g.bedsPerHouse)));
-  const pace = Math.max(1, g.perQuarter);
-  const quarters = Math.ceil(newHouses / pace);
-  const schedule = Array.from({ length: quarters }, (_, k) => ({ quarter: quarterLabel(today, k), houses: Math.min(pace, newHouses - k * pace) }));
-  const totalHouses = start.houses + newHouses;
-  return {
-    perBed,
-    bedsNeeded,
-    newHouses,
-    totalHouses,
-    quarters,
-    when: newHouses === 0 ? "Now" : quarterLabel(today, quarters - 1),
-    cash: newHouses * g.cashPerHouse,
-    schedule,
-    team: TEAM_STEPS.map((t) => ({ ...t, inPlan: totalHouses >= t.at })),
-  };
 }
 
 // ---------- Facebook finder ----------

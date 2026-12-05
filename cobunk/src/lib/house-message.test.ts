@@ -26,14 +26,14 @@ describe("Message the house", () => {
     s = { ...s, people: s.people.map((p) => (p.id === a.id ? { ...p, email: undefined } : p.id === b.id ? { ...p, textOk: false } : p)) };
     expect(houseRecipients(s, h.id, "email", NOW).find((r) => r.p.id === a.id)?.why).toBe("No email");
     expect(houseRecipients(s, h.id, "text", NOW).find((r) => r.p.id === b.id)?.why).toBe("No text consent");
-    const key = templateChoices("email").find((x) => x.group === "members")!.key;
+    const key = templateChoices(undefined, "email").find((x) => x.group === "members")!.key;
     const c = houseMembers(s, h.id)[2] ?? b;
     s = afterHandSend({ ...s, messages: [...s.messages, { id: "m-x", orgId: s.org.id, personId: c.id, channel: "email", dir: "out", at: NOW, body: "x", template: key, read: true, via: "sent" }] }, c.id, key, "email", "Me", NOW);
     expect(houseRecipients(s, h.id, "email", NOW, key).find((r) => r.p.id === c.id)?.already).toMatch(/sent this by hand/);
   });
 
   it("offers only templates written to members", () => {
-    const t = houseTemplates("email");
+    const t = houseTemplates(undefined, "email");
     expect(t.some((x) => x.key === "house-reminder")).toBe(true);
     expect(t.some((x) => x.key === "lp-02-2")).toBe(true);
     expect(t.some((x) => x.group === "partners" || x.group === "owners" || x.key === "lp-03-1")).toBe(false);

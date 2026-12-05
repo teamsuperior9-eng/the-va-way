@@ -6,6 +6,7 @@ import type { CompanyProfile } from "./company-profile";
 import type { FbPosting } from "./fb-posting";
 import type { AutomationSettings, ToSend, Workflow, WorkflowRun } from "./workflow-types";
 import type { DocEsign, DocSettings, DocSource } from "./esign-types";
+import type { TemplateLibrary } from "./template-library";
 
 export type ID = string;
 export type ISO = string; // ISO date-time
@@ -13,6 +14,13 @@ export type ISO = string; // ISO date-time
 export type Org = { id: ID; name: string; city: string; ownerName: string };
 
 export type PersonRole = "owner_lead" | "landlord" | "member" | "applicant" | "caseworker" | "team";
+
+/** The answers a resident gave on the website application, in its sections and order. */
+export type PersonApplication = {
+  /** When it arrived: the website message's createdAt. */
+  at: ISO;
+  sections: { title: string; answers: { q: string; a: string }[] }[];
+};
 
 export type Person = {
   id: ID;
@@ -30,6 +38,11 @@ export type Person = {
   /** Caseworkers: their LinkedIn profile, saved with the CoBunk helper (linkedin-helper.ts). */
   linkedin?: string;
   notes?: string;
+  /**
+   * A resident's own application from the website form, kept as the questions and answers they gave, so
+   * the team can read and filter the answers after the website message itself is gone.
+   */
+  application?: PersonApplication;
   rentersInsurance?: boolean; // members: optional, never required
   unsubscribed?: boolean; // asked for no more campaign email
   /** Texted STOP to the company's Twilio number. Only the server sets it; CoBunk won't text them. */
@@ -155,7 +168,7 @@ export type StepSkip = { step: number; at: ISO; reason: string; missing: string[
 
 /** text, email: sent from CoBunk or logged. listing-message: a message copied to paste into a listing site. */
 export type ActivityKind = "call" | "note" | "step" | "system" | "text" | "email" | "listing-message";
-export type Activity = { id: ID; orgId: ID; at: ISO; kind: ActivityKind; text: string; personId?: ID; houseId?: ID; dealId?: ID; launchId?: ID; placementId?: ID; agencyId?: ID; /** One of the book's daily moves, ticked by hand on Today (command-center.ts). */ routine?: string };
+export type Activity = { id: ID; orgId: ID; at: ISO; kind: ActivityKind; text: string; personId?: ID; houseId?: ID; dealId?: ID; launchId?: ID; placementId?: ID; agencyId?: ID; /** A logged agency call's outcome, so the calls stats read the data rather than the wording. */ outcome?: Exclude<AgencyCall, "not_called">; /** One of the book's daily moves, ticked by hand on Today (command-center.ts). */ routine?: string };
 
 export type TaskOwner = "Owner" | "VA" | "House manager" | "Bookkeeper";
 export type Task = {
@@ -354,8 +367,6 @@ export type Settings = {
   supportServices: boolean;
   /** Campaign sending rules. The mailing address goes in every email footer. */
   outreach: OutreachSettings;
-  /** The saved Grow plan. */
-  grow: GrowInputs;
   /** What the Facebook finder looks for. */
   finder: FinderSearch[];
   /** Find leads › Course search links: the areas and filters for one-click Zillow, Facebook and Craigslist searches. */
@@ -370,6 +381,8 @@ export type Settings = {
   notice?: NoticeSettings;
   /** Automations & AI: pause everything, and how the AI writes drafts. */
   automations?: AutomationSettings;
+  /** Message center: the company's edits, hidden built-ins and own email/text templates. */
+  templates?: TemplateLibrary;
   /** Documents › Settings: link expiry, reminders and how people sign (defaults in esign-types.ts). */
   docs?: DocSettings;
   /** Settings › Business setup: logo, names, address and contact details every document and message pulls from (company-profile.ts). */
@@ -698,7 +711,6 @@ export type Enrollment = {
   createdAt: ISO;
 };
 export type OutreachSettings = { mailingAddress: string; dailyLimit: number; sendFrom: string; windowFrom: string; windowTo: string; weekdaysOnly: boolean };
-export type GrowInputs = { goal: number; perBed?: number; bedsPerHouse: number; perQuarter: number; cashPerHouse: number; savedOn?: string };
 
 
 export type FinderSearch = { id: ID; words: string; where: "marketplace" | "groups"; area: string; on: boolean };

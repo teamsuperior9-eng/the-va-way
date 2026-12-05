@@ -44,7 +44,7 @@ export type ModuleKey =
   | "placement"
   | "house" | "money" | "upkeep"
   | "people" | "documents"
-  | "automations" | "campaigns" | "scale"
+  | "automations" | "campaigns"
   | "settings";
 
 export type Module = {
@@ -86,7 +86,7 @@ export const MODULES: Record<ModuleKey, Module> = {
       { key: "living", label: "Life in the house", href: "/members/living", hint: "The first 30 days, everyday life, and notices. When a bed opens, back to step 2", owner: "House manager", loopTo: { key: "listings", when: "A bed opens" } },
     ] },
   partners: { key: "partners", area: "members", label: "Referral partners", purpose: "Caseworkers and agencies who send residents", owner: "VA", next: "placement", buildStage: 2,
-    tabs: [{ key: "find", label: "Find partners", href: "/partners/find" }, { key: "partnerlist", label: "Partners", href: "/partners" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }, { key: "scripts", label: "Scripts", href: "/partners/scripts" }] },
+    tabs: [{ key: "find", label: "Find partners", href: "/partners/find" }, { key: "partnerlist", label: "Partners", href: "/partners" }, { key: "calls", label: "Agency calls", href: "/partners/calls" }] },
   house: { key: "house", area: "run", label: "Houses", purpose: "One record per house: rooms, members, money, upkeep, documents", owner: "House manager", next: "money", buildStage: 1,
     tabs: [{ key: "record", label: "All houses", href: "/houses" }] },
   money: { key: "money", area: "run", label: "Rent & bills", purpose: "Rent, rent plans, bills and deposits", owner: "Bookkeeper", next: "upkeep", buildStage: 3,
@@ -104,8 +104,6 @@ export const MODULES: Record<ModuleKey, Module> = {
   // Not in the menu: Automations & AI › Campaigns opens it.
   campaigns: { key: "campaigns", area: "grow", label: "Campaigns", purpose: "Email and text sequences to owners, partners and members", owner: "VA", buildStage: 4,
     tabs: [{ key: "camp", label: "Campaigns", href: "/campaigns" }] },
-  scale: { key: "scale", area: "grow", label: "Grow plan", purpose: "How many houses to reach your goal, and when", owner: "Owner", buildStage: 4,
-    tabs: [{ key: "grow", label: "Grow plan", href: "/grow" }] },
   settings: { key: "settings", area: "settings", label: "Settings", purpose: "Setup guide, business setup, your team, the member app, integrations, the rent ledger import, alerts and your CoBunk plan", owner: "Owner", buildStage: 2,
     tabs: [{ key: "guide", label: "Setup guide", href: "/settings" }, { key: "business", label: "Business setup", href: "/settings/business" }, { key: "team", label: "Team", href: "/settings/team" }, { key: "memberrules", label: "Member rules", href: "/settings/member-rules" }, { key: "memberapp", label: "Member app", href: "/settings/member-app" }, { key: "alerts", label: "Alerts", href: "/settings/alerts" }, { key: "integrations", label: "Integrations", href: "/settings/integrations" }, { key: "import", label: "Import data", href: "/settings/import" }, { key: "helper", label: "CoBunk helper", href: "/settings/helper" }, { key: "billing", label: "Billing", href: "/settings/billing" }] },
 };
@@ -116,7 +114,7 @@ export const NAV: { label: string; keys: ModuleKey[] }[] = [
   { label: "2 · Find members", keys: ["partners"] },
   { label: "3 · Open & fill houses", keys: ["placement"] },
   { label: "4 · Run houses", keys: ["house", "money", "upkeep"] },
-  { label: "Business", keys: ["documents", "scale"] },
+  { label: "Business", keys: ["documents"] },
   { label: "", keys: ["settings"] },
 ];
 

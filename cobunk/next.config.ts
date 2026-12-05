@@ -2,6 +2,15 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // A hosted preview serves the dev server from a different host each session, and Next blocks that
+  // host's dev resources (hot reload and the hydration data) unless it is listed, which leaves pages
+  // on their loading placeholder. Every hosted preview is one label under the domain, so a one-label
+  // wildcard covers it; add any other hosts with ALLOWED_DEV_ORIGINS (comma-separated).
+  // Development only: `next start` and a deploy ignore this setting.
+  allowedDevOrigins: [
+    "*.freebuff.site",
+    ...(process.env.ALLOWED_DEV_ORIGINS?.split(",").map((h) => h.trim()).filter(Boolean) ?? []),
+  ],
   // Only the website contact form (/form/{orgId}) may sit in an iframe on another site: companies
   // embed it on their own websites. Every other page can be framed only by CoBunk itself.
   async headers() {

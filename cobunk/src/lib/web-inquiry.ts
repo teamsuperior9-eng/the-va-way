@@ -189,12 +189,20 @@ export function takeInquiries(s: AppState, qs: WebInquiryDoc[], now: string): Ap
       if (state.activities.length > before) {
         // addApplicant logged "applied": that entry, with the message, marks this one as taken.
         const [first, ...rest] = state.activities;
-        state = { ...state, activities: [{ ...first, id: mark, text: `${first.text} ${inquiryDetails(q)}` }, ...rest] };
+        const sent = q.application ? ` Application: ${q.application.sections.length} sections, ${q.application.sections.reduce((n, s) => n + s.answers.length, 0)} answers, on the person's record.` : "";
+        state = { ...state, activities: [{ ...first, id: mark, text: `${first.text} ${inquiryDetails(q)}${sent}` }, ...rest] };
         logged = true;
       }
       if (q.textOk) {
         const p = state.people.find((x) => x.id === personId);
         if (p && !p.textOk) state = updatePerson(state, personId, { textOk: true });
+      }
+      // Their application onto the person as answers, not a wall of text: each section, its questions and
+      // what they answered, in order, so it can be read and filtered after the website message is gone.
+      if (q.application) {
+        state = updatePerson(state, personId, {
+          application: { at: q.createdAt, sections: q.application.sections },
+        });
       }
     } else {
       const added = addContact(state, q, now);

@@ -511,6 +511,18 @@ button.mc-node:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(
 .tv-seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(17, 44, 38, .12); }
 .tv-seg button.on.draft { color: #8a5a00; }
 .tv-seg button.on.manual { color: #5b4fc4; }
+.tv-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.tv-row-edit { display: block; padding: 4px; }
+.tv-edit { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; background: #fff; }
+.tv-edit-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.tv-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.tv-edit-wide { grid-column: 1 / -1; }
+.tv-hidden { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--paper); border: 1px dashed var(--line); }
+.tv-hidden h3 { margin: 0; font-size: 14px; }
+.tv-hidden ul { display: flex; flex-direction: column; gap: 6px; }
+.tv-hidden li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: #fff; }
+.tv-hidden li span { display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 720px) { .tv-actions { margin-left: 0; } }
 
 .au-tok { font-family: ui-monospace, monospace; font-size: 11px; background: #ecebfb; color: #5b4fc4; border-radius: 5px; padding: 0 4px; }
 .au-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; }

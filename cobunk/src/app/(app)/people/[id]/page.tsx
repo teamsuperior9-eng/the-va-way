@@ -66,6 +66,31 @@ export default function PersonRecord() {
             <label className="field md:col-span-2">About them<textarea className="textarea" value={p.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} /></label>
           </section>
 
+          {p.application ? (
+            <section className="card flex flex-col gap-4">
+              <div className="flex flex-col gap-1">
+                <h3>Application</h3>
+                <p className="muted text-[12.5px]">
+                  From the website form, {ago(p.application.at)}. Saved as they answered it, question by question, so it
+                  outlives the message it came in.
+                </p>
+              </div>
+              {p.application.sections.map((sec) => (
+                <div key={sec.title} className="flex flex-col gap-2">
+                  <h4 className="text-[13.5px] font-semibold">{sec.title}</h4>
+                  <dl className="flex flex-col gap-2">
+                    {sec.answers.map((x) => (
+                      <div key={x.q} className="border-t pt-2" style={{ borderColor: "var(--line)" }}>
+                        <dt className="muted text-[12.5px]">{x.q}</dt>
+                        <dd className="text-[13.5px] whitespace-pre-wrap">{x.a}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </section>
+          ) : null}
+
           <section className="card flex flex-col gap-3">
             <h3>Houses & deals</h3>
             <ul className="flex flex-col gap-2 text-[14px]">

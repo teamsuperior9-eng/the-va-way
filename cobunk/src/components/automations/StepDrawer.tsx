@@ -11,7 +11,8 @@ import {
 import { LINK_FIELD, docChoice, docChoices } from "@/lib/auto-docs";
 import { useStore } from "@/lib/store";
 import { MERGE_FIELDS } from "@/lib/starter-library";
-import { ALL_SNIPPETS, snippetOf } from "@/lib/message-library";
+import { templateChoices } from "@/lib/message-center";
+import { snippetFor } from "@/lib/template-library";
 import { StepIcon } from "./Canvas";
 import { GROUP_LABEL } from "./content-groups";
 
@@ -63,7 +64,8 @@ function Fields({ onPick }: { onPick: (t: string) => void }) {
 
 /** CoBunk's starter messages and the Launch Pack's, for this channel, as the choices for a draft step. */
 function SnippetPick({ channel, value, onPick }: { channel: "text" | "email"; value?: string; onPick: (key: string) => void }) {
-  const list = ALL_SNIPPETS.filter((x) => x.channel === channel);
+  const { state } = useStore();
+  const list = templateChoices(state, channel);
   const groups = [...new Set(list.map((x) => x.group))];
   return (
     <label className={field}>Start from a built-in message
@@ -236,7 +238,7 @@ export function StepDrawer({ step, neverUse, onChange, onRemove }: { step: Workf
       {isMessage(step.type) ? (
         <div className="flex flex-col gap-3">
           <SnippetPick channel={text ? "text" : "email"} value={c.snippet} onPick={(k) => {
-            const x = snippetOf(k)!;
+            const x = snippetFor(state, k)!;
             set({ snippet: k, body: x.body, ...(!text ? { subject: x.subject ?? c.subject } : {}) });
           }} />
           <Select<DraftAudience> label="Who it's for" value={c.audience ?? "subject"} options={Object.entries(AUDIENCE_LABEL) as [DraftAudience, string][]} onChange={(v) => set({ audience: v })} />

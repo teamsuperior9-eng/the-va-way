@@ -13,7 +13,7 @@ import { useAccount } from "@/lib/cloud/auth";
 import { markThreadRead } from "@/lib/ops-run";
 import { sampleText } from "@/lib/ops-contact";
 import { afterHandSend, blocksSend, fillTemplate, missingIn, templateConflicts, type Channel2 } from "@/lib/message-center";
-import { snippetOf } from "@/lib/message-library";
+import { snippetFor } from "@/lib/template-library";
 import { TextField } from "@/components/ui";
 import type { Person } from "@/lib/types";
 
@@ -32,7 +32,7 @@ export function SendTemplate({ person, template, houseId, placementId, words, on
   const api = useOutreach();
   const acc = useAccount();
   const by = acc?.me?.name || "Your team";
-  const x = snippetOf(template);
+  const x = snippetFor(state, template);
   const channel: Channel2 = x?.channel === "text" ? "text" : "email";
   const [now] = useState(() => new Date().toISOString());
   const [draft, setDraft] = useState(() => {

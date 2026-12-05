@@ -19,7 +19,8 @@ export function ReferralPlaybook({ a, onToast }: { a: Agency; onToast: (m: strin
   const text = scriptById(ids.text);
   const emailText = email?.body ? { subject: email.subject ? fillReferral(email.subject, ctx) : undefined, body: fillReferral(email.body, ctx) } : undefined;
   const textText = text?.body ? { body: fillReferral(text.body, ctx) } : undefined;
-  const book = (id: string) => `/partners/scripts?agency=${encodeURIComponent(a.id)}&script=${encodeURIComponent(id)}`;
+  const book = (id: string) => `/partners/calls?agency=${encodeURIComponent(a.id)}&script=${encodeURIComponent(id)}#agency-playbook`;
+  const call = (id: string) => `/partners/calls?agency=${encodeURIComponent(a.id)}&script=${encodeURIComponent(id)}`;
   const followUp = () => {
     act((s, now) => {
       let out = task(s, {
@@ -41,12 +42,12 @@ export function ReferralPlaybook({ a, onToast }: { a: Agency; onToast: (m: strin
     <section className="pp-dv-sec pp-play">
       <div className="pp-play-head">
         <h4>Referral playbook</h4>
-        <Link href={`/partners/scripts?agency=${encodeURIComponent(a.id)}`}>All scripts <Icon name="arrow" size={12} /></Link>
+        <Link href={`/partners/calls?agency=${encodeURIComponent(a.id)}#agency-playbook`}>All scripts <Icon name="arrow" size={12} /></Link>
       </div>
       <p className="pp-dv-note">The next three moves for this relationship. Every link uses the agency, the saved caseworker and your first open home.</p>
       <div className="pp-play-grid">
         {phone ? (
-          <Link className="pp-play-card" href={book(phone.id)}>
+          <Link className="pp-play-card" href={call(phone.id)}>
             <span className="pp-play-k"><Icon name="phone" size={12} /> Phone</span>
             <b>{phone.title}</b>
             <span>{phone.when}</span>
