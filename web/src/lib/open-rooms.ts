@@ -79,7 +79,11 @@ function load() {
 }
 
 export function useOpenRooms(): Rooms {
-  const [rooms, setRooms] = useState<Rooms>({ state: "loading", rooms: [] });
+  // No CoBunk settings means the sample rooms are what this page has from the first byte: starting in
+  // "loading" would let the server HTML claim a live feed it cannot have (and render skeletons to no-JS).
+  const [rooms, setRooms] = useState<Rooms>(() =>
+    roomsUrl() ? { state: "loading", rooms: [] } : { state: "sample", rooms: SAMPLE_ROOMS },
+  );
   useEffect(() => {
     let on = true;
     load().then((live) => on && setRooms(live ? { state: "live", rooms: live } : { state: "sample", rooms: SAMPLE_ROOMS }));
