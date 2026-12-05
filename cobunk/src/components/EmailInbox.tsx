@@ -18,6 +18,7 @@ import {
   FOLDERS, answerParent, answerRecipients, composeProblem, forwardSubject, receivingDomains, replySubject, splitAddresses,
   type ComposeMode, type EmailMessageDoc, type EmailThreadDoc, type MailboxDoc, type MailFolder,
 } from "../../functions/src/mail-model";
+import { Linkify } from "@/components/Linkify";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const size = (n?: number) => (n === undefined ? "" : n < 1024 ? `${n} B` : n < 1_048_576 ? `${Math.round(n / 1024)} KB` : `${(n / 1_048_576).toFixed(1)} MB`);
@@ -157,7 +158,7 @@ function Reader({ t, change, jump }: { t: EmailThreadDoc; change: ReturnType<typ
               {m.dir === "out" && m.sentBy ? ` · sent by ${m.sentBy}` : ""}{m.dir === "out" ? ` · ${m.sample ? "Sample: not sent" : STATUS[m.status ?? "sending"] ?? m.status}` : ""}
             </div>
             {m.spam ? <p className="mt-1.5 text-[12.5px] font-semibold text-[#b42318]">Looks forged: {m.auth?.dmarc === "fail" ? "DMARC failed" : "SPF and DKIM both failed"}. Don&apos;t click its links or reply with personal details.</p> : null}
-            <p className="mt-2 whitespace-pre-wrap text-[14px] [overflow-wrap:anywhere]">{m.text || "(No message text.)"}</p>
+            <p className="mt-2 whitespace-pre-wrap text-[14px] [overflow-wrap:anywhere]">{!m.text ? "(No message text.)" : m.spam ? m.text : <Linkify text={m.text} />}</p>
             {m.attachments.length ? <p className="muted mt-2 text-[12.5px]">Attachments (not downloaded to CoBunk): {m.attachments.map((a) => `${a.name}${a.size !== undefined ? ` (${size(a.size)})` : ""}`).join(", ")}</p> : null}
           </li>
         ))}

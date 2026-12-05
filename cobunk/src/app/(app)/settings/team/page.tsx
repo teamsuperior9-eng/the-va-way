@@ -38,6 +38,8 @@ export default function TeamPage() {
       </div>
     );
   }
+  // Sign-in is still being checked (the workspace opened early from this device).
+  if (!acc.me) return <p className="muted text-[14px]" role="status">Checking your account…</p>;
   return <Team />;
 }
 

@@ -18,6 +18,7 @@ import { FromLine, MailChip, useFrom } from "@/components/Email";
 import { useMail } from "@/lib/mail";
 import { useOutreach, useTwilio } from "@/lib/contact";
 import { useAccount } from "@/lib/cloud/auth";
+import { Linkify } from "@/components/Linkify";
 import { sampleText } from "@/lib/ops-contact";
 import { holdToSend, sendProblem, sendToSendSample, skipToSend } from "@/lib/ops-automations";
 import { sampleReply } from "@/lib/ai-replies";
@@ -187,7 +188,7 @@ function Conversation({ p, onDone, jump }: { p: Person; onDone: (m: string) => v
               <div className={`mc-bub ${!m.read && !out ? "new" : ""}`}>
                 {m.subject ? <b className="mb-1 block">{m.subject}</b> : null}
                 {m.channel === "voicemail" || m.channel === "call" ? <span className="muted mb-1 block text-[12.5px]">{m.channel === "voicemail" ? "Voicemail" : "Call"}{m.seconds ? ` · ${duration(m.seconds)}` : ""}</span> : null}
-                {m.body}
+                <Linkify text={m.body} />
               </div>
               <span className="mc-meta">
                 {ai ? <span className="mc-pill v">AI answered</span> : null}
