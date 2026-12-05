@@ -21,8 +21,6 @@ import {
   HOUSE_LAYOUTS,
   HOUSE_RULES,
   INCLUDED,
-  LISTINGS,
-  NAV,
   NOT_A_FIT,
   NOT_A_FIT_NOTE,
   PARTNER_TYPES,
@@ -422,7 +420,7 @@ function Receipt() {
 
 function Included() {
   return (
-    <section className="relative overflow-hidden pt-24 lg:pt-32">
+    <section id="what" className="relative scroll-mt-28 overflow-hidden bg-card pb-24 pt-24 lg:pb-32 lg:pt-32">
       <div className="wrap">
         <SectionHead
           kicker="One price"
@@ -564,7 +562,8 @@ function Check({ no = false }: { no?: boolean }) {
 // Who lives with us, what we do and don't offer, and what every resident needs.
 function RightFit() {
   return (
-    <section id="fit" className="wrap scroll-mt-28 py-24 lg:py-32">
+    <section id="fit" className="scroll-mt-28 bg-card py-24 lg:py-32">
+      <div className="wrap">
       <SectionHead
         kicker="Is it the right fit?"
         title="A room,"
@@ -639,6 +638,7 @@ function RightFit() {
         We look at each application on its own, using written criteria. Ask us for them before you apply.
       </p>
       <CtaStrip className="mt-10" />
+      </div>
     </section>
   );
 }
@@ -723,9 +723,14 @@ function Ask() {
   return (
     <section
       id="ask"
-      className="scroll-mt-28 overflow-hidden bg-terra py-20 text-paper lg:py-28"
+      className="relative isolate scroll-mt-28 overflow-hidden bg-forest py-20 text-paper lg:py-28"
     >
-      <div className="wrap grid items-center gap-14 lg:grid-cols-12">
+      {/* the mockup's closing band: a soft amber glow in the corner */}
+      <span
+        className="pointer-events-none absolute -right-32 -top-40 h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(242,178,51,.16),transparent_65%)]"
+        aria-hidden="true"
+      />
+      <div className="wrap relative grid items-center gap-14 lg:grid-cols-12">
         <div className="lg:col-span-7">
           <h2 className="text-[clamp(3rem,8vw,7.5rem)] font-bold leading-[0.9] tracking-[-0.06em]">
             The door&rsquo;s <span className="text-sun">open.</span>
@@ -737,7 +742,7 @@ function Ask() {
           <div className="mt-8 flex flex-wrap gap-3">
             <a
               href={BRAND.smsHref}
-              className="rounded-full bg-paper px-6 py-3.5 font-semibold text-ink transition hover:bg-sun"
+              className="rounded-full bg-sun px-6 py-3.5 font-semibold text-ink transition hover:bg-paper"
             >
               Text us
             </a>
@@ -765,6 +770,19 @@ function Ask() {
         <div className="relative mx-auto flex w-full max-w-[420px] flex-col items-center lg:col-span-5">
           <DoorHero photo={photo} />
         </div>
+      </div>
+      {/* the mockup's band foot: every way to reach us, under a hairline */}
+      <div className="wrap relative mt-14 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t border-paper/15 pt-6 text-sm text-paper/70">
+        <a href={BRAND.phoneHref} className="hover:text-paper">
+          {BRAND.phone}
+        </a>
+        <a href={`mailto:${BRAND.email}`} className="hover:text-paper">
+          {BRAND.email}
+        </a>
+        <span>Mon–Fri, 9 AM – 5 PM</span>
+        <span>
+          Fortwell Living · {BRAND.area}
+        </span>
       </div>
     </section>
   );
@@ -802,98 +820,91 @@ function Contact() {
 }
 
 function Footer() {
+  const cols: { h: string; links: [string, string][] }[] = [
+    {
+      h: "Rooms",
+      links: [
+        ["Open rooms", "#rooms"],
+        ["What's included", "#what"],
+        ["How it works", "#how"],
+        ["Right fit", "#fit"],
+      ],
+    },
+    {
+      h: "For agencies",
+      links: [
+        ["Refer a client", "/referral"],
+        ["For residents", "/residents"],
+        ["Talk to us", "#contact"],
+      ],
+    },
+    {
+      h: "Contact",
+      links: [
+        [BRAND.phone, BRAND.phoneHref],
+        [BRAND.email, `mailto:${BRAND.email}`],
+        ["Privacy", "/privacy"],
+        ["Terms", "/terms"],
+      ],
+    },
+  ];
   return (
-    <footer className="overflow-hidden bg-forest text-paper/75">
-      <div className="wrap pt-16">
-        <div className="grid gap-10 md:grid-cols-[1.2fr_1fr_1.3fr]">
+    <footer className="border-t border-line bg-card pt-14">
+      <div className="wrap">
+        <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
-            <WordmarkInline tone="paper" size={46} />
-            <p className="mt-6 text-2xl font-bold tracking-[-0.03em] text-paper">
-              {BRAND.tagline}
-            </p>
-            <p className="mt-2">Furnished rooms in {BRAND.area}.</p>
-            <p className="mt-2 font-mono text-sm">
-              {BRAND.phone} · {BRAND.email}
+            <a href="/" aria-label="Fortwell Living home">
+              <WordmarkInline size={46} />
+            </a>
+            <p className="mt-5 max-w-[26ch] text-sm text-muted">
+              {BRAND.tagline} Furnished rooms in {BRAND.area}.
             </p>
           </div>
-          <ul className="space-y-1.5">
-            {NAV.map((n) => (
-              <li key={n.href}>
-                <a href={n.href} className="hover:text-paper">
-                  {n.label}
-                </a>
-              </li>
-            ))}
-            <li>
-              <a href="/referral" className="font-semibold text-paper hover:text-sun">
-                Submit a referral
-              </a>
-            </li>
-          </ul>
-          <div>
-            <p className="flex items-center gap-2 font-semibold text-paper">
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  d="M3 11 12 4l9 7v9H3z"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M8 13h8M8 16.5h8"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                />
-              </svg>
-              Equal Housing Opportunity
-            </p>
-            <p className="mt-2 text-sm">
-              We rent without regard to race, color, religion, sex, disability,
-              familial status, national origin, or any other status protected by
-              law, and we accept lawful sources of income. Ask us about
-              reasonable accommodations.
-            </p>
-            {LISTINGS.length > 0 ? (
-              <ul className="mt-5 flex flex-wrap gap-2">
-                {LISTINGS.map((l) => (
-                  <li key={l.href}>
-                    <a
-                      href={l.href}
-                      target="_blank"
-                      rel="noopener"
-                      className="inline-flex flex-col rounded-2xl px-4 py-2.5 ring-1 ring-paper/25 hover:bg-paper/10"
-                    >
-                      <span className="text-sm font-semibold text-paper">{l.name}</span>
-                      <span className="text-xs text-paper/60">{l.note}</span>
+          {cols.map((c) => (
+            <div key={c.h}>
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.18em] text-terra">{c.h}</h4>
+              <ul className="mt-4 space-y-2.5">
+                {c.links.map(([label, href]) => (
+                  <li key={label}>
+                    <a href={href} className="text-sm text-muted transition hover:text-forest">
+                      {label}
                     </a>
                   </li>
                 ))}
               </ul>
-            ) : null}
-          </div>
+            </div>
+          ))}
         </div>
-        <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-xs text-paper/45">
+
+        <div className="mt-11 flex items-start gap-4 border-t border-line py-6">
+          <span
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border-[1.5px] border-forest text-forest"
+            aria-hidden="true"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <path d="M3 11l9-7 9 7" />
+              <path d="M6 10v10h12V10" />
+              <path d="M9.5 20v-5h5v5" />
+            </svg>
+          </span>
+          <p className="max-w-[100ch] text-xs leading-relaxed text-muted">
+            <b className="text-ink">Equal Housing Opportunity.</b> We rent without regard to race, color,
+            religion, sex, disability, familial status, national origin, or any other status protected by law,
+            and we accept lawful sources of income. Ask us about reasonable accommodations.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line py-5 text-xs text-muted">
           <span>© 2026 {BRAND.legalName}</span>
-          <a href="/privacy" className="hover:text-paper">
-            Privacy Policy
-          </a>
-          <a href="/terms" className="hover:text-paper">
-            Terms of Service
-          </a>
+          <span className="flex gap-6">
+            <a href="/privacy" className="transition hover:text-forest">
+              Privacy Policy
+            </a>
+            <a href="/terms" className="transition hover:text-forest">
+              Terms of Service
+            </a>
+          </span>
         </div>
-        <p
-          className="mt-4 select-none whitespace-nowrap text-center font-bold leading-[0.78] tracking-[-0.07em] text-paper/10"
-          style={{ fontSize: "clamp(5rem, 22vw, 20rem)" }}
-          aria-hidden="true"
-        >
-          Fortwell
-        </p>
       </div>
     </footer>
   );
