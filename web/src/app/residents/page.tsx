@@ -1,36 +1,93 @@
 import type { Metadata } from "next";
+import type { CSSProperties, ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import SiloLinks from "@/components/seo/SiloLinks";
 import { WordmarkMockup } from "@/components/brand";
-import CtaStrip from "@/components/CtaStrip";
+import Faq from "@/components/Faq";
 import ResidentApplication from "@/components/ResidentApplication";
 import RoomTags, { RoomsClaim } from "@/components/RoomTags";
-import {
-  BRAND, FUNDING, HOUSE_RULES, INCLUDED, NOT_A_FIT, NOT_A_FIT_NOTE, RESIDENT_FAQ, RESIDENT_QUALIFY, STEPS,
-} from "@/content/site";
+import Icon from "@/components/residents/Icon";
+import { APPLY, BLOCKS, FIT, HERO, HOW, RESIDENTS_META, ROOMS } from "@/content/residents";
+import { BRAND } from "@/content/site";
 import { pageMeta } from "@/content/seo";
 
-const TITLE = "For residents";
-const DESCRIPTION = `Furnished rooms in shared, managed houses in ${BRAND.area}. One weekly price covers the room, the utilities and the Wi-Fi. Apply online, and we answer every application.`;
+export const metadata: Metadata = pageMeta({
+  title: RESIDENTS_META.title,
+  description: RESIDENTS_META.description,
+  path: "/residents",
+});
 
-export const metadata: Metadata = pageMeta({ title: TITLE, description: DESCRIPTION, path: "/residents" });
+// Five blocks, top to bottom, in the order a renter decides: what is it → what does it cost → is it a fit →
+// what happens next → apply. The words live in content/residents.ts. The open rooms and move-in totals come live
+// from CoBunk through RoomTags (marked sample rooms when it can't be reached); the application is the same
+// six-step form as before.
 
-/** The page's own jump bar: the seven things people come here for, in the order they ask them. */
-const JUMP = [
-  { href: "#rooms", label: "What's open" },
-  { href: "#included", label: "What's included" },
-  { href: "#qualify", label: "Do I qualify?" },
-  { href: "#how", label: "How it works" },
-  { href: "#house", label: "In the house" },
-  { href: "#questions", label: "Questions" },
-  { href: "#apply", label: "Apply" },
-];
+const delay = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
 
-const ENTRY = [
-  { t: "Emergencies", d: "If there's a fire, a flood or someone is hurt, we go in. We tell you after, in writing." },
-  { t: "A repair you asked for", d: "You send it from your phone, we arrange a time, and we knock." },
-  { t: "A routine check", d: "With written notice, never more than once a month, and never without it." },
-];
+/** On dark grounds the site's terra focus outline is too faint, so a paper ring joins it. */
+const DARK_FOCUS = "focus-visible:ring-4 focus-visible:ring-paper";
+
+/** A block's opening: the big serif numeral, the label and the heading. The numeral is decoration; the label says it. */
+function BlockHead({
+  n,
+  label,
+  title,
+  line,
+  id,
+  dark = false,
+}: {
+  n: string;
+  label: string;
+  title: ReactNode;
+  line?: ReactNode;
+  id: string;
+  dark?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-8">
+      <span
+        aria-hidden="true"
+        className={`font-serif text-[clamp(4.5rem,11vw,8.5rem)] italic leading-[0.75] ${dark ? "text-sun" : "text-terra"}`}
+      >
+        {n}
+      </span>
+      <div className="min-w-0">
+        <p className={`text-xs font-bold uppercase tracking-[0.2em] ${dark ? "text-sun" : "text-terra"}`}>{label}</p>
+        <h2
+          id={id}
+          className="mt-3 max-w-[22ch] text-[clamp(2.2rem,5vw,4rem)] font-extrabold leading-[0.95] tracking-[-0.05em]"
+        >
+          {title}
+        </h2>
+        {line ? <p className={`mt-4 max-w-2xl text-lg ${dark ? "text-paper/80" : "text-ink/70"}`}>{line}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+const BADGE_TONE = {
+  forest: { box: "bg-forest text-paper", icon: "bg-paper/10 text-sun", small: "text-paper/80" },
+  terra: { box: "bg-terra text-paper", icon: "bg-paper/15 text-paper", small: "text-paper" },
+  sun: { box: "bg-sun text-ink", icon: "bg-ink/10 text-ink", small: "text-ink/80" },
+} as const;
+
+/** One tile of "Life in the house": an icon, a name and a line. */
+function LifeTile({ icon, t, d, rule = false }: { icon: ReactNode; t: string; d: string; rule?: boolean }) {
+  return (
+    <li className={`flex gap-4 rounded-[24px] p-5 ring-1 ${rule ? "bg-terra/[0.08] ring-terra/25" : "bg-card ring-line"}`}>
+      <span
+        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${rule ? "bg-terra text-paper" : "bg-forest text-sun"}`}
+      >
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block font-bold tracking-[-0.02em]">{t}</span>
+        <span className="mt-1 block text-sm text-ink/70">{d}</span>
+      </span>
+    </li>
+  );
+}
 
 export default function ResidentsPage() {
   return (
@@ -46,7 +103,7 @@ export default function ResidentsPage() {
             </span>
           </Link>
           <nav aria-label="Main" className="flex items-center gap-5 text-sm font-medium sm:gap-7">
-            <Link href="/#rooms" className="hidden text-ink/70 hover:text-terra md:inline">
+            <Link href="/rooms" className="hidden text-ink/70 hover:text-terra md:inline">
               Rooms
             </Link>
             <Link href="/residents" aria-current="page" className="hidden text-ink md:inline">
@@ -66,348 +123,404 @@ export default function ResidentsPage() {
       </header>
 
       <main>
-        {/* ---------- hero ---------- */}
-        <section className="bg-paper pb-4 pt-14 lg:pt-20">
-          <div className="wrap grid items-center gap-10 lg:grid-cols-[1.05fr_.95fr] lg:gap-14">
-            <div>
-              <p className="eyebrow text-terra">For residents · {BRAND.area}</p>
-              <h1 className="mt-4 text-[clamp(2.9rem,7vw,5.6rem)] font-bold leading-[0.88] tracking-[-0.055em]">
-                Move in this week.
-                <br />
-                Bring a <span className="text-terra">bag.</span>
+        {/* ================= 1 · Hero ================= */}
+        <section aria-labelledby="hero-title" className="relative overflow-hidden pb-14 pt-12 lg:pb-20 lg:pt-16">
+          <div className="wrap grid items-center gap-14 lg:grid-cols-[1.1fr_.9fr] lg:gap-16">
+            <div className="min-w-0">
+              <p className="rise eyebrow text-terra">{HERO.eyebrow}</p>
+              <h1
+                id="hero-title"
+                className="mt-5 text-[clamp(2.6rem,7.4vw,6rem)] font-extrabold leading-[0.9] tracking-[-0.055em]"
+              >
+                <span className="rise block" style={delay(80)}>
+                  {HERO.lead}
+                </span>
+                <span className="rise block text-terra" style={delay(180)}>
+                  {HERO.accent}
+                </span>
               </h1>
-              <p className="mt-6 max-w-xl text-xl text-ink/75">
-                A furnished room of your own in a shared, managed house. One weekly price covers the room, the power,
-                the Wi-Fi and the laundry — and there are no bills in your name.
+              <p className="rise mt-6 max-w-xl text-lg text-ink/75 sm:text-xl" style={delay(280)}>
+                {HERO.line}
               </p>
-              <div className="mt-8 flex flex-wrap gap-3">
+              <div className="rise mt-8 flex flex-wrap gap-3" style={delay(360)}>
                 <a
                   href="#apply"
                   className="group inline-flex items-center gap-2 rounded-full bg-terra px-7 py-4 text-lg font-semibold text-paper transition hover:bg-ink"
                 >
-                  Apply now
-                  <span className="transition group-hover:translate-x-1" aria-hidden="true">&rarr;</span>
+                  {HERO.apply}
+                  <span className="transition group-hover:translate-x-1" aria-hidden="true">
+                    &rarr;
+                  </span>
                 </a>
                 <a
                   href="#rooms"
-                  className="rounded-full px-7 py-4 text-lg font-semibold ring-1 ring-line transition hover:bg-paper-2"
+                  className="inline-flex items-center gap-2 rounded-full px-7 py-4 text-lg font-semibold ring-1 ring-ink/25 transition hover:bg-paper-2"
                 >
-                  See what it costs
+                  {HERO.rooms}
                 </a>
               </div>
-              <ul className="mt-7 flex flex-wrap gap-2">
-                {["Furnished on day one", "One weekly price", "Week to week"].map((t) => (
-                  <li key={t} className="flex items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line">
-                    <span className="grid h-4 w-4 place-items-center rounded-full bg-forest text-[9px] text-paper" aria-hidden="true">
-                      ✓
-                    </span>
-                    {t}
-                  </li>
-                ))}
-              </ul>
             </div>
 
-            <div className="relative">
-              <div className="relative aspect-[4/5] overflow-hidden rounded-[220px_220px_24px_24px] bg-paper-2">
+            {/* the photo in Fortwell's arch, on a sun disc and a forest block */}
+            <div className="relative mx-auto w-full max-w-[30rem]">
+              <span
+                className="absolute -right-4 -top-4 h-32 w-32 rounded-full bg-sun sm:-right-8 sm:-top-8 sm:h-44 sm:w-44"
+                aria-hidden="true"
+              />
+              <span
+                className="absolute -bottom-4 -left-4 h-3/5 w-3/5 rounded-[28px] bg-forest sm:-bottom-6 sm:-left-6"
+                aria-hidden="true"
+              />
+              <div className="arch relative aspect-[4/5] overflow-hidden bg-paper-2 shadow-[0_30px_70px_-40px_rgba(22,36,28,.6)]">
                 <Image
                   src="/hero/shared-room.webp"
-                  alt="A shared bedroom at a Fortwell house: two made beds, a dresser and a window"
+                  alt={HERO.photoAlt}
                   fill
                   priority
-                  sizes="(min-width: 1024px) 45vw, 100vw"
-                  className="object-cover"
+                  sizes="(min-width: 1024px) 30rem, 92vw"
+                  className="object-cover object-[62%_50%]"
                 />
               </div>
-              <p className="absolute bottom-5 left-5 right-5 flex items-center justify-between gap-3 rounded-2xl bg-white/95 px-4 py-3 text-sm font-medium shadow-sm">
-                <RoomsClaim claim="residentsStamp" />
-                <span className="text-xs text-muted">
-                  <RoomsClaim claim="residentsStatus" />
+              <p className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-card/95 px-4 py-2.5 text-sm font-semibold text-forest shadow-soft">
+                <Icon name="bed" className="h-5 w-5" />
+                {HERO.photoStamp}
+              </p>
+            </div>
+          </div>
+
+          {/* the three promises */}
+          <ul className="wrap mt-14 grid gap-3 md:grid-cols-3 lg:mt-20">
+            {HERO.badges.map((b) => {
+              const tone = BADGE_TONE[b.tone];
+              return (
+                <li key={b.big} className={`flex items-start gap-4 rounded-[24px] p-5 sm:p-6 ${tone.box}`}>
+                  <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${tone.icon}`}>
+                    <Icon name={b.icon} className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[clamp(1.5rem,2.4vw,2.1rem)] font-extrabold leading-none tracking-[-0.045em]">
+                      {b.big}
+                    </span>
+                    <span className={`mt-2 block text-sm font-medium ${tone.small}`}>{b.small}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        {/* ================= 2 · Rooms & price ================= */}
+        <section id="rooms" aria-labelledby="rooms-title" className="scroll-mt-20 bg-paper-2 py-16 lg:py-24">
+          <div className="wrap">
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)]">
+              {/* the price is the block's heading */}
+              <div className="relative overflow-hidden rounded-[32px] bg-forest p-7 text-paper sm:p-10">
+                <span
+                  className="arch absolute -bottom-24 -right-16 h-72 w-56 border-[14px] border-paper/[0.07]"
+                  aria-hidden="true"
+                />
+                <p className="flex items-center gap-4 text-xs font-bold uppercase tracking-[0.2em] text-sun">
+                  <span className="font-serif text-4xl normal-case italic leading-none tracking-normal" aria-hidden="true">
+                    {BLOCKS.rooms.n}
+                  </span>
+                  {BLOCKS.rooms.label}
+                </p>
+                <h2 id="rooms-title" className="relative mt-8">
+                  <span className="sr-only">{ROOMS.title}</span>
+                  <span aria-hidden="true" className="block text-2xl font-bold tracking-[-0.03em] text-paper/85">
+                    {ROOMS.lead}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="mt-1 flex flex-wrap items-start font-extrabold leading-[0.82] tracking-[-0.065em]"
+                  >
+                    <span className="text-[clamp(3.5rem,12vw,7.5rem)] lg:text-[clamp(4rem,6.5vw,7.5rem)]">{ROOMS.amount}</span>
+                    <span className="ml-1 mt-3 text-3xl tracking-[-0.03em] text-sun sm:text-4xl">{ROOMS.per}</span>
+                  </span>
+                </h2>
+                <p className="relative mt-6 max-w-sm text-lg text-paper/85">{ROOMS.note}</p>
+                <a
+                  href="#apply"
+                  className={`relative mt-8 inline-flex items-center gap-2 rounded-full bg-sun px-6 py-3.5 font-semibold text-ink transition hover:bg-paper ${DARK_FOCUS}`}
+                >
+                  {HERO.apply}
+                  <span aria-hidden="true">&rarr;</span>
+                </a>
+              </div>
+
+              {/* what the rent covers */}
+              <div className="rounded-[32px] bg-card p-7 ring-1 ring-line sm:p-10">
+                <h3 className="text-2xl font-bold tracking-[-0.035em]">{ROOMS.includedTitle}</h3>
+                <ul className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+                  {ROOMS.included.map((x) => (
+                    <li key={x.t} className="flex gap-4">
+                      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-forest/[0.08] text-forest">
+                        <Icon name={x.icon} className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block font-bold tracking-[-0.02em]">{x.t}</span>
+                        <span className="mt-1 block text-sm text-ink/70">{x.d}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {/* live open rooms and each one's move-in total (marked sample rooms when CoBunk can't be reached) */}
+            <div className="mt-16">
+              <h3 className="text-[clamp(1.7rem,3vw,2.4rem)] font-extrabold tracking-[-0.045em]">{ROOMS.openTitle}</h3>
+              <p className="mt-3 max-w-2xl text-ink/70">
+                <span className="font-semibold text-ink">
+                  <RoomsClaim claim="residentsHeading" />
+                </span>{" "}
+                {ROOMS.openLine}
+              </p>
+              <div className="mt-8">
+                <RoomTags />
+              </div>
+            </div>
+
+            {/* how to pay */}
+            <div className="mt-14 grid gap-6 rounded-[28px] bg-card p-7 ring-1 ring-line sm:p-9 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center lg:gap-12">
+              <div className="flex items-center gap-4">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-terra text-paper">
+                  <Icon name="card" className="h-6 w-6" />
                 </span>
-              </p>
+                <h3 className="text-2xl font-bold tracking-[-0.035em]">{ROOMS.payTitle}</h3>
+              </div>
+              <div className="min-w-0">
+                <ul className="flex flex-wrap gap-2" aria-label="Payment methods">
+                  {ROOMS.payMethods.map((m) => (
+                    <li key={m} className="rounded-full bg-paper-2 px-4 py-2 text-sm font-semibold">
+                      {m}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-4 text-ink/80">{ROOMS.payNote}</p>
+                <p className="mt-2 text-sm text-ink/65">{ROOMS.sources}</p>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* ---------- jump bar ---------- */}
-        <nav
-          aria-label="On this page"
-          className="sticky top-[72px] z-30 border-y border-line bg-paper/95 backdrop-blur-md"
-        >
-          <div className="wrap flex gap-6 overflow-x-auto py-3 text-sm font-medium whitespace-nowrap">
-            {JUMP.map((j) => (
-              <a key={j.href} href={j.href} className="text-ink/70 transition hover:text-terra">
-                {j.label}
-              </a>
-            ))}
-          </div>
-        </nav>
-
-        {/* ---------- what's open ---------- */}
-        <section id="rooms" className="scroll-mt-32 py-16 lg:py-20">
+        {/* ================= 3 · Is it a fit ================= */}
+        <section id="fit" aria-labelledby="fit-title" className="scroll-mt-20 py-16 lg:py-24">
           <div className="wrap">
-            <p className="eyebrow text-terra">What&rsquo;s open</p>
-            <h2 className="mt-3 max-w-3xl text-[clamp(2.2rem,4.5vw,3.6rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-              <RoomsClaim claim="residentsHeading" />
-            </h2>
-            <p className="mt-4 max-w-2xl text-lg text-ink/70">
-              Pick a room and see the exact move-in total: the first week, the one-time move-in fee and the deposit.
-              No application fee, nothing added at signing.
-            </p>
-            <div className="mt-10">
-              <RoomTags />
-            </div>
-          </div>
-        </section>
+            <BlockHead id="fit-title" n={BLOCKS.fit.n} label={BLOCKS.fit.label} title={FIT.title} line={FIT.line} />
 
-        {/* ---------- what's included ---------- */}
-        <section id="included" className="scroll-mt-32 bg-paper-2 py-16 lg:py-20">
-          <div className="wrap">
-            <p className="eyebrow text-terra">What&rsquo;s included</p>
-            <h2 className="mt-3 max-w-3xl text-[clamp(2.2rem,4.5vw,3.6rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-              Everything in the room, and nothing in your name.
-            </h2>
-            <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {INCLUDED.map((x) => (
-                <li key={x.t} className="rounded-[24px] bg-card p-6 ring-1 ring-line">
-                  <p className="text-lg font-bold tracking-[-0.03em]">{x.t}</p>
-                  <p className="mt-2 text-ink/70">{x.d}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* ---------- do I qualify ---------- */}
-        <section id="qualify" className="scroll-mt-32 py-16 lg:py-20">
-          <div className="wrap grid gap-8 lg:grid-cols-2">
-            <div className="rounded-[28px] bg-card p-7 ring-1 ring-line sm:p-9">
-              <h2 className="text-2xl font-bold tracking-[-0.035em]">You qualify if you</h2>
-              <ul className="mt-5 space-y-3">
-                {RESIDENT_QUALIFY.map((t) => (
-                  <li key={t} className="flex gap-3">
-                    <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-forest text-[10px] text-paper" aria-hidden="true">
-                      ✓
-                    </span>
-                    <span className="text-ink/85">{t}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-6 border-t border-line pt-5 text-sm text-ink/65">
-                Everyone applies the same way and is judged against the same written criteria. If something in your
-                application needs explaining, tell us — we read the whole thing.
-              </p>
-            </div>
-
-            <div className="rounded-[28px] bg-ink p-7 text-paper sm:p-9">
-              <h2 className="text-2xl font-bold tracking-[-0.035em]">We&rsquo;re not set up for</h2>
-              <ul className="mt-5 space-y-3">
-                {NOT_A_FIT.map((t) => (
-                  <li key={t} className="flex gap-3 text-paper/85">
-                    <span className="mt-0.5 text-terra" aria-hidden="true">✕</span>
-                    {t}
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-6 border-t border-paper/15 pt-5 text-sm text-paper/70">{NOT_A_FIT_NOTE}</p>
-            </div>
-          </div>
-        </section>
-
-        {/* ---------- how it works ---------- */}
-        <section id="how" className="scroll-mt-32 bg-paper-2 py-16 lg:py-20">
-          <div className="wrap">
-            <p className="eyebrow text-terra">How it works</p>
-            <h2 className="mt-3 max-w-3xl text-[clamp(2.2rem,4.5vw,3.6rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-              Four steps, and most of them are ours.
-            </h2>
-            <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {STEPS.map((s, i) => (
-                <li key={s.t} className="rounded-[24px] bg-card p-6 ring-1 ring-line">
-                  <span className="grid h-9 w-9 place-items-center rounded-full bg-terra font-mono text-sm font-bold text-paper">
-                    {i + 1}
+            <div className="mt-12 grid gap-4 lg:grid-cols-2">
+              <div className="rounded-[32px] bg-card p-7 ring-1 ring-line sm:p-10">
+                <div className="flex items-center gap-4">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-forest text-paper">
+                    <Icon name="check" className="h-6 w-6" />
                   </span>
-                  <p className="mt-4 text-lg font-bold tracking-[-0.03em]">{s.t}</p>
-                  <p className="mt-2 text-ink/70">{s.d}</p>
-                  <p className="mt-4 font-mono text-xs uppercase tracking-[0.14em] text-muted">{s.when}</p>
-                </li>
-              ))}
-            </ol>
+                  <h3 className="text-2xl font-bold tracking-[-0.035em]">{FIT.yesTitle}</h3>
+                </div>
+                <ul className="mt-7 space-y-4">
+                  {FIT.yes.map((t) => (
+                    <li key={t} className="flex gap-3 text-lg">
+                      <Icon name="check" className="mt-1 h-5 w-5 shrink-0 text-forest" />
+                      <span className="text-ink/85">{t}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex flex-col rounded-[32px] bg-ink p-6 text-paper sm:p-10">
+                <div className="flex items-center gap-4">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-terra text-paper">
+                    <Icon name="cross" className="h-6 w-6" />
+                  </span>
+                  <h3 className="text-2xl font-bold tracking-[-0.035em]">{FIT.noTitle}</h3>
+                </div>
+                <ul className="mt-7 space-y-4">
+                  {FIT.no.map((t) => (
+                    <li key={t} className="flex gap-3 text-lg">
+                      <Icon name="cross" className="mt-1 h-5 w-5 shrink-0 text-blush" />
+                      <span className="text-paper/90">{t}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-6 border-t border-paper/15 pt-5 text-sm text-paper/75">{FIT.housingOnly}</p>
+                <div className="mt-auto pt-6">
+                  <div className="flex flex-col gap-4 rounded-2xl bg-sun p-4 text-ink sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                    <p className="font-semibold">{FIT.unsure}</p>
+                    <a
+                      href={BRAND.phoneHref}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-4 py-3 text-center font-semibold text-paper transition hover:bg-forest focus-visible:ring-4 focus-visible:ring-forest"
+                    >
+                      <Icon name="phone" className="h-4 w-4" />
+                      {FIT.call}
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* life in the house: the everyday rhythm, then the four rules */}
+            <div className="mt-16">
+              <h3 className="text-[clamp(1.7rem,3vw,2.4rem)] font-extrabold tracking-[-0.045em]">{FIT.lifeTitle}</h3>
+              <p className="mt-3 max-w-2xl text-ink/70">{FIT.lifeLine}</p>
+              <div className="mt-8 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
+                <div className="relative min-h-56 overflow-hidden rounded-[24px] bg-paper-2 lg:min-h-0">
+                  <Image
+                    src="/hero/front-door.webp"
+                    alt={FIT.photoAlt}
+                    fill
+                    sizes="(min-width: 1024px) 25vw, 92vw"
+                    className="object-cover object-[70%_50%]"
+                  />
+                </div>
+                <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {FIT.life.map((x) => (
+                    <LifeTile key={x.t} t={x.t} d={x.d} icon={<Icon name={x.icon} className="h-5 w-5" />} />
+                  ))}
+                  {FIT.rules.map((r) => (
+                    <LifeTile key={r.t} rule t={r.t} d={r.d} icon={<Icon name="no" className="h-5 w-5" />} />
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div>
         </section>
 
-        {/* ---------- in the house ---------- */}
-        <section id="house" className="scroll-mt-32 py-16 lg:py-20">
-          <div className="wrap grid gap-8 lg:grid-cols-[1fr_1fr]">
-            <div>
-              <p className="eyebrow text-terra">In the house</p>
-              <h2 className="mt-3 text-[clamp(2.2rem,4.5vw,3.4rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-                Four rules, kept simple.
-              </h2>
-              <ul className="mt-8 divide-y divide-line border-y border-line">
-                {HOUSE_RULES.map((r) => (
-                  <li key={r.t} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-4">
-                    <p className="font-semibold">{r.t}</p>
-                    <p className="text-sm text-ink/65">{r.d}</p>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-6 text-sm text-ink/65">
-                Every resident gets the full rules in writing before signing, and the same rules apply to everyone in
-                the house.
-              </p>
-            </div>
-
-            <div className="rounded-[28px] bg-forest p-7 text-paper sm:p-9">
-              <p className="eyebrow text-sun">Privacy</p>
-              <h2 className="mt-3 text-3xl font-bold tracking-[-0.04em]">Your room is yours.</h2>
-              <ul className="mt-6 space-y-5">
-                {ENTRY.map((e) => (
-                  <li key={e.t}>
-                    <p className="font-semibold">{e.t}</p>
-                    <p className="mt-1 text-sm text-paper/75">{e.d}</p>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-7 border-t border-paper/20 pt-5 text-sm text-paper/70">
-                Your key is yours. Nobody else in the house has a copy.
-              </p>
-            </div>
-          </div>
-
-          <div className="wrap mt-12">
-            <p className="text-sm font-semibold text-ink/60">Ways to pay</p>
-            <ul className="mt-3 flex flex-wrap gap-2">
-              {FUNDING.map((f) => (
-                <li key={f} className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line">
-                  {f}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 max-w-2xl text-sm text-ink/65">
-              Every lawful source of income is accepted, and we send a program or an employer the paperwork they need,
-              on time.
-            </p>
-          </div>
-        </section>
-
-        {/* ---------- questions ---------- */}
-        <section id="questions" className="scroll-mt-32 bg-paper-2 py-16 lg:py-20">
+        {/* ================= 4 · How it works ================= */}
+        <section id="how" aria-labelledby="how-title" className="scroll-mt-20 bg-forest py-16 text-paper lg:py-24">
           <div className="wrap">
-            <p className="eyebrow text-terra">Questions</p>
-            <h2 className="mt-3 max-w-3xl text-[clamp(2.2rem,4.5vw,3.6rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-              The six we get asked most.
-            </h2>
-            <div className="mt-8 max-w-3xl divide-y divide-line border-y border-line">
-              {RESIDENT_FAQ.map((f) => (
-                <details key={f.q} className="group py-5">
-                  <summary className="flex cursor-pointer list-none items-start justify-between gap-6 text-lg font-semibold tracking-[-0.02em]">
-                    {f.q}
-                    <span className="mt-0.5 shrink-0 text-terra transition group-open:rotate-45" aria-hidden="true">
-                      +
+            <BlockHead id="how-title" dark n={BLOCKS.how.n} label={BLOCKS.how.label} title={HOW.title} line={HOW.line} />
+
+            <div className="relative mt-14">
+              {/* the rail: down the left on phones, across the top on wide screens */}
+              <span
+                className="absolute bottom-8 left-7 top-8 border-l-2 border-dashed border-paper/30 lg:hidden"
+                aria-hidden="true"
+              />
+              <span
+                className="absolute left-7 right-7 top-7 hidden border-t-2 border-dashed border-paper/30 lg:block"
+                aria-hidden="true"
+              />
+              <ol className="relative grid gap-12 lg:grid-cols-4 lg:gap-8">
+                {HOW.steps.map((s, i) => (
+                  <li key={s.t} className="relative pl-[5.25rem] lg:pl-0">
+                    <span className="absolute left-0 top-0 grid h-14 w-14 place-items-center rounded-full bg-sun text-ink ring-8 ring-forest lg:static">
+                      <Icon name={s.icon} className="h-6 w-6" />
                     </span>
-                  </summary>
-                  <p className="mt-3 max-w-2xl text-ink/70">{f.a}</p>
-                </details>
-              ))}
+                    <p
+                      className="font-serif text-[clamp(3.5rem,6vw,5rem)] italic leading-[0.8] text-paper/25 lg:mt-8"
+                      aria-hidden="true"
+                    >
+                      {String(i + 1).padStart(2, "0")}
+                    </p>
+                    <h3 className="mt-3 text-2xl font-bold tracking-[-0.035em]">
+                      <span className="sr-only">Step {i + 1}: </span>
+                      {s.t}
+                    </h3>
+                    <p className="mt-2 max-w-sm text-paper/80">{s.d}</p>
+                    <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-paper/10 px-3.5 py-1.5 text-sm font-semibold text-sun">
+                      <Icon name="clock" className="h-4 w-4" />
+                      {s.when}
+                    </p>
+                  </li>
+                ))}
+              </ol>
             </div>
+
+            <a
+              href="#apply"
+              className={`group mt-14 inline-flex items-center gap-2 rounded-full bg-sun px-7 py-4 text-lg font-semibold text-ink transition hover:bg-paper ${DARK_FOCUS}`}
+            >
+              {HOW.cta}
+              <span className="transition group-hover:translate-x-1" aria-hidden="true">
+                &rarr;
+              </span>
+            </a>
           </div>
         </section>
 
-        {/* ---------- apply ---------- */}
-        <section id="apply" className="scroll-mt-32 py-16 lg:py-20">
+        {/* ================= 5 · Apply ================= */}
+        <section id="apply" aria-labelledby="apply-title" className="scroll-mt-20 py-16 lg:py-24">
           <div className="wrap">
-            <p className="eyebrow text-terra">Apply now</p>
-            <h2 className="mt-3 max-w-3xl text-[clamp(2.4rem,5vw,4rem)] font-bold leading-[0.92] tracking-[-0.05em]">
-              Take the first step today.
-            </h2>
-            <p className="mt-4 max-w-2xl text-lg text-ink/70">
-              Apply below or call us. {BRAND.replyPromise} Most people go from application to move-in inside a
-              week.
-            </p>
+            <BlockHead
+              id="apply-title"
+              n={BLOCKS.apply.n}
+              label={BLOCKS.apply.label}
+              title={APPLY.title}
+              line={APPLY.line}
+            />
             <ul className="mt-6 flex flex-wrap gap-2">
-              {["About 6 minutes", "Six short steps", "No account needed"].map((t) => (
+              {APPLY.chips.map((t) => (
                 <li key={t} className="flex items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line">
-                  <span className="grid h-4 w-4 place-items-center rounded-full bg-forest text-[9px] text-paper" aria-hidden="true">
-                    ✓
-                  </span>
+                  <Icon name="check" className="h-4 w-4 text-forest" />
                   {t}
                 </li>
               ))}
             </ul>
 
-            <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-              <ResidentApplication />
+            <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
+              <div className="min-w-0">
+                <ResidentApplication />
+              </div>
 
-              <aside id="contact" className="scroll-mt-32 space-y-4 lg:sticky lg:top-32 lg:self-start">
-                <div className="rounded-[28px] bg-card p-7 ring-1 ring-line">
-                  <p className="text-xl font-bold tracking-[-0.03em]">Rather just talk?</p>
-                  <p className="mt-2 text-ink/70">
-                    Call or text and we&rsquo;ll walk through the room, the total and the timing with you.
-                  </p>
+              <aside id="contact" aria-label="Contact us and quick answers" className="min-w-0 scroll-mt-24 space-y-4">
+                <div className="rounded-[28px] bg-ink p-6 text-paper sm:p-7">
+                  <p className="text-xl font-bold tracking-[-0.03em]">{APPLY.talkTitle}</p>
+                  <p className="mt-2 text-paper/80">{APPLY.talkLine}</p>
                   <div className="mt-5 grid gap-2">
                     <a
                       href={BRAND.phoneHref}
-                      className="rounded-full bg-forest px-5 py-3 text-center font-semibold text-paper transition hover:bg-ink"
+                      className={`flex items-center justify-center gap-2 rounded-full bg-sun px-4 py-3 text-center font-semibold text-ink transition hover:bg-paper ${DARK_FOCUS}`}
                     >
+                      <Icon name="phone" className="h-4 w-4" />
                       Call {BRAND.phone}
                     </a>
-                    <a
-                      href={BRAND.smsHref}
-                      className="rounded-full px-5 py-3 text-center font-semibold ring-1 ring-line transition hover:bg-paper-2"
-                    >
-                      Text us
-                    </a>
+                    <div className="grid grid-cols-2 gap-2">
+                      <a
+                        href={BRAND.smsHref}
+                        className={`flex items-center justify-center gap-2 rounded-full px-4 py-3 font-semibold ring-1 ring-paper/35 transition hover:bg-paper/10 ${DARK_FOCUS}`}
+                      >
+                        <Icon name="chat" className="h-4 w-4" />
+                        Text
+                      </a>
+                      <a
+                        href={`mailto:${BRAND.email}`}
+                        className={`flex items-center justify-center gap-2 rounded-full px-4 py-3 font-semibold ring-1 ring-paper/35 transition hover:bg-paper/10 ${DARK_FOCUS}`}
+                      >
+                        <Icon name="mail" className="h-4 w-4" />
+                        Email
+                      </a>
+                    </div>
                   </div>
-                  <p className="mt-5 border-t border-line pt-4 text-sm text-ink/60">
-                    Prefer email? {""}
-                    <a href={`mailto:${BRAND.email}`} className="font-medium text-forest underline underline-offset-2">
-                      {BRAND.email}
-                    </a>
+                  <p className="mt-5 flex items-start gap-3 border-t border-paper/15 pt-5 text-sm">
+                    <Icon name="clock" className="mt-0.5 h-4 w-4 shrink-0 text-sun" />
+                    <span>
+                      <span className="font-semibold">{APPLY.hoursLabel}:</span> {APPLY.hours}
+                      <span className="mt-0.5 block text-paper/70">{BRAND.replyPromise}</span>
+                    </span>
                   </p>
                 </div>
 
-                <div className="rounded-[28px] bg-card p-7 ring-1 ring-line">
-                  <p className="text-xl font-bold tracking-[-0.03em]">What happens next</p>
-                  <ol className="mt-4 space-y-4">
-                    {[
-                      { t: "We read it", d: "A person, not a score. Usually the same day." },
-                      { t: "We call you", d: "One business day, to talk rooms and timing." },
-                      { t: "Tour", d: "In person or by video, at a time that suits you." },
-                      { t: "Move in", d: "Sign online, pay the total, get your key." },
-                    ].map((s, i) => (
-                      <li key={s.t} className="flex gap-3">
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-terra text-xs font-bold text-paper">
-                          {i + 1}
-                        </span>
-                        <span>
-                          <span className="block font-semibold">{s.t}</span>
-                          <span className="block text-sm text-ink/65">{s.d}</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
+                <div className="rounded-[28px] bg-card p-6 ring-1 ring-line sm:p-7">
+                  <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-terra">{APPLY.faqTitle}</p>
+                  <Faq items={APPLY.faq} />
                 </div>
               </aside>
             </div>
           </div>
         </section>
-
-        <section className="bg-forest py-16 text-paper lg:py-20">
-          <div className="wrap">
-            <p className="max-w-3xl text-[clamp(2rem,4vw,3.2rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-              A furnished room, a door that locks, and <span className="text-sun">no bills in your name.</span>
-            </p>
-            <CtaStrip tone="dark" className="mt-8" />
-          </div>
-        </section>
       </main>
 
       <footer className="border-t border-line">
+        <SiloLinks className="wrap border-b border-line py-10" />
         <div className="wrap grid gap-6 py-10 text-sm text-muted md:grid-cols-[1fr_auto] md:items-start">
           <nav className="flex flex-wrap gap-x-6 gap-y-2" aria-label="Legal">
             <span>© 2026 {BRAND.legalName}</span>
-            <Link href="/privacy" className="hover:text-ink">Privacy Policy</Link>
-            <Link href="/terms" className="hover:text-ink">Terms of Service</Link>
+            <Link href="/privacy" className="hover:text-ink">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-ink">
+              Terms of Service
+            </Link>
           </nav>
         </div>
       </footer>

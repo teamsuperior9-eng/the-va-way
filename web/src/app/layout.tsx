@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Instrument_Serif, Inter_Tight, Playfair_Display } from "next/font/google";
 import { MotionProvider } from "@/components/motion";
+import JsonLd from "@/components/seo/JsonLd";
 import { BRAND } from "@/content/site";
-import { SITE_URL, pageMeta } from "@/content/seo";
+import { SITE_JSON_LD, SITE_URL, pageMeta } from "@/content/seo";
 import "./globals.css";
 
 // Fortwell's type, as the design mockup sets it: Inter Tight for everything, Geist Mono for receipts and numbers,
@@ -26,6 +27,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${serif.variable} ${logo.variable} ${body.variable} ${mono.variable} antialiased`}>
       <body className="min-h-full flex flex-col">
+        {/* the site and the business, on every page (content/seo.ts) */}
+        <JsonLd data={SITE_JSON_LD} />
         <MotionProvider>{children}</MotionProvider>
       </body>
     </html>
