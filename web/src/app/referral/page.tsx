@@ -193,7 +193,7 @@ export default function ReferralPage() {
                 <Icon name="coin" strokeWidth={1.2} className="absolute -bottom-10 -right-10 -z-10 h-56 w-56 text-ink/10" />
                 <h2 id="rates-title">
                   <span className="block text-xl font-bold tracking-[-0.02em]">{R.rates.from}</span>
-                  <span className="mt-2 block text-[clamp(4rem,14vw,9.5rem)] font-extrabold leading-[0.85] tracking-[-0.06em]">
+                  <span className="mt-2 block text-[clamp(3.5rem,12vw,7.5rem)] lg:text-[clamp(4rem,6.5vw,7.5rem)] font-extrabold leading-[0.85] tracking-[-0.06em]">
                     ${HOUSE.fromMonthly}
                     <span className="text-[0.28em] font-bold tracking-[-0.02em]">{R.rates.per}</span>
                   </span>

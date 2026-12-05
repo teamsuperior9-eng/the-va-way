@@ -232,9 +232,9 @@ export default function ResidentsPage() {
                   </span>
                   <span
                     aria-hidden="true"
-                    className="mt-1 flex items-start font-extrabold leading-[0.82] tracking-[-0.065em]"
+                    className="mt-1 flex flex-wrap items-start font-extrabold leading-[0.82] tracking-[-0.065em]"
                   >
-                    <span className="text-[clamp(4rem,13vw,9.5rem)]">{ROOMS.amount}</span>
+                    <span className="text-[clamp(3.5rem,12vw,7.5rem)] lg:text-[clamp(4rem,6.5vw,7.5rem)]">{ROOMS.amount}</span>
                     <span className="ml-1 mt-3 text-3xl tracking-[-0.03em] text-sun sm:text-4xl">{ROOMS.per}</span>
                   </span>
                 </h2>
