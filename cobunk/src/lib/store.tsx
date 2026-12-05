@@ -185,7 +185,9 @@ function CloudStore({ children }: { children: React.ReactNode }) {
     else if (!auth.orgId) router.replace(auth.homes.length ? "/my" : auth.partnerHomes.length ? "/partner" : "/start");
   }, [auth.ready, auth.user, auth.orgId, auth.homes.length, auth.partnerHomes.length, router]);
 
-  if (!auth.ready || gone || !auth.orgId) return <Opening />;
+  // Before sign-in is checked, auth.orgId is the company this browser opened last: it opens from the data
+  // saved on the device and carries on (same key, no restart) once sign-in confirms it.
+  if (gone || !auth.orgId) return <Opening />;
   // A new key per company starts each one fresh.
   return <CompanyStore key={auth.orgId} orgId={auth.orgId}>{children}</CompanyStore>;
 }

@@ -22,6 +22,7 @@ type Auth = {
   /** Companies whose partner portal you use (you're a caseworker), and their invites. */
   partnerHomes: PartnerHome[];
   partnerInvites: (CaseworkerInvite & { orgId: string })[];
+  /** The open company. Before sign-in is checked, the one this browser opened last, so it can show from saved data. */
   orgId: string | null;
   role: TeamRole | undefined;
   switchOrg: (orgId: string) => void;
@@ -32,6 +33,28 @@ type Auth = {
 
 const Ctx = createContext<Auth | null>(null);
 const lastOrgKey = (uid: string) => `cobunk:org:${uid}`;
+
+// Who opened which company last in this browser. Firebase takes a second or two to check a saved sign-in,
+// so the workspace opens from this (and the data Firestore keeps on the device) while that check runs.
+// Cleared on sign out, and dropped if the check finds someone else or no one.
+const LAST = "cobunk:last";
+type Last = { uid: string; orgId: string };
+function readLast(): Last | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST) ?? "null") as Partial<Last> | null;
+    return v && typeof v.uid === "string" && typeof v.orgId === "string" && v.uid && v.orgId ? { uid: v.uid, orgId: v.orgId } : null;
+  } catch {
+    return null;
+  }
+}
+function saveLast(v: Last | null) {
+  try {
+    if (v) localStorage.setItem(LAST, JSON.stringify(v));
+    else localStorage.removeItem(LAST);
+  } catch {
+    /* private mode: just slower */
+  }
+}
 
 export function meFrom(u: User): Me {
   return { uid: u.uid, email: u.email ?? "", name: u.displayName || (u.email ?? "").split("@")[0] };
@@ -47,9 +70,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [partnerHomes, setPartnerHomes] = useState<PartnerHome[]>([]);
   const [partnerInvites, setPartnerInvites] = useState<(CaseworkerInvite & { orgId: string })[]>([]);
   const [orgId, setOrgId] = useState<string | null>(null);
+  const [last, setLast] = useState<Last | null>(null);
+
+  // Read after the first render, so the page matches what the server sent.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (cloudEnabled) setLast(readLast());
+  }, []);
 
   const load = useCallback(async (u: User | null, preferOrg?: string) => {
     if (!u) {
+      saveLast(null);
+      setLast(null);
       setMemberships([]);
       setInvites([]);
       setHomes([]);
@@ -80,6 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const saved = preferOrg ?? localStorage.getItem(lastOrgKey(u.uid));
     const pick = ms.find((m) => m.orgId === saved)?.orgId ?? ms[0]?.orgId ?? null;
     if (pick) localStorage.setItem(lastOrgKey(u.uid), pick);
+    saveLast(pick ? { uid: u.uid, orgId: pick } : null);
     setOrgId(pick);
   }, []);
 
@@ -89,6 +122,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return onAuthStateChanged(auth, async (u) => {
       setReady(false);
       setUser(u);
+      // Someone else, or no one: the company opened early isn't theirs.
+      setLast((l) => (l && u && l.uid === u.uid ? l : null));
       try {
         await load(u);
       } finally {
@@ -105,10 +140,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const switchOrg = useCallback((id: string) => {
     if (!user) return;
     localStorage.setItem(lastOrgKey(user.uid), id);
+    saveLast({ uid: user.uid, orgId: id });
     setOrgId(id);
   }, [user]);
 
   const signOut = useCallback(async () => {
+    saveLast(null);
+    setLast(null);
     await fbSignOut(firebase().auth);
   }, []);
 
@@ -122,12 +160,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     memberInvites,
     partnerHomes,
     partnerInvites,
-    orgId,
+    orgId: ready ? orgId : last?.orgId ?? null,
     role: memberships.find((m) => m.orgId === orgId)?.role,
     switchOrg,
     refresh,
     signOut,
-  }), [ready, user, memberships, invites, homes, memberInvites, partnerHomes, partnerInvites, orgId, switchOrg, refresh, signOut]);
+  }), [ready, user, memberships, invites, homes, memberInvites, partnerHomes, partnerInvites, orgId, last, switchOrg, refresh, signOut]);
 
   // Sample mode: no accounts, so useAccount() returns null.
   if (!cloudEnabled) return <>{children}</>;

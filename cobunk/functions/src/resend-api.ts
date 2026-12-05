@@ -3,6 +3,7 @@
 // Nothing here logs or returns the key.
 
 import { toDomain, type MailDomain } from "./mail-model";
+import { textToHtml } from "./email-html";
 
 const API = "https://api.resend.com";
 
@@ -103,7 +104,7 @@ export function liveClient(key: string): ResendClient {
     },
     async send(e, idempotencyKey) {
       const r = await call<{ id?: string }>(key, "POST", "/emails", {
-        from: e.from, to: e.to, ...(e.cc?.length ? { cc: e.cc } : {}), ...(e.bcc?.length ? { bcc: e.bcc } : {}), subject: e.subject, text: e.text, ...(e.replyTo ? { reply_to: e.replyTo } : {}), ...(e.headers && Object.keys(e.headers).length ? { headers: e.headers } : {}),
+        from: e.from, to: e.to, ...(e.cc?.length ? { cc: e.cc } : {}), ...(e.bcc?.length ? { bcc: e.bcc } : {}), subject: e.subject, text: e.text, html: textToHtml(e.text), ...(e.replyTo ? { reply_to: e.replyTo } : {}), ...(e.headers && Object.keys(e.headers).length ? { headers: e.headers } : {}),
       }, { "Idempotency-Key": idempotencyKey });
       return String(r.id ?? "");
     },

@@ -101,11 +101,19 @@ export function decodeEntities(s: string): string {
  * HTML to plain text, for an email with no text part. Only string work: nothing is parsed into a
  * page, run or shown as HTML. Scripts, styles and comments go, block ends become new lines, every
  * other tag goes, then entities are decoded (after the tags, so "&lt;b&gt;" stays as text).
+ * A link keeps its web address after its words, "words (https://…)", so the app can show it as a link.
  */
 export function htmlToText(html: string): string {
   let s = html.slice(0, INBOUND_LIMITS.html);
   s = s.replace(/<!--[\s\S]*?(-->|$)/g, "");
   s = s.replace(/<(script|style|head|title|template|noscript|svg|object|iframe)\b[\s\S]*?(<\/\1\s*>|$)/gi, "");
+  s = s.replace(/<a\b[^>]*?\bhref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a\s*>/gi, (_all, _q, a, b, c, inner: string) => {
+    const href = String(a ?? b ?? c ?? "").trim();
+    const words = tidy(decodeEntities(inner.replace(/<[^>]*>/g, " ")));
+    const bare = (x: string) => decodeEntities(x).replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "").toLowerCase();
+    if (!/^https?:\/\/[^\s<>"]+$/i.test(href) || !words || bare(href) === bare(words)) return inner;
+    return `${inner} (${href})`;
+  });
   s = s.replace(/<br\b[^>]*>/gi, "\n");
   s = s.replace(/<li\b[^>]*>/gi, "\n• ");
   s = s.replace(/<\/(p|div|tr|li|h[1-6]|blockquote|table|section|article|header|footer|ul|ol)\s*>/gi, "\n");
