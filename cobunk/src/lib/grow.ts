@@ -6,6 +6,7 @@ import { bedsOf } from "./ops";
 import { leaseDeal } from "./deal-math";
 import { marketPrice, marketRoomsOf } from "./market";
 import { readListingText } from "../../functions/src/listing-read";
+import { placeholderProblem } from "./placeholders";
 
 // ---------- campaigns ----------
 
@@ -27,6 +28,8 @@ export function audiencePeople(s: AppState, a: Audience) {
 export function blockedFor(p: Person, kind: CampaignStep["kind"]): string | null {
   if (kind === "task") return null;
   if (p.unsubscribed) return "Unsubscribed";
+  if (kind === "text" && p.textOptOut) return "Texted STOP";
+  if (p.autoMode === "off") return "Automations are off for them";
   if (kind === "email" && !p.email) return "No email";
   if (kind === "text" && !p.textOk) return "No text consent";
   if (kind === "text" && !p.phone) return "No phone";
@@ -65,23 +68,66 @@ export function emailFooter(s: AppState) {
 
 export type DueSend = { e: Enrollment; c: Campaign; step: CampaignStep; p: Person; subject?: string; body: string; blocked: string | null };
 
+/** When each contact last wrote in (a text, email or app message), for enrollmentEnded. */
+function lastInbound(s: Pick<AppState, "messages">): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of s.messages) if (m.dir === "in" && m.at > (out.get(m.personId) ?? "")) out.set(m.personId, m.at);
+  return out;
+}
+
+/**
+ * Whether an enrollment has really ended, whatever its status says: they wrote back after it
+ * started, or opted out. The server stops campaigns as replies come in; this keeps them stopped
+ * even if a screen with an older copy saves the enrollment as active again.
+ */
+export function enrollmentEnded(s: Pick<AppState, "people" | "messages">, e: Enrollment, last = lastInbound(s)): "replied" | "unsubscribed" | null {
+  const p = s.people.find((x) => x.id === e.personId);
+  if (p?.unsubscribed || p?.textOptOut) return "unsubscribed";
+  const at = last.get(e.personId);
+  return at && at > e.createdAt ? "replied" : null;
+}
+
+/** Active enrollments that have really ended, marked so. Returns `s` itself when nothing changed. */
+export function settleEnrollments(s: AppState): AppState {
+  const last = lastInbound(s);
+  let changed = false;
+  const enrollments = s.enrollments.map((e) => {
+    if (e.status !== "active") return e;
+    const end = enrollmentEnded(s, e, last);
+    if (!end) return e;
+    changed = true;
+    return { ...e, status: end, nextOn: undefined };
+  });
+  return changed ? { ...s, enrollments } : s;
+}
+
 /** Steps due today or earlier in running campaigns, oldest first. */
 export function dueSends(s: AppState, today: string): DueSend[] {
   const out: DueSend[] = [];
+  const last = lastInbound(s);
   for (const e of s.enrollments) {
     if (e.status !== "active" || !e.nextOn || e.nextOn > today) continue;
+    if (enrollmentEnded(s, e, last)) continue;
     const c = s.campaigns.find((x) => x.id === e.campaignId);
     const p = s.people.find((x) => x.id === e.personId);
     const step = c?.steps[e.step];
     if (!c || c.status !== "running" || !p || !step) continue;
-    out.push({ e, c, step, p, subject: step.subject ? render(s, step.subject, p) : undefined, body: render(s, step.body, p) + (step.kind === "email" ? emailFooter(s) : ""), blocked: blockedFor(p, step.kind) });
+    const subject = step.subject ? render(s, step.subject, p) : undefined;
+    const body = render(s, step.body, p);
+    // Anything left to fill in ({first name} with no name, [date]) waits for a person to fix the step.
+    const both = `${subject ?? ""}\n${body}`;
+    const left = placeholderProblem(both) ?? (/\{[a-z ]+\}/i.test(both) ? "Fill in the {placeholders} in this step first." : null);
+    out.push({ e, c, step, p, subject, body: body + (step.kind === "email" ? emailFooter(s) : ""), blocked: blockedFor(p, step.kind) ?? left });
   }
   return out.sort((a, b) => (a.e.nextOn ?? "").localeCompare(b.e.nextOn ?? "") || a.p.name.localeCompare(b.p.name));
 }
 
 /** Campaign emails and texts already sent today, for the daily limit. */
 export function sentToday(s: AppState, today: string) {
-  return s.messages.filter((m) => m.campaignId && m.dir === "out" && m.at.slice(0, 10) === today).length;
+  // Copied and sent by hand (a message with the campaign), and going out by itself (To send).
+  const byHand = s.messages.filter((m) => m.campaignId && m.dir === "out" && m.at.slice(0, 10) === today).length;
+  const byItself = s.toSend.filter((t) => t.campaignId && (t.status === "queued" || t.status === "sent") && t.createdAt.slice(0, 10) === today).length;
+  return byHand + byItself;
 }
 
 export function campaignStats(s: AppState, c: Campaign) {

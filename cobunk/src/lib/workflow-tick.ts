@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AppState } from "./types";
 import { tickWorkflows, workflowsDue } from "./workflows";
+import { campaignsDue, queueCampaigns } from "./campaign-send";
 import { sampleAutoSend } from "./auto-docs";
 import { saveSignRequest } from "./signing-store";
 import { tickAlerts } from "./alerts";
@@ -26,6 +27,15 @@ export function useWorkflowTick(state: AppState | null, act: (fn: (s: AppState, 
     const t = setTimeout(() => act(tickWorkflows), 800);
     return () => clearTimeout(t);
   }, [due, minute, act]);
+  // Campaigns that send by themselves (campaign-send.ts): due steps go into To send. The server does
+  // the same every 5 minutes; ids are fixed, so both write the same records.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const campaigns = useMemo(() => !!state && writable && campaignsDue(state, new Date().toISOString()), [state, writable, minute]);
+  useEffect(() => {
+    if (!campaigns) return;
+    const t = setTimeout(() => act(queueCampaigns), 1000);
+    return () => clearTimeout(t);
+  }, [campaigns, minute, act]);
 }
 
 /**

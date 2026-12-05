@@ -9,6 +9,7 @@ import { snippetFor, templateCatalog } from "./template-library";
 import { bracketsIn } from "./launch-pack";
 import { MANUAL_GUARD_DAYS, extraFields, factsFor, fill, flatSteps, isTextStep, templateMode, unfilled } from "./workflows";
 import { groupOf, houseFor } from "./run-data";
+import { sourceOf } from "./campaign-send";
 
 export type Channel2 = "email" | "text";
 
@@ -92,11 +93,11 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: 
 export function templateConflicts(s: AppState, personId: string, key: string, channel: Channel2, now: string): Conflict[] {
   const since = new Date(new Date(now).getTime() - MANUAL_GUARD_DAYS * 86_400_000).toISOString();
   const out: Conflict[] = [];
-  const wfName = (id?: string) => s.workflows.find((w) => w.id === id)?.name ?? "An automation";
+  const wfName = (id?: string) => sourceOf(s, { workflowId: id, campaignId: id })?.name ?? "An automation";
   for (const t of s.toSend.filter((x) => x.personId === personId && x.template === key && x.channel === channel)) {
-    if (t.status === "sent" && (t.doneAt ?? t.createdAt) >= since) out.push({ kind: "sent", toSendId: t.id, text: `${wfName(t.workflowId)} ${t.auto ? "already sent this" : "had this sent from To send"} on ${day(t.doneAt ?? t.createdAt)}.` });
-    else if (t.status === "queued") out.push({ kind: "queued", toSendId: t.id, text: `${wfName(t.workflowId)} is about to send this by itself.` });
-    else if (t.status === "waiting" || t.status === "failed") out.push({ kind: "waiting", toSendId: t.id, text: `A draft of this from ${wfName(t.workflowId)} is waiting in To send.` });
+    if (t.status === "sent" && (t.doneAt ?? t.createdAt) >= since) out.push({ kind: "sent", toSendId: t.id, text: `${wfName(t.workflowId ?? t.campaignId)} ${t.auto ? "already sent this" : "had this sent from To send"} on ${day(t.doneAt ?? t.createdAt)}.` });
+    else if (t.status === "queued") out.push({ kind: "queued", toSendId: t.id, text: `${wfName(t.workflowId ?? t.campaignId)} is about to send this by itself.` });
+    else if (t.status === "waiting" || t.status === "failed") out.push({ kind: "waiting", toSendId: t.id, text: `A draft of this from ${wfName(t.workflowId ?? t.campaignId)} is waiting in To send.` });
   }
   const hand = s.messages.filter((m) => m.personId === personId && m.template === key && m.channel === channel && m.dir === "out" && m.at >= since).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
   if (hand) out.push({ kind: "hand", text: `Your team sent this by hand on ${day(hand.at)}.` });

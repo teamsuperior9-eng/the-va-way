@@ -77,7 +77,7 @@ export function AutomationsHub({ start, scope }: { start?: SectionKey; scope?: A
 
   const health: { label: string; value: string; tone: "" | "a" | "r"; to: SectionKey }[] = [
     { label: "Email", value: resend.status === undefined ? "Checking" : resend.status?.connected ? "Connected" : "Not connected", tone: resend.status?.connected ? "" : "a", to: "settings" },
-    { label: "Texts", value: twilio.status?.connected ? "You send each one" : "Twilio not connected", tone: twilio.status?.connected ? "" : "a", to: "phone" },
+    { label: "Texts", value: twilio.status?.connected ? "Connected" : "Twilio not connected", tone: twilio.status?.connected ? "" : "a", to: "phone" },
     { label: "Sending window", value: win.text, tone: win.open ? "" : "a", to: "settings" },
     ...(!scope || scope === "houses" ? [{ label: "Lead sources", value: `${sourcesOn} of ${SOURCE_CARDS.length}`, tone: (sourcesOn >= 3 ? "" : "a") as "" | "a", to: "sources" as SectionKey }] : []),
     { label: "AI writing", value: set.aiDrafts ? "On" : "Off", tone: set.aiDrafts ? "" : "a", to: "ai" },

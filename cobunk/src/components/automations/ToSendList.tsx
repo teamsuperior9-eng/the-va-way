@@ -20,6 +20,7 @@ import type { ToSend } from "@/lib/workflow-types";
 import { editToSend, holdToSend, markToSendSent, queueToSendSample, sendProblem, sendToSendSample, skipToSend } from "@/lib/ops-automations";
 import { automationSettings } from "@/lib/workflows";
 import { docChoice } from "@/lib/auto-docs";
+import { sourceOf } from "@/lib/campaign-send";
 import { ago, useToast } from "@/components/ui";
 
 type Stage = "waiting" | "queued" | "sent" | "failed";
@@ -89,7 +90,7 @@ function Head({ t }: { t: ToSend }) {
   const { state } = useStore();
   const p = state.people.find((x) => x.id === t.personId);
   const house = state.houses.find((h) => h.id === t.houseId);
-  const wf = state.workflows.find((w) => w.id === t.workflowId);
+  const wf = sourceOf(state, t);
   const doc = t.doc ? docChoice(state, t.doc) : undefined;
   return (
     <div className="flex flex-wrap items-center gap-2">

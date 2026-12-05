@@ -10,13 +10,15 @@ import type { WorkflowRun, WorkflowStep } from "@/lib/workflow-types";
 import { useStore } from "@/lib/store";
 import { AUTO_MODE_LABEL, RUN_LABEL, STEP_INFO, describeStep, findStep, flatSteps, inProcess } from "@/lib/workflows";
 import { updatePerson } from "@/lib/ops";
-import { exitRun } from "@/lib/ops-automations";
 import { ago } from "@/components/ui";
+import { useState } from "react";
+import { RunControls, RunHistory, runNext } from "./RunControls";
 
 const ended = (r: WorkflowRun) => r.status === "done" || r.status === "exited" || r.status === "failed";
 
 function Track({ run }: { run: WorkflowRun }) {
-  const { state, act } = useStore();
+  const { state } = useStore();
+  const [open, setOpen] = useState(false);
   const w = state.workflows.find((x) => x.id === run.workflowId);
   const steps: WorkflowStep[] = w?.published?.steps ?? w?.steps ?? [];
   const passedIds = [...new Set(run.log.map((e) => e.stepId).filter((id): id is string => !!id && id !== run.stepId))];
@@ -30,8 +32,11 @@ function Track({ run }: { run: WorkflowRun }) {
         <b className="text-[13.5px]">{w?.name ?? "A workflow"}</b>
         <span className={`chip ${RUN_LABEL[run.status].tone}`}>{RUN_LABEL[run.status].text}</span>
         <span className="faint ml-auto text-[12px]">started {ago(run.startedAt)}</span>
-        {!ended(run) ? <button className="btn sm ghost" title="Takes them out of this workflow. Nothing more from it goes to them." onClick={() => act((s, now) => exitRun(s, run.id, now))}>Stop for them</button> : null}
+        <button className="btn sm ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide history" : "History"}</button>
       </div>
+      <p className={`text-[12.5px] ${run.status === "paused" || run.status === "held" || run.status === "failed" ? "font-semibold text-[var(--gold-ink,#7a5b00)]" : "faint"}`}>
+        {run.status === "paused" || run.status === "held" ? `${run.why ?? ""} ` : ""}{runNext(state, run)}
+      </p>
       <ol className="pj-track" aria-label={`${w?.name ?? "Workflow"} steps`}>
         {passed.length > shown.length ? <li className="pj-st more"><span className="pj-dot" />{passed.length - shown.length} earlier</li> : null}
         {shown.map((x) => <li key={x.id} className="pj-st done"><span className="pj-dot">✓</span>{describeStep(x, state).title}</li>)}
@@ -39,6 +44,8 @@ function Track({ run }: { run: WorkflowRun }) {
         {!ended(run) && left ? <li className="pj-st next"><span className="pj-dot" />{left} more</li> : null}
         {ended(run) ? <li className="pj-st end"><span className="pj-dot">■</span>{run.why ?? "Finished"}</li> : null}
       </ol>
+      <RunControls run={run} compact />
+      {open ? <RunHistory run={run} /> : null}
     </li>
   );
 }

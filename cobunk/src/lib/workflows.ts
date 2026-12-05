@@ -43,11 +43,13 @@ import { quietFor } from "./ops-contact";
 import { FAIR_HOUSING } from "../../functions/src/ai";
 import { snippetOf } from "./message-library";
 import { snippetFor } from "./template-library";
-import { fillBrackets } from "./launch-pack";
+import { LP_BRACKETS, fillBrackets } from "./launch-pack";
 import { LINK_FIELD, docChoice, isSignedDoc } from "./auto-docs";
 import { choreWeekEvents, cleaningFields, monthlyCleanEvents } from "./cleaning";
 import { APP_HOST } from "./hosts";
 import { firstName } from "./names";
+import { placeholderProblem, placeholdersIn } from "./placeholders";
+import { inCampaign, pauseEnds, pauseFor, pauseWhy, statusStop } from "./automation-rules";
 
 export const OWNER_DAY_CAP = 20;
 export const WINDOW = { from: "8 AM", to: "9 PM" };
@@ -333,9 +335,51 @@ export function draftFlags(text: string, set?: Pick<AutomationSettings, "neverUs
 }
 
 /** What has to be fixed before Publish, and what's worth a look. */
-export function checkWorkflow(w: Pick<Workflow, "name" | "trigger" | "steps" | "goals">, set?: Pick<AutomationSettings, "neverUse">): { problems: string[]; warnings: string[] } {
+/** Every {field} a message can use: the field list, CoBunk's message fields, and what records fill in. */
+const KNOWN_FIELDS = new Set([
+  ...TOKENS.map((t) => t.key),
+  "sender_name", "house_address", "house_area", "tour_link", "rent_amount", "due_date", "late_fee", "open_date", "chores", "clean_day", "house_lead", "house_lead_phone",
+  "cleaning_fee", "caseworker_first", "waitlist", "today", "payee", "company_legal_name", "company_address", "company_email", "company_website", "signer_name", "signer_title",
+]);
+
+/** Your company's details a message can use (Settings › Business setup): empty ones would leave a gap. */
+const COMPANY_FIELDS: Record<string, string> = {
+  phone: "your phone number", application_link: "your link to apply", company_email: "your company email", company_address: "your company address",
+  company_website: "your website", signer_name: "the signer's name", signer_title: "the signer's title", company_legal_name: "your legal company name",
+};
+
+const listOf = (xs: string[]) => (xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * Placeholders in a step that nothing can fill: a {field} CoBunk doesn't know, or a [Bracket] that
+ * isn't one of the Launch Pack's. Those would sit in the message forever, so Publish refuses them.
+ */
+export function unknownPlaceholders(text: string): string[] {
+  return placeholdersIn(text, ["signing_link"]).filter((p) => (p.startsWith("{") ? !KNOWN_FIELDS.has(p.slice(1, -1)) : !LP_BRACKETS[p.slice(1, -1).trim().toLowerCase().replace(/[‘’]/g, "'")]));
+}
+
+/**
+ * The checks Publish and Resume run. `company`: your company's filled-in details (companyValues),
+ * so a message that uses an empty one is caught before it goes live.
+ */
+export function checkWorkflow(w: Pick<Workflow, "name" | "trigger" | "steps" | "goals">, set?: Pick<AutomationSettings, "neverUse">, company?: Record<string, string>): { problems: string[]; warnings: string[] } {
   const problems: string[] = [];
   const warnings: string[] = [];
+  for (const x of flatSteps(w.steps)) {
+    const text = [x.config.body, x.config.subject, x.config.message, x.config.title].filter(Boolean).join("\n");
+    if (!text) continue;
+    const name = describeStep(x).title;
+    const odd = unknownPlaceholders(text);
+    const fields = odd.filter((p) => p.startsWith("{"));
+    const brackets = odd.filter((p) => p.startsWith("["));
+    if (fields.length) problems.push(`${name}: ${listOf(fields)} ${fields.length === 1 ? "isn't a field" : "aren't fields"} CoBunk can fill in. Pick a field from the list, or write the words out.`);
+    if (brackets.length) warnings.push(`${name}: ${listOf(brackets)} ${brackets.length === 1 ? "is" : "are"} for a person to fill in, so this message always waits in To send for someone to finish it.`);
+    if (company) {
+      const empty = Object.keys(COMPANY_FIELDS).filter((k) => new RegExp(`\\{\\{?\\s*${k}\\s*\\}?\\}`).test(text) && !company[k]);
+      if (empty.length) warnings.push(`${name}: it uses ${listOf(empty.map((k) => COMPANY_FIELDS[k]))}, which isn't filled in yet, so this message waits in To send until you add it in Settings › Business setup.`);
+      if (/\{\{?\s*pay_link\s*\}?\}/.test(text) && !company.pay_link) warnings.push(`${name}: your link to pay rent isn't filled in, so members without their own way to pay get a draft to finish.`);
+    }
+  }
   if (!w.name.trim()) problems.push("Give the workflow a name.");
   if (!TRIGGERS[w.trigger.kind]) problems.push("Choose what starts it.");
   const all = flatSteps(w.steps);
@@ -410,7 +454,7 @@ export function fill(text: string, s: AppState, f: Facts, extra: Record<string, 
   const has = (k: string) => k in v && v[k] !== "";
   // Launch Pack messages use [First Name]-style placeholders; the ones CoBunk knows fill in too.
   return fillBrackets(text, v)
-    .replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (m, k: string) => (k in v ? v[k] : m))
+    .replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (m, k: string) => (has(k) ? v[k] : m))
     .replace(/(?<!\{)\{([a-z_]+)\}(?!\})/g, (m, k: string) => (has(k) ? v[k] : m))
     .replace(/[ \t]+\n/g, "\n").trim();
 }
@@ -467,12 +511,26 @@ export const MANUAL_GUARD_DAYS = 14;
 export function sentByHand(s: AppState, personId: string, channel: "text" | "email", now: string, m: { template?: string; subject?: string }): { at: string } | undefined {
   const since = new Date(new Date(now).getTime() - MANUAL_GUARD_DAYS * 86_400_000).toISOString();
   const subj = (x?: string) => (x ?? "").trim().toLowerCase().replace(/^(re|fwd?):\s*/i, "");
-  const msg = s.messages.find((x) => x.personId === personId && x.dir === "out" && x.at >= since && x.channel === channel && !x.body.startsWith("[AI]")
+  const msg = s.messages.find((x) => x.personId === personId && x.dir === "out" && x.at >= since && x.channel === channel && !x.body.startsWith("[AI]") && !x.toSendId
     && ((!!m.template && x.template === m.template) || (channel === "email" && !!m.subject && !!x.subject && subj(x.subject) === subj(m.subject))));
   if (msg) return msg;
   // A draft from To send that a person sent counts too.
   const t = m.template ? s.toSend.find((x) => x.personId === personId && x.channel === channel && x.status === "sent" && !x.auto && !x.replyTo && x.template === m.template && (x.doneAt ?? x.createdAt) >= since) : undefined;
   return t ? { at: t.doneAt ?? t.createdAt } : undefined;
+}
+
+/**
+ * The same message going to them from a different workflow (or an earlier run) in the last 14 days:
+ * sent, or queued to go. The same template, or for an email the same subject. Skipped, so no one
+ * gets it twice.
+ */
+export function sentByOther(s: AppState, personId: string, channel: "text" | "email", now: string, runId: string, m: { template?: string; subject?: string }): { at: string; workflowId?: string } | undefined {
+  const since = new Date(new Date(now).getTime() - MANUAL_GUARD_DAYS * 86_400_000).toISOString();
+  const subj = (x?: string) => (x ?? "").trim().toLowerCase().replace(/^(re|fwd?):\s*/i, "");
+  const t = s.toSend.find((x) => x.personId === personId && x.channel === channel && x.runId !== runId && !x.replyTo
+    && (x.status === "sent" || x.status === "queued") && (x.doneAt ?? x.createdAt) >= since
+    && ((!!m.template && x.template === m.template) || (channel === "email" && !!m.subject && !!x.subject && subj(x.subject) === subj(m.subject))));
+  return t ? { at: t.doneAt ?? t.createdAt, workflowId: t.workflowId } : undefined;
 }
 
 /** Whether automations may send this template by themselves (Message center › Templates). */
@@ -830,11 +888,14 @@ function happened(s: AppState, ev: WaitForEvent, f: Facts, since: string, run: P
   return f.lead?.status === "interested" || f.lead?.status === "deal";
 }
 
-function goalHit(s: AppState, run: WorkflowRun, goals: Goal[], f: Facts, at?: WorkflowStep): string | null {
+/** Whether a workflow texts anyone: texting STOP only stops the ones that do. */
+const texts = (ver: Pick<PublishedVersion, "steps">) => flatSteps(ver.steps).some((x) => isTextStep(x.type));
+
+function goalHit(s: AppState, run: WorkflowRun, goals: Goal[], f: Facts, at?: WorkflowStep, sendsTexts = true): string | null {
   const on = (k: GoalKind) => k === "opted_out" || goals.some((g) => g.kind === k && g.on);
   const waitingFor = run.status === "waiting" && at?.type === "wait_for" ? at.config.event : undefined;
   if (f.person?.unsubscribed) return "They asked you to stop contacting them.";
-  if (on("opted_out") && f.person?.textOptOut) return "They texted STOP.";
+  if (on("opted_out") && sendsTexts && f.person?.textOptOut) return "They texted STOP.";
   if (on("replied") && waitingFor !== "reply" && replied(s, f.person?.id, run.startedAt)) return "They replied. Goal reached.";
   if (on("interested") && waitingFor !== "interested" && (f.lead?.status === "interested" || f.lead?.status === "deal") && f.lead && run.subject.leadId) return "The lead moved to Interested. Goal reached.";
   return null;
@@ -1033,17 +1094,21 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
         const subject = channel === "email" ? fill(c.subject || `About ${f.address}`, s, pf, fields) : undefined;
         const hand = sentByHand(s, p.id, channel, now, { template: c.snippet, subject });
         if (hand) { skipped.push(`${p.name} already got it from your team on ${shortDay(hand.at)}`); return []; }
+        const other = sentByOther(s, p.id, channel, now, run.id, { template: c.snippet, subject });
+        if (other) { skipped.push(`${p.name} already got it${other.workflowId && other.workflowId !== wf.id ? ` from “${s.workflows.find((w) => w.id === other.workflowId)?.name ?? "another workflow"}”` : ""} on ${shortDay(other.at)}`); return []; }
+        const campaign = send ? inCampaign(s, p.id) : undefined;
         const tb = templateBlock(s, c.snippet);
         if (tb?.skip) { skipped.push(`${tb.why}, so your team sends it to ${p.name}`); return []; }
         const flags = draftFlags(`${subject ?? ""}\n${body}`, set);
-        const missing = unfilled(`${subject ?? ""}\n${body}`).filter((k) => k !== "signing_link");
+        const missing = placeholderProblem(`${subject ?? ""}\n${body}`, ["signing_link"]);
         // Why a "send" step left this one for a person.
         const why = !send ? undefined
           : !inProcess(s, p, now) ? `${p.name} is new to you, so a person sends this one.`
           : autoBlock(p, channel) ? autoBlock(p, channel)!
+          : campaign ? `${p.name.split(" ")[0]} is in the campaign “${campaign}”, so a person sends this one.`
           : tb ? tb.why
           : flags.length ? "The fair housing check flagged a word, so a person looks first."
-          : missing.length ? `Fill in ${missing.map((k) => `{${k}}`).join(", ")} first.`
+          : missing ? missing
           : body.includes(LINK_FIELD) && !linkDoc ? "There's no document to link to."
           : undefined;
         const auto = send && !why;
@@ -1161,8 +1226,23 @@ export function advanceRun(s: AppState, run: WorkflowRun, wf: Workflow, now: str
         : { ...r, status: "done", endedAt: now };
       break;
     }
-    const goal = goalHit(state, r, ver.goals, factsFor(state, r.subject), x);
-    if (goal) { r = { ...log(r, now, goal), status: "exited", why: goal, stepId: undefined, nextAt: undefined, endedAt: now }; break; }
+    const facts = factsFor(state, r.subject);
+    const goal = goalHit(state, r, ver.goals, facts, x, texts(ver)) ?? statusStop(state, r);
+    if (goal) { r = { ...log(r, now, goal), status: "exited", why: goal, stepId: undefined, nextAt: undefined, resume: undefined, endedAt: now }; break; }
+    // Your own call or message pauses it (automation-rules.ts), from wherever it was.
+    const contact = pauseFor(state, r, facts.person?.id, now);
+    if (contact && !(r.status === "paused" && r.pausedBy === "person")) {
+      const was = r.status === "paused" ? r.resume : { status: r.status, ...(r.nextAt ? { nextAt: r.nextAt } : {}) };
+      const why = pauseWhy(contact);
+      r = log({ ...r, status: "paused", pausedBy: "rule", pausedFor: contact.at, nextAt: pauseEnds(contact), why, resume: was }, now, `Paused: ${why}`);
+      break;
+    }
+    if (r.status === "paused") {
+      if (!r.nextAt || r.nextAt > now) break;
+      const back = r.resume ?? { status: "active" as const };
+      r = log({ ...r, status: back.status, nextAt: back.nextAt, resume: undefined, pausedBy: undefined, why: undefined }, now, back.nextAt && back.nextAt > now ? `Picked up again. Next step ${new Date(back.nextAt).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "Picked up again where it was.");
+      if (back.nextAt && back.nextAt > now) break;
+    }
     if (r.status === "held") {
       if (r.nextAt && r.nextAt > now) break;
       r = { ...r, status: "active", nextAt: undefined };
@@ -1203,10 +1283,13 @@ export function newEvents(s: AppState, now: string): { wf: Workflow; ev: Trigger
 
 function runReady(s: AppState, r: WorkflowRun, wf: Workflow, now: string): boolean {
   if (ended(r)) return false;
+  if (r.status === "paused" && r.pausedBy === "person" && !r.nextAt) return false;
   if (r.status === "active") return true;
   if (r.nextAt && r.nextAt <= now) return true;
   const f = factsFor(s, r.subject);
   if (f.person?.unsubscribed || f.person?.textOptOut) return true;
+  if (statusStop(s, r)) return true;
+  if (r.status !== "paused" && pauseFor(s, r, f.person?.id, now)) return true;
   const x = findStep(wf.published?.steps ?? [], r.stepId);
   if (r.status === "waiting" && x?.type === "wait_for" && happened(s, x.config.event ?? "reply", f, r.since ?? r.startedAt, r)) return true;
   const goals = wf.published?.goals ?? [];
@@ -1297,7 +1380,7 @@ export function testRun(base: AppState, w: Pick<Workflow, "id" | "name" | "trigg
 
 // ---------- counts ----------
 
-export type FlowStats = { started: number; active: number; done: number; exited: number; failed: number; held: number; here: Record<string, number>; passed: Record<string, number>; waitingDrafts: number; sentByItself: number; queued: number; sendFailed: number };
+export type FlowStats = { started: number; active: number; done: number; exited: number; failed: number; held: number; paused: number; here: Record<string, number>; passed: Record<string, number>; waitingDrafts: number; sentByItself: number; queued: number; sendFailed: number };
 
 export function flowStats(s: AppState, workflowId: string): FlowStats {
   const runs = s.workflowRuns.filter((r) => r.workflowId === workflowId);
@@ -1314,6 +1397,7 @@ export function flowStats(s: AppState, workflowId: string): FlowStats {
     exited: runs.filter((r) => r.status === "exited").length,
     failed: runs.filter((r) => r.status === "failed").length,
     held: runs.filter((r) => r.status === "held").length,
+    paused: runs.filter((r) => r.status === "paused").length,
     here,
     passed,
     waitingDrafts: s.toSend.filter((t) => t.workflowId === workflowId && t.status === "waiting").length,
@@ -1324,9 +1408,20 @@ export function flowStats(s: AppState, workflowId: string): FlowStats {
 }
 
 export const RUN_LABEL: Record<WorkflowRun["status"], { text: string; tone: string }> = {
-  active: { text: "In progress", tone: "b" }, waiting: { text: "Waiting", tone: "b" }, held: { text: "Held", tone: "y" },
+  active: { text: "In progress", tone: "b" }, waiting: { text: "Waiting", tone: "b" }, held: { text: "Held", tone: "y" }, paused: { text: "Paused", tone: "y" },
   done: { text: "Finished", tone: "g" }, exited: { text: "Ended early", tone: "" }, failed: { text: "Failed", tone: "r" },
 };
+
+/**
+ * Other live workflows started by the same thing, that message the same contact: a warning, since
+ * both would run for everyone. The same message from both is still only sent once.
+ */
+export function liveOverlap(s: AppState, w: Pick<Workflow, "id" | "trigger">): string | null {
+  const same = (t: Trigger) => t.kind === w.trigger.kind && (t.source ?? "") === (w.trigger.source ?? "") && (t.answer ?? "") === (w.trigger.answer ?? "") && (t.template ?? "") === (w.trigger.template ?? "");
+  const others = s.workflows.filter((x) => x.id !== w.id && x.status === "live" && x.published && same(x.published.trigger) && flatSteps(x.published.steps).some((y) => isMessage(y.type) || y.type === "send_document"));
+  if (!others.length) return null;
+  return `“${others.map((x) => x.name).join("”, “")}” ${others.length === 1 ? "is" : "are"} live and start${others.length === 1 ? "s" : ""} the same way, so contacts go through both. A message both would send goes once; the rest of each still goes. Pause one if that's not what you want.`;
+}
 
 /** Runs that need a look: held by the rules, or failed. */
 export function problems(s: AppState): WorkflowRun[] {

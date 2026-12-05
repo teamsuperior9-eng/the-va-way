@@ -206,7 +206,7 @@ describe("runs", () => {
 
   it("a person can take someone out of a workflow", () => {
     const s = tickWorkflows(messaged(withFollowUp()), SENT, open);
-    expect(exitRun(s, s.workflowRuns[0].id, SENT).workflowRuns[0]).toMatchObject({ status: "exited", why: "Taken out by a person." });
+    expect(exitRun(s, s.workflowRuns[0].id, SENT).workflowRuns[0]).toMatchObject({ status: "exited", why: "Taken out by your team." });
   });
 
   it("rent reminders start for members whose rent is due soon", () => {

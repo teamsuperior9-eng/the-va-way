@@ -19,6 +19,8 @@ import { addSource } from "./ops-docs";
 import { docSettings, planSend, prefill, recipientProblem, rolesOf, sendBody, sendPages, signedText, type PlannedSend, type Recipient, type SendContext } from "./esign";
 import { signingLink, type SignRequest } from "./signing";
 import { dayString } from "./ops";
+import { queueHold } from "./automation-rules";
+import { enrollmentEnded } from "./grow";
 import { applyLink } from "./member-application";
 import { sendFlags, templateText, templateVersion } from "./doc-flow";
 
@@ -138,6 +140,12 @@ export const isSignedDoc = (d: Doc) => d.status === "signed" || d.status === "si
 
 /** Why a queued email shouldn't go now: what it carries is already signed or withdrawn. */
 export function staleReason(s: AppState, t: ToSend): string | null {
+  // A campaign step: they replied, opted out, or were taken out of the campaign since it was queued.
+  if (t.enrollmentId) {
+    const e = s.enrollments.find((x) => x.id === t.enrollmentId);
+    if (!e || e.status === "stopped") return "They were taken out of the campaign.";
+    if (e.status === "replied" || e.status === "unsubscribed" || enrollmentEnded(s, e)) return "They replied or opted out, so the campaign stopped for them.";
+  }
   if (!t.docId || t.doc) return null;
   const d = s.docs.find((x) => x.id === t.docId);
   if (!d) return "The document isn't in CoBunk any more.";
@@ -151,7 +159,8 @@ export function staleReason(s: AppState, t: ToSend): string | null {
  * and documents are added as sent, with their signing requests to save in this browser.
  */
 export function sampleAutoSend(s: AppState, now: string, origin: string): { state: AppState; requests: SignRequest[] } {
-  const queued = s.toSend.filter((t) => t.auto && t.status === "queued");
+  // A paused run, workflow or every automation: it waits, queued (automation-rules.ts).
+  const queued = s.toSend.filter((t) => t.auto && t.status === "queued" && !queueHold(s, t));
   const requests: SignRequest[] = [];
   if (!queued.length) return { state: s, requests };
   let state = s;

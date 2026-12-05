@@ -622,6 +622,8 @@ export type Message = {
   twilioSid?: string;
   /** Sample mode or Twilio test mode: recorded, but nothing was sent. */
   simulated?: true;
+  /** Sent from To send (an automation's message): its id. A message without one is a person's own, which pauses their automations. */
+  toSendId?: ID;
   /** Sent by CoBunk: its email in orgs/{orgId}/outbox, which says whether it went. */
   mailId?: ID;
   /** A member's written notice, sent from the member app. The team's app saves it as their notice (membership-end.ts › noticesFromApp). */
@@ -694,6 +696,8 @@ export type Campaign = {
   name: string;
   audience: Audience;
   status: "draft" | "running" | "paused";
+  /** Due emails and texts go out by themselves (through To send) instead of being copied and sent by hand. */
+  autoSend?: boolean;
   steps: CampaignStep[];
   createdAt: ISO;
 };
