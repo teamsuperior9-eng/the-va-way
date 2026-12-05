@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* Fortwell Living: warm paper, forest green, terracotta, brass and sun, laid out as modern rounded panels (bento).
-   One sans (Geist) for everything; Instrument Serif lives only in the logo. */
+   One sans (Inter Tight, as the design mockup sets it) for everything; Instrument Serif lives in accents and the logo. */
 @theme {
   --color-paper: #f5efe4;
   --color-paper-2: #ece3d3;
@@ -18,9 +18,9 @@
   --color-sun: #f2b33d;
   --color-sky: #cfe2ea;
   --color-blush: #efd2bf;
-  --font-display: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-instrument), Georgia, serif;
-  --font-body: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --shadow-soft: 0 1px 2px rgba(18, 26, 21, 0.04), 0 12px 32px -12px rgba(18, 26, 21, 0.14);
 }
@@ -291,9 +291,6 @@ input[type="range"].brass::-moz-range-thumb {
   .hero-swash path {
     animation: hero-swash 1.1s cubic-bezier(0.65, 0, 0.35, 1) 0.9s forwards;
   }
-  .hero-drip {
-    animation: hero-drip 2.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-swash path {
@@ -303,13 +300,5 @@ input[type="range"].brass::-moz-range-thumb {
 @keyframes hero-swash {
   to {
     stroke-dashoffset: 0;
-  }
-}
-@keyframes hero-drip {
-  0% {
-    transform: translateY(-100%);
-  }
-  100% {
-    transform: translateY(250%);
   }
 }
