@@ -2,10 +2,12 @@
 // to send. Saved like every other list (orgs/{orgId}/workflows, workflowRuns, toSend).
 //
 // "Draft" steps put a message in the To send list; a person reads it, edits it if needed, and
-// presses send. "Send" steps (send_email, send_document) go out by themselves, but only by email,
-// only to people already in a process with the company (applicants, members, caseworkers, and
-// landlords with a deal), and only when the fair housing check finds nothing. Anything else
-// becomes a draft for a person. Texts are never sent by themselves.
+// presses send. "Send" steps (send_text, send_email, send_document) go out by themselves, but only
+// to contacts already in a process with the company (applicants, members, caseworkers, and
+// landlords with a deal), only when the fair housing check finds nothing and nothing is left to
+// fill in, and texts only to contacts who agreed to them, 8 AM to 9 PM their time. Anything else
+// becomes a draft for a person. What a person's own calls and messages, replies, opt-outs and
+// status changes do to a run is in automation-rules.ts.
 
 import type { ID, ISO, LeadStatus, TaskOwner } from "./types";
 
@@ -158,7 +160,8 @@ export type Workflow = {
   updatedAt: ISO;
 };
 
-export type RunStatus = "active" | "waiting" | "held" | "done" | "exited" | "failed";
+/** `paused`: a person paused it, or a rule did (you called or wrote to them yourself); it picks up where it was. */
+export type RunStatus = "active" | "waiting" | "held" | "paused" | "done" | "exited" | "failed";
 
 /** Who or what a run is about. */
 /** `billId` + `month` (yyyy-mm): the bill a run is about, for "Rent to a landlord is due soon". */
@@ -182,9 +185,16 @@ export type WorkflowRun = {
   until?: ISO;
   startedAt: ISO;
   endedAt?: ISO;
-  /** Why it ended early, was held, or failed. */
+  /** Why it ended early, was held, paused or failed. */
   why?: string;
-  log: { at: ISO; stepId?: ID; text: string }[];
+  /** Paused: by a person (`nextAt` is when it picks up again, or none until they resume it) or by a rule. */
+  pausedBy?: "person" | "rule";
+  /** The manual call or message a rule paused it for, so the same one doesn't pause it twice. */
+  pausedFor?: ISO;
+  /** Where it was when it paused, put back on resume. */
+  resume?: { status: RunStatus; nextAt?: ISO };
+  /** What happened, step by step. `by`: the team member who did it; none means CoBunk did. */
+  log: { at: ISO; stepId?: ID; text: string; by?: string }[];
   createdAt: ISO;
 };
 
@@ -221,6 +231,9 @@ export type ToSend = {
   doc?: string;
   dealId?: ID;
   placementId?: ID;
+  /** A campaign step (`camp~${enrollmentId}~${step}`): the campaign and the contact's place in it. */
+  campaignId?: ID;
+  enrollmentId?: ID;
   /** An AI answer to an email: the conversation it answers, so it goes as a reply. */
   threadId?: ID;
   /** The message an AI answer is for. */

@@ -158,11 +158,6 @@ export default function ReferralPage() {
 
       <footer className="border-t border-line">
         <div className="wrap grid gap-6 py-10 text-sm text-muted md:grid-cols-[1fr_auto] md:items-start">
-          <p className="max-w-2xl">
-            <span className="font-semibold text-ink">Equal Housing Opportunity.</span> We rent without regard to race,
-            color, religion, sex, disability, familial status, national origin, or any other status protected by law, and
-            we accept lawful sources of income. Ask us about reasonable accommodations.
-          </p>
           <nav className="flex flex-wrap gap-x-6 gap-y-2" aria-label="Legal">
             <span>© 2026 {BRAND.legalName}</span>
             <Link href="/privacy" className="hover:text-ink">Privacy Policy</Link>

@@ -8,14 +8,17 @@
 //   the rules       Settings › Alerts: for each alert, who gets it (by team role) and how: in the app, email,
 //                   text. Urgent ones (an emergency at a house) text even in quiet hours.
 //   partner alerts  beds opening, to every referral partner who wants them, by their own choice of email,
-//                   text and their partner portal (Person.partnerAlerts).
+//                   text and their partner portal (Person.partnerAlerts). Partners who asked for the weekly
+//                   list (`weekly`, from their portal or the website's referral form) also get one email
+//                   every Monday with every open and soon-open bed, even when nothing is open.
 
 import type { AppState, House, ID, ISO, Person, TaskOwner } from "./types";
 import type { TriggerKind } from "./workflow-types";
 import { eventsFor } from "./workflows";
 import { postingOf } from "./fb-posting";
 import { addDays, dayString } from "./ops";
-import { bedsThatFit, wantsOf } from "./referral-fit";
+import { anyRoom, bedsThatFit, dayLabel, wantsOf } from "./referral-fit";
+import { bedChoices } from "./ops-fill";
 import { nextForBed } from "./joining";
 
 export type AlertKey =
@@ -61,9 +64,12 @@ export const TEAM_ROLES: TaskOwner[] = ["Owner", "VA", "House manager", "Bookkee
 
 /** Settings › Alerts: your changes to one alert. */
 export type AlertChoice = { app: boolean; email: boolean; text: boolean; roles: TaskOwner[] };
-/** A partner's own choice for bed alerts. The partner portal is "app". */
-export type PartnerAlerts = { email: boolean; text: boolean; app: boolean };
-export const PARTNER_DEFAULT: PartnerAlerts = { email: true, text: false, app: true };
+/**
+ * A partner's own choice for bed alerts. The partner portal is "app". `weekly`: the Monday email with
+ * every open bed; it goes by email, so it needs `email` on too.
+ */
+export type PartnerAlerts = { email: boolean; text: boolean; app: boolean; weekly: boolean };
+export const PARTNER_DEFAULT: PartnerAlerts = { email: true, text: false, app: true, weekly: false };
 
 export type Alert = {
   id: ID;
@@ -107,6 +113,15 @@ export const partnerAlertsOf = (p: Pick<Person, "partnerAlerts">): PartnerAlerts
 export function setPartnerAlerts(s: AppState, personId: ID, patch: Partial<PartnerAlerts>): AppState {
   return { ...s, people: s.people.map((p) => (p.id === personId ? { ...p, partnerAlerts: { ...partnerAlertsOf(p), ...patch } } : p)) };
 }
+/**
+ * Referral partners (caseworkers) who asked for the Monday email of open beds and can get it: an email
+ * address, and email on (alerts-send.ts checks that again when it sends).
+ */
+export const weeklyPartners = (s: AppState) => s.people.filter((p) => {
+  if (!p.roles.includes("caseworker") || p.unsubscribed || !p.email) return false;
+  const a = partnerAlertsOf(p);
+  return a.weekly && a.email;
+});
 /** Referral partners (caseworkers) who get bed alerts somewhere. */
 export const bedAlertPartners = (s: AppState) => s.people.filter((p) => p.roles.includes("caseworker") && !p.unsubscribed && (() => { const a = partnerAlertsOf(p); return a.app || a.email || a.text; })());
 
@@ -179,7 +194,9 @@ function events(s: AppState, key: AlertKey, now: string): Ev[] {
 /** A referral with no house yet: what they want and how many beds fit ("Wants a shared room, as soon as possible. 2 beds fit."). */
 function referralBody(s: AppState, p: AppState["placements"][number]): string | undefined {
   const w = wantsOf(p);
-  const want = [p.fields.room?.toLowerCase(), p.fields.when?.toLowerCase(), p.fields.area && p.fields.area !== "Either" ? `in ${p.fields.area}` : ""].filter(Boolean).join(", ");
+  const room = anyRoom(p.fields.room) ? "any room" : p.fields.room?.toLowerCase();
+  const by = p.fields.moveInDate ? `by ${dayLabel(p.fields.moveInDate)}` : "";
+  const want = [room, p.fields.when?.toLowerCase(), by, p.fields.area && p.fields.area !== "Either" ? `in ${p.fields.area}` : ""].filter(Boolean).join(", ");
   if (!want) return undefined;
   const n = bedsThatFit(s, w).length;
   return `Wants: ${want}. ${n ? `${n} ${n === 1 ? "bed fits" : "beds fit"}.` : "No open bed fits yet: tell their caseworker today."}`;
@@ -209,6 +226,47 @@ function partnerBedEvents(s: AppState, now: string): Ev[] {
     body: [`Near ${street(x.h).replace(/^\s*\d+[a-z]?\s+/i, "")}`, x.price ? `from $${x.price.toLocaleString("en-US")} a month` : "", "furnished, utilities and Wi-Fi included"].filter(Boolean).join(" · "),
     url: "/partner/beds",
   }));
+}
+
+/** The Monday (UTC) of the week `now` falls in, as YYYY-MM-DD. */
+export function mondayOf(now: string): string {
+  const d = new Date(now);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
+}
+/** When the weekly list goes out: Monday at 13:00 UTC (8 or 9 in the morning on the East Coast). */
+export const weeklyAt = (monday: string) => `${monday}T13:00:00.000Z`;
+const WEEKLY_CITIES = 8;
+
+/**
+ * The Monday list for partners: every open and soon-open bed, one line per city with the lowest price
+ * ("Rock Hill · 2 beds from $195 a month"). Sent even when nothing is open, so they know. Never who lives there.
+ */
+function weeklyBedsEvent(s: AppState, monday: string): Ev {
+  const byCity = new Map<string, { city: string; n: number; soon: number; price: number }>();
+  for (const c of bedChoices(s)) {
+    const h = c.house;
+    const city = h.city?.trim() || (street(h) ? `Near ${street(h).replace(/^\s*\d+[a-z]?\s+/i, "")}` : "Your area");
+    const k = city.toLowerCase();
+    const cur = byCity.get(k) ?? { city, n: 0, soon: 0, price: 0 };
+    cur.n += 1;
+    if (c.when !== "Open now") cur.soon += 1;
+    if (c.bed.price > 0) cur.price = cur.price ? Math.min(cur.price, c.bed.price) : c.bed.price;
+    byCity.set(k, cur);
+  }
+  const cities = [...byCity.values()].sort((a, b) => b.n - a.n || a.city.localeCompare(b.city));
+  const total = cities.reduce((n, c) => n + c.n, 0);
+  const soonWords = (c: { n: number; soon: number }) => (!c.soon ? "" : c.soon === c.n ? (c.n === 1 ? " (opens soon)" : " (opening soon)") : ` (${c.soon} opening soon)`);
+  const lines = cities.slice(0, WEEKLY_CITIES).map((c) =>
+    `${c.city} · ${c.n} ${c.n === 1 ? "bed" : "beds"}${c.price ? ` from $${c.price.toLocaleString("en-US")} a month` : ""}${soonWords(c)}`);
+  const more = cities.length - WEEKLY_CITIES;
+  if (more > 0) lines.push(`And ${more} more ${more === 1 ? "city" : "cities"} in your partner portal.`);
+  return {
+    key: `weekly:${monday}`, at: weeklyAt(monday), url: "/partner/beds",
+    title: total ? `Open beds this week: ${total}` : "No open beds this week",
+    body: total
+      ? [...lines, "Furnished, utilities and Wi-Fi included."].join("\n")
+      : "Nothing is open or opening soon right now. You'll get this list again next Monday.",
+  };
 }
 
 // ---------- the tick ----------
@@ -250,6 +308,15 @@ export function tickAlerts(s: AppState, now: string): AppState {
       const ids = partners.map((p) => p.id);
       add(clean({ id: alertId("partner_beds", e.key), orgId: s.org.id, kind: "partner_beds", title: e.title, body: e.body, url: e.url, at: e.at, personIds: ids, email: partners.some((p) => partnerAlertsOf(p).email) || undefined, text: partners.some((p) => partnerAlertsOf(p).text) || undefined }));
     }
+  }
+  // The weekly list: once a week (its id has the Monday in it), only from Monday 13:00 UTC, and never for a
+  // week from before alerts were on or older than the look-back. Email only; alerts-send.ts checks each
+  // partner's email choice.
+  const weekly = weeklyPartners(s);
+  const monday = mondayOf(now);
+  if (weekly.length && inWindow(weeklyAt(monday))) {
+    const e = weeklyBedsEvent(s, monday);
+    add(clean({ id: alertId("partner_beds", e.key), orgId: s.org.id, kind: "partner_beds", title: e.title, body: e.body, url: e.url, at: e.at, personIds: weekly.map((p) => p.id), email: true }));
   }
 
   const cutoff = addDays(dayString(new Date(now)), -KEEP_DAYS);
@@ -341,7 +408,7 @@ export function choosePartnerAlerts(s: AppState, personId: ID, patch: Partial<Pa
 
 /** What's wrong with a partner's choice before it's saved, or null. */
 export function partnerChoiceProblem(p: Pick<Person, "email" | "phone">, patch: Partial<PartnerAlerts> & { phone?: string }): string | null {
-  if (patch.email && !p.email) return "The team doesn't have an email address for you yet. Send them a message to add it.";
+  if ((patch.email || patch.weekly) && !p.email) return "The team doesn't have an email address for you yet. Send them a message to add it.";
   const digits = (patch.phone ?? p.phone ?? "").replace(/\D/g, "");
   if (patch.text && (digits.length < 10 || digits.length > 11)) return "Add your mobile number for texts.";
   return null;

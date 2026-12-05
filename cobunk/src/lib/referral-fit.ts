@@ -3,7 +3,7 @@
 //   programsIn    the ways to pay that come from a program, so its paperwork goes out on time
 //   partnerRecord a referral partner's track record: sent, moved in, days to a bed
 // A website referral (web-inquiry.ts) saves its answers on the placement's fields: room, area, when,
-// staying and funding. Nothing here turns anyone away; it only helps the team answer fast.
+// moveInDate, staying and funding. Nothing here turns anyone away; it only helps the team answer fast.
 
 import type { AppState, Placement } from "./types";
 import { bedChoices } from "./ops-fill";
@@ -14,6 +14,16 @@ export type BedFit = { houseId: string; bedId: string; label: string; when: stri
 
 const low = (x?: string) => (x ?? "").trim().toLowerCase();
 const any = (x?: string) => !low(x) || low(x) === "either";
+
+/** The referral form's "No preference" for the room: any room type fits. */
+export const anyRoom = (room?: string) => /^no preference$/i.test((room ?? "").trim());
+
+/** "2026-12-15" → "Dec 15", the calendar day as written (no time zone shift). "" for anything else. */
+export function dayLabel(day?: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day ?? "");
+  if (!m) return "";
+  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
 
 /** "As soon as possible" → today, "Within 7 days" → a week from the day it was sent, "Flexible" → none. */
 export function wantsByFrom(when: string, sentAt: string): string {

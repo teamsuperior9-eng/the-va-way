@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { BRAND, FUNDING, HOUSE_RULES } from "@/content/site";
+import { BRAND } from "@/content/site";
 
 // The caseworker referral form. Each referral goes into CoBunk (our CRM) as a caseworker message, through the
 // same webForm function the contact form uses, so it lands with the team like any other inquiry.
@@ -11,8 +11,16 @@ import { BRAND, FUNDING, HOUSE_RULES } from "@/content/site";
 //   NEXT_PUBLIC_CONTACT_FORM_URL   the contact form's address (…/form/<company id>); the company id comes from it.
 // Without both, the page offers text, call and CoBunk's Member Application instead of a form that can't send.
 //
-// Fair housing: no questions about health, disability, diagnoses, medication, records, age beyond 18+, sex or
-// family. The old "clinical screen" is replaced by the caseworker confirming we provide housing only.
+// Fields, in order:
+//   Your information   name*, agency / organization*, phone*, email*
+//   Client information first name*, phone, income source* (one), room preference (No preference | Private |
+//                      Shared), desired move-in date, notes, and an opt-in to the weekly bed availability email.
+// It posts { orgId, kind: "caseworker", name, email, phone, moveIn: "", city: "", message: notes,
+//   referral: { org, orgType: "", title: "", first, last: "", clientPhone, staying: [], room, when: "", area: "",
+//   funding: [incomeSource], income: 0, notes, moveInDate ("YYYY-MM-DD" or ""), weeklyList }, textOk: false,
+//   website (honeypot), elapsed }.
+//
+// Fair housing: no questions about health, disability, diagnoses, medication, records, age, sex or family.
 
 const ENDPOINT = process.env.NEXT_PUBLIC_REFERRAL_ENDPOINT ?? "";
 const FORM_URL = process.env.NEXT_PUBLIC_CONTACT_FORM_URL ?? "";
@@ -27,108 +35,52 @@ function cobunk() {
   }
 }
 
-// The same choices as the referral form partners already know (hoathousing.com), in our wording.
-const ORG_TYPES = [
-  "Hospital",
-  "Shelter",
-  "Behavioral health provider",
-  "Social work agency",
-  "Reentry program",
-  "Veterans organization or VA",
-  "Government agency",
-  "Community organization",
-  "Employer or staffing agency",
-  "Family referral",
-  "Self referral",
-  "Other",
-];
-const STAYING = ["Shelter", "Hospital", "Transitional housing", "Reentry program", "With family or friends", "Homeless", "Their own place", "Other"];
-const ROOM = ["Private room", "Shared room", "Either"];
-const WHEN = ["As soon as possible", "Within 7 days", "Within 30 days", "Flexible"];
-const AREA = ["Rock Hill", "Charlotte", "Either"];
+const INCOME_SOURCES = ["SSI", "SSDI", "Employment", "VA Benefits", "Pension", "Family Support", "Other"];
+const ROOMS = ["No preference", "Private", "Shared"];
 
-const CONFIRM = [
-  { k: "adult", t: "My client is 18 or older." },
-  { k: "consent", t: "My client agreed to this referral and to you contacting them." },
-  { k: "shared", t: "My client knows this is a shared house: their own private or shared bedroom, with a shared kitchen, living room and laundry." },
-  { k: "rules", t: `My client has seen the house rules (${HOUSE_RULES.map((r) => r.t.toLowerCase()).join(", ")}) and agrees to follow them.` },
-  { k: "housing", t: "I understand you provide housing only: no nursing, medication help, personal care or overnight staff. Any support my client uses comes from their own providers." },
-] as const;
-type ConfirmKey = (typeof CONFIRM)[number]["k"];
-
-const LIMIT = { short: 80, email: 120, phone: 30, notes: 400 };
-const MESSAGE_MAX = 1000;
+const LIMIT = { short: 80, email: 120, phone: 30, notes: 1000 };
 
 type Fields = {
-  org: string;
-  orgType: string;
-  name: string;
-  title: string;
-  phone: string;
-  email: string;
-  first: string;
-  last: string;
+  yourName: string;
+  agency: string;
+  yourPhone: string;
+  yourEmail: string;
+  clientFirst: string;
   clientPhone: string;
-  staying: string[];
-  room: string;
-  when: string;
-  area: string;
-  funding: string[];
-  income: string;
+  incomeSource: string;
+  roomPreference: string;
+  moveInDate: string;
   notes: string;
+  weeklyList: boolean;
   website: string; // honeypot
 };
 const BLANK: Fields = {
-  org: "", orgType: "", name: "", title: "", phone: "", email: "", first: "", last: "", clientPhone: "",
-  staying: [], room: "", when: "", area: "", funding: [], income: "", notes: "", website: "",
+  yourName: "", agency: "", yourPhone: "", yourEmail: "", clientFirst: "", clientPhone: "",
+  incomeSource: "", roomPreference: "No preference", moveInDate: "", notes: "", weeklyList: false, website: "",
 };
 
 const digits = (s: string) => s.replace(/\D/g, "");
 const okPhone = (s: string) => digits(s).length >= 10 && digits(s).length <= 15 && !/[^\d\s()+.\-x]/i.test(s);
 const okEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
 
-/** What's missing, as [field, message], or null when it can be sent. */
-function problem(f: Fields, ok: Record<ConfirmKey, boolean>, certified: boolean): [string, string] | null {
-  if (!f.org.trim()) return ["org", "Add your organization's name."];
-  if (!f.orgType) return ["orgType", "Pick your organization type."];
-  if (!f.name.trim()) return ["name", "Add your name."];
-  if (!okPhone(f.phone)) return ["phone", "Add a phone number we can call you back on."];
-  if (!okEmail(f.email.trim())) return ["email", "Check your email address."];
-  if (!f.first.trim()) return ["first", "Add your client's first name."];
-  if (!/^[A-Za-z]$/.test(f.last)) return ["last", "Add your client's last initial."];
-  if (f.clientPhone.trim() && !okPhone(f.clientPhone)) return ["clientPhone", "Check your client's phone number, or leave it empty."];
-  if (!f.room) return ["room", "Pick a room type."];
-  if (!f.when) return ["when", "Pick a move-in timeline."];
-  const missing = CONFIRM.find((c) => !ok[c.k]);
-  if (missing) return [`c-${missing.k}`, "Tick each confirmation before you send."];
-  if (!certified) return ["certify", "Tick the box to confirm the information is accurate."];
-  return null;
-}
+const REQUIRED = ["yourName", "agency", "yourPhone", "yourEmail", "clientFirst", "incomeSource"] as const;
 
-/** The referral as one CoBunk message: short labelled lines, notes last and cut to fit. */
-function message(f: Fields) {
-  const line = (k: string, v: string) => (v ? `${k}: ${v}` : "");
-  const head = [
-    `Referral from ${f.org.trim()} (${f.orgType})${f.title.trim() ? `, ${f.title.trim()}` : ""}`,
-    line("Client", `${f.first.trim()} ${f.last.toUpperCase()}.${f.clientPhone.trim() ? `, ${f.clientPhone.trim()}` : ""}`),
-    line("Staying now", f.staying.join(", ")),
-    line("Wants", [f.room, f.when, f.area && `area: ${f.area}`].filter(Boolean).join(", ")),
-    line("Rent from", [f.funding.join(", "), f.income && `about $${Number(f.income).toLocaleString("en-US")}/month`].filter(Boolean).join("; ")),
-    "Confirmed: 18+, client consent, shared living, house rules, housing only, info accurate",
-  ].filter(Boolean).join("\n");
-  const room = MESSAGE_MAX - head.length - 8;
-  const notes = f.notes.trim().replace(/\s+/g, " ").slice(0, Math.max(0, room));
-  return notes ? `${head}\nNotes: ${notes}` : head;
+/** What's wrong, as [field, message], or null when it can be sent. */
+function problem(f: Fields): [string, string] | null {
+  const missing = REQUIRED.find((k) => !f[k].trim());
+  if (missing) return [missing, "Please fill in all required fields."];
+  if (!okPhone(f.yourPhone)) return ["yourPhone", "Please enter a phone number with at least 10 digits."];
+  if (!okEmail(f.yourEmail.trim())) return ["yourEmail", "Please enter a valid email address."];
+  if (f.clientPhone.trim() && !okPhone(f.clientPhone)) return ["clientPhone", "Please check your client's phone number, or leave it empty."];
+  return null;
 }
 
 // ---------- pieces ----------
 
 const INPUT =
   "mt-2 block w-full rounded-2xl border-0 bg-white px-4 py-3.5 text-base text-ink outline-none ring-1 ring-line transition placeholder:text-ink/35 focus:ring-2 focus:ring-forest aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-terra";
-const CHIP =
-  "flex cursor-pointer items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-medium ring-1 ring-line transition hover:ring-forest has-[:checked]:bg-forest has-[:checked]:text-paper has-[:checked]:ring-forest has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-terra";
 
-function Part({ n, title, hint, children }: { n: number; title: string; hint?: string; children: React.ReactNode }) {
+function Part({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <div className="border-t border-line pt-8 first:border-t-0 first:pt-0">
       <fieldset className="min-w-0">
@@ -136,41 +88,21 @@ function Part({ n, title, hint, children }: { n: number; title: string; hint?: s
           <span className="font-mono text-sm text-terra">{String(n).padStart(2, "0")}</span>
           {title}
         </legend>
-        {hint ? <p className="clear-left pt-2 text-ink/65">{hint}</p> : null}
         <div className="clear-left grid gap-5 pt-6">{children}</div>
       </fieldset>
     </div>
   );
 }
 
-function Field({
-  id, label, optional, children,
-}: { id: string; label: string; optional?: boolean; children: React.ReactNode }) {
+function Field({ id, label, required, children }: { id: string; label: string; required?: boolean; children: React.ReactNode }) {
   return (
     <div>
       <label htmlFor={id} className="text-sm font-semibold">
-        {label} {optional ? <span className="font-normal text-muted">(optional)</span> : null}
+        {label}
+        {required ? <span className="text-terra" aria-hidden="true"> *</span> : null}
       </label>
       {children}
     </div>
-  );
-}
-
-function Choices({
-  name, legend, options, value, onChange, invalid,
-}: { name: string; legend: string; options: string[]; value: string; onChange: (v: string) => void; invalid?: boolean }) {
-  return (
-    <fieldset id={name} aria-invalid={invalid || undefined} tabIndex={-1} className="rounded-2xl outline-none aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-terra aria-[invalid=true]:ring-offset-4 aria-[invalid=true]:ring-offset-card">
-      <legend className="text-sm font-semibold">{legend}</legend>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {options.map((o) => (
-          <label key={o} className={CHIP}>
-            <input type="radio" name={name} value={o} checked={value === o} onChange={() => onChange(o)} className="sr-only" />
-            {o}
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 
@@ -192,8 +124,8 @@ export function ReachUs({ applyUrl }: { applyUrl?: string }) {
     <div className="rounded-[28px] bg-card p-7 ring-1 ring-line sm:p-9">
       <p className="text-2xl font-bold tracking-[-0.035em]">Send us a referral directly</p>
       <p className="mt-2 max-w-xl text-ink/70">
-        Text or call with your client&rsquo;s first name and last initial, their move-in timeline, and how rent will be
-        paid. {BRAND.replyPromise}
+        Text or call with your client&rsquo;s first name, their income source and when they&rsquo;d like to move in.{" "}
+        {BRAND.replyPromise}
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
         <a href={BRAND.smsHref} className="rounded-full bg-forest px-6 py-3.5 font-semibold text-paper transition hover:bg-ink">
@@ -226,11 +158,9 @@ export default function ReferralForm() {
   const live = !!ENDPOINT && !!link;
   const id = useId();
   const [f, setF] = useState<Fields>(BLANK);
-  const [ok, setOk] = useState<Record<ConfirmKey, boolean>>({ adult: false, consent: false, shared: false, rules: false, housing: false });
-  const [certified, setCertified] = useState(false);
   const [bad, setBad] = useState<[string, string] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
   const started = useRef(0);
   const done = useRef<HTMLDivElement>(null);
   useEffect(() => { started.current = Date.now(); }, []);
@@ -239,23 +169,22 @@ export default function ReferralForm() {
   if (!live) return <ReachUs applyUrl={link?.applyUrl} />;
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => { setF((x) => ({ ...x, [k]: v })); setBad(null); };
-  const toggleFunding = (v: string) => set("funding", f.funding.includes(v) ? f.funding.filter((x) => x !== v) : [...f.funding, v]);
-  const toggleStaying = (v: string) => set("staying", f.staying.includes(v) ? f.staying.filter((x) => x !== v) : [...f.staying, v]);
   const isBad = (k: string) => bad?.[0] === k || undefined;
   const fid = (k: string) => `${id}-${k}`;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const p = problem(f, ok, certified);
+    const p = problem(f);
     if (p) {
       setBad(p);
-      const el = document.getElementById(p[0].startsWith("c-") || p[0] === "certify" || p[0] === "room" || p[0] === "when" ? p[0] : fid(p[0]));
+      const el = document.getElementById(fid(p[0]));
       el?.focus({ preventScroll: true });
       el?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
     setBusy(true);
+    const notes = f.notes.trim();
     try {
       const res = await fetch(ENDPOINT, {
         method: "POST",
@@ -263,18 +192,20 @@ export default function ReferralForm() {
         body: JSON.stringify({
           orgId: link.orgId,
           kind: "caseworker",
-          name: f.name.trim().slice(0, LIMIT.short),
-          email: f.email.trim(),
-          phone: f.phone.trim(),
+          name: f.yourName.trim().slice(0, LIMIT.short),
+          email: f.yourEmail.trim(),
+          phone: f.yourPhone.trim(),
           moveIn: "",
           city: "",
-          message: message(f),
-          // The same answers, field by field, so CoBunk puts the client on the waitlist from this caseworker.
+          message: notes,
+          // The answers, field by field, so CoBunk puts the client on the waitlist from this caseworker.
           referral: {
-            org: f.org.trim(), orgType: f.orgType, title: f.title.trim(),
-            first: f.first.trim(), last: f.last, clientPhone: f.clientPhone.trim(),
-            staying: f.staying, room: f.room, when: f.when, area: f.area,
-            funding: f.funding, income: Number(f.income) || 0, notes: f.notes.trim(),
+            org: f.agency.trim(), orgType: "", title: "",
+            first: f.clientFirst.trim(), last: "", clientPhone: f.clientPhone.trim(),
+            staying: [], room: f.roomPreference, when: "", area: "",
+            funding: f.incomeSource ? [f.incomeSource] : [], income: 0, notes,
+            moveInDate: f.moveInDate,
+            weeklyList: f.weeklyList,
           },
           textOk: false,
           website: f.website,
@@ -282,7 +213,7 @@ export default function ReferralForm() {
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (res.ok && body.ok) setSent(f.first.trim());
+      if (res.ok && body.ok) setSent(true);
       else setBad(["send", body.error || "Something went wrong. Please try again in a minute, or text or call us."]);
     } catch {
       setBad(["send", "We couldn't reach the server. Check your connection and try again, or text or call us."]);
@@ -296,15 +227,15 @@ export default function ReferralForm() {
       <div ref={done} tabIndex={-1} role="status" aria-live="polite" className="rounded-[28px] bg-forest p-8 text-paper outline-none sm:p-12">
         <span className="grid h-14 w-14 place-items-center rounded-full bg-sun text-2xl text-ink" aria-hidden="true">✓</span>
         <h2 className="mt-6 text-[clamp(2.2rem,4vw,3.4rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-          Referral sent for {sent}.
+          Referral received!
         </h2>
         <p className="mt-4 max-w-lg text-lg text-paper/85">
-          We&rsquo;ll call you within one business day to talk about open rooms and next steps.
+          We&rsquo;ll be in touch within one business day. Thank you for partnering with us.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <button
             type="button"
-            onClick={() => { setF(BLANK); setOk({ adult: false, consent: false, shared: false, rules: false, housing: false }); setCertified(false); setSent(null); started.current = Date.now(); }}
+            onClick={() => { setF(BLANK); setSent(false); started.current = Date.now(); }}
             className="rounded-full bg-paper px-6 py-3.5 font-semibold text-ink transition hover:bg-sun"
           >
             Refer another client
@@ -317,8 +248,9 @@ export default function ReferralForm() {
     );
   }
 
-  const text = (k: keyof Fields, label: string, o: { type?: string; auto?: string; optional?: boolean; max?: number; mode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]; placeholder?: string } = {}) => (
-    <Field id={fid(k)} label={label} optional={o.optional}>
+  type TextKey = Exclude<keyof Fields, "weeklyList">;
+  const text = (k: TextKey, label: string, o: { type?: string; auto?: string; optional?: boolean; max?: number; mode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]; placeholder?: string } = {}) => (
+    <Field id={fid(k)} label={label} required={!o.optional}>
       <input
         id={fid(k)}
         type={o.type ?? "text"}
@@ -329,8 +261,8 @@ export default function ReferralForm() {
         aria-invalid={isBad(k)}
         aria-describedby={isBad(k) ? `${id}-err` : undefined}
         required={!o.optional}
-        value={f[k] as string}
-        onChange={(e) => set(k, e.target.value as never)}
+        value={f[k]}
+        onChange={(e) => set(k, e.target.value)}
         className={INPUT}
       />
     </Field>
@@ -338,91 +270,53 @@ export default function ReferralForm() {
 
   return (
     <form onSubmit={submit} noValidate className="relative rounded-[28px] bg-card p-6 ring-1 ring-line sm:p-9">
+      <div className="mb-8">
+        <h2 className="text-[clamp(1.8rem,3vw,2.4rem)] font-bold leading-none tracking-[-0.045em]">Submit a Referral</h2>
+        <p className="mt-2 text-ink/70">We&rsquo;ll follow up within one business day.</p>
+      </div>
       <div className="grid gap-10">
-        <Part n={1} title="About you">
+        <Part n={1} title="Your Information">
           <div className="grid gap-5 sm:grid-cols-2">
-            {text("org", "Organization", { auto: "organization" })}
-            <Field id={fid("orgType")} label="Organization type">
-              <select id={fid("orgType")} value={f.orgType} aria-invalid={isBad("orgType")} onChange={(e) => set("orgType", e.target.value)} className={INPUT}>
-                <option value="">Choose one</option>
-                {ORG_TYPES.map((o) => <option key={o}>{o}</option>)}
+            {text("yourName", "Your Name", { auto: "name", placeholder: "Sarah Johnson" })}
+            {text("agency", "Agency / Organization", { auto: "organization", placeholder: "Rock Hill Hope Center" })}
+            {text("yourPhone", "Your Phone", { type: "tel", auto: "tel", mode: "tel", max: LIMIT.phone, placeholder: "(803) 555-0000" })}
+            {text("yourEmail", "Your Email", { type: "email", auto: "email", mode: "email", max: LIMIT.email, placeholder: "you@agency.org" })}
+          </div>
+        </Part>
+
+        <Part n={2} title="Client Information">
+          <div className="grid gap-5 sm:grid-cols-2">
+            {text("clientFirst", "Client First Name", { placeholder: "First name only" })}
+            {text("clientPhone", "Client Phone", { type: "tel", mode: "tel", max: LIMIT.phone, optional: true, placeholder: "(803) 555-0000" })}
+            <Field id={fid("incomeSource")} label="Income Source" required>
+              <select
+                id={fid("incomeSource")}
+                required
+                value={f.incomeSource}
+                aria-invalid={isBad("incomeSource")}
+                aria-describedby={isBad("incomeSource") ? `${id}-err` : undefined}
+                onChange={(e) => set("incomeSource", e.target.value)}
+                className={INPUT}
+              >
+                <option value="">Select one</option>
+                {INCOME_SOURCES.map((o) => <option key={o}>{o}</option>)}
               </select>
             </Field>
-            {text("name", "Your name", { auto: "name" })}
-            {text("title", "Job title", { auto: "organization-title", optional: true })}
-            {text("phone", "Phone", { type: "tel", auto: "tel", mode: "tel", max: LIMIT.phone })}
-            {text("email", "Email", { type: "email", auto: "email", mode: "email", max: LIMIT.email })}
-          </div>
-        </Part>
-
-        <Part n={2} title="Your client" hint="Just enough for us to reach them. Please leave out diagnoses, medical details and records.">
-          <div className="grid gap-5 sm:grid-cols-[1fr_9rem_1fr]">
-            {text("first", "First name")}
-            <Field id={fid("last")} label="Last initial">
-              <input
-                id={fid("last")}
-                maxLength={1}
-                autoComplete="off"
-                required
-                aria-invalid={isBad("last")}
-                value={f.last}
-                onChange={(e) => set("last", e.target.value.replace(/[^A-Za-z]/g, "").slice(0, 1).toUpperCase())}
-                className={INPUT}
-              />
+            <Field id={fid("roomPreference")} label="Room Preference">
+              <select id={fid("roomPreference")} value={f.roomPreference} onChange={(e) => set("roomPreference", e.target.value)} className={INPUT}>
+                {ROOMS.map((o) => <option key={o}>{o}</option>)}
+              </select>
             </Field>
-            {text("clientPhone", "Their phone", { type: "tel", mode: "tel", max: LIMIT.phone, optional: true })}
-          </div>
-        </Part>
-
-        <Part n={3} title="Where they're staying now" hint="Optional. Tick all that apply. It helps us plan the move.">
-          <div className="flex flex-wrap gap-2">
-            {STAYING.map((o) => (
-              <label key={o} className={CHIP}>
-                <input type="checkbox" checked={f.staying.includes(o)} onChange={() => toggleStaying(o)} className="sr-only" />
-                {o}
-              </label>
-            ))}
-          </div>
-        </Part>
-
-        <Part n={4} title="What they're looking for">
-          <Choices name="room" legend="Room type" options={ROOM} value={f.room} onChange={(v) => set("room", v)} invalid={isBad("room")} />
-          <Choices name="when" legend="Move-in timeline" options={WHEN} value={f.when} onChange={(v) => set("when", v)} invalid={isBad("when")} />
-          <Choices name="area" legend="Area (optional)" options={AREA} value={f.area} onChange={(v) => set("area", v)} />
-        </Part>
-
-        <Part n={5} title="How rent will be paid" hint="Optional. Tick all that apply. Every lawful source counts, and we send programs the paperwork they need.">
-          <div className="flex flex-wrap gap-2">
-            {FUNDING.map((o) => (
-              <label key={o} className={CHIP}>
-                <input type="checkbox" checked={f.funding.includes(o)} onChange={() => toggleFunding(o)} className="sr-only" />
-                {o}
-              </label>
-            ))}
-          </div>
-          <div className="max-w-xs">
-            <Field id={fid("income")} label="Monthly income, in dollars" optional>
-              <input id={fid("income")} inputMode="numeric" autoComplete="off" value={f.income} onChange={(e) => set("income", e.target.value.replace(/\D/g, "").slice(0, 6))} className={INPUT} />
+            <Field id={fid("moveInDate")} label="Desired Move-In Date">
+              <input id={fid("moveInDate")} type="date" value={f.moveInDate} onChange={(e) => set("moveInDate", e.target.value)} className={INPUT} />
             </Field>
           </div>
-        </Part>
-
-        <Part n={6} title="Please confirm" hint="Each of these, so we're starting from the same page.">
-          <div className="grid gap-3">
-            {CONFIRM.map((c) => (
-              <Tick key={c.k} id={`c-${c.k}`} checked={ok[c.k]} invalid={isBad(`c-${c.k}`)} onChange={(v) => { setOk((x) => ({ ...x, [c.k]: v })); setBad(null); }}>
-                {c.t}
-              </Tick>
-            ))}
-          </div>
-        </Part>
-
-        <Part n={7} title="Anything else" hint="Timing, a preferred area, the best hours to call. No diagnoses or medical details, please.">
-          <Field id={fid("notes")} label="Notes" optional>
+          <Field id={fid("notes")} label="Notes / Special Circumstances">
             <textarea
               id={fid("notes")}
               rows={4}
               maxLength={LIMIT.notes}
+              placeholder="Any context that would help us serve this client well…"
               value={f.notes}
               onChange={(e) => set("notes", e.target.value)}
               aria-describedby={`${id}-count`}
@@ -432,6 +326,9 @@ export default function ReferralForm() {
               {f.notes.length} / {LIMIT.notes}
             </p>
           </Field>
+          <Tick id={fid("weeklyList")} checked={f.weeklyList} onChange={(v) => set("weeklyList", v)}>
+            Add me to the weekly bed availability list &mdash; I&rsquo;ll get a short email each week with current openings.
+          </Tick>
         </Part>
 
         {/* honeypot: hidden from people, so it stays empty */}
@@ -441,11 +338,7 @@ export default function ReferralForm() {
         </div>
 
         <div className="border-t border-line pt-8">
-          <Tick id="certify" checked={certified} invalid={isBad("certify")} onChange={(v) => { setCertified(v); setBad(null); }}>
-            I confirm this information is accurate to the best of my knowledge, and I&rsquo;m sharing it with my
-            client&rsquo;s permission.
-          </Tick>
-          <p className="mt-4 text-sm text-muted">
+          <p className="text-sm text-muted">
             By sending, you agree to our{" "}
             <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy Policy</Link> and{" "}
             <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</Link>.
@@ -453,13 +346,13 @@ export default function ReferralForm() {
           <p id={`${id}-err`} role="alert" aria-live="assertive" className="mt-4 min-h-6 font-semibold text-terra">
             {bad?.[1] ?? ""}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-4">
+          <div className="mt-2 grid gap-3">
             <button
               type="submit"
               disabled={busy}
-              className="group inline-flex items-center gap-2 rounded-full bg-forest px-8 py-4 text-lg font-semibold text-paper transition hover:bg-ink disabled:opacity-60"
+              className="group inline-flex w-full items-center justify-center gap-2 rounded-full bg-forest px-8 py-4 text-lg font-semibold text-paper transition hover:bg-ink disabled:opacity-60 sm:w-auto sm:justify-self-start"
             >
-              {busy ? "Sending…" : "Submit referral"}
+              {busy ? "Sending…" : "Submit Referral"}
               <span className="transition group-hover:translate-x-1" aria-hidden="true">&rarr;</span>
             </button>
             <span className="text-sm text-muted">{BRAND.replyPromise}</span>

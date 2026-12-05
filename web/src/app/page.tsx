@@ -503,23 +503,6 @@ function Footer() {
           ))}
         </div>
 
-        <div className="mt-11 flex items-start gap-4 border-t border-line py-6">
-          <span
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border-[1.5px] border-forest text-forest"
-            aria-hidden="true"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <path d="M3 11l9-7 9 7" />
-              <path d="M6 10v10h12V10" />
-              <path d="M9.5 20v-5h5v5" />
-            </svg>
-          </span>
-          <p className="max-w-[100ch] text-xs leading-relaxed text-muted">
-            <b className="text-ink">Equal Housing Opportunity.</b> We rent without regard to race, color,
-            religion, sex, disability, familial status, national origin, or any other status protected by law,
-            and we accept lawful sources of income. Ask us about reasonable accommodations.
-          </p>
-        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line py-5 text-xs text-muted">
           <span>© 2026 {BRAND.legalName}</span>

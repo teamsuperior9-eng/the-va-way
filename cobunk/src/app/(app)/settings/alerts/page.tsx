@@ -190,17 +190,17 @@ function PartnerBedAlerts() {
   return (
     <section className="card flex flex-col gap-2">
       <h3>Referral partners: bed alerts</h3>
-      <p className="muted text-[13px]">When a bed opens, partners hear about it the way each one chooses in their portal: the city, the street, the price. Never who lives there. {getting} of {partners.length} get them.</p>
+      <p className="muted text-[13px]">When a bed opens, partners hear about it the way each one chooses in their portal: the city, the street, the price. Never who lives there. {getting} of {partners.length} get them. The weekly list is one email every Monday with every open bed; it goes to partners with Email on.</p>
       {partners.length ? (
         <div className="overflow-x-auto"><table className="tbl text-[13px]">
-          <thead><tr><th>Partner</th><th className="text-center">Email</th><th className="text-center">Text</th><th className="text-center">Portal</th></tr></thead>
+          <thead><tr><th>Partner</th><th className="text-center">Email</th><th className="text-center">Text</th><th className="text-center">Portal</th><th className="text-center">Weekly list</th></tr></thead>
           <tbody>
             {partners.map((p) => {
               const a = partnerAlertsOf(p);
-              const cell = (k: "email" | "text" | "app", can: boolean, why: string) => (
+              const cell = (k: "email" | "text" | "app" | "weekly", can: boolean, why: string) => (
                 <td className="text-center">
                   <input type="checkbox" className="h-[16px] w-[16px] accent-[var(--acc)]" checked={a[k] && can} disabled={!can} title={can ? undefined : why}
-                    onChange={(e) => act((s) => setPartnerAlerts(s, p.id, { [k]: e.target.checked }))} aria-label={`${p.name}: bed alerts by ${k === "app" ? "portal" : k}`} />
+                    onChange={(e) => act((s) => setPartnerAlerts(s, p.id, { [k]: e.target.checked }))} aria-label={k === "weekly" ? `${p.name}: weekly email of open beds` : `${p.name}: bed alerts by ${k === "app" ? "portal" : k}`} />
                 </td>
               );
               return (
@@ -209,6 +209,7 @@ function PartnerBedAlerts() {
                   {cell("email", !!p.email && !p.unsubscribed, "No email on their record")}
                   {cell("text", !!p.phone && p.textOk && !p.textOptOut, "They turn on texts themselves, in their portal")}
                   {cell("app", true, "")}
+                  {cell("weekly", !!p.email && !p.unsubscribed, "No email on their record")}
                 </tr>
               );
             })}

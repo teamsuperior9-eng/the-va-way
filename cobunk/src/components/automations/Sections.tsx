@@ -21,6 +21,9 @@ import type { DetailKey } from "@/lib/workflow-types";
 import { GROUP_LABEL } from "./content-groups";
 import { LaunchPackContent } from "./LaunchPackContent";
 import { setAutomationsPaused, updateAutomationSettings } from "@/lib/ops-automations";
+import { CONTACT_RULES, MANUAL_PAUSE_DAYS } from "@/lib/automation-rules";
+import { liveGaps } from "@/lib/provider-gaps";
+import { useConnected } from "./useConnected";
 import { prettyPhone, STOP_LINE } from "../../../functions/src/sms";
 import { ago } from "@/components/ui";
 import type { SectionKey } from "./Hub";
@@ -66,9 +69,11 @@ export function HomeView({ go }: { go: Go }) {
   const live = state.workflows.filter((w) => w.status === "live").length;
   const drafts = state.workflows.filter((w) => w.status === "draft").length;
   const paused = state.workflows.filter((w) => w.status === "paused").length;
-  const inProgress = state.workflowRuns.filter((r) => r.status === "active" || r.status === "waiting" || r.status === "held").length;
+  const inProgress = state.workflowRuns.filter((r) => r.status === "active" || r.status === "waiting" || r.status === "held" || r.status === "paused").length;
+  const failedSends = state.toSend.filter((t) => t.status === "failed").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const waiting = state.toSend.filter((t) => t.status === "waiting").length;
   const held = problems(state);
+  const gaps = liveGaps(state, useConnected());
   const today = dayString(new Date());
   const heldToday = held.filter((r) => r.log.some((e) => dayString(new Date(e.at)) === today)).length;
   const set = automationSettings(state);
@@ -93,7 +98,7 @@ export function HomeView({ go }: { go: Go }) {
       </div>
       <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
         <Tile label="Live workflows" value={live} sub={`${drafts} drafts · ${paused} paused`} onClick={() => go("workflows")} />
-        <Tile label="People in progress" value={inProgress} sub="in your workflows now" onClick={() => go("activity")} />
+        <Tile label="Contacts in progress" value={inProgress} sub="in your workflows now" onClick={() => go("activity")} />
         <Tile label="To send, waiting for you" value={waiting} sub="drafts to read and send" onClick={() => go("tosend")} />
         <Tile label="Went by itself" value={byItself} sub={`in the last 7 days${going ? ` · ${going} going now` : ""}${failed ? ` · ${failed} didn't send` : ""}`} onClick={() => go("tosend")} />
         <Tile label="Held today" value={heldToday} sub="by the sending rules" onClick={() => go("activity")} />
@@ -101,9 +106,16 @@ export function HomeView({ go }: { go: Go }) {
       <div className="grid gap-2.5 lg:grid-cols-2">
         <div className="card">
           <h3 className="mb-1">Problems</h3>
-          {held.length ? held.slice(0, 6).map((r) => (
+          {gaps.map((g) => (
+            <div key={g.provider} className="au-row"><span><b>{g.provider === "email" ? "Email" : "Texts"}: not connected</b><br /><span className="text-[12.5px] text-[var(--muted)]">{g.text} Nothing fails or goes twice: connect it and the next ones go by themselves.</span></span><Link className="btn sm" href="/settings/integrations">Connect</Link></div>
+          ))}
+          {failedSends.slice(0, 4).map((t) => (
+            <div key={t.id} className="au-row"><span><b>{t.channel === "text" ? "Text" : "Email"} to {state.people.find((p) => p.id === t.personId)?.name ?? "a contact"} didn&apos;t send</b><br /><span className="text-[12.5px] text-[var(--muted)]">{t.note ?? "The provider turned it down."} Send it from To send, or skip it. It won&apos;t go twice.</span></span><button className="btn sm" onClick={() => go("tosend")}>Fix</button></div>
+          ))}
+          {held.slice(0, 6).map((r) => (
             <div key={r.id} className="au-row"><span><b>{r.label}</b><br /><span className="text-[12.5px] text-[var(--muted)]">{r.why ?? RUN_LABEL[r.status].text}</span></span><button className="btn sm" onClick={() => go("workflows", r.workflowId)}>Open</button></div>
-          )) : <p className="muted text-[13.5px]">Nothing held or failed.</p>}
+          ))}
+          {!held.length && !failedSends.length && !gaps.length ? <p className="muted text-[13.5px]">Nothing held or failed.</p> : null}
         </div>
         <div className="card">
           <h3 className="mb-1">Setup checklist · {steps.filter((x) => x[1]).length} of {steps.length} done</h3>
@@ -345,10 +357,12 @@ function withEmoji(text: string, level: EmojiLevel) {
 export function PhoneView({ status }: { status: TwilioStatus | null | undefined }) {
   return (
     <>
-      <Head title="Phone and texts">Your Twilio number and how texts work. A person places every call and sends every text.</Head>
+      <Head title="Phone and texts">Your Twilio number and how calls and texts work with your automations. A person places every call.</Head>
       <div className="card">
         <div className="au-row"><span><b>{status?.phone ? prettyPhone(status.phone) : "No number yet"}</b>{status?.test ? " · test mode" : ""}</span><span>{status?.connected ? "Owner outreach, replies into Inbox" : <Link href="/settings/integrations">Connect Twilio</Link>}</span></div>
-        <div className="au-row"><span>Texts to owners</span><span>A person sends each one</span></div>
+        <div className="au-row"><span>Texts to new owners and cold leads</span><span>A person sends each one</span></div>
+        <div className="au-row"><span>Texts to contacts already working with you</span><span>A Send a text step sends them by itself</span></div>
+        <div className="au-row"><span>Your own call or text to a contact</span><span>Pauses their workflows {MANUAL_PAUSE_DAYS} days</span></div>
         <div className="au-row"><span>Sending window</span><span>8 AM to 9 PM their time</span></div>
         <div className="au-row"><span>STOP and do-not-contact</span><span className="font-bold text-[var(--acc)]">Always honored</span></div>
         <div className="au-row"><span>Replies and STOP</span><span>{status?.webhookUrl ? "Come back to CoBunk" : "Set up in Integrations"}</span></div>
@@ -454,14 +468,24 @@ export function RulesView({ email }: { email?: boolean }) {
             : <button className="btn sm" onClick={() => setConfirm(true)}>Pause</button>}
         </div>
         <div className="au-row"><span>Sending window, their time zone</span><span>8 AM to 9 PM</span></div>
-        <div className="au-row"><span>Texts to owners</span><span>A person sends each one</span></div>
+        <div className="au-row"><span>Texts and emails to new owners and cold leads</span><span>A person sends each one</span></div>
         <div className="au-row"><span>Texts only to people who agreed to texts</span><span>Others get an email draft</span></div>
         <div className="au-row"><span>Owners reached a day</span><span>{OWNER_DAY_CAP}</span></div>
         <div className="au-row"><span>STOP and do-not-contact</span><span className="font-bold text-[var(--acc)]">Always honored</span></div>
         <div className="au-row"><span>Fair housing check on every draft</span><span className="font-bold text-[var(--acc)]">Always on</span></div>
         <div className="au-row"><span>Email sends from</span><span>{email ? "Your company's connected mailbox" : <Link href="/settings/integrations">Connect email</Link>}</span></div>
         <div className="au-row"><span>Mailing address in every owner email</span><span>{state.settings.outreach.mailingAddress.trim() ? "Set" : <Link href="/campaigns">Add it in Campaigns</Link>}</span></div>      </div>
-      <p className="faint text-[12.5px]">Workflows run in the team&apos;s app while it&apos;s open, about once a minute. If no one has CoBunk open, waits that ran out carry on the next time someone does.</p>
+      <div className="card">
+        <h3 className="mb-1">When your team and your contacts act</h3>
+        <p className="faint mb-2 text-[12.5px]">The same rules apply to workflows, campaigns and messages your team sends from To send. Each one shows in the contact&apos;s history, with why.</p>
+        {CONTACT_RULES.map((r) => (
+          <div key={r.when} className="au-row items-start">
+            <span className="min-w-0"><b>{r.when}</b><br /><span className="text-[12.5px] text-[var(--muted)]">{r.detail}</span></span>
+            <span className={`chip flex-none ${r.does === "Stops" ? "r" : r.does === "Pauses" || r.does === "Holds" ? "y" : "b"}`}>{r.does}</span>
+          </div>
+        ))}
+      </div>
+      <p className="faint text-[12.5px]">Workflows run on CoBunk&apos;s server every 5 minutes, even when no one has CoBunk open, and in the app while it&apos;s open.</p>
     </>
   );
 }

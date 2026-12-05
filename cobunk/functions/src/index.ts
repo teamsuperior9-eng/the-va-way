@@ -820,7 +820,7 @@ export const webForm = onRequest({ maxInstances: 10, timeoutSeconds: 20, memory:
   if (req.method === "OPTIONS") { res.status(from ? 204 : 403).end(); return; }
   if (req.method !== "POST") { res.status(405).json({ ok: false, error: "POST only" }); return; }
   if (!from) { res.status(403).json({ ok: false, error: FORM_MESSAGES.broken }); return; }
-  if ((req.rawBody?.length ?? 0) > 8000) { res.status(413).json({ ok: false, error: "That message is too long." }); return; }
+  if ((req.rawBody?.length ?? 0) > 16_000) { res.status(413).json({ ok: false, error: "That message is too long." }); return; }
 
   const f = readInput(req.body);
   if (isBot(f)) { res.json({ ok: true }); return; }

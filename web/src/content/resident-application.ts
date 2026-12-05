@@ -1,30 +1,33 @@
-// The resident application, in the same six sections, order and questions as the reference application our
-// residents were compared against (goodpeoplehousing.com/residents). Only the places and the payment schedule
-// are ours: Rock Hill and Charlotte instead of Birmingham, and Weekly added, because that is how we bill.
+// The resident application: the reference application (goodpeoplehousing.com/residents#apply) copied exactly,
+// step by step: the same six steps, questions, choices, placeholders, required fields and notes. Only what is
+// ours differs: Rock Hill and Charlotte as the places, Weekly added to the payment schedule because that is
+// how we bill, our own move-in costs in the step 4 note, and our name in the certification.
 //
-// The questions are the reference's, so the answers are what the team already knows how to read. Everything a
-// person types goes to CoBunk with the application (lib/resident-application in the webForm function): it is
-// saved as written, never scored here.
+// Everything a person types goes to CoBunk with the application (the webForm function): it is saved as
+// written, never scored here.
+
+import { BRAND } from "./site";
 
 export type ShowIf = { k: string; any: string[] };
 
-type Base = { k: string; label: string; hint?: string; showIf?: ShowIf };
+type Base = { k: string; label: string; hint?: string; showIf?: ShowIf; required?: boolean };
 /** A one-line text box. */
 export type LineQuestion = Base & {
   type: "text" | "email" | "tel" | "date";
   max?: number;
-  required?: boolean;
   placeholder?: string;
 };
 /** A paragraph box. */
-export type LongQuestion = Base & { type: "long"; max?: number; rows?: number };
+export type LongQuestion = Base & { type: "long"; max?: number; rows?: number; placeholder?: string };
 /** Pick one, or tick all that apply. */
 export type ChoiceQuestion = Base & { type: "choice" | "multi"; options: string[] };
 /** A single box to tick. */
 export type ConfirmQuestion = Base & { type: "confirm" };
-export type Question = LineQuestion | LongQuestion | ChoiceQuestion | ConfirmQuestion;
+/** Words between questions (a small heading or a note), not a question. */
+export type NoteItem = Base & { type: "note"; heading?: boolean };
+export type Question = LineQuestion | LongQuestion | ChoiceQuestion | ConfirmQuestion | NoteItem;
 
-export type Section = { title: string; questions: Question[] };
+export type Section = { title: string; intro?: string; questions: Question[] };
 
 export const RESIDENT_APPLICATION: Section[] = [
   {
@@ -39,9 +42,9 @@ export const RESIDENT_APPLICATION: Section[] = [
         k: "marital",
         label: "Marital Status",
         type: "choice",
-        options: ["Single", "Married", "Divorced", "Separated", "Widowed"],
+        options: ["Single", "Married", "Divorced", "Widowed", "Separated"],
       },
-      { k: "phone", label: "Phone Number", type: "tel", max: 30, required: true, placeholder: "(803) 555-0100" },
+      { k: "phone", label: "Phone Number", type: "tel", max: 30, required: true, placeholder: "(803) 000-0000" },
       { k: "email", label: "Email Address", type: "email", max: 120, placeholder: "you@email.com" },
       { k: "noEmail", label: "I need help setting up an email address", type: "confirm" },
       {
@@ -50,7 +53,14 @@ export const RESIDENT_APPLICATION: Section[] = [
         type: "multi",
         options: ["Text", "Email", "Phone Call", "In Person"],
       },
-      { k: "address", label: "Current Full Address", type: "text", max: 160, placeholder: "Street, city, state, ZIP" },
+      {
+        k: "address",
+        label: "Current Full Address",
+        type: "text",
+        max: 160,
+        required: true,
+        placeholder: "Street address, city, state, zip",
+      },
       {
         k: "living",
         label: "Current Living Situation",
@@ -69,13 +79,14 @@ export const RESIDENT_APPLICATION: Section[] = [
         type: "long",
         max: 300,
         rows: 3,
+        placeholder: "e.g. 2 children — boy age 4, girl age 7. Neither would be living with me.",
       },
     ],
   },
   {
     title: "Housing Preferences",
     questions: [
-      { k: "moveIn", label: "Desired Move-In Date", type: "date" },
+      { k: "moveIn", label: "Desired Move-In Date", type: "date", required: true },
       { k: "room", label: "Room Type Preference", type: "choice", options: ["Private Room", "Shared Room"] },
       {
         k: "stay",
@@ -96,23 +107,27 @@ export const RESIDENT_APPLICATION: Section[] = [
         options: ["Private Vehicle", "Public Transportation", "Other"],
       },
       { k: "parking", label: "Do you need a parking spot?", type: "choice", options: ["Yes", "No"] },
-      { k: "sharedOk", label: "I understand this is a shared living home", type: "confirm" },
-      { k: "rulesOk", label: "I am able to abide by home rules for safety and harmony", type: "confirm" },
+      { k: "confirmNote", label: "Please confirm the following:", type: "note" },
+      { k: "sharedOk", label: "I understand this is a shared living home", type: "confirm", required: true },
+      { k: "rulesOk", label: "I am able to abide by home rules for safety and harmony", type: "confirm", required: true },
       {
         k: "independent",
         label: "I am able to live independently and do not require in-home care",
         type: "confirm",
+        required: true,
       },
       { k: "livedShared", label: "Have you lived in a shared living home before?", type: "choice", options: ["Yes", "No"] },
-      { k: "referredBy", label: "Referred By", type: "text", max: 80, hint: "A caseworker, program, or person." },
-      { k: "heard", label: "How Did You Hear About Us?", type: "text", max: 80 },
+      { k: "referredBy", label: "Referred By", type: "text", max: 80, placeholder: "Agency or person's name" },
+      { k: "heard", label: "How Did You Hear About Us?", type: "text", max: 80, placeholder: "If not referred..." },
     ],
   },
   {
     title: "Military & Health",
     questions: [
-      { k: "militaryYears", label: "Years in the Military", type: "text", max: 40 },
-      { k: "branch", label: "Branch & Type of Discharge", type: "text", max: 80 },
+      { k: "militaryNote", label: "Military", type: "note", heading: true },
+      { k: "militaryYears", label: "Years in the Military", type: "text", max: 40, placeholder: "Leave blank if N/A" },
+      { k: "branch", label: "Branch & Type of Discharge", type: "text", max: 80, placeholder: "e.g. Army, Honorable" },
+      { k: "healthNote", label: "Health", type: "note", heading: true },
       {
         k: "health",
         label: "Have you ever been diagnosed with any health problems?",
@@ -125,7 +140,7 @@ export const RESIDENT_APPLICATION: Section[] = [
         type: "long",
         max: 300,
         rows: 3,
-        showIf: { k: "health", any: ["Yes", "Not diagnosed officially"] },
+        placeholder: "Describe any treatments or medications...",
       },
       {
         k: "substance",
@@ -139,9 +154,16 @@ export const RESIDENT_APPLICATION: Section[] = [
         type: "long",
         max: 300,
         rows: 3,
-        showIf: { k: "substance", any: ["Yes"] },
+        placeholder: "Programs, rehab, AA/NA, etc...",
       },
-      { k: "allergies", label: "Do you have any food or drug allergies?", type: "text", max: 120 },
+      {
+        k: "allergies",
+        label: "Do you have any food or drug allergies?",
+        type: "long",
+        max: 300,
+        rows: 3,
+        placeholder: "Please describe any allergies...",
+      },
     ],
   },
   {
@@ -153,17 +175,36 @@ export const RESIDENT_APPLICATION: Section[] = [
         label: "If employed, where and how long?",
         type: "text",
         max: 120,
-        showIf: { k: "employed", any: ["Yes"] },
+        placeholder: "Employer name and length of employment",
       },
-      { k: "futureWork", label: "Future Employment Plans", type: "long", max: 300, rows: 3 },
-      { k: "benefits", label: "Do you receive SSI, SSDI, or similar benefits?", type: "text", max: 120 },
+      {
+        k: "futureWork",
+        label: "Future Employment Plans",
+        type: "long",
+        max: 300,
+        rows: 3,
+        placeholder: "What are your plans for employment going forward?",
+      },
+      {
+        k: "benefits",
+        label: "Do you receive SSI, SSDI, or similar benefits?",
+        type: "text",
+        max: 120,
+        placeholder: "List which benefits you receive, if any",
+      },
       {
         k: "payHow",
         label: "How Would You Pay?",
         type: "multi",
+        required: true,
         options: ["Self-Pay", "Voucher", "SSI", "SSDI", "Government / State Assistance"],
       },
-      { k: "payWhen", label: "Preferred Payment Schedule", type: "choice", options: ["Monthly", "Weekly", "Every 2 Weeks"] },
+      { k: "payWhen", label: "Preferred Payment Schedule", type: "choice", options: ["Monthly", "Every 2 Weeks", "Weekly"] },
+      {
+        k: "feesNote",
+        label: "No application fee · one-time move-in fee · deposit · 1st week's rent",
+        type: "note",
+      },
       {
         k: "funds",
         label: "Do you have the funds to move in?",
@@ -176,7 +217,7 @@ export const RESIDENT_APPLICATION: Section[] = [
         type: "long",
         max: 300,
         rows: 3,
-        showIf: { k: "funds", any: ["No", "It's complicated"] },
+        placeholder: "Explain your situation...",
       },
       {
         k: "nonprofit",
@@ -187,15 +228,15 @@ export const RESIDENT_APPLICATION: Section[] = [
       {
         k: "nonprofitHow",
         label: "If yes, describe how and for how long",
-        type: "long",
-        max: 300,
-        rows: 3,
-        showIf: { k: "nonprofit", any: ["Yes"] },
+        type: "text",
+        max: 200,
+        placeholder: "Organization name and assistance details",
       },
     ],
   },
   {
     title: "Criminal History",
+    intro: "A criminal history does not automatically disqualify you. We review each application individually.",
     questions: [
       {
         k: "convicted",
@@ -205,11 +246,11 @@ export const RESIDENT_APPLICATION: Section[] = [
       },
       {
         k: "convictionDetail",
-        label: "If yes, state the nature of the crime(s), when and where convicted, and the outcome",
+        label: "If yes, state the nature of the crime(s), when and where convicted, and disposition",
         type: "long",
         max: 400,
         rows: 4,
-        showIf: { k: "convicted", any: ["Yes"] },
+        placeholder: "Nature of crime, date, location, outcome...",
       },
       { k: "pending", label: "Do you have any current pending legal charges?", type: "choice", options: ["Yes", "No"] },
       {
@@ -218,7 +259,7 @@ export const RESIDENT_APPLICATION: Section[] = [
         type: "long",
         max: 300,
         rows: 3,
-        showIf: { k: "pending", any: ["Yes"] },
+        placeholder: "Charges and court dates...",
       },
       {
         k: "supervised",
@@ -231,20 +272,52 @@ export const RESIDENT_APPLICATION: Section[] = [
         label: "If yes, name and contact info for your probation/parole officer",
         type: "text",
         max: 160,
-        showIf: { k: "supervised", any: ["Yes"] },
+        placeholder: "Officer name and phone number",
       },
     ],
   },
   {
     title: "About You",
+    intro: "This section helps us get to know you as a person — not just an applicant. There are no wrong answers.",
     questions: [
-      { k: "skills", label: "What skills do you have? What do you consider yourself good at?", type: "long", max: 400, rows: 3 },
-      { k: "interests", label: "What interests you? Hobbies, passions, etc.", type: "long", max: 400, rows: 3 },
-      { k: "tellUs", label: "What would you like us to know about you?", type: "long", max: 400, rows: 3 },
-      { k: "describe", label: "How would you describe yourself?", type: "text", max: 160 },
+      {
+        k: "skills",
+        label: "What skills do you have? What do you consider yourself good at?",
+        type: "long",
+        max: 400,
+        rows: 3,
+        placeholder: "Share whatever comes to mind...",
+      },
+      {
+        k: "interests",
+        label: "What interests you? Hobbies, passions, etc.",
+        type: "long",
+        max: 400,
+        rows: 3,
+        placeholder: "Sports, music, cooking, reading — anything...",
+      },
+      {
+        k: "tellUs",
+        label: "What would you like us to know about you?",
+        type: "long",
+        max: 400,
+        rows: 3,
+        placeholder: "Anything else you'd like to share...",
+      },
+      {
+        k: "describe",
+        label: "How would you describe yourself?",
+        type: "long",
+        max: 400,
+        rows: 3,
+        placeholder: "In your own words...",
+      },
     ],
   },
 ];
+
+/** The words above the certify box on the last step. */
+export const CERTIFY_TEXT = `By submitting this form, I certify that the information provided is true and correct to the best of my knowledge. I authorize ${BRAND.legalName} to verify any information provided. I understand this application does not guarantee acceptance.`;
 
 /** The answers as one record: every question's key, so a section can show only what applies. */
 export type Answers = Record<string, string>;
@@ -254,16 +327,17 @@ export function applies(q: Question, a: Answers): boolean {
   return !q.showIf || q.showIf.any.includes(a[q.showIf.k] ?? "");
 }
 
-/** The questions of one section that apply right now. */
+/** The questions (and notes) of one section that apply right now. */
 export function questionsFor(section: Section, a: Answers): Question[] {
   return section.questions.filter((q) => applies(q, a));
 }
 
-/** What's missing on this step, as [key, message], or null. Only the reference's own required fields. */
+/** What's missing on this step, as [key, message], or null. The reference's own required fields. */
 export function stepProblem(section: Section, a: Answers): [string, string] | null {
   for (const q of questionsFor(section, a)) {
-    if (q.type === "confirm" || !("required" in q && q.required)) continue;
-    if (!(a[q.k] ?? "").trim()) return [q.k, "Please fill that in before moving on."];
+    if (q.type === "note" || !q.required) continue;
+    const v = (a[q.k] ?? "").trim();
+    if (q.type === "confirm" ? v !== "Yes" : !v) return [q.k, "Please fill in all required fields."];
   }
   return null;
 }
@@ -276,6 +350,7 @@ export function asSent(a: Answers): SentApplication {
   const sections = RESIDENT_APPLICATION.map((s) => {
     const answers: { q: string; a: string }[] = [];
     for (const q of questionsFor(s, a)) {
+      if (q.type === "note") continue;
       const v = (a[q.k] ?? "").trim();
       if (!v || budget <= 0) continue;
       const text = v.replace(/\s+/g, " ").slice(0, Math.min(300, budget));

@@ -4,7 +4,8 @@
 //   room        on the waitlist, through the same addApplicant path as referrals
 //   caseworker  a person with the caseworker role. With a referral (the company's Submit a referral
 //               form), also their organization in Referral partners, the client on the waitlist from
-//               them, the beds that fit, and tasks to call them and to start any program's paperwork
+//               them, the beds that fit, and tasks to call them and to start any program's paperwork.
+//               If they ticked the weekly bed availability list, they're on it (alerts.ts, Mondays)
 //   landlord    a person with the owner lead role (a landlord or homeowner, no house yet)
 //   other       a person, with the message
 // Every message gets a log entry (its id is made from the message, so two team apps agree) and a
@@ -14,7 +15,7 @@ import type { Agency, AgencyKind, AppState, Person, PersonRole, Task, TaskOwner 
 import { addApplicant } from "./ops-fill";
 import { addDays, dayString, updatePerson } from "./ops";
 import { partnerFor } from "./partner-finder";
-import { bedsThatFit, programsIn, wantsByFrom } from "./referral-fit";
+import { anyRoom, bedsThatFit, dayLabel, programsIn, wantsByFrom } from "./referral-fit";
 import { KIND_LABEL, type InquiryKind, type ReferralInfo, type WebInquiryDoc } from "../../functions/src/webform";
 
 export const inquiryMark = (id: string) => `a-web-${id}`;
@@ -87,9 +88,12 @@ const kindOf = (orgType: string): AgencyKind => AGENCY_KIND.find(([re]) => re.te
 /** The client as the form names them: first name and last initial. */
 export const clientName = (r: Pick<ReferralInfo, "first" | "last">) => `${r.first}${r.last ? ` ${r.last}.` : ""}`;
 
-/** What a referral asks for, in a few words: "Shared room, as soon as possible, in Charlotte". */
+/** The room they asked for, in words: "No preference" → "Any room", "Private" → "Private room". */
+const roomWords = (room: string) => (anyRoom(room) ? "Any room" : /^(private|shared)$/i.test(room.trim()) ? `${room.trim()} room` : room);
+
+/** What a referral asks for, in a few words: "Shared room, as soon as possible, in Charlotte", "Any room". */
 export function referralWants(r: Pick<ReferralInfo, "room" | "when" | "area">) {
-  return [r.room, r.when.toLowerCase(), r.area && r.area !== "Either" ? `in ${r.area}` : ""].filter(Boolean).join(", ");
+  return [roomWords(r.room), r.when.toLowerCase(), r.area && r.area !== "Either" ? `in ${r.area}` : ""].filter(Boolean).join(", ");
 }
 
 const filled = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
@@ -97,7 +101,9 @@ const filled = (o: Record<string, string>) => Object.fromEntries(Object.entries(
 /**
  * A referral from the company's website: the caseworker (and their organization, as a referral partner),
  * the client on the waitlist from them, what they want on the placement, the beds that fit in the log,
- * a task to call the caseworker today and, when a program pays, a task to start its paperwork.
+ * a task to call the caseworker today and, when a program pays, a task to start its paperwork. A move-in
+ * date, when the form sent one, is the date to have a bed by; otherwise the "when" choice is. A ticked
+ * weekly list puts the caseworker on the Monday email of open beds.
  */
 function takeReferral(s: AppState, q: WebInquiryDoc, r: ReferralInfo, now: string): AppState {
   const cw = addContact(s, { ...q, message: "" }, now);
@@ -117,27 +123,40 @@ function takeReferral(s: AppState, q: WebInquiryDoc, r: ReferralInfo, now: strin
   }
 
   const client = clientName(r);
-  const wantsBy = wantsByFrom(r.when, q.createdAt);
+  const wantsBy = r.moveInDate || wantsByFrom(r.when, q.createdAt);
   const before = state.activities.length;
   const added = addApplicant(state, {
     name: client, phone: r.clientPhone, textOk: false, source: "referral", caseworkerId: cw.person.id, wantsBy,
     income: r.income || undefined, ids: { person: `p-wref-${q.id}`, placement: `pl-wref-${q.id}` },
   }, now);
   const pid = added.placementId;
-  const fields = filled({ room: r.room, area: r.area, when: r.when, staying: r.staying.join(", "), funding: r.funding.join(", ") });
+  const fields = filled({
+    room: r.room, area: r.area, when: r.when, staying: r.staying.join(", "), funding: r.funding.join(", "),
+    // A date from the form is what they need: it's the placement's move-in too, even on a placement already there.
+    ...(r.moveInDate ? { moveInDate: r.moveInDate, moveIn: r.moveInDate, wantsBy: r.moveInDate } : {}),
+  });
   state = { ...added.state, placements: added.state.placements.map((p) => (p.id !== pid ? p : { ...p, agencyId: p.agencyId ?? agencyId, fields: { ...p.fields, ...fields } })) };
   const personId = state.placements.find((p) => p.id === pid)?.personId;
 
-  const fits = bedsThatFit(state, { room: r.room, area: r.area, wantsBy });
+  // On the weekly bed availability list: their own choice, saved like any other bed alert choice.
+  if (r.weeklyList) {
+    const p = state.people.find((x) => x.id === cw.person.id);
+    if (p && p.partnerAlerts?.weekly !== true) state = updatePerson(state, p.id, { partnerAlerts: { ...(p.partnerAlerts ?? {}), weekly: true } });
+  }
+  const weeklyNote = !r.weeklyList ? "" : cw.person.email ? "Wants the weekly bed availability email." : "Wants the weekly bed availability email, but left no email address: ask for one.";
+
+  const fits = bedsThatFit(state, { room: anyRoom(r.room) ? undefined : r.room, area: r.area, wantsBy });
   const programs = programsIn(r.funding);
   const pay = [r.funding.join(", "), r.income ? `about $${r.income.toLocaleString("en-US")} a month` : ""].filter(Boolean).join("; ");
   const fresh = state.activities.length > before; // addApplicant logged "X applied, referred by Y"
   const text = [
     fresh ? "Through your website's referral form." : `${cw.person.name}${r.org ? ` (${r.org})` : ""} referred ${client} through your website.`,
     referralWants(r) ? `Wants: ${referralWants(r)}.` : "",
+    r.moveInDate ? `Move-in date: ${dayLabel(r.moveInDate)}.` : "",
     r.staying.length ? `Staying now: ${r.staying.join(", ")}.` : "",
     pay ? `Rent from: ${pay}.` : "",
     fits.length ? `Beds that fit: ${fits.map((f) => `${f.label}, ${f.when.toLowerCase()}`).join("; ")}.` : "No open bed fits yet.",
+    weeklyNote,
     r.notes ? `Notes: “${r.notes}”` : "",
   ].filter(Boolean).join(" ");
   const mark = inquiryMark(q.id);
