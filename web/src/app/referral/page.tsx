@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { WordmarkInline } from "@/components/brand";
+import { WordmarkMockup } from "@/components/brand";
 import CtaStrip from "@/components/CtaStrip";
 import ReferralForm from "@/components/ReferralForm";
 import { BRAND, FUNDING, HOUSE_RULES, NOT_A_FIT, PARTNER_TYPES } from "@/content/site";
@@ -25,10 +25,10 @@ export default function ReferralPage() {
         <div className="wrap flex h-[72px] items-center justify-between gap-4">
           <Link href="/" aria-label={`${BRAND.name}, home`} className="shrink-0">
             <span className="block sm:hidden">
-              <WordmarkInline size={32} />
+              <WordmarkMockup size={32} />
             </span>
             <span className="hidden sm:block">
-              <WordmarkInline size={38} />
+              <WordmarkMockup size={38} />
             </span>
           </Link>
           <nav aria-label="Main" className="flex items-center gap-5 text-sm font-medium sm:gap-7">
@@ -38,7 +38,7 @@ export default function ReferralPage() {
             <Link href="/#fit" className="hidden text-ink/70 hover:text-terra md:inline">
               Right fit
             </Link>
-            <Link href="/#partners" className="hidden text-ink/70 hover:text-terra md:inline">
+            <Link href="/referral" className="hidden text-ink/70 hover:text-terra md:inline">
               Caseworkers
             </Link>
             <a href={BRAND.phoneHref} className="whitespace-nowrap rounded-full bg-forest px-5 py-2.5 font-semibold text-paper transition hover:bg-ink">
@@ -51,7 +51,7 @@ export default function ReferralPage() {
       <main>
         <section className="bg-sky py-16 lg:py-24">
           <div className="wrap">
-            <Link href="/#partners" className="block w-fit text-sm font-semibold text-ink/60 hover:text-ink">
+            <Link href="/" className="block w-fit text-sm font-semibold text-ink/60 hover:text-ink">
               &larr; Back to the site
             </Link>
             <p className="eyebrow mt-8 text-forest">For caseworkers &amp; programs</p>

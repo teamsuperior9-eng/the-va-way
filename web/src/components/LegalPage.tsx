@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { WordmarkInline } from "@/components/brand";
+import { WordmarkMockup } from "@/components/brand";
 import { BRAND } from "@/content/site";
 import type { LegalDoc } from "@/content/legal";
 
@@ -10,7 +10,7 @@ export default function LegalPage({ doc }: { doc: LegalDoc }) {
       <header className="border-b border-line bg-white/80 backdrop-blur-md">
         <div className="wrap flex h-[72px] items-center justify-between">
           <Link href="/" aria-label={`${BRAND.name} home`}>
-            <WordmarkInline size={34} />
+            <WordmarkMockup size={34} />
           </Link>
           <Link href="/" className="text-sm font-semibold text-ink/70 hover:text-ink">
             ← Back to the site

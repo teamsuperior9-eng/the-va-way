@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { WordmarkInline } from "@/components/brand";
+import { WordmarkMockup } from "@/components/brand";
 import CtaStrip from "@/components/CtaStrip";
 import ResidentApplication from "@/components/ResidentApplication";
 import RoomTags, { RoomsClaim } from "@/components/RoomTags";
@@ -39,10 +39,10 @@ export default function ResidentsPage() {
         <div className="wrap flex h-[72px] items-center justify-between gap-4">
           <Link href="/" aria-label={`${BRAND.name}, home`} className="shrink-0">
             <span className="block sm:hidden">
-              <WordmarkInline size={32} />
+              <WordmarkMockup size={32} />
             </span>
             <span className="hidden sm:block">
-              <WordmarkInline size={38} />
+              <WordmarkMockup size={38} />
             </span>
           </Link>
           <nav aria-label="Main" className="flex items-center gap-5 text-sm font-medium sm:gap-7">
