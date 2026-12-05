@@ -279,8 +279,9 @@ export default function RoomTags() {
   if (state === "live" && rooms.length === 0) return <AllTaken />;
   const room = rooms.find((r) => r.id === chosen) ?? rooms[0];
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
-      <div>
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+      {/* min-w-0: a card's widest line must wrap instead of stretching the column past a 320px phone */}
+      <div className="min-w-0">
         {/* auto-rows-fr: every row as tall as the tallest card, so all cards match */}
         <ul className="grid auto-rows-fr gap-4 sm:grid-cols-2 2xl:grid-cols-4">
           {state === "loading"
