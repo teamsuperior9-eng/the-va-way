@@ -91,12 +91,14 @@ export function WordmarkGrotesk({
 }
 
 /**
- * The mockup's wordmark: a thin outlined doorway with a rust inner arch, FORTWELL in bold spaced sans caps and
+ * The mockup's wordmark: an outlined doorway with a rust inner arch, a gold doorknob and a sunlit step, FORTWELL in bold spaced sans caps and
  * Living in small rust caps beneath it. Used in the header and footer, where the mockup sets the logo this way.
  */
 export function WordmarkMockup({ className = "", tone = "ink", size = 38 }: LockupProps) {
   const ink = tone === "ink" ? "text-forest" : "text-paper";
   const living = tone === "ink" ? "text-terra" : "text-[#f7b49b]";
+  // a touch deeper on cream so the step and knob still show; the site's sun on dark grounds
+  const gold = tone === "ink" ? "#e0a12a" : "#f2b33d";
   return (
     <span
       className={`inline-flex items-center gap-[0.36em] ${ink} ${className}`}
@@ -111,8 +113,11 @@ export function WordmarkMockup({ className = "", tone = "ink", size = 38 }: Lock
         aria-hidden="true"
         className="shrink-0"
       >
-        <path d="M2 37V17C2 9.3 7.8 2 15 2s13 7.3 13 15v20" stroke="currentColor" strokeWidth="2.1" />
-        <path d="M9.5 37V21c0-4 2.4-7 5.5-7s5.5 3 5.5 7v16" stroke="#C05B3B" strokeWidth="2.1" />
+        <path d="M2 35.6V17C2 9.3 7.8 2 15 2s13 7.3 13 15v18.6" stroke="currentColor" strokeWidth="3.6" />
+        <path d="M9.5 35.6V21c0-4 2.4-7 5.5-7s5.5 3 5.5 7v14.6" stroke="#C05B3B" strokeWidth="3.6" />
+        {/* the doorknob and the sunlit step the door stands on */}
+        <circle cx="16.4" cy="28" r="1.5" fill={gold} />
+        <rect x=".2" y="35.6" width="29.6" height="2.4" fill={gold} />
       </svg>
       <span className="flex flex-col leading-none" aria-hidden="true">
         <span
