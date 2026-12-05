@@ -283,7 +283,9 @@ export default function RoomTags() {
       {/* min-w-0: a card's widest line must wrap instead of stretching the column past a 320px phone */}
       <div className="min-w-0">
         {/* auto-rows-fr: every row as tall as the tallest card, so all cards match */}
-        <ul className="grid auto-rows-fr gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        {/* grid-cols-1: an explicit minmax(0,1fr) track, so one long room line wraps instead of
+            widening the list past a 320px phone */}
+        <ul className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
           {state === "loading"
             ? [0, 1, 2, 3].map((i) => <Waiting key={i} />)
             : rooms.map((r, i) => (
