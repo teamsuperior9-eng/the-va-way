@@ -395,6 +395,10 @@ export default function ReferralPage() {
               <Icon name="check" strokeWidth={2.4} className="mt-1 h-5 w-5 shrink-0 text-forest" />
               {R.form.line}
             </p>
+            <p className="mt-2 flex items-start gap-2 text-lg font-medium text-ink/80">
+              <Icon name="check" strokeWidth={2.4} className="mt-1 h-5 w-5 shrink-0 text-forest" />
+              {R.form.full}
+            </p>
 
             <div className="mt-10 grid gap-6 lg:grid-cols-12 lg:gap-8">
               <div className="min-w-0 lg:col-span-8">

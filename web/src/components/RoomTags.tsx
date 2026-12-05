@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import { BRAND, type SampleRoom } from "@/content/site";
 import { useOpenRooms } from "@/lib/open-rooms";
@@ -200,6 +201,13 @@ function AllTaken() {
           Call {BRAND.phone}
         </a>
       </div>
+      <p className="mt-5 border-t border-line pt-4 text-sm text-muted">
+        Caseworker?{" "}
+        <Link href="/referral#referral" className="font-semibold text-forest underline-offset-4 hover:underline">
+          Refer a client →
+        </Link>{" "}
+        Your client goes on the waitlist, and you&apos;ll hear first when a bed opens.
+      </p>
     </div>
   );
 }

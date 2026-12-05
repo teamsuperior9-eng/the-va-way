@@ -50,6 +50,7 @@ export const REFERRAL = {
     title: "Let’s get your client",
     accent: "a room.",
     line: "A few minutes to fill in. No health questions.",
+    full: "Full right now? Send the referral anyway. Your client goes on our waitlist, and you’ll hear first when a bed opens.",
     directTitle: "Rather reach us directly?",
     hoursTitle: "Hours",
     weeklyTitle: "Open beds, every Monday",
