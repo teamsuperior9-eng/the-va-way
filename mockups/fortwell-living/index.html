@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fortwell Living — home page mockup</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ============ HEADER ============ -->
+<header class="site-header" id="header">
+  <div class="wrap site-header__inner">
+    <a class="wordmark" href="index.html" aria-label="Fortwell Living home">
+      <span class="wordmark__mark" aria-hidden="true">
+        <svg viewBox="0 0 30 38" fill="none">
+          <path d="M2 37V17C2 9.3 7.8 2 15 2s13 7.3 13 15v20" stroke="currentColor" stroke-width="2.1"/>
+          <path d="M9.5 37V21c0-4 2.4-7 5.5-7s5.5 3 5.5 7v16" stroke="#C05B3B" stroke-width="2.1"/>
+        </svg>
+      </span>
+      <span class="wordmark__text">
+        <span class="wordmark__name">FORTWELL</span>
+        <span class="wordmark__sub">Living</span>
+      </span>
+    </a>
+    <nav class="nav" id="nav">
+      <a href="#rooms">Rooms</a>
+      <a href="#how">How it works</a>
+      <a href="residents.html">For residents</a>
+      <a href="agencies.html">Caseworkers</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <div class="header-cta">
+      <a class="header-see" href="#rooms">See rooms</a>
+      <a class="btn btn--rust" href="agencies.html">Refer a client <span class="arw">→</span></a>
+      <button class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ============ HERO (video unchanged) ============ -->
+<section class="hero">
+  <div class="hero__media">
+    <video id="heroVideo" autoplay muted loop playsinline preload="auto" poster="assets/shared-room.webp">
+      <source src="assets/walk-in-shared-room.mp4" type="video/mp4">
+    </video>
+  </div>
+
+  <div class="hero__inner">
+    <span class="hero__kicker"><i></i> Furnished rooms · Rock Hill &amp; Charlotte</span>
+    <h1>A place to <span class="em">land.</span></h1>
+    <p class="hero__sub">A furnished room of your own in a shared, managed house. Bring your clothes; the rest is already there.</p>
+
+    <div class="pricebar">
+      <div class="pricebar__cell">
+        <span class="pricebar__k">From</span>
+        <span class="pricebar__v">$145/wk</span>
+      </div>
+      <div class="pricebar__cell">
+        <span class="pricebar__k">Included</span>
+        <span class="pricebar__v">Power, water, Wi-Fi</span>
+      </div>
+      <div class="pricebar__cell">
+        <span class="pricebar__k">Terms</span>
+        <span class="pricebar__v">Week to week</span>
+      </div>
+      <div class="pricebar__cta">
+        <a class="btn btn--amber" href="#rooms">See open rooms <span class="arw">→</span></a>
+      </div>
+    </div>
+
+    <!-- new: dual audience CTAs -->
+    <div class="hero__actions">
+      <a class="btn btn--rust" href="agencies.html">Refer a client <span class="arw">→</span></a>
+      <a class="btn btn--ghost" href="#how">How it works</a>
+    </div>
+
+    <!-- new: proof strip -->
+    <div class="hero__proof">
+      <div>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+        24–48 hr from referral to keys
+      </div>
+      <div>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+        Same-day reply, Mon–Fri
+      </div>
+      <div>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+        Every room shows its full move-in total
+      </div>
+    </div>
+  </div>
+
+  <button class="hero__pause" id="pauseBtn" aria-label="Pause video">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+  </button>
+  <span class="hero__scroll">Scroll</span>
+</section>
+
+<!-- ============ TWO PATHS ============ -->
+<section class="paths">
+  <div class="wrap paths__grid">
+    <a class="paths__item" href="agencies.html">
+      <div>
+        <div class="paths__t">Caseworkers &amp; agencies</div>
+        <div class="paths__s">Refer a client, check availability, schedule a tour</div>
+      </div>
+      <span class="paths__arrow paths__arrow--rust">→</span>
+    </a>
+    <a class="paths__item" href="#rooms">
+      <div>
+        <div class="paths__t">Looking for a room</div>
+        <div class="paths__s">See what's open, what it costs, and how to apply</div>
+      </div>
+      <span class="paths__arrow paths__arrow--forest">→</span>
+    </a>
+  </div>
+</section>
+
+<!-- ============ WHO WE ARE ============ -->
+<section class="section">
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow">Who we are</p>
+      <h2 class="h2">A room, not a <span class="em">program.</span></h2>
+      <p class="lede" style="margin-top:22px">Fortwell operates furnished rooms in shared, managed houses in Rock Hill and Charlotte. Every house has written rules, a house manager you can reach, and screening criteria applied the same way to everyone who applies.</p>
+      <div class="quote">We work directly with caseworkers and referring agencies to make placements fast and easy — typically within 48 hours of approval.</div>
+    </div>
+    <div class="stats">
+      <div class="stat">
+        <div class="stat__n">24–48 hr</div>
+        <div class="stat__l">Typical referral-to-keys time once a room is open</div>
+      </div>
+      <div class="stat">
+        <div class="stat__n">1 day</div>
+        <div class="stat__l">Reply to every referral and call, Mon–Fri</div>
+      </div>
+      <div class="stat">
+        <div class="stat__n">$0</div>
+        <div class="stat__l">Bills in your name — power, water, gas, trash, Wi-Fi</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WHAT WE PROVIDE ============ -->
+<section class="section section--paper2" id="what">
+  <div class="wrap">
+    <p class="eyebrow">What we provide</p>
+    <h2 class="h2" style="max-width:20ch">Everything a room needs, in the <span class="em">rent.</span></h2>
+    <p class="lede" style="margin-top:20px">Walk in with your clothes and your toothbrush. The rest is already there, and it's already paid for.</p>
+
+    <div class="cards">
+      <article class="card">
+        <div class="card__icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18v-5a2 2 0 012-2h14a2 2 0 012 2v5"/><path d="M3 18h18M6 11V8a2 2 0 012-2h8a2 2 0 012 2v3"/><path d="M7 18v2M17 18v2"/></svg>
+        </div>
+        <h3 class="h3">Furnished room</h3>
+        <p>Bed, mattress, dresser, desk, lamp and blackout curtains. Bring your clothes and your toothbrush.</p>
+      </article>
+      <article class="card">
+        <div class="card__icon card__icon--forest">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5z"/></svg>
+        </div>
+        <h3 class="h3">Utilities &amp; fast Wi-Fi</h3>
+        <p>Power, water, gas, trash and Wi-Fi are in the weekly price. No bills in your name.</p>
+      </article>
+      <article class="card">
+        <div class="card__icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>
+        </div>
+        <h3 class="h3">A kept-up house</h3>
+        <p>Common areas cleaned on a schedule, repairs sent from your phone, and a house manager you can reach.</p>
+      </article>
+      <article class="card">
+        <div class="card__icon card__icon--forest">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>
+        </div>
+        <h3 class="h3">Lock on your door</h3>
+        <p>Your room is yours. Every bedroom door locks, and the house has clear, written rules.</p>
+      </article>
+      <article class="card">
+        <div class="card__icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="4"/><path d="M12 8.5v3.5"/></svg>
+        </div>
+        <h3 class="h3">Laundry &amp; kitchen</h3>
+        <p>A full shared kitchen and in-house laundry. No coins, no laundromat runs.</p>
+      </article>
+      <article class="card">
+        <div class="card__icon card__icon--forest">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+        </div>
+        <h3 class="h3">Flexible stays</h3>
+        <p>Weekly or monthly. Good for a 13-week contract, a new job, or a fresh start.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ OPEN ROOMS (kept from current site) ============ -->
+<section class="section" id="rooms">
+  <div class="wrap">
+    <p class="eyebrow">Open rooms</p>
+    <div style="display:flex;flex-wrap:wrap;gap:32px;align-items:flex-end;justify-content:space-between">
+      <div>
+        <h2 class="h2">Keys ready <span class="em">now.</span></h2>
+        <p class="lede" style="margin-top:20px">Straight from our booking system. Pick a room to see its full move-in total: first week, one-time move-in fee and deposit.</p>
+      </div>
+      <a class="link-arrow" href="#rooms">See every open room →</a>
+    </div>
+
+    <div class="rooms">
+      <a class="room" href="#rooms">
+        <div class="room__shot">
+          <img src="assets/shared-room.webp" alt="Furnished shared room with two made beds">
+          <span class="room__tag">2 open</span>
+        </div>
+        <div class="room__body">
+          <div>
+            <div class="room__name">Shared room · Rock Hill</div>
+            <div class="room__meta">Furnished · utilities included · week to week</div>
+          </div>
+          <div class="room__price">$145<span>/wk</span></div>
+        </div>
+      </a>
+      <a class="room" href="#rooms">
+        <div class="room__shot">
+          <img src="assets/front-door.webp" alt="Private furnished room seen from the doorway">
+          <span class="room__tag">1 open</span>
+        </div>
+        <div class="room__body">
+          <div>
+            <div class="room__name">Private room · Charlotte</div>
+            <div class="room__meta">Furnished · door that locks · month to month</div>
+          </div>
+          <div class="room__price">$195<span>/wk</span></div>
+        </div>
+      </a>
+      <a class="room" href="#rooms">
+        <div class="room__shot">
+          <img src="assets/shared-room.webp" alt="Furnished shared room with natural light">
+          <span class="room__tag">3 open</span>
+        </div>
+        <div class="room__body">
+          <div>
+            <div class="room__name">Shared room · Charlotte</div>
+            <div class="room__meta">Furnished · utilities included · week to week</div>
+          </div>
+          <div class="room__price">$155<span>/wk</span></div>
+        </div>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WHO WE SERVE ============ -->
+<section class="section section--paper2" id="fit">
+  <div class="wrap">
+    <p class="eyebrow">Who we serve</p>
+    <h2 class="h2" style="max-width:26ch">If your client is ready for a room of their own, we have a <span class="em">place.</span></h2>
+    <p class="lede" style="margin-top:20px">Furnished rooms in shared, managed houses — with the same written criteria for everyone who applies.</p>
+
+    <ul class="checks">
+      <li>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+        <span><b>Veterans</b> — paying on their own or through HUD-VASH, SSVF or other VA support</span>
+      </li>
+      <li>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+        <span><b>Coming home</b> — starting again after time away, often through a reentry program</span>
+      </li>
+      <li>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+        <span><b>Leaving a shelter</b> — from a shelter bed to a room with a door that locks</span>
+      </li>
+      <li>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+        <span><b>Hospital discharge</b> — a furnished room ready on the day a planner needs it</span>
+      </li>
+      <li>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+        <span><b>Referred by a provider</b> — sent by a behavioral health or social services team</span>
+      </li>
+      <li>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+        <span><b>Working adults</b> — a new job, a 13-week contract, or a crew in town for a project</span>
+      </li>
+    </ul>
+
+    <div class="note">
+      We're housing only. No nursing or medical care, no medication help, no personal care and no overnight staff. Support your client arranges from their own providers is welcome in the house — and we never ask about health or diagnoses.
+    </div>
+    <p style="margin-top:24px"><a class="link-arrow" href="agencies.html#eligibility">See the full right-fit criteria →</a></p>
+  </div>
+</section>
+
+<!-- ============ HOW IT WORKS ============ -->
+<section class="section" id="how">
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h2 class="h2" style="max-width:24ch">From “hi” to your keys, in about a <span class="em">week.</span></h2>
+
+    <div class="steps">
+      <article class="step">
+        <div class="step__n">01</div>
+        <div class="step__when">Today</div>
+        <h3 class="h3">Tell us what you need</h3>
+        <p>Move-in window, budget and who's paying. Two minutes, no ID or records.</p>
+      </article>
+      <article class="step">
+        <div class="step__n">02</div>
+        <div class="step__when">1 to 2 days</div>
+        <h3 class="h3">Talk and tour</h3>
+        <p>A short call, then a tour in person or by video.</p>
+      </article>
+      <article class="step">
+        <div class="step__n">03</div>
+        <div class="step__when">1 to 3 days</div>
+        <h3 class="h3">Apply</h3>
+        <p>One application, the same written criteria for everyone, and a clear yes or no.</p>
+      </article>
+      <article class="step">
+        <div class="step__n">04</div>
+        <div class="step__when">Room ready</div>
+        <h3 class="h3">Sign and move in</h3>
+        <p>Sign online, pay the move-in total, get your keys.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CLOSING BAND ============ -->
+<section class="band" id="contact">
+  <div class="wrap">
+    <div class="band__grid">
+      <div>
+        <p class="eyebrow eyebrow--light">Ready to connect?</p>
+        <h2 class="h2">The <span class="em">door's</span> open.</h2>
+        <p>Tell us your move-in window and budget, and we'll show you what's open. Whether you're a caseworker looking for a trusted placement or someone ready to move, we reply within one business day.</p>
+      </div>
+      <div class="band__cta">
+        <a class="btn btn--amber" href="agencies.html">Refer a client <span class="arw">→</span></a>
+        <a class="btn btn--ghost" href="#rooms">Check availability <span class="arw">→</span></a>
+      </div>
+    </div>
+    <div class="band__foot">
+      <a href="tel:+16099775129">(609) 977-5129</a>
+      <a href="mailto:marvel@fortwellliving.com">marvel@fortwellliving.com</a>
+      <span>Mon–Fri, 9 AM – 5 PM</span>
+      <span>Fortwell Living · Rock Hill &amp; Charlotte</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FOOTER ============ -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer__cols">
+      <div class="footer__brand">
+        <a class="wordmark" href="index.html" style="color:var(--forest)">
+          <span class="wordmark__mark" aria-hidden="true">
+            <svg viewBox="0 0 30 38" fill="none">
+              <path d="M2 37V17C2 9.3 7.8 2 15 2s13 7.3 13 15v20" stroke="currentColor" stroke-width="2.1"/>
+              <path d="M9.5 37V21c0-4 2.4-7 5.5-7s5.5 3 5.5 7v16" stroke="#C05B3B" stroke-width="2.1"/>
+            </svg>
+          </span>
+          <span class="wordmark__text">
+            <span class="wordmark__name">FORTWELL</span>
+            <span class="wordmark__sub">Living</span>
+          </span>
+        </a>
+        <p>A place to land. Furnished rooms in Rock Hill &amp; Charlotte.</p>
+      </div>
+      <div>
+        <h4>Rooms</h4>
+        <ul>
+          <li><a href="#rooms">Open rooms</a></li>
+          <li><a href="#what">What's included</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#fit">Right fit</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>For agencies</h4>
+        <ul>
+          <li><a href="agencies.html">Refer a client</a></li>
+          <li><a href="agencies.html#eligibility">Eligibility</a></li>
+          <li><a href="agencies.html#tour">Schedule a tour</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Contact</h4>
+        <ul>
+          <li><a href="tel:+16099775129">(609) 977-5129</a></li>
+          <li><a href="mailto:marvel@fortwellliving.com">marvel@fortwellliving.com</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
+          <li><a href="terms.html">Terms</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="eho">
+      <span class="eho__mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 11l9-7 9 7"/><path d="M6 10v10h12V10"/><path d="M9.5 20v-5h5v5"/></svg>
+      </span>
+      <p><b>Equal Housing Opportunity.</b> We rent without regard to race, color, religion, sex, disability, familial status, national origin, or any other status protected by law, and we accept lawful sources of income. Ask us about reasonable accommodations.</p>
+    </div>
+
+    <div class="footer__bottom">
+      <span>© 2026 Fortwell Living, LLC</span>
+      <span>Layout mockup — not the live site</span>
+    </div>
+  </div>
+</footer>
+
+<div class="mockbar">
+  <b>Layout mockup <span>Fortwell Living · not the live site</span></b>
+  <nav>
+    <a class="on" href="index.html">Home</a>
+    <a href="agencies.html">For agencies</a>
+    <a href="residents.html">Residents</a>
+  </nav>
+</div>
+
+<script>
+  var header = document.getElementById('header');
+  var onScroll = function(){ header.classList.toggle('is-solid', window.scrollY > 60); };
+  onScroll(); window.addEventListener('scroll', onScroll, {passive:true});
+
+  var toggle = document.getElementById('navToggle');
+  toggle.addEventListener('click', function(){
+    var open = header.classList.toggle('nav-open');
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  // hero video: same file as the live site, kept on autoplay
+  var v = document.getElementById('heroVideo');
+  v.muted = true;
+  var play = v.play(); if (play && play.catch) play.catch(function(){});
+  var btn = document.getElementById('pauseBtn');
+  btn.addEventListener('click', function(){
+    if (v.paused) {
+      v.play(); btn.setAttribute('aria-label','Pause video');
+      btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+    } else {
+      v.pause(); btn.setAttribute('aria-label','Play video');
+      btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>';
+    }
+  });
+</script>
+</body>
+</html>
