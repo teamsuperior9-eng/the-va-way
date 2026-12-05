@@ -4,7 +4,7 @@ import Link from "next/link";
 import { WordmarkInline } from "@/components/brand";
 import CtaStrip from "@/components/CtaStrip";
 import ResidentApplication from "@/components/ResidentApplication";
-import RoomTags from "@/components/RoomTags";
+import RoomTags, { RoomsClaim } from "@/components/RoomTags";
 import {
   BRAND, FUNDING, HOUSE_RULES, INCLUDED, NOT_A_FIT, NOT_A_FIT_NOTE, RESIDENT_FAQ, RESIDENT_QUALIFY, STEPS,
 } from "@/content/site";
@@ -119,8 +119,10 @@ export default function ResidentsPage() {
                 />
               </div>
               <p className="absolute bottom-5 left-5 right-5 flex items-center justify-between gap-3 rounded-2xl bg-white/95 px-4 py-3 text-sm font-medium shadow-sm">
-                <span>Every room, straight from our records</span>
-                <span className="text-xs text-muted">Updated live</span>
+                <RoomsClaim live="Every room, straight from our records" sample="Room details and move-in totals" />
+                <span className="text-xs text-muted">
+                  <RoomsClaim live="Updated live" sample="Sample rooms" />
+                </span>
               </p>
             </div>
           </div>
@@ -145,7 +147,7 @@ export default function ResidentsPage() {
           <div className="wrap">
             <p className="eyebrow text-terra">What&rsquo;s open</p>
             <h2 className="mt-3 max-w-3xl text-[clamp(2.2rem,4.5vw,3.6rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-              Real rooms, real totals.
+              <RoomsClaim live="Real rooms, real totals." sample="Sample rooms, real totals." />
             </h2>
             <p className="mt-4 max-w-2xl text-lg text-ink/70">
               Pick a room and see the exact move-in total: the first week, the one-time move-in fee and the deposit.
@@ -319,8 +321,8 @@ export default function ResidentsPage() {
               Take the first step today.
             </h2>
             <p className="mt-4 max-w-2xl text-lg text-ink/70">
-              Fill in the application below or call us. {BRAND.replyPromise} Most people go from application to
-              move-in inside a week.
+              Apply below or call us. {BRAND.replyPromise} Most people go from application to move-in inside a
+              week.
             </p>
             <ul className="mt-6 flex flex-wrap gap-2">
               {["About 6 minutes", "Six short steps", "No account needed"].map((t) => (

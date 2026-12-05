@@ -282,6 +282,21 @@ export default function RoomTags() {
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
       {/* min-w-0: a card's widest line must wrap instead of stretching the column past a 320px phone */}
       <div className="min-w-0">
+        <p className="mb-4 flex items-center gap-2 text-sm text-muted">
+          {state === "live" ? (
+            <>
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-forest/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-forest" />
+              </span>
+              Live: this list changes as soon as a bed opens or fills.
+            </>
+          ) : state === "sample" ? (
+            <>Sample rooms: we can&apos;t load what&apos;s open right now. Call or text {BRAND.phone} and we&apos;ll tell you.</>
+          ) : (
+            <>Checking what&apos;s open…</>
+          )}
+        </p>
         {/* auto-rows-fr: every row as tall as the tallest card, so all cards match */}
         {/* grid-cols-1: an explicit minmax(0,1fr) track, so one long room line wraps instead of
             widening the list past a 320px phone */}
@@ -298,21 +313,6 @@ export default function RoomTags() {
                 />
               ))}
         </ul>
-        <p className="mt-4 flex items-center gap-2 text-sm text-muted">
-          {state === "live" ? (
-            <>
-              <span className="relative flex h-2 w-2" aria-hidden="true">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-forest/60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-forest" />
-              </span>
-              Live: this list changes as soon as a bed opens or fills.
-            </>
-          ) : state === "sample" ? (
-            <>Sample rooms: we can&apos;t load what&apos;s open right now. Call or text {BRAND.phone} and we&apos;ll tell you.</>
-          ) : (
-            <>Checking what&apos;s open…</>
-          )}
-        </p>
       </div>
       <div
         className="rounded-[28px] bg-paper-2 p-5 lg:sticky lg:top-28 lg:self-start"
@@ -338,6 +338,15 @@ export default function RoomTags() {
       </div>
     </div>
   );
+}
+
+/**
+ * Copy that must not claim a live feed on a sample build: the sample rooms are not open rooms.
+ * The room state owns both the cards and the sentence above them, so the two cannot disagree.
+ */
+export function RoomsClaim({ live, sample }: { live: string; sample: string }) {
+  const { state } = useOpenRooms();
+  return <>{state === "sample" ? sample : live}</>;
 }
 
 /** "$145/wk": the cheapest open room right now. A soft blank while the live rooms load. */
