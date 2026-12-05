@@ -1,47 +1,27 @@
-import { WordmarkInline } from "@/components/brand";
-import Image from "next/image";
-import Faq from "@/components/Faq";
-import DoorHero from "@/components/DoorHero";
 import HeroVideo from "@/components/HeroVideo";
-import { Reveal } from "@/components/motion";
-import ReferralTracker from "@/components/ReferralTracker";
-import ContactForm from "@/components/ContactForm";
-import CtaStrip from "@/components/CtaStrip";
 import { BUSINESS_JSON_LD } from "@/content/seo";
 import RoomTags, { LowestWeek, RoomsClaim } from "@/components/RoomTags";
 import SiteHeader from "@/components/SiteHeader";
 import StepsRail from "@/components/StepsRail";
+import { WordmarkMockup } from "@/components/brand";
 import {
   BRAND,
-  FAQ,
-  FUNDING,
-  GOOD_FIT,
   HERO_CLIP,
   HERO_PROOF,
-  HOUSE_LAYOUTS,
-  HOUSE_RULES,
   INCLUDED,
-  NOT_A_FIT,
   NOT_A_FIT_NOTE,
-  PARTNER_TYPES,
   PATHS,
-  PROGRAMS,
-  REQUIREMENTS,
   WHO_WE_SERVE,
-  type TourPhoto,
 } from "@/content/site";
 
-// Fortwell Living's home page: full-width bands, edge to edge. Each animated piece uses exactly one animation tool:
-// DoorHero, StepsRail: GSAP + ScrollTrigger · RoomTags, ReferralTracker, Faq, Reveal: Motion
-// 3D door: React Three Fiber's frame loop · header, logo hover: CSS · hero: a plain looping <video>.
+// Fortwell Living's home page, built to the mockup: hero, the two ways in, who we are, what's
+// included, the open rooms, who we serve, how it works, the closing contact band and the footer.
+// The mockup replaced the old rules, partner and FAQ sections and the separate contact form; they are
+// not on this page. One animation tool per piece: DoorHero (GSAP), RoomTags (Motion), hero (video).
 
-const TILE = "rounded-[28px] p-7 sm:p-8";
-
-// Full-screen hero. The video is the whole background; the words sit bottom-left on a soft fall-off of
-// forest ink, so the right side of the picture stays bright. Lines rise in on load (CSS only, .rise).
 const delay = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 
-/** The one tick the page uses: the hero's promises and the Who-we-serve checklist. */
+/** The one tick the page uses: the hero's promises and the who-we-serve checklist. */
 function Tick({ className = "" }: { className?: string }) {
   return (
     <svg
@@ -61,10 +41,50 @@ function Tick({ className = "" }: { className?: string }) {
   );
 }
 
+/** The mockup's section label: a short rule, then small rust caps. */
+function Eyebrow({ children, dark = false }: { children: React.ReactNode; dark?: boolean }) {
+  return (
+    <p
+      className={`flex items-center gap-2.5 text-[0.7rem] font-bold uppercase tracking-[0.2em] ${
+        dark ? "text-sun" : "text-terra"
+      }`}
+    >
+      <span className="h-px w-[22px] bg-current opacity-50" aria-hidden="true" />
+      {children}
+    </p>
+  );
+}
+
+function SectionHead({
+  kicker,
+  title,
+  accent,
+  intro,
+  dark = false,
+}: {
+  kicker: string;
+  title: string;
+  accent: string;
+  intro?: React.ReactNode;
+  dark?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-8">
+      <div className="max-w-3xl">
+        <Eyebrow dark={dark}>{kicker}</Eyebrow>
+        <h2 className="mt-5 text-[clamp(2.2rem,3.9vw,3.1rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
+          {title}{" "}
+          <span className={`font-serif font-normal italic ${dark ? "text-sun" : "text-terra"}`}>{accent}</span>
+        </h2>
+      </div>
+      {intro && (
+        <p className={`max-w-sm text-[1.02rem] leading-relaxed ${dark ? "text-paper/75" : "text-muted"}`}>{intro}</p>
+      )}
+    </div>
+  );
+}
+
 function Hero() {
-  // The mockup's opening screen: the words sit on the left, the glass bar is both the price receipt and
-  // the way in, then the two ways a visitor arrives (a referral or their own room) and the promises that
-  // answer "how fast, what does it include, what will I owe".
   const facts: [string, React.ReactNode][] = [
     ["From", <LowestWeek key="from" suffix="/wk" />],
     ["Included", "Power, water, Wi-Fi"],
@@ -73,7 +93,6 @@ function Hero() {
   return (
     <section className="relative isolate flex min-h-[min(94svh,54rem)] items-end overflow-hidden bg-ink text-paper">
       <HeroVideo clip={HERO_CLIP} />
-      {/* a soft pool of shade behind the words, darker at the edges and the foot */}
       <div
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_75%_65%_at_35%_45%,rgba(17,28,22,.42)_0%,rgba(17,28,22,.2)_55%,rgba(17,28,22,.72)_100%)]"
         aria-hidden="true"
@@ -103,7 +122,6 @@ function Hero() {
             A place to{" "}
             <span className="relative inline-block">
               <span className="font-serif text-[1.06em] font-normal italic tracking-[-0.01em] text-sun">land.</span>
-              {/* a hand-drawn sun stroke under "land.", drawn in once */}
               <svg
                 className="hero-swash absolute -bottom-[0.06em] left-[2%] w-[96%] text-sun"
                 viewBox="0 0 300 24"
@@ -121,7 +139,6 @@ function Hero() {
             already there.
           </p>
 
-          {/* the receipt bar: what it costs, what's in it, and the one way in */}
           <div
             className="rise mt-9 w-full max-w-[52rem] rounded-[26px] bg-paper/10 p-2 ring-1 ring-paper/20 backdrop-blur-xl sm:rounded-full"
             style={delay(300)}
@@ -150,7 +167,6 @@ function Hero() {
             </div>
           </div>
 
-          {/* both doors in: a caseworker referring, or someone looking for their own room */}
           <div className="rise mt-5 flex flex-wrap gap-3" style={delay(380)}>
             <a
               href="/referral"
@@ -169,7 +185,6 @@ function Hero() {
             </a>
           </div>
 
-          {/* three answers before anyone has to ask */}
           <ul
             className="rise mt-7 flex max-w-[58rem] flex-wrap gap-x-7 gap-y-3 border-t border-paper/20 pt-5 text-sm text-paper/85"
             style={delay(460)}
@@ -186,16 +201,13 @@ function Hero() {
           </ul>
         </div>
       </div>
-
     </section>
   );
 }
 
-// The two ways onto the site, side by side under the hero: a caseworker with a client, or someone
-// looking for their own room. The mockup's split strip, in Fortwell's own two colors.
 function Paths() {
   return (
-    <section aria-label="Two ways in" className="border-b border-line bg-card">
+    <section aria-label="Two ways in" className="border-y border-line bg-card">
       <div className="wrap grid divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0">
         {PATHS.map((p, i) => (
           <a
@@ -224,550 +236,203 @@ function Paths() {
   );
 }
 
-function SectionHead({
-  kicker,
-  title,
-  accent,
-  intro,
-  dark = false,
-}: {
-  kicker: string;
-  title: string;
-  accent: string;
-  intro?: React.ReactNode;
-  dark?: boolean;
-}) {
+const STATS = [
+  { n: "24–48 hr", l: "Typical referral-to-keys time once a room is open" },
+  { n: "1 day", l: "Reply to every referral and call, Mon–Fri" },
+  { n: "$0", l: "Bills in your name — power, water, gas, trash, Wi-Fi" },
+];
+
+function WhoWeAre() {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-6">
-      <div className="max-w-3xl">
-        <p
-          className={`eyebrow ${dark ? "!bg-paper/10 text-paper" : "text-forest"}`}
-        >
-          {kicker}
-        </p>
-        <h2 className="mt-4 text-[clamp(2.6rem,5.5vw,4.6rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-          {title}{" "}
-          <span className={dark ? "text-sun" : "text-terra"}>{accent}</span>
-        </h2>
+    <section className="py-24 lg:py-32">
+      <div className="wrap grid items-start gap-14 lg:grid-cols-[1.05fr_.95fr] lg:gap-[70px]">
+        <div>
+          <Eyebrow>Who we are</Eyebrow>
+          <h2 className="mt-5 text-[clamp(2.2rem,3.9vw,3.1rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
+            A room, not a{" "}
+            <span className="font-serif font-normal italic text-terra">program.</span>
+          </h2>
+          <p className="mt-6 max-w-[52ch] text-[1.06rem] leading-relaxed text-muted">
+            Fortwell operates furnished rooms in shared, managed houses in Rock Hill and Charlotte. Every
+            house has written rules, a house manager you can reach, and screening criteria applied the same
+            way to everyone who applies.
+          </p>
+          <blockquote className="mt-8 rounded-r-2xl border-l-[3px] border-terra bg-terra/[0.09] px-7 py-6 font-serif text-[1.22rem] italic leading-snug text-forest">
+            We work directly with caseworkers and referring agencies to make placements fast and easy —
+            typically within 48 hours of approval.
+          </blockquote>
+        </div>
+        <div className="grid gap-3">
+          {STATS.map((s) => (
+            <div
+              key={s.n}
+              className="flex items-center gap-5 rounded-[18px] border border-line/60 bg-white px-6 py-5 shadow-soft"
+            >
+              <span className="min-w-[118px] text-[1.62rem] font-extrabold leading-none tracking-[-0.045em] text-forest">
+                {s.n}
+              </span>
+              <span className="text-[0.82rem] leading-snug text-muted">{s.l}</span>
+            </div>
+          ))}
+        </div>
       </div>
-      {intro && (
-        <p
-          className={`max-w-sm text-lg ${dark ? "text-paper/75" : "text-muted"}`}
-        >
-          {intro}
-        </p>
-      )}
-    </div>
+    </section>
+  );
+}
+
+const INCLUDED_ICONS = [
+  "M3 18v-5a2 2 0 012-2h14a2 2 0 012 2v5M3 18h18M6 11V8a2 2 0 012-2h8a2 2 0 012 2v3M7 18v2M17 18v2",
+  "M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5z",
+  "M3 10.5L12 3l9 7.5M5 10v10h14V10M10 20v-6h4v6",
+  "M4 10h16v11H4zM8 10V7a4 4 0 018 0v3",
+  "M3 3h18v18H3zM3 9h18M9 3v6",
+  "M12 7v5l3.5 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+];
+
+function Included() {
+  return (
+    <section id="what" className="scroll-mt-28 border-y border-line bg-card py-24 lg:py-32">
+      <div className="wrap">
+        <SectionHead
+          kicker="What we provide"
+          title="Everything a room needs, in the"
+          accent="rent."
+          intro="Walk in with your clothes and your toothbrush. The rest is already there, and it's already paid for."
+        />
+        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-[18px]">
+          {INCLUDED.map((it, i) => (
+            <article
+              key={it.t}
+              className="group rounded-[20px] border border-line/60 bg-white p-7 transition duration-200 hover:-translate-y-0.5 hover:border-line hover:shadow-soft"
+            >
+              <span
+                className={`grid h-[46px] w-[46px] place-items-center rounded-[13px] ${
+                  i % 2 === 1 ? "bg-forest/[0.08] text-forest" : "bg-terra/[0.1] text-terra"
+                }`}
+              >
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d={INCLUDED_ICONS[i % INCLUDED_ICONS.length]} />
+                </svg>
+              </span>
+              <h3 className="mt-5 text-[1.16rem] font-bold leading-tight tracking-[-0.02em]">{it.t}</h3>
+              <p className="mt-2 text-[0.93rem] leading-relaxed text-muted">{it.d}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
 function Rooms() {
   return (
-    <section id="rooms" className="wrap scroll-mt-28 pt-24 lg:pt-32">
+    <section id="rooms" className="wrap scroll-mt-28 py-24 lg:py-32">
       <SectionHead
         kicker="Open rooms"
         title="Keys ready"
         accent="now."
         intro={<RoomsClaim claim="homeRooms" />}
       />
-      <div className="mt-12">
+      <div className="mt-11">
         <RoomTags />
       </div>
-      <HouseLayouts />
     </section>
   );
 }
 
-/** Each house's bedrooms: private or shared, beds per room, and what's open. Hidden until real houses are filled in. */
-function HouseLayouts() {
-  if (HOUSE_LAYOUTS.length === 0) return null;
+// Who we serve: the mockup's checklist, note and link. This is about the situations people arrive from,
+// never about who they are; the written criteria are the same for everyone.
+function WhoWeServe() {
   return (
-    <div className="mt-16">
-      <h3 className="text-3xl font-bold tracking-[-0.04em]">Inside each house</h3>
-      <ul className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {HOUSE_LAYOUTS.map((h) => {
-          const beds = h.rooms.reduce((n, r) => n + r.beds, 0);
-          const open = h.rooms.reduce((n, r) => n + (r.openBeds ?? 0), 0);
-          return (
-            <li key={h.house} className={`${TILE} bg-card ring-1 ring-line`}>
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-2xl font-bold tracking-[-0.04em]">{h.house}</p>
-                  <p className="text-sm text-muted">{h.area}</p>
-                </div>
-                <p className="text-right font-mono text-xs uppercase tracking-[0.16em] text-muted">
-                  {h.rooms.length} bedrooms
-                  <br />
-                  {beds} beds
-                </p>
-              </div>
-              <ul className="mt-5 divide-y divide-line border-y border-line text-sm">
-                {h.rooms.map((r) => (
-                  <li key={r.name} className="flex items-center justify-between gap-3 py-2.5">
-                    <span>
-                      <span className="font-semibold">{r.name}</span>{" "}
-                      <span className="text-muted">
-                        · {r.kind}
-                        {r.ownBath ? ", own bath" : ""} · {r.beds} {r.beds === 1 ? "bed" : "beds"}
-                      </span>
-                    </span>
-                    {r.openBeds ? (
-                      <span className="shrink-0 rounded-full bg-forest px-2.5 py-1 text-xs font-semibold text-paper">
-                        {r.openBeds} open{r.from ? ` from ${r.from}` : ""}
-                      </span>
-                    ) : (
-                      <span className="shrink-0 text-xs text-muted">Full</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-4 text-sm font-semibold">
-                {open > 0 ? `${open} of ${beds} beds open` : "No open beds right now. Ask about the waitlist."}
-              </p>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-// What's included, as full-width color blocks of mixed sizes.
-// The shared room the "in the rent" section points at. Positions are % of the photo, which is shown uncropped.
-const ROOM_SHOT = { src: "/hero/shared-room.webp", w: 1376, h: 768 };
-const ROOM_SPOTS = [
-  { x: 79, y: 52, label: "Twin bed, made up" },
-  { x: 63, y: 44, label: "Lamp & nightstand" },
-  { x: 21, y: 46, label: "Your own dresser" },
-  { x: 66, y: 22, label: "Curtains" },
-  { x: 92, y: 85, label: "Door that locks" },
-];
-
-// One week, itemized: everything after the room line costs nothing extra.
-const RECEIPT = [
-  "Power & water",
-  "Gas & trash",
-  "Fast Wi-Fi",
-  "Furniture & linens",
-  "Laundry & kitchen",
-  "Shared spaces cleaned",
-  "Repairs",
-];
-
-const INCLUDED_ICONS = [
-  "M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M3 18v2M21 18v2M6 10V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3",
-  "M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14 14 0 0 1 20 0M12 19.5h.01",
-  "M3 11 12 4l9 7M5 9.5V20h14V9.5",
-  "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z",
-  "M4 4h16v16H4zM4 9h16M9 4v5",
-  "M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
-];
-
-/** A pin on the photo: a sun dot that softly pulses, with its label beside it (labels from small tablets up). */
-function Spot({ x, y, label, n }: { x: number; y: number; label: string; n: number }) {
-  const flip = x > 70; // labels near the right edge open to the left
-  return (
-    <li className="absolute" style={{ left: `${x}%`, top: `${y}%` }}>
-      <span className="relative -ml-3.5 -mt-3.5 flex items-center">
-        <span className="spot-pulse absolute h-7 w-7 rounded-full bg-sun/60" aria-hidden="true" />
-        <span className="relative grid h-7 w-7 place-items-center rounded-full bg-sun font-mono text-xs font-bold text-ink shadow-[0_4px_14px_rgba(23,37,29,.35)] ring-2 ring-white">
-          {n}
-        </span>
-        <span
-          className={`absolute top-1/2 hidden -translate-y-1/2 whitespace-nowrap rounded-full bg-ink/80 px-3 py-1.5 text-sm font-semibold text-paper backdrop-blur-md sm:block ${flip ? "right-9" : "left-9"}`}
-        >
-          {label}
-        </span>
-      </span>
-    </li>
-  );
-}
-
-/** The receipt for one week: the room, then every extra at $0, then the same total. */
-function Receipt() {
-  return (
-    <div className="receipt relative bg-white px-7 pb-12 pt-8 sm:px-9">
-      <div className="flex items-baseline justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-        <span>Your week</span>
-        <span>Our lowest room</span>
-      </div>
-      <dl className="mt-6 font-mono text-[15px]">
-        <div className="flex items-baseline gap-3 border-b border-ink/10 pb-4">
-          <dt className="font-semibold">Room, furnished</dt>
-          <dd className="ml-auto font-semibold"><LowestWeek /></dd>
-        </div>
-        {RECEIPT.map((line) => (
-          <div key={line} className="flex items-baseline gap-3 py-2.5">
-            <dt className="text-ink/75">{line}</dt>
-            <span className="mb-1 flex-1 border-b border-dotted border-ink/25" aria-hidden="true" />
-            <dd className="font-semibold text-forest">$0</dd>
-          </div>
-        ))}
-        <div className="mt-3 flex items-baseline gap-3 border-t-2 border-ink pt-4">
-          <dt className="font-sans text-lg font-bold">Total a week</dt>
-          <dd className="ml-auto font-sans text-4xl font-bold tracking-[-0.04em]"><LowestWeek /></dd>
-        </div>
-      </dl>
-      <p className="mt-5 text-sm text-muted">No bills in your name. No furniture to buy. Weekly or monthly.</p>
-    </div>
-  );
-}
-
-function Included() {
-  return (
-    <section id="what" className="relative scroll-mt-28 overflow-hidden bg-card pb-24 pt-24 lg:pb-32 lg:pt-32">
+    <section id="fit" className="scroll-mt-28 border-y border-line bg-card py-24 lg:py-32">
       <div className="wrap">
         <SectionHead
-          kicker="One price"
-          title="Everything a room needs,"
-          accent="in the rent."
-          intro="Walk in with your clothes and your toothbrush. The rest is already there, and it's already paid for."
+          kicker="Who we serve"
+          title="If your client is ready for a room of their own, we have a"
+          accent="place."
+          intro="Furnished rooms in shared, managed houses — with the same written criteria for everyone who applies."
         />
-      </div>
-
-      {/* the room, pinned, with the week's receipt laid over its corner on big screens */}
-      <div className="wrap mt-12 grid items-center gap-10 lg:grid-cols-12 lg:gap-0">
-        <Reveal className="lg:col-span-8 lg:col-start-1 lg:row-start-1">
-          <figure className="relative overflow-hidden rounded-[28px] bg-paper-2 shadow-[0_40px_80px_-40px_rgba(23,37,29,.5)]">
-            <div className="relative" style={{ aspectRatio: `${ROOM_SHOT.w} / ${ROOM_SHOT.h}` }}>
-              <Image
-                src={ROOM_SHOT.src}
-                alt="A furnished shared room: two made-up twin beds, each with a lamp, nightstand and dresser, curtains on the window and a door that locks."
-                fill
-                sizes="(max-width: 1024px) 100vw, 66vw"
-                className="object-cover"
-              />
-              <ol aria-label="What's in the room">
-                {ROOM_SPOTS.map((s, i) => (
-                  <Spot key={s.label} n={i + 1} {...s} />
-                ))}
-              </ol>
-            </div>
-            {/* on phones the pins are numbers only; the key sits under the photo */}
-            <ol className="grid grid-cols-2 gap-x-4 gap-y-2 px-5 py-4 text-sm sm:hidden" aria-hidden="true">
-              {ROOM_SPOTS.map((s, i) => (
-                <li key={s.label} className="flex items-center gap-2">
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-sun font-mono text-[10px] font-bold">
-                    {i + 1}
-                  </span>
-                  {s.label}
-                </li>
-              ))}
-            </ol>
-          </figure>
-        </Reveal>
-        <div className="relative z-10 drop-shadow-[0_24px_36px_rgba(23,37,29,.28)] lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:-translate-x-10 lg:translate-y-16">
-          <Reveal delay={0.15}>
-            <Receipt />
-          </Reveal>
-        </div>
-      </div>
-
-      {/* the six things, in a clean hairline grid */}
-      <div className="wrap mt-24 lg:mt-36">
-        <ul className="grid border-t border-line sm:grid-cols-2 lg:grid-cols-3">
-          {INCLUDED.map((it, i) => (
-            <li key={it.t} className="included-cell group border-b border-line py-9">
-              <Reveal delay={(i % 3) * 0.06}>
-                <div className="flex items-center gap-4">
-                  <span className="grid h-12 w-12 place-items-center rounded-full bg-sun/25 text-ink transition group-hover:bg-sun">
-                    <svg
-                      width="22"
-                      height="22"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d={INCLUDED_ICONS[i % INCLUDED_ICONS.length]} />
-                    </svg>
-                  </span>
-                  <span className="font-mono text-xs text-muted">{String(i + 1).padStart(2, "0")}</span>
-                </div>
-                <h3 className="mt-6 text-2xl font-bold tracking-[-0.035em]">{it.t}</h3>
-                <p className="mt-2 max-w-sm text-ink/70">{it.d}</p>
-              </Reveal>
+        <ul className="mt-10 grid gap-x-14 gap-y-0 sm:grid-cols-2">
+          {WHO_WE_SERVE.map((w) => (
+            <li key={w.t} className="flex gap-3.5 border-b border-line/60 py-4 text-base">
+              <Tick className="mt-1 shrink-0 text-terra" />
+              <span>
+                <b className="font-bold">{w.t}</b> <span className="text-muted">— {w.d}</span>
+              </span>
             </li>
           ))}
         </ul>
+        <p className="mt-8 rounded-r-2xl border-l-[3px] border-sun bg-sun/[0.13] px-7 py-6 font-serif text-[1.12rem] italic leading-relaxed text-forest">
+          {NOT_A_FIT_NOTE}
+        </p>
+        <p className="mt-6">
+          <a
+            href="/residents"
+            className="inline-flex items-center gap-2 border-b border-forest/35 pb-0.5 font-semibold text-forest transition hover:border-forest"
+          >
+            See the full right-fit criteria &rarr;
+          </a>
+        </p>
       </div>
     </section>
   );
 }
 
-function Partners() {
-  return (
-    <section id="partners" className="scroll-mt-28 bg-sky py-20 lg:py-28">
-      <div className="wrap grid gap-4 lg:grid-cols-12 lg:gap-6">
-        <div className="pb-6 lg:col-span-7 lg:pb-0 lg:pr-10">
-          <p className="eyebrow text-forest">For caseworkers &amp; programs</p>
-          <h2 className="mt-4 text-[clamp(2.6rem,5vw,4.4rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-            Refer once. <span className="text-forest">Watch it move.</span>
-          </h2>
-          <p className="mt-5 max-w-lg text-lg text-ink/75">
-            Send us a client in a few minutes. We call you within a business day,
-            you see every step, and we send the paperwork their program needs,
-            on time.
-          </p>
-          <ul className="mt-6 flex flex-wrap gap-2">
-            {PROGRAMS.map((p) => (
-              <li
-                key={p}
-                className="rounded-full bg-card px-3.5 py-1.5 text-sm font-medium"
-              >
-                {p}
-              </li>
-            ))}
-          </ul>
-          <CtaStrip className="mt-8" />
-        </div>
-        <div className="lg:col-span-5">
-          <ReferralTracker />
-        </div>
-        <div className={`${TILE} bg-card ring-1 ring-line lg:col-span-12`}>
-          <p className="text-xl font-bold tracking-[-0.03em]">Who we work with</p>
-          <ul className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
-            {PARTNER_TYPES.map((p) => (
-              <li key={p.t} className="border-l-2 border-forest pl-4">
-                <p className="font-bold">{p.t}</p>
-                <p className="mt-1 text-sm text-ink/70">{p.d}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Check({ no = false }: { no?: boolean }) {
-  return (
-    <span
-      className={`mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold text-paper ${no ? "bg-terra" : "bg-forest"}`}
-      aria-hidden="true"
-    >
-      {no ? "✕" : "✓"}
-    </span>
-  );
-}
-
-// Who lives with us, what we do and don't offer, and what every resident needs.
-function RightFit() {
-  return (
-    <section id="fit" className="scroll-mt-28 bg-card py-24 lg:py-32">
-      <div className="wrap">
-      <SectionHead
-        kicker="Is it the right fit?"
-        title="A room,"
-        accent="not a program."
-        intro="Furnished rooms in shared, managed houses, with written rules and screening criteria applied the same way to everyone."
-      />
-
-      <h3 className="mt-16 text-2xl font-bold tracking-[-0.035em]">Where our residents come from</h3>
-      {/* the mockup's checklist: a rust tick, the situation in bold, then what it looks like here */}
-      <ul className="mt-6 grid gap-x-14 border-t border-line sm:grid-cols-2">
-        {WHO_WE_SERVE.map((w, i) => (
-          <li key={w.t} className="border-b border-line py-5">
-            <Reveal delay={(i % 2) * 0.05}>
-              <p className="flex gap-3.5">
-                <Tick className="mt-1 shrink-0 text-terra" />
-                <span>
-                  <b className="font-bold">{w.t}</b>{" "}
-                  <span className="text-ink/70">— {w.d}</span>
-                </span>
-              </p>
-            </Reveal>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-8 max-w-3xl rounded-[20px] bg-sun/20 p-5 font-semibold leading-snug sm:p-6">
-        Whatever brought you here, everyone applies the same way, with the same written criteria.
-      </p>
-
-      <div className="mt-16 grid gap-4 lg:grid-cols-2 lg:gap-6">
-        <div className={`${TILE} bg-card ring-1 ring-line`}>
-          <p className="eyebrow text-forest">Good fit</p>
-          <p className="mt-4 text-3xl font-bold tracking-[-0.04em]">You&rsquo;ll feel at home if&hellip;</p>
-          <ul className="mt-6 space-y-3.5 text-lg text-ink/85">
-            {GOOD_FIT.map((g) => (
-              <li key={g} className="flex gap-3">
-                <Check />
-                {g}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className={`${TILE} bg-ink text-paper`}>
-          <p className="eyebrow !bg-paper/10 text-paper">Not a good fit</p>
-          <p className="mt-4 text-3xl font-bold tracking-[-0.04em]">If you need us to provide&hellip;</p>
-          <ul className="mt-6 space-y-3.5 text-lg text-paper/85">
-            {NOT_A_FIT.map((g) => (
-              <li key={g} className="flex gap-3">
-                <Check no />
-                {g}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-6 border-t border-paper/15 pt-5 text-paper/70">{NOT_A_FIT_NOTE}</p>
-        </div>
-      </div>
-
-      <h3 className="mt-16 text-2xl font-bold tracking-[-0.035em]">What every resident needs</h3>
-      <ol className="mt-6 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-        {REQUIREMENTS.map((r, i) => (
-          <li key={r.t} className="flex gap-4">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-terra text-sm font-bold text-paper">
-              {i + 1}
-            </span>
-            <span>
-              <span className="block text-lg font-bold tracking-[-0.02em]">{r.t}</span>
-              <span className="mt-1 block text-ink/70">{r.d}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-8 max-w-2xl text-muted">
-        We look at each application on its own, using written criteria. Ask us for them before you apply.
-      </p>
-      <CtaStrip className="mt-10" />
-      </div>
-    </section>
-  );
-}
-
-// The house rules written out, and every way rent can be paid.
-function RulesAndPay() {
-  return (
-    <section id="rules" className="scroll-mt-28 bg-forest py-20 text-paper lg:py-28">
-      <div className="wrap grid gap-14 lg:grid-cols-12 lg:gap-6">
-        <div className="lg:col-span-7 lg:pr-10">
-          <SectionHead dark kicker="House rules" title="Four rules," accent="for everyone." />
-          <ul className="mt-10 grid gap-4 sm:grid-cols-2">
-            {HOUSE_RULES.map((r) => (
-              <li key={r.t} className="rounded-[24px] bg-paper/[0.07] p-6 ring-1 ring-paper/15">
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-terra text-paper" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M5.6 5.6l12.8 12.8" />
-                  </svg>
-                </span>
-                <p className="mt-4 text-xl font-bold tracking-[-0.03em]">{r.t}</p>
-                <p className="mt-1 text-paper/70">{r.d}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-6 max-w-xl text-paper/70">
-            You get the full house rules in writing before you sign. They&rsquo;re the same in every house, and you
-            sign them with your room agreement.
-          </p>
-        </div>
-        <div className="lg:col-span-5">
-          <div className="rounded-[28px] bg-card p-7 text-ink sm:p-8">
-            <p className="eyebrow text-forest">Ways to pay</p>
-            <p className="mt-4 text-3xl font-bold tracking-[-0.04em]">Every lawful source counts.</p>
-            <p className="mt-3 text-ink/70">
-              Rent can come from you, an employer or a program. We send programs the paperwork they need, on time.
-            </p>
-            <ul className="mt-6 flex flex-wrap gap-2">
-              {FUNDING.map((f) => (
-                <li key={f} className="rounded-full bg-paper-2 px-3.5 py-1.5 text-sm font-medium">
-                  {f}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-        <div className="lg:col-span-12">
-          <CtaStrip tone="dark" />
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Questions() {
-  return (
-    <section id="faq" className="wrap scroll-mt-28 py-24 lg:py-32">
-      <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
-        <div className="lg:sticky lg:top-28 lg:self-start">
-          <SectionHead
-            kicker="Questions"
-            title="What people ask"
-            accent="first."
-          />
-        </div>
-        <Faq items={FAQ} />
-      </div>
-    </section>
-  );
-}
-
-// The closing band: the 3D door opens as it scrolls into view, onto the room you're asking about.
+// The closing band: the mockup's forest band, with the two actions and every way to reach us under it.
 function Ask() {
-  // behind the door: the shared room, two twin beds (not tied to a particular house)
-  const photo: TourPhoto = {
-    id: "shared-room",
-    house: "A Fortwell room",
-    space: "Shared room",
-    caption: "Two made-up twin beds, each with a lamp and nightstand",
-    src: "/hero/shared-room.webp",
-  };
   return (
     <section
-      id="ask"
+      id="contact"
       className="relative isolate scroll-mt-28 overflow-hidden bg-forest py-20 text-paper lg:py-28"
     >
-      {/* the mockup's closing band: a soft amber glow in the corner */}
       <span
         className="pointer-events-none absolute -right-32 -top-40 h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(242,178,51,.16),transparent_65%)]"
         aria-hidden="true"
       />
-      <div className="wrap relative grid items-center gap-14 lg:grid-cols-12">
-        <div className="lg:col-span-7">
-          <h2 className="text-[clamp(3rem,8vw,7.5rem)] font-bold leading-[0.9] tracking-[-0.06em]">
-            The door&rsquo;s <span className="text-sun">open.</span>
+      <div className="wrap relative grid items-center gap-12 lg:grid-cols-[1.15fr_.85fr] lg:gap-12">
+        <div>
+          <Eyebrow dark>Ready to connect?</Eyebrow>
+          <h2 className="mt-5 text-[clamp(2.6rem,5.5vw,4.6rem)] font-bold leading-[0.95] tracking-[-0.05em]">
+            The <span className="font-serif font-normal italic">door&rsquo;s</span> open.
           </h2>
-          <p className="mt-6 max-w-lg text-xl text-paper/85">
-            Tell us your move-in window and budget, and we&rsquo;ll show you
-            what&rsquo;s open. {BRAND.replyPromise}
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <a
-              href={BRAND.smsHref}
-              className="rounded-full bg-sun px-6 py-3.5 font-semibold text-ink transition hover:bg-paper"
-            >
-              Text us
-            </a>
-            <a
-              href={BRAND.phoneHref}
-              className="rounded-full px-6 py-3.5 font-semibold ring-1 ring-paper/60 transition hover:bg-paper/10"
-            >
-              Call {BRAND.phone}
-            </a>
-            <a
-              href={`mailto:${BRAND.email}`}
-              className="rounded-full px-6 py-3.5 font-semibold ring-1 ring-paper/60 transition hover:bg-paper/10"
-            >
-              {BRAND.email}
-            </a>
-          </div>
-          <p className="mt-5 text-sm text-paper/70">
-            Or{" "}
-            <a href="#contact" className="font-semibold text-paper underline underline-offset-4 hover:text-sun">
-              send us a message
-            </a>{" "}
-            and it goes straight to our team.
+          <p className="mt-5 max-w-[44ch] text-[1.05rem] leading-relaxed text-paper/75">
+            Tell us your move-in window and budget, and we&rsquo;ll show you what&rsquo;s open. Whether
+            you&rsquo;re a caseworker looking for a trusted placement or someone ready to move, we reply
+            within one business day.
           </p>
         </div>
-        <div className="relative mx-auto flex w-full max-w-[420px] flex-col items-center lg:col-span-5">
-          <DoorHero photo={photo} />
+        <div className="flex flex-col items-start gap-3">
+          <a
+            href="/referral"
+            className="group inline-flex items-center gap-2.5 rounded-full bg-sun px-6 py-3.5 font-semibold text-forest-2 transition hover:bg-[#ffc247]"
+          >
+            Refer a client
+            <span className="transition group-hover:translate-x-1" aria-hidden="true">
+              &rarr;
+            </span>
+          </a>
+          <a
+            href="#rooms"
+            className="group inline-flex items-center gap-2.5 rounded-full px-6 py-3.5 font-semibold text-paper ring-1 ring-paper/55 transition hover:bg-paper/10"
+          >
+            Check availability
+            <span className="transition group-hover:translate-x-1" aria-hidden="true">
+              &rarr;
+            </span>
+          </a>
         </div>
       </div>
-      {/* the mockup's band foot: every way to reach us, under a hairline */}
-      <div className="wrap relative mt-14 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t border-paper/15 pt-6 text-sm text-paper/70">
+      <div className="wrap relative mt-14 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t border-paper/15 pt-6 text-[0.86rem] text-paper/70">
         <a href={BRAND.phoneHref} className="hover:text-paper">
           {BRAND.phone}
         </a>
@@ -775,40 +440,7 @@ function Ask() {
           {BRAND.email}
         </a>
         <span>Mon–Fri, 9 AM – 5 PM</span>
-        <span>
-          Fortwell Living · {BRAND.area}
-        </span>
-      </div>
-    </section>
-  );
-}
-
-function Contact() {
-  const who = [
-    ["Looking for a room", "Tell us when you need to move in. We'll tell you what's open and book a tour."],
-    ["Caseworkers", "Tell us about your client's timing and we'll call you back about open rooms."],
-    ["Landlords", "Tell us about your house and we'll talk through how we'd rent it."],
-  ];
-  return (
-    <section id="contact" className="scroll-mt-28 py-24 lg:py-32">
-      <div className="wrap grid gap-14 lg:grid-cols-12">
-        <div className="lg:col-span-5">
-          <SectionHead kicker="Contact" title="Send us" accent="a message." intro={`One form for everyone. ${BRAND.replyPromise}`} />
-          <ul className="mt-10 space-y-6">
-            {who.map(([t, d]) => (
-              <li key={t} className="border-l-2 border-terra pl-5">
-                <p className="font-bold">{t}</p>
-                <p className="mt-1 text-ink/70">{d}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-10 font-mono text-sm text-muted">
-            {BRAND.phone} · {BRAND.email}
-          </p>
-        </div>
-        <div className="lg:col-span-7">
-          <ContactForm />
-        </div>
+        <span>Fortwell Living · {BRAND.area}</span>
       </div>
     </section>
   );
@@ -849,7 +481,7 @@ function Footer() {
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <a href="/" aria-label="Fortwell Living home">
-              <WordmarkInline size={46} />
+              <WordmarkMockup size={38} />
             </a>
             <p className="mt-5 max-w-[26ch] text-sm text-muted">
               {BRAND.tagline} Furnished rooms in {BRAND.area}.
@@ -916,15 +548,12 @@ export default function Home() {
       <main>
         <Hero />
         <Paths />
-        <Rooms />
+        <WhoWeAre />
         <Included />
+        <Rooms />
+        <WhoWeServe />
         <StepsRail />
-        <RightFit />
-        <RulesAndPay />
-        <Partners />
-        <Questions />
         <Ask />
-        <Contact />
       </main>
       <Footer />
     </div>

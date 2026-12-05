@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { WordmarkInline } from "@/components/brand";
+import { WordmarkMockup } from "@/components/brand";
 import { BRAND, NAV } from "@/content/site";
 
 // The header sits clear over the hero video (white logo and links), then turns solid white
@@ -33,10 +33,10 @@ export default function SiteHeader() {
           className={`shrink-0 transition-[filter] duration-300 ${solid ? "" : "[filter:drop-shadow(0_1px_10px_rgba(23,37,29,.55))]"}`}
         >
           <span className="block md:hidden">
-            <WordmarkInline size={36} tone={tone} />
+            <WordmarkMockup size={34} tone={tone} />
           </span>
           <span className="hidden md:block">
-            <WordmarkInline size={44} tone={tone} />
+            <WordmarkMockup size={38} tone={tone} />
           </span>
         </a>
         <div className="flex items-center gap-8">
