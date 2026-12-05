@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { BRAND, type SampleRoom } from "@/content/site";
 import { useOpenRooms } from "@/lib/open-rooms";
+import WaitlistForm from "@/components/WaitlistForm";
 
 // Open rooms as the mockup's cards (arch photo, availability pill, name, meta, price), and the move-in receipt
 // that prints for the chosen one. The rooms come live from CoBunk (lib/open-rooms.ts); without its settings the
@@ -194,9 +195,7 @@ function AllTaken() {
         Rooms open up often. Tell us your move-in window and we&apos;ll let you know first.
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
-        <a href="#contact" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper hover:bg-forest">
-          Join the waitlist →
-        </a>
+        <WaitlistForm />
         <a href={BRAND.phoneHref} className="rounded-full px-5 py-2.5 text-sm font-semibold ring-1 ring-line hover:ring-ink">
           Call {BRAND.phone}
         </a>
