@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   EMAIL_SCRIPTS,
   PHONE_SCRIPTS,
+  REFERRAL_SEQUENCES,
   TEXT_SCRIPTS,
+  scriptById,
   fillReferral,
   suggestedForAgency,
   unfilledReferralSlots,
@@ -129,5 +131,32 @@ describe("suggestedForAgency", () => {
     expect(suggestedForAgency(agency({ kind: "health", name: "Hospital", call: "meeting" })).phone).toBe("meeting-confirm");
     expect(suggestedForAgency(agency({ kind: "government", name: "VA", call: "call_back" })).phone).toBe("follow-up-call");
     expect(suggestedForAgency(agency({ kind: "nonprofit", name: "Shelter", call: "talked" })).phone).toBe("follow-up-call");
+  });
+});
+
+describe("the playbook order", () => {
+  it("never promises no deposit in the intro email", () => {
+    expect(fillReferral(EMAIL_SCRIPTS[0].body ?? "", full)).not.toMatch(/no deposit/i);
+  });
+
+  it("follows the weeks: call, then letter, email and fax, then a call, a visit and the bed email", () => {
+    const plan = REFERRAL_SEQUENCES.find((s) => s.id === "first-contact")!;
+    expect(plan.steps.map((s) => s.channel).slice(0, 6)).toEqual(["phone", "mail", "email", "fax", "phone", "visit"]);
+    expect(plan.steps.map((s) => s.scriptId)).toContain("weekly-beds");
+  });
+
+  it("points every plan step at a script that exists", () => {
+    for (const plan of REFERRAL_SEQUENCES) for (const step of plan.steps) expect(scriptById(step.scriptId), step.title).toBeDefined();
+  });
+
+  it("marks the letter and the fax as sent by hand, not from the Message center", () => {
+    expect(scriptById("letter")?.delivery).toBe("mail");
+    expect(scriptById("fax")?.delivery).toBe("fax");
+  });
+
+  it("asks for the mailing address and fax number on the Key Person call", () => {
+    const list = scriptById("key-person")?.checklist?.join(" ") ?? "";
+    expect(list).toMatch(/mailing address/i);
+    expect(list).toMatch(/fax/i);
   });
 });

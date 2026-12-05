@@ -527,7 +527,7 @@ body:has(.cs) main > header > div:nth-child(-n + 2) { display: none; }
 .cs-qa summary span { color: #96a4a6; font-weight: 600; }
 .cs-qa dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin: 9px 0 3px; }
 .cs-qa dt { color: #243a3f; font-size: 12px; font-weight: 800; }
-.cs-qa dd { margin: 3px 0 0; color: #4d6266; font-size: 12px; line-height: 1.45; }
+.cs-qa dd { margin: 3px 0 0; color: #4d6266; font-size: 12px; line-height: 1.45; white-space: pre-line; }
 @media (max-width: 720px) { .cs-qa dl { grid-template-columns: 1fr; } }
 
 /* The workspace's surfaces share one border and radius; each block only adds its own padding and tint. */
@@ -577,12 +577,15 @@ body:has(.cs) main > header > div:nth-child(-n + 2) { display: none; }
 .cs-cads b { font-size: 12.5px; }
 .cs-cads > li > div > span { display: block; color: #7a8c8f; font-size: 11px; }
 .cs-cad-steps { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-.cs-cad-steps li { display: grid; grid-template-columns: 46px 38px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: 8px; background: #f5f9f7; color: #506367; font-size: 10.5px; line-height: 1.35; }
+.cs-cad-steps li { display: grid; grid-template-columns: 46px 42px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: 8px; background: #f5f9f7; color: #506367; font-size: 10.5px; line-height: 1.35; }
 .cs-cad-steps .cs-when { color: #33474b; font-weight: 800; white-space: nowrap; }
 .cs-ch { font-size: 9px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 .cs-ch.phone { color: #3350b5; }
 .cs-ch.email { color: #0b6a4b; }
 .cs-ch.text { color: #795b09; }
+.cs-ch.mail { color: #a4472b; }
+.cs-ch.fax { color: #5b6470; }
+.cs-ch.visit { color: #7b3fc4; }
 
 .cs-rail { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 8px; }
 .cs-card { display: flex; flex-direction: column; gap: 9px; padding: 14px; }
