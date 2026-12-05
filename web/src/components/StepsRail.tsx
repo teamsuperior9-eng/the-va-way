@@ -56,11 +56,13 @@ export default function StepsRail() {
       // settled, put the deep link back on the rail.
       if (window.location.hash === "#how") {
         const jump = () => document.getElementById("how")?.scrollIntoView({ block: "start" });
-        const timer = window.setTimeout(jump, 900);
-        window.addEventListener("load", jump, { once: true });
+        // Images above the rail settle after the first jump and would leave it half a screen low.
+        const timers = [window.setTimeout(jump, 900), window.setTimeout(jump, 3000)];
+        const onLoad = () => window.setTimeout(jump, 300);
+        window.addEventListener("load", onLoad, { once: true });
         return () => {
-          window.clearTimeout(timer);
-          window.removeEventListener("load", jump);
+          timers.forEach((t) => window.clearTimeout(t));
+          window.removeEventListener("load", onLoad);
           mm.revert();
         };
       }
