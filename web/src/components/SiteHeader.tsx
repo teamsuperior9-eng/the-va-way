@@ -67,7 +67,7 @@ export default function SiteHeader() {
           {/* the mockup's header button: the referral is the one action that should always be visible */}
           <a
             href="/referral"
-            className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-terra px-5 py-2.5 text-sm font-semibold text-paper shadow-[0_10px_24px_-14px_rgba(194,85,59,.9)] transition hover:bg-terra-2"
+            className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-terra px-4 py-2 text-[13px] font-semibold text-white shadow-[0_10px_24px_-14px_rgba(194,85,59,.9)] transition hover:bg-terra-2 sm:px-5 sm:py-2.5 sm:text-sm"
           >
             Refer a client
             <span className="transition group-hover:translate-x-0.5" aria-hidden="true">

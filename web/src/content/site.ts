@@ -24,6 +24,25 @@ export const NAV = [
   { href: "#contact", label: "Contact" },
 ];
 
+/** The three checked promises under the hero: how fast, how soon we answer, what a room shows. */
+export const HERO_PROOF = ["24–48 hr from referral to keys", BRAND.replyPromise, "Every room shows its full move-in total"];
+
+/** The two audiences, side by side under the hero. */
+export const PATHS = [
+  {
+    t: "Caseworkers & agencies",
+    d: "Refer a client, check availability, schedule a tour",
+    href: "/referral",
+    tone: "terra" as const,
+  },
+  {
+    t: "Looking for a room",
+    d: "See what's open, what it costs, and how to apply",
+    href: "#rooms",
+    tone: "forest" as const,
+  },
+];
+
 export type SampleRoom = {
   id: string;
   house: string;

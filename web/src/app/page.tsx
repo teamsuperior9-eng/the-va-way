@@ -17,6 +17,7 @@ import {
   FUNDING,
   GOOD_FIT,
   HERO_CLIP,
+  HERO_PROOF,
   HOUSE_LAYOUTS,
   HOUSE_RULES,
   INCLUDED,
@@ -25,6 +26,7 @@ import {
   NOT_A_FIT,
   NOT_A_FIT_NOTE,
   PARTNER_TYPES,
+  PATHS,
   PROGRAMS,
   REQUIREMENTS,
   WHO_WE_SERVE,
@@ -50,11 +52,7 @@ function Hero() {
     ["Included", "Power, water, Wi-Fi"],
     ["Terms", "Week to week"],
   ];
-  const proof = [
-    "24–48 hr from referral to keys",
-    BRAND.replyPromise,
-    "Every room shows its full move-in total",
-  ];
+  const proof = HERO_PROOF;
   return (
     <section className="relative isolate flex min-h-[min(94svh,54rem)] items-end overflow-hidden bg-ink text-paper">
       <HeroVideo clip={HERO_CLIP} />
@@ -65,11 +63,6 @@ function Hero() {
       />
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-[linear-gradient(0deg,rgba(17,28,22,.88),rgba(17,28,22,.35)_45%,transparent)]"
-        aria-hidden="true"
-      />
-      {/* shade at the top too, so the white header stays readable over a bright frame of the video */}
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[linear-gradient(180deg,rgba(17,28,22,.62),rgba(17,28,22,.22)_55%,transparent)]"
         aria-hidden="true"
       />
 
@@ -144,7 +137,7 @@ function Hero() {
           <div className="rise mt-5 flex flex-wrap gap-3" style={delay(380)}>
             <a
               href="/referral"
-              className="group inline-flex items-center gap-2 rounded-full bg-terra px-6 py-3.5 font-semibold text-paper shadow-[0_12px_28px_-16px_rgba(194,85,59,.85)] transition hover:bg-terra-2"
+              className="group inline-flex items-center gap-2 rounded-full bg-terra px-6 py-3.5 font-semibold text-white shadow-[0_12px_28px_-16px_rgba(194,85,59,.85)] transition hover:bg-terra-2"
             >
               Refer a client
               <span className="transition group-hover:translate-x-1" aria-hidden="true">
@@ -197,24 +190,10 @@ function Hero() {
 // The two ways onto the site, side by side under the hero: a caseworker with a client, or someone
 // looking for their own room. The mockup's split strip, in Fortwell's own two colors.
 function Paths() {
-  const paths = [
-    {
-      t: "Caseworkers & agencies",
-      d: "Refer a client, check availability, schedule a tour",
-      href: "/referral",
-      dot: "bg-terra",
-    },
-    {
-      t: "Looking for a room",
-      d: "See what's open, what it costs, and how to apply",
-      href: "#rooms",
-      dot: "bg-forest",
-    },
-  ];
   return (
     <section aria-label="Two ways in" className="border-b border-line bg-card">
       <div className="wrap grid divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-        {paths.map((p, i) => (
+        {PATHS.map((p, i) => (
           <a
             key={p.href}
             href={p.href}
@@ -227,7 +206,9 @@ function Paths() {
               <span className="mt-1 block text-sm text-muted">{p.d}</span>
             </span>
             <span
-              className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-lg text-paper transition group-hover:translate-x-1 ${p.dot}`}
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-lg text-white transition group-hover:translate-x-1 ${
+                p.tone === "terra" ? "bg-terra" : "bg-forest"
+              }`}
               aria-hidden="true"
             >
               &rarr;
@@ -581,22 +562,38 @@ function RightFit() {
       />
 
       <h3 className="mt-16 text-2xl font-bold tracking-[-0.035em]">Where our residents come from</h3>
-      <ul className="mt-6 grid border-t border-line sm:grid-cols-2 lg:grid-cols-4">
+      {/* the mockup's checklist: a rust tick, the situation in bold, then what it looks like here */}
+      <ul className="mt-6 grid gap-x-14 border-t border-line sm:grid-cols-2">
         {WHO_WE_SERVE.map((w, i) => (
-          <li key={w.t} className="border-b border-line py-5 sm:py-7 sm:pr-8">
-            <Reveal delay={(i % 4) * 0.05}>
-              <span className="hidden font-mono text-xs text-muted sm:block">{String(i + 1).padStart(2, "0")}</span>
-              <p className="text-xl font-bold tracking-[-0.03em] sm:mt-3">{w.t}</p>
-              <p className="mt-1.5 text-ink/70">{w.d}</p>
+          <li key={w.t} className="border-b border-line py-5">
+            <Reveal delay={(i % 2) * 0.05}>
+              <p className="flex gap-3.5">
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="mt-1 shrink-0 text-terra"
+                  aria-hidden="true"
+                >
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
+                <span>
+                  <b className="font-bold">{w.t}</b>{" "}
+                  <span className="text-ink/70">— {w.d}</span>
+                </span>
+              </p>
             </Reveal>
           </li>
         ))}
-        <li className="flex items-center border-b border-line py-5 sm:py-7">
-          <p className="rounded-[20px] bg-sun/30 p-5 font-semibold leading-snug">
-            Whatever brought you here, everyone applies the same way, with the same written criteria.
-          </p>
-        </li>
       </ul>
+      <p className="mt-8 max-w-3xl rounded-[20px] bg-sun/20 p-5 font-semibold leading-snug sm:p-6">
+        Whatever brought you here, everyone applies the same way, with the same written criteria.
+      </p>
 
       <div className="mt-16 grid gap-4 lg:grid-cols-2 lg:gap-6">
         <div className={`${TILE} bg-card ring-1 ring-line`}>
