@@ -18,7 +18,7 @@ export function BedAlerts() {
   const p = usePartner();
   const saved = p.page.alerts;
   const [mine, setMine] = useState<PartnerAlerts | null>(null);
-  const cur: PartnerAlerts = mine ?? { ...PARTNER_DEFAULT, ...(saved ? { email: saved.email, text: saved.text, app: saved.app } : {}) };
+  const cur: PartnerAlerts = mine ?? { ...PARTNER_DEFAULT, ...(saved ? { email: saved.email, text: saved.text, app: saved.app, weekly: saved.weekly === true } : {}) };
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [askPhone, setAskPhone] = useState(false);
@@ -50,6 +50,11 @@ export function BedAlerts() {
     { k: "email", label: "Email", sub: saved?.emailTo ? `To ${saved.emailTo}` : "The team doesn't have your email yet.", onChange: (v) => void save({ email: v }) },
     { k: "text", label: "Text", sub: saved?.phoneEnd ? `To your mobile ending ${saved.phoneEnd}. Reply STOP any time.` : "Add your mobile number to get texts.", onChange: turnText },
     { k: "app", label: "Here in your portal", sub: "The latest show below.", onChange: (v) => void save({ app: v }) },
+    {
+      k: "weekly", label: "Weekly email with current openings",
+      sub: !saved?.emailTo ? "The team doesn't have your email yet." : cur.email ? `Every Monday, every open bed, to ${saved.emailTo}.` : "Every Monday. Turn on Email above to get it.",
+      onChange: (v) => void save({ weekly: v }),
+    },
   ];
 
   return (
@@ -63,7 +68,7 @@ export function BedAlerts() {
               <b className="block text-[14.5px]">{r.label}</b>
               <span className="text-[12.5px] text-[var(--muted)]">{r.sub}</span>
             </div>
-            <Switch on={cur[r.k]} onChange={r.onChange} busy={busy} label={r.k === "app" ? "Bed alerts in your portal" : `Bed alerts by ${r.label.toLowerCase()}`} />
+            <Switch on={cur[r.k]} onChange={r.onChange} busy={busy} label={r.k === "app" ? "Bed alerts in your portal" : r.k === "weekly" ? "Weekly email with current openings" : `Bed alerts by ${r.label.toLowerCase()}`} />
           </li>
         ))}
       </ul>
@@ -86,7 +91,7 @@ export function BedAlerts() {
             {latest.map((a) => (
               <li key={`${a.at}${a.title}`} className="rounded-[12px] bg-[#f3f8f6] px-3 py-2">
                 <b className="block text-[13.5px]">{a.title}</b>
-                {a.body ? <span className="block text-[12.5px] text-[var(--muted)]">{a.body}</span> : null}
+                {a.body ? <span className="block whitespace-pre-line text-[12.5px] text-[var(--muted)]">{a.body}</span> : null}
                 <span className="text-[11.5px] text-[var(--faint)]">{when(a.at)}</span>
               </li>
             ))}

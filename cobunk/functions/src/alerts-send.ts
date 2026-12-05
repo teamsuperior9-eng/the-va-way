@@ -6,6 +6,8 @@
 //                 Twilio number. Texts wait out quiet hours (Settings › Alerts) unless it's urgent.
 //   partners      bed alerts to each referral partner by their own choice (Person.partnerAlerts):
 //                 email, and text through the same checks as any text (consent, STOP, 8 AM to 9 PM).
+//                 The Monday list (alerts.ts, `weekly`) is a bed alert with email only: it goes to the
+//                 partners who asked for it, and like every bed alert, only to those with email on.
 //
 // Each alert is claimed in a transaction (claimedAt), so two runs never send it twice. An alert
 // older than 18 hours isn't sent any more: by then it's in the app, and old news by text helps no one.
@@ -127,7 +129,8 @@ export async function sendAlerts(orgId: string, s: AppState, origin: string, now
 const okId = (x: unknown): x is string => typeof x === "string" && !!x && !x.includes("/") && x.length < 400;
 
 /**
- * A referral partner changes how they get bed alerts, in their partner portal: email, text, the portal.
+ * A referral partner changes how they get bed alerts, in their partner portal: email, text, the portal,
+ * and the weekly email of open beds.
  * Only for themselves (orgs/{orgId}/caseworkers/{uid}). Saved on their record and on their portal page,
  * so it shows right away even with no team app open.
  */
@@ -140,7 +143,7 @@ export const setPartnerAlerts = onCall({ maxInstances: 5, timeoutSeconds: 30, me
   const cw = (await db.doc(`orgs/${d.orgId}/caseworkers/${uid}`).get()).data() as { personId?: string } | undefined;
   if (!cw?.personId || !okId(cw.personId)) throw new HttpsError("permission-denied", "Only the referral partner can change their alerts.");
   const patch: Partial<PartnerAlerts> & { phone?: string } = {};
-  for (const k of ["email", "text", "app"] as const) if (typeof d[k] === "boolean") patch[k] = d[k] as boolean;
+  for (const k of ["email", "text", "app", "weekly"] as const) if (typeof d[k] === "boolean") patch[k] = d[k] as boolean;
   if (d.phone !== undefined) {
     const e164 = typeof d.phone === "string" ? toE164(d.phone) : null;
     if (!e164) throw new HttpsError("invalid-argument", "That doesn't look like a US mobile number.");

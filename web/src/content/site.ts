@@ -147,7 +147,7 @@ export const INCLUDED = [
 ];
 
 export const STEPS = [
-  { t: "Tell us what you need", d: "Your move-in window, budget and who's paying. Two minutes, no ID or records.", when: "Today" },
+  { t: "Tell us what you need", d: "Your move-in window, budget and who's paying. Two minutes.", when: "Today" },
   { t: "Talk and tour", d: "A short call, then a tour in person or by video.", when: "1 to 2 days" },
   { t: "Apply", d: "One application, the same written criteria for everyone, and a clear yes or no.", when: "1 to 3 days" },
   { t: "Sign and move in", d: "Sign online, pay the move-in total, get your keys.", when: "As soon as the room is ready" },
@@ -269,7 +269,7 @@ export const NOT_A_FIT = [
   "Staff awake in the house around the clock",
 ];
 export const NOT_A_FIT_NOTE =
-  "We're not a care home or a treatment program. Support from your own providers is welcome: if a home health aide, case manager or peer support worker visits, that's fine. We just don't provide that care ourselves, and we never ask about health or diagnoses.";
+  "We're not a care home or a treatment program. Support from your own providers is welcome: if a home health aide, case manager or peer support worker visits, that's fine. We just don't provide that care ourselves.";
 
 /** What every resident needs. The same written criteria for everyone. */
 export const REQUIREMENTS = [

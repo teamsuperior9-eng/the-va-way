@@ -6,13 +6,13 @@
 
 import Link from "next/link";
 import { useStore } from "@/lib/store";
-import { bedsThatFit, programsIn, wantsOf } from "@/lib/referral-fit";
+import { bedsThatFit, dayLabel, programsIn, wantsOf } from "@/lib/referral-fit";
 import type { Placement } from "@/lib/types";
 
 export function ReferralFit({ p }: { p: Placement }) {
   const { state } = useStore();
   const f = p.fields;
-  const rows = ([["Room", f.room], ["Move-in", f.when], ["Area", f.area], ["Staying now", f.staying], ["Rent from", f.funding]] as const).filter(([, v]) => !!v);
+  const rows = ([["Room", f.room], ["Move-in", f.moveInDate ? `By ${dayLabel(f.moveInDate)}` : f.when], ["Area", f.area], ["Staying now", f.staying], ["Rent from", f.funding]] as const).filter(([, v]) => !!v);
   if (!rows.length) return null;
   const fits = bedsThatFit(state, wantsOf(p));
   const programs = programsIn((f.funding ?? "").split(", ").filter(Boolean));

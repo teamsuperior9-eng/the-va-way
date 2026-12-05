@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { BRAND } from "@/content/site";
 import {
-  RESIDENT_APPLICATION, asSent, questionsFor, stepProblem,
+  CERTIFY_TEXT, RESIDENT_APPLICATION, asSent, questionsFor, stepProblem,
   type Answers, type LineQuestion, type Question,
 } from "@/content/resident-application";
 
@@ -198,12 +198,13 @@ export default function ResidentApplication() {
       <div ref={top} tabIndex={-1} role="status" aria-live="polite" className="rounded-[28px] bg-forest p-8 text-paper outline-none sm:p-12">
         <span className="grid h-14 w-14 place-items-center rounded-full bg-sun text-2xl text-ink" aria-hidden="true">✓</span>
         <h2 className="mt-6 text-[clamp(2.2rem,4vw,3.4rem)] font-bold leading-[0.95] tracking-[-0.05em]">
-          Application received, {sent}.
+          Application Received!
         </h2>
         <p className="mt-4 max-w-lg text-lg text-paper/85">
-          We read every application ourselves. {BRAND.replyPromise} If a room fits, we&rsquo;ll talk about a tour and
-          the move-in total before anything is signed.
+          Thank you for applying to {BRAND.name}, {sent}. We&rsquo;ll review your application and be in touch.{" "}
+          {BRAND.replyPromise}
         </p>
+        <p className="mt-2 text-paper/85">Questions? Call or text us at {BRAND.phone}</p>
         <div className="mt-8 flex flex-wrap gap-3">
           <a href={BRAND.smsHref} className="rounded-full bg-paper px-6 py-3.5 font-semibold text-ink transition hover:bg-sun">
             Text us
@@ -219,9 +220,12 @@ export default function ResidentApplication() {
   return (
     <div ref={top} className="rounded-[28px] bg-card p-6 ring-1 ring-line sm:p-9">
       <div className="mb-6">
-        <p className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
-          Step {step + 1} of {RESIDENT_APPLICATION.length} · {section.title}
-        </p>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
+            Step {step + 1} of {RESIDENT_APPLICATION.length} — {section.title}
+          </p>
+          <p className="font-mono text-xs text-muted">{Math.round(((step + 1) / RESIDENT_APPLICATION.length) * 100)}% complete</p>
+        </div>
         <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
           <span
             className="block h-full rounded-full bg-terra transition-[width] duration-300"
@@ -234,6 +238,7 @@ export default function ResidentApplication() {
         <span className="font-mono text-sm text-terra">{String(step + 1).padStart(2, "0")}</span>
         {section.title}
       </h3>
+      {section.intro ? <p className="mt-2 max-w-xl text-ink/70">{section.intro}</p> : null}
 
       <div className="mt-6 grid gap-5">
         {questionsFor(section, a).map((q) => (
@@ -243,16 +248,16 @@ export default function ResidentApplication() {
 
       {last ? (
         <div className="mt-8 border-t border-line pt-6">
+          <p className="mb-4 text-sm text-ink/75">{CERTIFY_TEXT}</p>
           <Tick id="certify" checked={certified} onChange={(v) => { setCertified(v); setBad(null); }} invalid={isBad("certify")}>
-            I certify that all information is true and correct. By sending, you agree to our{" "}
+            I certify that all information is true and correct<span className="text-terra"> *</span>
+            <span className="mt-1 block text-sm text-muted">
+              By sending, you agree to our{" "}
             <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy Policy</Link> and{" "}
             <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</Link>, and to us contacting
             you about this application.
+            </span>
           </Tick>
-          <p className="mt-4 text-sm text-muted">
-            Nothing here is scored automatically. We use the same written criteria for everyone and answer every
-            application.
-          </p>
         </div>
       ) : null}
 
@@ -273,7 +278,7 @@ export default function ResidentApplication() {
             onClick={() => { setStep((s) => s - 1); setBad(null); }}
             className="rounded-full px-6 py-3.5 font-semibold ring-1 ring-line transition hover:bg-paper-2"
           >
-            Back
+            &larr; Back
           </button>
         ) : null}
         {last ? (
@@ -283,7 +288,7 @@ export default function ResidentApplication() {
             disabled={busy}
             className="group inline-flex items-center gap-2 rounded-full bg-forest px-8 py-4 text-lg font-semibold text-paper transition hover:bg-ink disabled:opacity-60"
           >
-            {busy ? "Sending…" : "Send application"}
+            {busy ? "Submitting…" : "Submit Application"}
             <span className="transition group-hover:translate-x-1" aria-hidden="true">&rarr;</span>
           </button>
         ) : (
@@ -298,17 +303,10 @@ export default function ResidentApplication() {
             }}
             className="group inline-flex items-center gap-2 rounded-full bg-ink px-7 py-3.5 font-semibold text-paper transition hover:bg-forest"
           >
-            Continue
+            Next Step
             <span className="transition group-hover:translate-x-1" aria-hidden="true">&rarr;</span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => setStep(RESIDENT_APPLICATION.length - 1)}
-          className="text-sm font-medium text-muted underline underline-offset-4 hover:text-ink"
-        >
-          Skip to the end
-        </button>
       </div>
     </div>
   );
@@ -318,10 +316,21 @@ export default function ResidentApplication() {
 function One({
   q, value, onChange, id, invalid,
 }: { q: Question; value: string; onChange: (v: string) => void; id: string; invalid?: boolean }) {
+  if (q.type === "note") {
+    return q.heading ? (
+      <p className="-mb-1 mt-2 font-mono text-xs uppercase tracking-[0.16em] text-terra">{q.label}</p>
+    ) : (
+      <p className="-mb-1 text-sm font-semibold text-ink/80">{q.label}</p>
+    );
+  }
+
+  const star = q.required ? <span className="text-terra"> *</span> : null;
+
   if (q.type === "confirm") {
     return (
       <Tick id={id} checked={value === "Yes"} onChange={(v) => onChange(v ? "Yes" : "")} invalid={invalid}>
         {q.label}
+        {star}
       </Tick>
     );
   }
@@ -337,7 +346,7 @@ function One({
       <fieldset id={id} tabIndex={-1} aria-invalid={invalid} className="min-w-0 scroll-mt-32 rounded-2xl outline-none aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-terra aria-[invalid=true]:ring-offset-4 aria-[invalid=true]:ring-offset-card">
         <legend className="text-sm font-semibold">
           {q.label}
-          {q.type === "multi" ? <span className="font-normal text-muted"> (select all that apply)</span> : null}
+          {star}
         </legend>
         <div className="mt-3 flex flex-wrap gap-2">
           {q.options.map((o) => (
@@ -362,13 +371,15 @@ function One({
     return (
       <div className="scroll-mt-32">
         <label htmlFor={id} className="text-sm font-semibold">
-          {q.label} <span className="font-normal text-muted">(optional)</span>
+          {q.label}
+          {star}
         </label>
         {q.hint ? <p className="mt-0.5 text-xs text-muted">{q.hint}</p> : null}
         <textarea
           id={id}
           rows={q.rows ?? 3}
           maxLength={q.max ?? 400}
+          placeholder={q.placeholder}
           aria-invalid={invalid}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -384,7 +395,7 @@ function One({
     <div className="scroll-mt-32">
       <label htmlFor={id} className="text-sm font-semibold">
         {free.label}
-        {free.required ? <span className="text-terra"> *</span> : <span className="font-normal text-muted"> (optional)</span>}
+        {star}
       </label>
       {free.hint ? <p className="mt-0.5 text-xs text-muted">{free.hint}</p> : null}
       <input

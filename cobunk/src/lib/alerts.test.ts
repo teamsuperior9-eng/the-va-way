@@ -1,10 +1,10 @@
 // Alerts (alerts.ts): what becomes an alert, once, for whom, and the partner bed alerts.
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
-import type { AppState, Person, Repair } from "./types";
+import type { AppState, House, Person, Repair } from "./types";
 import {
   ALERT_DEFS, EMERGENCY, alertText, alertsFor, bedAlertPartners, inQuiet, partnerAlertsFor, partnerAlertsOf, resetAlertRule, ruleOf,
-  setAlertRule, setPartnerAlerts, tickAlerts,
+  mondayOf, partnerAlertText, partnerChoiceProblem, setAlertRule, setPartnerAlerts, tickAlerts, weeklyPartners,
 } from "./alerts";
 
 const NOW = "2026-11-29T15:00:00.000Z";
@@ -127,7 +127,7 @@ describe("partner bed alerts", () => {
   it("each partner chooses email, text and the portal", () => {
     const s0 = partnerBase();
     const p = bedAlertPartners(s0)[0];
-    expect(partnerAlertsOf(p)).toEqual({ email: true, text: false, app: true });
+    expect(partnerAlertsOf(p)).toEqual({ email: true, text: false, app: true, weekly: false });
     let s = setPartnerAlerts(s0, p.id, { email: false, text: false, app: false });
     expect(bedAlertPartners(s).some((x) => x.id === p.id)).toBe(false);
     s = setPartnerAlerts(s, p.id, { text: true });
@@ -138,6 +138,101 @@ describe("partner bed alerts", () => {
     expect(partnerAlertsFor(t, p.id, "2026-11-29T23:00:00.000Z")).toEqual([]);
     const unsub: Person = { ...p, unsubscribed: true };
     expect(bedAlertPartners({ ...s0, people: [unsub] })).toEqual([]);
+  });
+});
+
+describe("the weekly list of open beds", () => {
+  // 2026-11-30 is a Monday. Alerts were switched on the day before.
+  const MON = "2026-11-30";
+  const weeklyOf = (s: AppState) => s.alerts.filter((a) => a.kind === "partner_beds" && a.id.includes("weekly"));
+
+  /** Ms. Alvarez asked for the list; P. Shah asked too but turned email off; J. Ortiz asked but has no email address. */
+  const asked = (): AppState => {
+    let s = base();
+    s = setPartnerAlerts(s, "p-alvarez", { weekly: true });
+    s = setPartnerAlerts(s, "p-shah", { weekly: true, email: false });
+    s = setPartnerAlerts(s, "p-ortiz", { weekly: true });
+    return s;
+  };
+
+  /** Two open beds in Rock Hill ($210 and $195 a month) and one in Charlotte that's ready after a turnover. */
+  const withBeds = (s: AppState): AppState => {
+    const h0 = s.houses[0];
+    const house = (id: string, city: string, address: string, beds: House["rooms"][number]["beds"]): House => ({
+      ...h0, id, city, address, status: "open", rooms: [{ id: `${id}-r1`, name: "Room 1", beds }],
+    });
+    return {
+      ...s,
+      houses: [
+        house("h-rh", "Rock Hill", "4 Oak St, Rock Hill, SC", [
+          { id: "rh-a", label: "A", price: 210, status: "open" },
+          { id: "rh-b", label: "B", price: 195, status: "open" },
+          { id: "rh-c", label: "C", price: 180, status: "filled" },
+        ]),
+        house("h-clt", "Charlotte", "9 Elm St, Charlotte, NC", [{ id: "clt-a", label: "A", price: 250, status: "turnover", readyOn: "2026-12-12" }]),
+      ],
+    };
+  };
+
+  it("goes Monday from 13:00 UTC, by email only, to partners who asked for it and have email on", () => {
+    const s0 = withBeds(asked());
+    expect(weeklyPartners(s0).map((p) => p.id)).toEqual(["p-alvarez"]);
+    expect(weeklyOf(tickAlerts(s0, `${MON}T12:59:00.000Z`))).toEqual([]);
+    const s = tickAlerts(s0, `${MON}T14:00:00.000Z`);
+    const w = weeklyOf(s);
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatchObject({ kind: "partner_beds", at: `${MON}T13:00:00.000Z`, personIds: ["p-alvarez"], email: true, url: "/partner/beds", title: "Open beds this week: 3" });
+    expect(w[0].id).toContain(`weekly:${MON}`);
+    expect(w[0].text).toBeUndefined();
+    expect(w[0].body).toBe([
+      "Rock Hill · 2 beds from $195 a month",
+      "Charlotte · 1 bed from $250 a month (opens soon)",
+      "Furnished, utilities and Wi-Fi included.",
+    ].join("\n"));
+    for (const m of s.people.filter((p) => p.roles.includes("member"))) expect(`${w[0].title} ${w[0].body}`).not.toContain(m.name);
+    expect(alertsFor(s, "all").some((x) => x.id === w[0].id)).toBe(false);
+    expect(partnerAlertText(w[0], "https://app.cobunk.com", "Sunrise").subject).toBe("Open beds this week: 3 · Sunrise");
+  });
+
+  it("goes once a week: not again that week, then again the next Monday", () => {
+    let s = tickAlerts(withBeds(asked()), `${MON}T14:00:00.000Z`);
+    s = tickAlerts(s, `${MON}T20:00:00.000Z`);
+    s = tickAlerts(s, "2026-12-02T15:00:00.000Z");
+    expect(weeklyOf(s)).toHaveLength(1);
+    s = tickAlerts(s, "2026-12-07T13:05:00.000Z");
+    expect(weeklyOf(s).map((a) => a.at).sort()).toEqual([`${MON}T13:00:00.000Z`, "2026-12-07T13:00:00.000Z"]);
+  });
+
+  it("never sends for a week from before alerts were on, or a Monday older than the look-back", () => {
+    const late = asked();
+    const on = { ...late, settings: { ...late.settings, alertsSince: `${MON}T14:00:00.000Z` } };
+    expect(weeklyOf(tickAlerts(on, "2026-12-01T09:00:00.000Z"))).toEqual([]);
+    const long = { ...late, settings: { ...late.settings, alertsSince: "2026-11-01T00:00:00.000Z" } };
+    expect(weeklyOf(tickAlerts(long, "2026-12-04T09:00:00.000Z"))).toEqual([]);
+    expect(mondayOf("2026-12-06T23:00:00.000Z")).toBe(MON);
+    expect(mondayOf("2026-12-07T00:00:00.000Z")).toBe("2026-12-07");
+  });
+
+  it("still goes when nothing is open, so partners know", () => {
+    const s0 = asked();
+    const full = s0.houses.map((h) => ({ ...h, rooms: h.rooms.map((r) => ({ ...r, beds: r.beds.map((b) => ({ ...b, status: "filled" as const })) })) }));
+    const s = tickAlerts({ ...s0, houses: full }, `${MON}T14:00:00.000Z`);
+    expect(weeklyOf(s)[0]).toMatchObject({ title: "No open beds this week", personIds: ["p-alvarez"], email: true });
+    expect(weeklyOf(s)[0].body).toMatch(/next Monday/);
+  });
+
+  it("goes to no one when no partner asked for it", () => {
+    expect(weeklyOf(tickAlerts(withBeds(base()), `${MON}T14:00:00.000Z`))).toEqual([]);
+    const off = setPartnerAlerts(asked(), "p-alvarez", { weekly: false });
+    expect(weeklyOf(tickAlerts(withBeds(off), `${MON}T14:00:00.000Z`))).toEqual([]);
+    const unsub: AppState = { ...asked(), people: asked().people.map((p) => (p.id === "p-alvarez" ? { ...p, unsubscribed: true } : p)) };
+    expect(weeklyOf(tickAlerts(withBeds(unsub), `${MON}T14:00:00.000Z`))).toEqual([]);
+  });
+
+  it("needs an email address to be chosen in the portal", () => {
+    expect(partnerChoiceProblem({ email: undefined, phone: "" }, { weekly: true })).toMatch(/email address/);
+    expect(partnerChoiceProblem({ email: "a@b.test", phone: "" }, { weekly: true })).toBeNull();
+    expect(partnerChoiceProblem({ email: undefined, phone: "" }, { weekly: false })).toBeNull();
   });
 });
 

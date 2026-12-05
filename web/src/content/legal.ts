@@ -35,7 +35,7 @@ export const PRIVACY: LegalDoc = {
     {
       h: "What we don't ask for",
       body: [
-        "We don't ask about disability, health, medical history, religion, national origin, family status or any other protected characteristic, and please don't put them in the contact form. If you ask us for a reasonable accommodation, we'll ask for what's needed to provide it and nothing more, and we keep it private.",
+        "Our resident application asks some optional questions about health history, household and background. You can leave any of them blank. We use the answers only to review your application and keep them private. Please don't put health details in the contact form. If you ask us for a reasonable accommodation, we'll ask for what's needed to provide it and nothing more, and we keep it private.",
       ],
     },
     {

@@ -4,6 +4,7 @@ import { inquiryMark, inquiryTaken, takeInquiries } from "./web-inquiry";
 import { bedsThatFit, partnerRecord, programsIn, wantsByFrom } from "./referral-fit";
 import { BUILT_INS, eventsFor, fromTemplate, tickWorkflows } from "./workflows";
 import { publishWorkflow } from "./ops-automations";
+import { weeklyPartners } from "./alerts";
 import { newInquiry, readInput, readReferral } from "../../functions/src/webform";
 import type { AppState, House, Placement } from "./types";
 
@@ -84,6 +85,74 @@ describe("a caseworker's referral from the website", () => {
     const pl = (x: Partial<Placement>) => ({ status: "active", createdAt: "2026-11-01T00:00:00.000Z", ...x }) as Placement;
     expect(partnerRecord([pl({}), pl({ status: "moved_in", movedInAt: "2026-11-11T00:00:00.000Z" }), pl({ status: "moved_in", movedInAt: "2026-11-21T00:00:00.000Z" })])).toEqual({ sent: 3, movedIn: 2, waiting: 1, days: 15 });
     expect(partnerRecord([]).days).toBeNull();
+  });
+});
+
+describe("the newer referral form: a move-in date, one income source and the weekly list", () => {
+  /** What the website's referral form posts now: no "when" or area, a date, one income source. */
+  const GP = {
+    org: "Gaston County DSS", orgType: "", title: "", first: "Marcus", last: "", clientPhone: "(704) 555-0199", staying: [],
+    room: "No preference", when: "", area: "", funding: ["VA Benefits"], income: 0, notes: "Ready to move this month.",
+    moveInDate: "2026-12-10", weeklyList: true,
+  };
+  const gp = (id: string, referral: Record<string, unknown> = GP, x: Record<string, unknown> = {}) =>
+    newInquiry(readInput({
+      orgId: "sunrise", kind: "caseworker", name: "Pat Green", email: "pat@dss.test", phone: "(704) 555-0102", moveIn: "", city: "",
+      message: String(referral.notes ?? ""), referral, textOk: false, website: "", elapsed: 9000, ...x,
+    }), { id, now: NOW });
+
+  it("makes the caseworker, their partner organization and a waitlist placement wanted by the move-in date, with both tasks", () => {
+    const s = withHouse(seed());
+    const after = takeInquiries(s, [gp("g1")], NOW);
+    const cw = after.people.find((p) => p.id === "p-web-g1")!;
+    expect(cw).toMatchObject({ name: "Pat Green", roles: ["caseworker"], company: "Gaston County DSS", email: "pat@dss.test" });
+    const agency = after.agencies.find((a) => a.id === cw.agencyId)!;
+    expect(agency).toMatchObject({ name: "Gaston County DSS", call: "partner", contactRole: "Caseworker" });
+    const pl = after.placements.find((p) => p.id === "pl-wref-g1")!;
+    expect(pl).toMatchObject({ source: "referral", caseworkerId: cw.id, agencyId: agency.id, status: "active" });
+    expect(pl.fields).toMatchObject({ room: "No preference", funding: "VA Benefits", moveInDate: "2026-12-10", moveIn: "2026-12-10", wantsBy: "2026-12-10" });
+    expect(pl.fields.when).toBeUndefined();
+    expect(after.people.find((p) => p.id === pl.personId)).toMatchObject({ name: "Marcus", phone: "(704) 555-0199" });
+
+    const log = after.activities.find((a) => a.id === inquiryMark("g1"))!;
+    expect(log.text).toMatch(/^Marcus applied, referred by Pat Green \(Gaston County DSS\)\. Through your website's referral form\. Wants: Any room\. Move-in date: Dec 10\. Rent from: VA Benefits\./);
+    // "No preference" fits any room: the shared room and the private one.
+    expect(log.text).toMatch(/Beds that fit: 12 Elm St, Room 1 \(2 beds\), open now; 12 Elm St, Room 2, open now\./);
+    expect(log.text).toMatch(/Wants the weekly bed availability email\. Notes: “Ready to move this month\.”$/);
+
+    expect(after.tasks.find((t) => t.id === "t-wref-g1")).toMatchObject({ title: "Call Pat Green about Marcus: 2 beds fit", owner: "VA", due: "2026-11-30", placementId: pl.id });
+    expect(after.tasks.find((t) => t.id === "t-wref-g1-pay")!.title).toMatch(/^Program paperwork for Marcus \(VA Benefits\): ask Pat what the program needs/);
+    expect(inquiryTaken(after, "g1")).toBe(true);
+    expect(takeInquiries(after, [gp("g1")], NOW)).toBe(after);
+  });
+
+  it("a ticked weekly list puts the caseworker on it, keeping their other bed alert choices", () => {
+    const s = withHouse(seed());
+    const after = takeInquiries(s, [gp("g2")], NOW);
+    expect(after.people.find((p) => p.id === "p-web-g2")!.partnerAlerts).toEqual({ weekly: true });
+    expect(weeklyPartners(after).map((p) => p.id)).toContain("p-web-g2");
+
+    // Someone already saved who turned texts on keeps that, and joins the list.
+    const known = s.people.find((p) => p.id === "p-alvarez")!;
+    const had: AppState = { ...s, people: s.people.map((p) => (p.id === known.id ? { ...p, partnerAlerts: { text: true } } : p)) };
+    const two = takeInquiries(had, [gp("g3", { ...GP, first: "Lee" }, { email: known.email, name: known.name })], NOW);
+    expect(two.people.find((p) => p.id === known.id)!.partnerAlerts).toEqual({ text: true, weekly: true });
+  });
+
+  it("an unticked weekly list changes nothing about alerts and says nothing about it", () => {
+    const s = withHouse(seed());
+    const after = takeInquiries(s, [gp("g4", { ...GP, weeklyList: false })], NOW);
+    expect(after.people.find((p) => p.id === "p-web-g4")!.partnerAlerts).toBeUndefined();
+    expect(after.activities.find((a) => a.id === inquiryMark("g4"))!.text).not.toMatch(/weekly/);
+  });
+
+  it("a move-in date wins over the older 'when' choice, and a bad date falls back to it", () => {
+    const s = withHouse(seed());
+    const dated = takeInquiries(s, [q("g5", { ...REF, moveInDate: "2026-12-20" })], NOW);
+    expect(dated.placements.find((p) => p.id === "pl-wref-g5")!.fields).toMatchObject({ wantsBy: "2026-12-20", when: "As soon as possible" });
+    const bad = takeInquiries(s, [q("g6", { ...REF, moveInDate: "2026-12-40" })], NOW);
+    expect(bad.placements.find((p) => p.id === "pl-wref-g6")!.fields.wantsBy).toBe("2026-11-30");
+    expect(bad.placements.find((p) => p.id === "pl-wref-g6")!.fields.moveInDate).toBeUndefined();
   });
 });
 

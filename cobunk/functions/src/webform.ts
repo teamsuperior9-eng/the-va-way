@@ -63,13 +63,16 @@ export type ResidentApplication = {
   sections: { title: string; answers: { q: string; a: string }[] }[];
 };
 
-/** Big enough for a long application, small enough that the function's 8,000-byte body limit holds. */
+/** Big enough for a long application, small enough that the function's 16,000-byte body limit holds. */
 export const APPLICATION_LIMITS = { sections: 8, answers: 40, question: 160, answer: 400, text: 6000 } as const;
 
 /**
  * A caseworker's referral from the company's own website, as the team needs it to place someone.
- * Fair housing: nothing about health, disability, diagnoses, age beyond 18+, sex or family. The
- * caseworker confirms those boxes on the form; only what's here is kept.
+ * The referral asks nothing about health, disability, diagnoses, age beyond 18+, sex or family, and
+ * only what's here is kept from it. (The company's resident application, sent separately as a room
+ * message, may ask other questions; that's the company's own form, kept as written.)
+ * Older referral forms sent `when`, `area` and the like; newer ones send a move-in date and the
+ * weekly bed list choice instead. Both still work: anything not sent is "" (or false).
  */
 export type ReferralInfo = {
   org: string;
@@ -87,10 +90,23 @@ export type ReferralInfo = {
   /** Monthly income in dollars, 0 when not given. */
   income: number;
   notes: string;
+  /** The day the client needs a bed by, YYYY-MM-DD. Left out (or "") when not given or not a real date. */
+  moveInDate?: string;
+  /** The caseworker ticked "send me the weekly bed availability list". */
+  weeklyList?: boolean;
 };
 
 export const REFERRAL_WHEN = ["As soon as possible", "Within 7 days", "Within 30 days", "Flexible"] as const;
-export const REFERRAL_LIMITS = { short: 80, word: 60, list: 12, notes: 400, income: 100_000 } as const;
+/** notes: the same 1,000 characters as the message, so a referral's notes are never cut shorter than the form lets them type. */
+export const REFERRAL_LIMITS = { short: 80, word: 60, list: 12, notes: 1000, income: 100_000 } as const;
+
+/** A real calendar day written YYYY-MM-DD (no 2026-02-30), or "". */
+export function okDay(x: unknown): string {
+  if (typeof x !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return "";
+  const [y, m, d] = x.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? x : "";
+}
 
 /** orgs/{orgId}/webInquiries/{id}: one message, cleaned. Only the webForm function writes it. */
 export type WebInquiryDoc = {
@@ -203,6 +219,7 @@ export function readReferral(x: unknown): ReferralInfo | undefined {
   const phone = str(b.clientPhone, LIMITS.phone);
   const income = typeof b.income === "number" && Number.isFinite(b.income) ? Math.round(b.income) : 0;
   const when = str(b.when, L.word);
+  const moveInDate = okDay(b.moveInDate);
   return {
     org: str(b.org, L.short), orgType: str(b.orgType, L.word), title: str(b.title, L.short),
     first, last: /^[A-Z]$/.test(last) ? last : "",
@@ -212,6 +229,8 @@ export function readReferral(x: unknown): ReferralInfo | undefined {
     area: str(b.area, L.word), funding: list(b.funding),
     income: income > 0 && income <= L.income ? income : 0,
     notes: text(b.notes, L.notes),
+    ...(moveInDate ? { moveInDate } : {}),
+    ...(b.weeklyList === true ? { weeklyList: true } : {}),
   };
 }
 

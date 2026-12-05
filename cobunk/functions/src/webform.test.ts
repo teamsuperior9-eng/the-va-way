@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   APPLICATION_LIMITS, IP_HOUR_LIMIT, LIMITS, MIN_FILL_MS, dayOf, formProblem, formSettingsProblem, hourOf, ipHashInput, isBot, newInquiry,
-  readApplication,
+  okDay, readApplication, readReferral,
   formTheme, nextWindowCount, okHex, okHttps, readForm, readInput, textOn, tooQuick, type WebFormInput,
 } from "./webform";
 
@@ -188,5 +188,56 @@ describe("newInquiry keeps a resident's application", () => {
 
   it("comes through readInput from a post", () => {
     expect(readInput({ application }).application).toEqual(application);
+  });
+});
+
+describe("the caseworker referral form's move-in date and weekly list", () => {
+  /** What the website's referral form posts now. */
+  const referral = {
+    org: "Gaston County DSS", orgType: "", title: "", first: "Marcus", last: "", clientPhone: "(704) 555-0199", staying: [],
+    room: "No preference", when: "", area: "", funding: ["VA Benefits"], income: 0, notes: "Ready to move this month.",
+    moveInDate: "2026-12-15", weeklyList: true,
+  };
+  const post = (x: Record<string, unknown> = {}) => ({
+    orgId: "sunrise", kind: "caseworker", name: "Pat Green", email: "pat@dss.test", phone: "(704) 555-0102", moveIn: "", city: "",
+    message: referral.notes, referral, textOk: false, website: "", elapsed: 9000, ...x,
+  });
+
+  it("readReferral keeps the move-in date and a ticked weekly list", () => {
+    expect(readReferral(referral)).toMatchObject({
+      first: "Marcus", last: "", room: "No preference", when: "", area: "", funding: ["VA Benefits"], income: 0,
+      notes: "Ready to move this month.", moveInDate: "2026-12-15", weeklyList: true,
+    });
+  });
+
+  it("readReferral leaves both out for an older referral, so it saves exactly as before", () => {
+    const old = readReferral({ first: "Ana", when: "Within 7 days", room: "Shared room" })!;
+    expect(old.when).toBe("Within 7 days");
+    expect("moveInDate" in old).toBe(false);
+    expect("weeklyList" in old).toBe(false);
+    expect(readReferral({ ...referral, weeklyList: false })!.weeklyList).toBeUndefined();
+  });
+
+  it("readReferral drops a move-in date that isn't a real YYYY-MM-DD day, and a weekly list that isn't a real true", () => {
+    for (const bad of ["2026-02-30", "2026-13-01", "2026-00-10", "12/15/2026", "2026-12-5", "2026-12-15T00:00:00Z", "", 20261215, null]) {
+      expect(readReferral({ ...referral, moveInDate: bad })!.moveInDate).toBeUndefined();
+    }
+    expect(readReferral({ ...referral, weeklyList: "true" })!.weeklyList).toBeUndefined();
+    expect(okDay("2028-02-29")).toBe("2028-02-29");
+    expect(okDay("2027-02-29")).toBe("");
+  });
+
+  it("the whole post passes the checks, fits the 8,000-byte limit, and keeps the referral on the message", () => {
+    const body = post();
+    expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThan(8000);
+    const long = post({ message: "x".repeat(LIMITS.message), referral: { ...referral, notes: "y".repeat(LIMITS.message) } });
+    expect(new TextEncoder().encode(JSON.stringify(long)).length).toBeLessThan(8000);
+    const input = readInput(body);
+    expect(formProblem(input)).toBeNull();
+    const d = newInquiry(input, { id: "w9", now: "2026-11-30T15:00:00.000Z" });
+    expect(d).toMatchObject({ kind: "caseworker", name: "Pat Green", email: "pat@dss.test", moveIn: "", city: "", textOk: false });
+    expect(d.referral).toMatchObject({ first: "Marcus", moveInDate: "2026-12-15", weeklyList: true, funding: ["VA Benefits"] });
+    // Firestore refuses undefined fields: nothing on the saved referral is undefined.
+    expect(Object.values(d.referral!).every((v) => v !== undefined)).toBe(true);
   });
 });
