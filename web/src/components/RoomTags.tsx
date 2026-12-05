@@ -12,7 +12,16 @@ import { useOpenRooms } from "@/lib/open-rooms";
 // Animation tool: Motion only (cards rise in and lift on hover; the receipt prints).
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
-const PHOTO_TONES = ["bg-blush", "bg-sky", "bg-paper-2"];
+
+/** The mockup's room cards carry a photo; live rooms have no photo of their own, so the cards alternate ours. */
+const photoFor = (room: SampleRoom, index: number) =>
+  room.image ?? (index % 2 === 1 ? "/hero/shared-room.webp" : "/hero/front-door.webp");
+
+/** The pill on the photo: real bed count when CoBunk sends one, otherwise the move-in date. */
+function tagFor(room: SampleRoom) {
+  if (room.openBeds !== undefined) return room.openBeds > 0 ? `${room.openBeds} open` : "Waitlist";
+  return room.available === "Now" ? "Open now" : `Open ${room.available}`;
+}
 
 function Tag({
   room,
@@ -45,121 +54,48 @@ function Tag({
         aria-label={`${room.house}, ${room.kind}, ${money(room.weekly)} a week. Show the move-in total.`}
         whileHover={{ y: -6 }}
         transition={{ type: "spring", stiffness: 300, damping: 22 }}
-        className={`group flex h-full w-full flex-col rounded-[28px] bg-card p-2.5 text-left shadow-[0_1px_2px_rgba(23,37,29,.06),0_18px_40px_-24px_rgba(23,37,29,.45)] transition-shadow ${chosen ? "ring-2 ring-terra" : "ring-1 ring-line"}`}
+        className={`group flex h-full w-full flex-col text-left`}
       >
-        {/* photo slot: the room's real photo goes here */}
+        {/* the mockup's card: an arch-topped photo, the availability pill on it, then name, meta and price */}
         <span
-          className={`relative block aspect-[4/3] overflow-hidden rounded-[20px] ${PHOTO_TONES[index % PHOTO_TONES.length]}`}
+          className={`relative block aspect-[4/5] overflow-hidden rounded-[220px_220px_20px_20px] bg-paper-2 shadow-[0_22px_60px_-34px_rgba(22,36,28,.5)] transition-shadow ${chosen ? "ring-2 ring-terra ring-offset-4 ring-offset-paper" : "ring-1 ring-line/70"}`}
         >
-          {room.image ? (
-            <Image
-              src={room.image}
-              alt=""
-              fill
-              sizes="(max-width: 640px) 90vw, 400px"
-              className="object-cover"
-            />
-          ) : (
-            <span className="absolute inset-0 grid place-items-center text-center">
-              <span>
-                <svg
-                  className="mx-auto text-ink/30"
-                  width="34"
-                  height="34"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M4 7h3l2-2.5h6L17 7h3v12H4z"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinejoin="round"
-                  />
-                  <circle
-                    cx="12"
-                    cy="13"
-                    r="3.6"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  />
-                </svg>
-                <span className="mt-2 block text-xs font-medium text-ink/45">
-                  Room photo
-                </span>
-              </span>
-            </span>
-          )}
-          <span className="absolute left-3 top-3 rounded-full bg-forest px-2.5 py-1 text-xs font-semibold text-paper">
-            {room.available === "Now" ? "Open now" : `Open ${room.available}`}
+          <Image
+            src={photoFor(room, index)}
+            alt=""
+            fill
+            sizes="(max-width: 640px) 92vw, (max-width: 1279px) 45vw, 320px"
+            className="object-cover transition duration-500 group-hover:scale-[1.04]"
+          />
+          <span className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-ink/40 to-transparent" aria-hidden="true" />
+          <span className="absolute bottom-3.5 left-3.5 rounded-full bg-card/95 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-forest">
+            {tagFor(room)}
           </span>
-          {room.sample ? (
-            <span className="absolute right-3 top-3 rounded-full bg-paper/90 px-2.5 py-1 text-xs font-medium text-ink/70">
-              Sample
-            </span>
-          ) : null}
+
         </span>
-        <span className="flex flex-1 flex-col px-3 pb-3 pt-4">
-          <span className="flex items-start justify-between gap-3">
-            <span className="min-w-0">
-              <span className="block truncate text-2xl font-bold tracking-[-0.04em]" title={room.house}>
-                {room.house}
+        <span className="flex items-start justify-between gap-3 px-1 pt-4">
+          <span className="min-w-0">
+            <span className="block truncate font-bold tracking-[-0.02em]" title={`${room.kind} · ${room.area}`}>
+              {room.kind} · {room.area.split(",")[0]}
+            </span>
+            <span className="mt-0.5 block text-[13px] text-muted">
+              Furnished · utilities included · week to week
+            </span>
+            {room.sample ? (
+              <span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-terra">
+                Sample room
               </span>
-              <span className="mt-0.5 block truncate text-sm text-muted">
-                {room.area}
+            ) : null}
+            <span className={`mt-2 inline-flex items-center gap-1 text-[13px] font-semibold ${chosen ? "text-terra" : "text-forest"}`}>
+              {chosen ? "Move-in total shown" : "See move-in total"}{" "}
+              <span className="transition group-hover:translate-x-0.5" aria-hidden="true">
+                →
               </span>
             </span>
-            <span className="shrink-0 text-right">
-              <span className="block text-2xl font-bold tracking-[-0.04em]">
-                {money(room.weekly)}
-              </span>
-              <span className="block text-xs text-muted">per week</span>
-            </span>
           </span>
-          {/* open beds: only when a real count is set for the room; the line keeps its space either way */}
-          {room.openBeds === undefined ? (
-            <span className="mt-3 block h-5" aria-hidden="true" />
-          ) : (
-            <span className="mt-3 flex h-5 items-center gap-2 truncate text-sm font-semibold text-forest">
-              <span className="h-2 w-2 rounded-full bg-forest" aria-hidden="true" />
-              {room.openBeds > 0 && room.bedsInRoom === 1
-                ? `Room open ${room.available === "Now" ? "now" : `from ${room.available}`}`
-                : room.openBeds > 0
-                ? `${room.openBeds}${room.bedsInRoom ? ` of ${room.bedsInRoom}` : ""} ${room.openBeds === 1 && !room.bedsInRoom ? "bed" : "beds"} open ${room.available === "Now" ? "now" : `from ${room.available}`}`
-                : "Full right now · ask about the waitlist"}
-            </span>
-          )}
-          <span className="mt-3 flex h-[26px] flex-wrap gap-1.5 overflow-hidden">
-            {[room.kind, ...room.perks.slice(0, 2)].map((p) => (
-              <span
-                key={p}
-                className="rounded-full bg-paper-2 px-2.5 py-1 text-xs font-medium text-ink/75"
-              >
-                {p}
-              </span>
-            ))}
-          </span>
-          {/* two lines: what's close, or (live rooms) what moving in takes */}
-          <span className="my-4 block space-y-1 border-t border-line pt-3 text-sm">
-            {(room.near.length
-              ? room.near.slice(0, 2).map((n) => [n.place, `${n.minutes} min`])
-              : [
-                  ["Move-in fee (one time)", money(room.moveInFee)],
-                  ["Deposit", money(room.deposit)],
-                ]
-            ).map(([k, v]) => (
-              <span key={k} className="flex justify-between gap-3">
-                <span className="truncate text-muted">{k}</span>
-                <span className="shrink-0 font-medium">{v}</span>
-              </span>
-            ))}
-          </span>
-          <span
-            className={`mt-auto flex items-center justify-center gap-2 rounded-full py-2.5 text-sm font-semibold transition ${chosen ? "bg-terra text-paper" : "bg-ink text-paper group-hover:bg-forest"}`}
-          >
-            {chosen ? "Move-in total shown" : "See move-in total"}{" "}
-            <span aria-hidden="true">→</span>
+          <span className="shrink-0 text-right font-bold">
+            {money(room.weekly)}
+            <span className="block text-[11px] font-medium tracking-[0.02em] text-muted">/wk</span>
           </span>
         </span>
       </motion.button>
@@ -240,14 +176,11 @@ function Receipt({ room }: { room: SampleRoom }) {
 /** A card's outline while the live rooms load, the same size as a real one. */
 function Waiting() {
   return (
-    <li className="h-full rounded-[28px] bg-card p-2.5 ring-1 ring-line" aria-hidden="true">
-      <span className="block aspect-[4/3] animate-pulse rounded-[20px] bg-paper-2" />
-      <span className="block space-y-3 px-3 pb-3 pt-4">
-        <span className="block h-7 w-2/3 animate-pulse rounded-full bg-paper-2" />
+    <li className="h-full" aria-hidden="true">
+      <span className="block aspect-[4/5] animate-pulse rounded-[220px_220px_20px_20px] bg-paper-2" />
+      <span className="block space-y-2 px-1 pt-4">
+        <span className="block h-5 w-2/3 animate-pulse rounded-full bg-paper-2" />
         <span className="block h-4 w-1/2 animate-pulse rounded-full bg-paper-2" />
-        <span className="block h-[26px] w-3/4 animate-pulse rounded-full bg-paper-2" />
-        <span className="block h-12 animate-pulse rounded-2xl bg-paper-2" />
-        <span className="block h-10 animate-pulse rounded-full bg-paper-2" />
       </span>
     </li>
   );
@@ -300,7 +233,7 @@ export default function RoomTags() {
         {/* auto-rows-fr: every row as tall as the tallest card, so all cards match */}
         {/* grid-cols-1: an explicit minmax(0,1fr) track, so one long room line wraps instead of
             widening the list past a 320px phone */}
-        <ul className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        <ul className="grid auto-rows-fr grid-cols-1 gap-x-5 gap-y-9 sm:grid-cols-2 xl:grid-cols-3">
           {state === "loading"
             ? [0, 1, 2, 3].map((i) => <Waiting key={i} />)
             : rooms.map((r, i) => (
