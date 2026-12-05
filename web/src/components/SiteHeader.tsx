@@ -21,7 +21,7 @@ export default function SiteHeader() {
       className={`fixed inset-x-0 top-0 z-40 transition-[background-color,box-shadow,height] duration-300 ${
         solid
           ? "bg-white/95 shadow-[0_1px_0_rgba(23,37,29,.08),0_10px_30px_-18px_rgba(23,37,29,.35)] backdrop-blur-md"
-          : "bg-transparent"
+          : "bg-[linear-gradient(180deg,rgba(17,28,22,.55),rgba(17,28,22,.18)_65%,transparent)]"
       }`}
     >
       <div
@@ -56,13 +56,23 @@ export default function SiteHeader() {
           </nav>
           <a
             href="#rooms"
-            className={`rounded-full px-5 py-2.5 text-sm font-semibold transition ${
+            className={`hidden whitespace-nowrap text-sm font-semibold underline decoration-2 underline-offset-4 transition sm:block ${
               solid
-                ? "bg-forest text-paper hover:bg-ink"
-                : "bg-sun text-ink hover:bg-paper"
+                ? "text-forest hover:text-terra"
+                : "text-paper [text-shadow:0_1px_12px_rgba(23,37,29,.65)] hover:text-sun"
             }`}
           >
             See rooms
+          </a>
+          {/* the mockup's header button: the referral is the one action that should always be visible */}
+          <a
+            href="/referral"
+            className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-terra px-5 py-2.5 text-sm font-semibold text-paper shadow-[0_10px_24px_-14px_rgba(194,85,59,.9)] transition hover:bg-terra-2"
+          >
+            Refer a client
+            <span className="transition group-hover:translate-x-0.5" aria-hidden="true">
+              &rarr;
+            </span>
           </a>
         </div>
       </div>

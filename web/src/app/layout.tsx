@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Instrument_Serif, Playfair_Display } from "next/font/google";
+import { Geist_Mono, Instrument_Serif, Inter_Tight, Playfair_Display } from "next/font/google";
 import { MotionProvider } from "@/components/motion";
 import { BRAND } from "@/content/site";
 import { SITE_URL, pageMeta } from "@/content/seo";
 import "./globals.css";
 
-// Fortwell's type: Geist for everything, Geist Mono for receipts and numbers, Instrument Serif for italic accents,
-// and Playfair Display bold for FORTWELL in the logo.
+// Fortwell's type, as the design mockup sets it: Inter Tight for everything, Geist Mono for receipts and numbers,
+// Instrument Serif for italic accents, and Playfair Display bold for FORTWELL in the logo.
 const serif = Instrument_Serif({ variable: "--font-instrument", subsets: ["latin"], weight: "400", style: ["normal", "italic"] });
 const logo = Playfair_Display({ variable: "--font-playfair", subsets: ["latin"], weight: "700" });
-const body = Geist({ variable: "--font-geist", subsets: ["latin"] });
+const body = Inter_Tight({ variable: "--font-inter-tight", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {

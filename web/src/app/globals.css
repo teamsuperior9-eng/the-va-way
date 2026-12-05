@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* Fortwell Living: warm paper, forest green, terracotta, brass and sun, laid out as modern rounded panels (bento).
-   One sans (Geist) for everything; Instrument Serif lives only in the logo. */
+   One sans (Inter Tight, as the design mockup sets it) for everything; Instrument Serif lives in accents and the logo. */
 @theme {
   --color-paper: #f5efe4;
   --color-paper-2: #ece3d3;
@@ -18,9 +18,9 @@
   --color-sun: #f2b33d;
   --color-sky: #cfe2ea;
   --color-blush: #efd2bf;
-  --font-display: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-instrument), Georgia, serif;
-  --font-body: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --shadow-soft: 0 1px 2px rgba(18, 26, 21, 0.04), 0 12px 32px -12px rgba(18, 26, 21, 0.14);
 }

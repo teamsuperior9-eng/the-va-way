@@ -42,112 +42,199 @@ const TILE = "rounded-[28px] p-7 sm:p-8";
 const delay = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 
 function Hero() {
-  // Centered over the video: one line of headline, one line of promise, and one bar that is both the
-  // price receipt and the way in. Caseworkers get a quiet link.
+  // The mockup's opening screen: the words sit on the left, the glass bar is both the price receipt and
+  // the way in, then the two ways a visitor arrives (a referral or their own room) and the promises that
+  // answer "how fast, what does it include, what will I owe".
   const facts: [string, React.ReactNode][] = [
     ["From", <LowestWeek key="from" suffix="/wk" />],
     ["Included", "Power, water, Wi-Fi"],
     ["Terms", "Week to week"],
   ];
+  const proof = [
+    "24–48 hr from referral to keys",
+    BRAND.replyPromise,
+    "Every room shows its full move-in total",
+  ];
   return (
-    <section className="relative isolate flex min-h-[100svh] items-center overflow-hidden bg-ink text-paper">
+    <section className="relative isolate flex min-h-[min(94svh,54rem)] items-end overflow-hidden bg-ink text-paper">
       <HeroVideo clip={HERO_CLIP} />
       {/* a soft pool of shade behind the words, darker at the edges and the foot */}
       <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_60%_at_50%_48%,rgba(17,28,22,.58)_0%,rgba(17,28,22,.38)_55%,rgba(17,28,22,.72)_100%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_75%_65%_at_35%_45%,rgba(17,28,22,.42)_0%,rgba(17,28,22,.2)_55%,rgba(17,28,22,.72)_100%)]"
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-[linear-gradient(0deg,rgba(17,28,22,.85),transparent)]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-[linear-gradient(0deg,rgba(17,28,22,.88),rgba(17,28,22,.35)_45%,transparent)]"
+        aria-hidden="true"
+      />
+      {/* shade at the top too, so the white header stays readable over a bright frame of the video */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[linear-gradient(180deg,rgba(17,28,22,.62),rgba(17,28,22,.22)_55%,transparent)]"
         aria-hidden="true"
       />
 
-      <div className="wrap relative flex flex-col items-center pb-28 pt-36 text-center sm:pb-32">
-        <p
-          className="rise eyebrow w-fit !bg-paper/10 text-paper ring-1 ring-paper/15 backdrop-blur-md"
-          style={delay(0)}
-        >
-          <span className="relative flex h-2 w-2" aria-hidden="true">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sun/70 motion-reduce:hidden" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-sun" />
-          </span>
-          Furnished rooms · {BRAND.area}
-        </p>
+      <div className="wrap relative w-full pb-16 pt-32 sm:pb-20">
+        <div className="max-w-[68rem]">
+          <p
+            className="rise eyebrow w-fit !bg-paper/10 text-paper ring-1 ring-paper/15 backdrop-blur-md"
+            style={delay(0)}
+          >
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sun/70 motion-reduce:hidden" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-sun" />
+            </span>
+            Furnished rooms · {BRAND.area}
+          </p>
 
-        <h1 className="mt-8 text-[clamp(3.4rem,10vw,10rem)] font-bold leading-[0.88] tracking-[-0.055em] [text-shadow:0_6px_40px_rgba(17,28,22,.35)]">
-          <span className="rise inline-block" style={delay(90)}>
-            A place to
-          </span>{" "}
-          <span className="rise relative inline-block" style={delay(200)}>
-            <span className="font-serif text-[1.14em] font-normal italic tracking-[-0.02em] text-sun">land.</span>
-            {/* a hand-drawn sun stroke under "land.", drawn in once */}
-            <svg
-              className="hero-swash absolute -bottom-[0.12em] left-[2%] w-[96%] text-sun"
-              viewBox="0 0 300 24"
-              fill="none"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path d="M4 17C60 7 132 4 200 8c34 2 64 6 96 11" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
-            </svg>
-          </span>
-        </h1>
+          <h1
+            className="rise mt-7 text-[clamp(3rem,7.9vw,6.2rem)] font-bold leading-[0.88] tracking-[-0.055em] [text-shadow:0_6px_40px_rgba(17,28,22,.35)]"
+            style={delay(90)}
+          >
+            A place to{" "}
+            <span className="relative inline-block">
+              <span className="font-serif text-[1.06em] font-normal italic tracking-[-0.01em] text-sun">land.</span>
+              {/* a hand-drawn sun stroke under "land.", drawn in once */}
+              <svg
+                className="hero-swash absolute -bottom-[0.06em] left-[2%] w-[96%] text-sun"
+                viewBox="0 0 300 24"
+                fill="none"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path d="M4 17C60 7 132 4 200 8c34 2 64 6 96 11" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
+              </svg>
+            </span>
+          </h1>
 
-        <p className="rise mt-8 max-w-xl text-lg leading-relaxed text-paper/85 sm:text-xl" style={delay(320)}>
-          A furnished room of your own in a shared, managed house. Bring your clothes; the rest is
-          already there.
-        </p>
+          <p className="rise mt-6 max-w-[44ch] text-lg leading-relaxed text-paper/90 sm:text-xl" style={delay(200)}>
+            A furnished room of your own in a shared, managed house. Bring your clothes; the rest is
+            already there.
+          </p>
 
-        {/* the receipt bar: what it costs, what's in it, and the one way in */}
-        <div
-          className="rise mt-11 w-full max-w-[52rem] rounded-[28px] bg-paper/10 p-2 ring-1 ring-paper/20 backdrop-blur-xl sm:rounded-full"
-          style={delay(440)}
-        >
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <dl className="grid flex-1 grid-cols-3 divide-x divide-paper/15 py-2 sm:py-0">
-              {facts.map(([k, v]) => (
-                <div key={k} className="px-3 sm:px-5">
-                  <dt className="font-mono text-[10px] uppercase tracking-[0.2em] text-paper/55 sm:text-[11px]">{k}</dt>
-                  <dd className="mt-1 text-sm font-semibold leading-tight sm:whitespace-nowrap sm:text-base">{v}</dd>
-                </div>
-              ))}
-            </dl>
+          {/* the receipt bar: what it costs, what's in it, and the one way in */}
+          <div
+            className="rise mt-9 w-full max-w-[52rem] rounded-[26px] bg-paper/10 p-2 ring-1 ring-paper/20 backdrop-blur-xl sm:rounded-full"
+            style={delay(300)}
+          >
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <dl className="flex flex-1 flex-col divide-y divide-paper/15 py-1 sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:py-0">
+                {facts.map(([k, v]) => (
+                  <div
+                    key={k}
+                    className="flex items-baseline justify-between gap-4 px-3 py-2 sm:block sm:px-5 sm:py-0"
+                  >
+                    <dt className="font-mono text-[10px] uppercase tracking-[0.2em] text-paper/55 sm:text-[11px]">{k}</dt>
+                    <dd className="text-sm font-semibold leading-tight sm:mt-1 sm:whitespace-nowrap sm:text-base">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <a
+                href="#rooms"
+                className="group inline-flex items-center justify-center gap-2 rounded-full bg-sun px-7 py-4 font-semibold text-ink shadow-[0_12px_30px_-12px_rgba(242,179,61,.8)] transition hover:bg-paper"
+              >
+                See open rooms
+                <span className="transition group-hover:translate-x-1" aria-hidden="true">
+                  &rarr;
+                </span>
+              </a>
+            </div>
+          </div>
+
+          {/* both doors in: a caseworker referring, or someone looking for their own room */}
+          <div className="rise mt-5 flex flex-wrap gap-3" style={delay(380)}>
             <a
-              href="#rooms"
-              className="group inline-flex items-center justify-center gap-2 rounded-full bg-sun px-7 py-4 font-semibold text-ink shadow-[0_12px_30px_-12px_rgba(242,179,61,.8)] transition hover:bg-paper"
+              href="/referral"
+              className="group inline-flex items-center gap-2 rounded-full bg-terra px-6 py-3.5 font-semibold text-paper shadow-[0_12px_28px_-16px_rgba(194,85,59,.85)] transition hover:bg-terra-2"
             >
-              See open rooms
+              Refer a client
               <span className="transition group-hover:translate-x-1" aria-hidden="true">
                 &rarr;
               </span>
             </a>
+            <a
+              href="#how"
+              className="rounded-full px-6 py-3.5 font-semibold ring-1 ring-paper/55 transition hover:bg-paper/10"
+            >
+              How it works
+            </a>
           </div>
-        </div>
 
-        <p className="rise mt-6 text-sm text-paper/70" style={delay(540)}>
-          Caseworker or housing program?{" "}
-          <a href="/referral" className="font-semibold text-paper underline decoration-sun decoration-2 underline-offset-4 hover:text-sun">
-            Submit a referral
-          </a>{" "}
-          or call{" "}
-          <a href={BRAND.phoneHref} className="font-semibold whitespace-nowrap text-paper underline decoration-sun decoration-2 underline-offset-4 hover:text-sun">
-            {BRAND.phone}
-          </a>
-        </p>
+          {/* three answers before anyone has to ask */}
+          <ul
+            className="rise mt-7 flex max-w-[58rem] flex-wrap gap-x-7 gap-y-3 border-t border-paper/20 pt-5 text-sm text-paper/85"
+            style={delay(460)}
+          >
+            {proof.map((line, i) => (
+              <li
+                key={line}
+                className={`flex items-center gap-2.5 ${i > 0 ? "sm:border-l sm:border-paper/20 sm:pl-7" : ""}`}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="shrink-0 text-sun"
+                  aria-hidden="true"
+                >
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
+                {line}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
 
-      {/* scroll cue */}
-      <a
-        href="#rooms"
-        className="rise absolute bottom-7 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-2 font-mono text-[10px] uppercase tracking-[0.3em] text-paper/55 hover:text-paper sm:flex"
-        style={delay(700)}
-        aria-label="Scroll to rooms"
-      >
-        <span className="relative block h-10 w-px overflow-hidden bg-paper/20" aria-hidden="true">
-          <span className="hero-drip absolute left-0 top-0 block h-4 w-px bg-sun" />
-        </span>
-        Scroll
-      </a>
+    </section>
+  );
+}
+
+// The two ways onto the site, side by side under the hero: a caseworker with a client, or someone
+// looking for their own room. The mockup's split strip, in Fortwell's own two colors.
+function Paths() {
+  const paths = [
+    {
+      t: "Caseworkers & agencies",
+      d: "Refer a client, check availability, schedule a tour",
+      href: "/referral",
+      dot: "bg-terra",
+    },
+    {
+      t: "Looking for a room",
+      d: "See what's open, what it costs, and how to apply",
+      href: "#rooms",
+      dot: "bg-forest",
+    },
+  ];
+  return (
+    <section aria-label="Two ways in" className="border-b border-line bg-card">
+      <div className="wrap grid divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+        {paths.map((p, i) => (
+          <a
+            key={p.href}
+            href={p.href}
+            className={`group flex items-center justify-between gap-6 py-7 transition hover:bg-forest/[0.03] ${
+              i === 0 ? "sm:pr-10" : "sm:pl-10"
+            }`}
+          >
+            <span>
+              <span className="block text-xl font-bold tracking-[-0.03em]">{p.t}</span>
+              <span className="mt-1 block text-sm text-muted">{p.d}</span>
+            </span>
+            <span
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-lg text-paper transition group-hover:translate-x-1 ${p.dot}`}
+              aria-hidden="true"
+            >
+              &rarr;
+            </span>
+          </a>
+        ))}
+      </div>
     </section>
   );
 }
@@ -827,6 +914,7 @@ export default function Home() {
       <SiteHeader />
       <main>
         <Hero />
+        <Paths />
         <Rooms />
         <Included />
         <StepsRail />
