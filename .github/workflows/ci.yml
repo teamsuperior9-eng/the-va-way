@@ -13,6 +13,11 @@ jobs:
     defaults:
       run:
         working-directory: web
+    env:
+      # This job builds without CoBunk's settings (and `next typegen` loads next.config.ts in the
+      # production-build phase too), so say out loud for the whole job that this build may serve the
+      # sample rooms. A hosting deploy does not set this, and next.config.ts stops it there.
+      WEB_SAMPLE_BUILD: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

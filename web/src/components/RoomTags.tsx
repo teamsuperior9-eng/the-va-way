@@ -279,10 +279,13 @@ export default function RoomTags() {
   if (state === "live" && rooms.length === 0) return <AllTaken />;
   const room = rooms.find((r) => r.id === chosen) ?? rooms[0];
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
-      <div>
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+      {/* min-w-0: a card's widest line must wrap instead of stretching the column past a 320px phone */}
+      <div className="min-w-0">
         {/* auto-rows-fr: every row as tall as the tallest card, so all cards match */}
-        <ul className="grid auto-rows-fr gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        {/* grid-cols-1: an explicit minmax(0,1fr) track, so one long room line wraps instead of
+            widening the list past a 320px phone */}
+        <ul className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
           {state === "loading"
             ? [0, 1, 2, 3].map((i) => <Waiting key={i} />)
             : rooms.map((r, i) => (
@@ -341,5 +344,8 @@ export default function RoomTags() {
 export function LowestWeek({ suffix = "" }: { suffix?: string }) {
   const { state, rooms } = useOpenRooms();
   if (state === "loading") return <span className="inline-block w-12 animate-pulse rounded bg-current/15">&nbsp;</span>;
-  return <>{rooms.length ? `$${Math.min(...rooms.map((r) => r.weekly))}${suffix}` : "Ask us"}</>;
+  // Only a live feed can quote a price: a sample room's number is not real availability, and a
+  // hosting build without the CoBunk settings must not put one in the hero.
+  if (state !== "live" || rooms.length === 0) return <>Ask us</>;
+  return <>{`$${Math.min(...rooms.map((r) => r.weekly))}${suffix}`}</>;
 }
