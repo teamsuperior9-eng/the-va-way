@@ -31,6 +31,12 @@ jobs:
     defaults:
       run:
         working-directory: cobunk
+    env:
+      # This job builds without a Firebase project, and `next typegen` loads next.config.ts in the
+      # production-build phase as well, so say out loud for the whole job that this build may serve
+      # the sample company. A hosting deploy does not set this, and next.config.ts stops it there
+      # unless the real NEXT_PUBLIC_FIREBASE_* values are present.
+      COBUNK_SAMPLE_BUILD: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -43,10 +49,6 @@ jobs:
       - run: npx next typegen
       - run: npm run typecheck
       - run: npm run build
-        env:
-          # The compile check builds without a Firebase project; a hosting deploy must not (next.config.ts
-          # stops it), so say out loud that this build may serve the sample company.
-          COBUNK_SAMPLE_BUILD: "1"
 
   rules:
     name: rules (Firestore + Storage)
