@@ -9,6 +9,7 @@ import { Icon } from "@/components/Icon";
 import { ContactOwner } from "@/components/contact/ContactOwner";
 import { LandlordAnswers } from "./LandlordAnswers";
 import { CopyOpen } from "./CopyOpen";
+import { VoucherRent } from "./VoucherRent";
 import { SOURCE_LABEL, fmtDate, money } from "@/components/ui";
 
 /** A lead: the deal check, where it came from, the owner on record, and reaching the owner (text, email, call). */
@@ -34,6 +35,8 @@ export function LeadPanel({ row, onDone, onDeal }: { row: LeadRow; onDone: (m: s
         <span className={`chip ${check.tone}`}>{check.label}{check.profit && check.profit > 0 ? ` · about ${money(check.profit)}/mo` : ""}</span>
         <p className="muted mt-1.5 text-[13px]">{check.why}</p>
       </div>
+
+      <VoucherRent row={row} />
 
       {house?.listing ? (
         <div className="rounded-[14px] bg-[#f4f8f6] p-3 text-[13.5px]">

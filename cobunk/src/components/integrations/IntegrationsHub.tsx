@@ -28,6 +28,7 @@ import { FbPageConnect } from "@/components/fb/FbPageConnect";
 import { useFbPage } from "@/lib/fb-page";
 import { postingOf } from "@/lib/fb-posting";
 import { useContactLookup } from "@/lib/contact-lookup";
+import { useVoucherStatus } from "@/lib/voucher-rents";
 import { LOOKUP_LOGO, LookupConnect } from "@/components/integrations/LookupConnect";
 
 type Workspace = "email" | "twilio" | "stripe" | "webform" | "facebook" | "lookup";
@@ -120,6 +121,7 @@ export function IntegrationsHub() {
   const acc = useAccount();
   const orgId = acc?.orgId ?? state.org.id;
   const local = mode === "local";
+  const voucher = useVoucherStatus();
   const resend = useResend();
   const twilio = useTwilio();
   const stripe = useStripeAccount();
@@ -415,6 +417,11 @@ export function IntegrationsHub() {
         );
       })}
       <p className="faint text-[12.5px]">Texts to house owners are always sent by a person, one at a time. CoBunk never sends cold texts.</p>
+      {voucher.configured === false ? (
+        <p className="faint text-[12.5px]">Voucher amounts on house leads show once a free HUD token is saved as HUD_API_TOKEN. Get one at <a className="underline" href="https://www.huduser.gov/hudapi/public/register" target="_blank" rel="noreferrer">huduser.gov</a>.</p>
+      ) : voucher.problem ? (
+        <p className="faint text-[12.5px]">Voucher amounts: {voucher.problem}</p>
+      ) : null}
     </div>
   );
 }

@@ -17,6 +17,8 @@ import { StandbyCard } from "@/components/leads/StandbyCard";
 import { Pipeline, TodayLine } from "@/components/leads/hunt/Pipeline";
 import { Picture, photoOf, useMinute } from "@/components/leads/hunt/parts";
 import { areaClass, yearOf } from "@/lib/area-class";
+import { voucherView, zipOf } from "@/lib/voucher";
+import { useVoucherRents } from "@/lib/voucher-rents";
 import "@/components/leads/hunt/hunt.css";
 
 const BLANK: NewLead = { address: "", city: "", bedrooms: 4, askingRent: 0, source: "listing", listingUrl: "", ownerName: "", phone: "", email: "", textOk: false };
@@ -82,6 +84,7 @@ function Leads() {
   }, [all, stage, source, works, sort, q]);
   const selected = rowFor(rows, sel) ?? rowFor(all, sel) ?? rows[0];
   const selAge = selected && now ? areaClass(yearOf(selected.house, selected.post), now) : null;
+  const vouchers = useVoucherRents(rows.map((r) => zipOf(r.house, r.post)));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -211,6 +214,8 @@ function Leads() {
                 const tone = !profit && r.check.tone !== "r" ? "n" : r.check.tone === "g" ? "" : r.check.tone === "r" ? "r" : "y";
                 const step = nextStep(r);
                 const age = now ? areaClass(yearOf(r.house, r.post), now) : null;
+                const zip = vouchers.on ? zipOf(r.house, r.post) : undefined;
+                const voucher = zip ? voucherView(vouchers.rents.get(zip), r.bedrooms, r.rent) : undefined;
                 return (
                   <li key={r.key}>
                     {head ? <p className="hn-group">{st.label} · {rows.filter((x) => x.stage === r.stage).length}</p> : null}
@@ -219,6 +224,7 @@ function Leads() {
                       <span className="hn-lr-a">
                         <b>{r.title}</b>
                         <span>{r.sub || "details not known"}{age ? ` · ${age.tag}` : ""} · {r.post && !r.lead && r.post.site ? r.post.where : SOURCE_LABEL[r.source]}{r.house?.listing?.sample || r.post?.sample ? " · sample" : ""}</span>
+                        {voucher ? <em className={`chip ${voucher.tone} mt-1 not-italic`} title={voucher.line}>{voucher.chip}</em> : null}
                       </span>
                       <span className="hn-who"><b>{who}</b><span>{reach}{tries}</span></span>
                       <span className={`hn-profit ${tone}`}>
