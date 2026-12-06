@@ -38,3 +38,32 @@ describe("links that open the member app", () => {
     expect(backTarget(null, q("paid=<script>"))).toBe("/my");
   });
 });
+
+describe("links in the partner app", () => {
+  const go = (url: string) => inAppPathFor(url, "partner");
+
+  it("opens partner screens, and a client's page by its id", () => {
+    expect(go("https://app.cobunk.com/partner")).toBe("/partner");
+    expect(go("https://app.cobunk.com/partner/refer?h=house-1")).toBe("/partner/refer?h=house-1");
+    expect(go("https://app.cobunk.com/partner/clients")).toBe("/partner/clients");
+    expect(go("https://app.cobunk.com/partner/clients/pl-abc123")).toBe("/partner/client?id=pl-abc123");
+    expect(go("https://app.cobunk.com/partner/clients/abc")).toBe("/partner/client?id=abc");
+  });
+
+  it("keeps pay and signing links, and its own scheme opens Home", () => {
+    expect(go("https://app.cobunk.com/pay/abcdef123456")).toBe("/pay?token=abcdef123456");
+    expect(go("https://app.cobunk.com/sign/abcdef123456")).toBe("/sign?token=abcdef123456");
+    expect(go("com.cobunk.partner://open?to=%2Fmy")).toBe("/partner");
+    expect(go("https://app.cobunk.com/pay?token=abcdef123456")).toBe("/pay?token=abcdef123456");
+    expect(inAppPathFor("https://app.cobunk.com/sign?token=abcdef123456&copy=1", "member")).toBe("/sign?token=abcdef123456&copy=1");
+    expect(go("https://app.cobunk.com/pay?token=x")).toBeNull();
+  });
+
+  it("leaves the member screens and the other app's scheme alone", () => {
+    expect(go("https://app.cobunk.com/my/rent")).toBeNull();
+    expect(go("com.cobunk.member://open?to=%2Fmy")).toBeNull();
+    expect(go("https://app.cobunk.com/apply/org-1")).toBeNull();
+    expect(inAppPathFor("https://app.cobunk.com/partner", "member")).toBeNull();
+    expect(inAppPathFor("https://app.cobunk.com/partner/clients/abc", "member")).toBeNull();
+  });
+});

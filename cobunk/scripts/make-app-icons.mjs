@@ -1,9 +1,11 @@
-// Draws the member app's icons and splash screens from CoBunk's mark (src/app/icon.svg: a roof and
+// Draws the phone apps' icons and splash screens from CoBunk's mark (src/app/icon.svg: a roof and
 // four lit windows on the dark ink square) and writes them into the Android and iOS projects.
 // Pure Node (no image tools to install): the mark is a few rounded rectangles and a roof line, so
 // it is drawn here directly, smoothed with 4x4 samples per pixel. Run after `npx cap add`:
 //
-//   node scripts/make-app-icons.mjs
+//   node scripts/make-app-icons.mjs             the member app (android/, ios/): the mark on ink
+//   node scripts/make-app-icons.mjs --partner   the partner app (partner-app/): the mark on deep green,
+//                                               so the two apps are easy to tell apart on a phone
 //
 // Replacing the artwork later: change MARK below (same 40x40 grid as icon.svg) and run it again.
 // Colors are CoBunk's (src/app/globals.css): ink #0B2229, gold #FFD45E, green #1FB47F.
@@ -18,6 +20,14 @@ const INK = [0x0b, 0x22, 0x29];
 const WHITE = [0xff, 0xff, 0xff];
 const GOLD = [0xff, 0xd4, 0x5e];
 const GREEN = [0x1f, 0xb4, 0x7f];
+const DEEP_GREEN = [0x0f, 0x6b, 0x4f];
+
+const PARTNER = process.argv.includes("--partner");
+/** The square behind the mark: ink for the member app, deep green for the partner app. */
+const BG = PARTNER ? DEEP_GREEN : INK;
+/** Where this app's files go. */
+const DIR = PARTNER ? "partner-app/" : "";
+const ASSETS = PARTNER ? "assets/partner" : "assets";
 
 // The mark on icon.svg's 40x40 grid.
 const MARK = {
@@ -26,7 +36,7 @@ const MARK = {
     { x: 10, y: 18, w: 9, h: 8, r: 1.6, color: GOLD },
     { x: 21, y: 18, w: 9, h: 8, r: 1.6, color: GOLD },
     { x: 10, y: 28, w: 9, h: 8, r: 1.6, color: GOLD },
-    { x: 21, y: 28, w: 9, h: 8, r: 1.6, color: GREEN },
+    { x: 21, y: 28, w: 9, h: 8, r: 1.6, color: PARTNER ? WHITE : GREEN },
   ],
 };
 
@@ -48,7 +58,7 @@ function distToSegment(px, py, [ax, ay], [bx, by]) {
  * One image. `mark`: where the mark's 40x40 grid sits, as [left, top, size] in pixels.
  * `bg`: null (transparent), "square" (full bleed), "rounded" (icon.svg's square, rx 10/40) or "circle".
  */
-function draw(size, { bg, bgColor = INK, mark }) {
+function draw(size, { bg, bgColor = BG, mark }) {
   const px = Buffer.alloc(size * size * 4);
   const [mx, my, ms] = mark;
   const k = ms / 40;
@@ -122,13 +132,13 @@ const splashMark = (w) => [w / 2 - w * 0.11, w / 2 - w * 0.12, w * 0.22];
 // ---------- the files ----------
 
 console.log("[app icons] source artwork");
-save("assets/icon-only.png", opaquePng(1024, { bg: "square", mark: iconMark(1024) }));
-save("assets/icon-foreground.png", rgbaPng(1024, { bg: null, mark: adaptiveMark(1024) }));
-save("assets/splash.png", opaquePng(2732, { bg: "square", mark: splashMark(2732) }));
+save(`${ASSETS}/icon-only.png`, opaquePng(1024, { bg: "square", mark: iconMark(1024) }));
+save(`${ASSETS}/icon-foreground.png`, rgbaPng(1024, { bg: null, mark: adaptiveMark(1024) }));
+save(`${ASSETS}/splash.png`, opaquePng(2732, { bg: "square", mark: splashMark(2732) }));
 
-if (fs.existsSync(path.join(root, "android", "app", "src", "main", "res"))) {
+if (fs.existsSync(path.join(root, `${DIR}android`, "app", "src", "main", "res"))) {
   console.log("[app icons] Android");
-  const res = "android/app/src/main/res";
+  const res = `${DIR}android/app/src/main/res`;
   const dens = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
   for (const [d, f] of Object.entries(dens)) {
     const s = Math.round(48 * f), fg = Math.round(108 * f);
@@ -146,9 +156,9 @@ if (fs.existsSync(path.join(root, "android", "app", "src", "main", "res"))) {
   }
 }
 
-if (fs.existsSync(path.join(root, "ios", "App", "App", "Assets.xcassets"))) {
+if (fs.existsSync(path.join(root, `${DIR}ios`, "App", "App", "Assets.xcassets"))) {
   console.log("[app icons] iOS");
-  const xc = "ios/App/App/Assets.xcassets";
+  const xc = `${DIR}ios/App/App/Assets.xcassets`;
   save(`${xc}/AppIcon.appiconset/AppIcon-512@2x.png`, opaquePng(1024, { bg: "square", mark: iconMark(1024) }));
   const splash = opaquePng(2732, { bg: "square", mark: splashMark(2732) });
   for (const n of ["splash-2732x2732.png", "splash-2732x2732-1.png", "splash-2732x2732-2.png"]) save(`${xc}/Splash.imageset/${n}`, splash);

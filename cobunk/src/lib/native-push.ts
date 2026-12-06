@@ -1,10 +1,12 @@
-// Notifications on the member's phone (the iPhone / Android app only), through Firebase Cloud
+// Notifications on the phone (the iPhone / Android apps only: the member app and the partner app), through Firebase Cloud
 // Messaging (@capacitor-firebase/messaging), the same way Cycle Leads' Cleaner app does it.
 //
 //  - registerAppPush(): asks for permission (the phone's own prompt) once the member is signed in,
 //    then saves this phone for them with the registerAppDevice function. A refreshed token is saved again.
-//  - The server sends a notification when the house messages the member or sends a rent reminder
-//    (functions/src/app-push.ts), alongside the email or text they already get.
+//  - The server sends a notification when the house messages the member or sends a rent reminder,
+//    or messages a referral partner in the partner app (functions/src/app-push.ts), alongside the
+//    email or text they already get. Each phone is saved with which app it is, so the member app
+//    only gets member news and the partner app only partner news.
 //  - Tapping one opens the screen it is about (its `url`, a member app page only).
 //  - Signing out deletes this phone's token, so the next person on a shared phone never gets the
 //    previous member's notifications (FCM then reports the old token as gone and the server drops it).
@@ -12,14 +14,19 @@
 import { httpsCallable } from "firebase/functions";
 import { onAuthStateChanged } from "firebase/auth";
 import { firebase } from "./cloud/firebase";
-import { inAppPathFor, isNativeApp, nativePlatform, PUBLIC_APP_ORIGIN } from "./native-app";
+import { inAppPathFor, isNativeApp, NATIVE_APP_KIND, nativePlatform, PUBLIC_APP_ORIGIN } from "./native-app";
 import { nativePlugins } from "@/lib/native-plugins";
 
 /** Android notification channels. Android fixes a channel's settings once made; members can still change them. */
-export const PUSH_CHANNELS = [
-  { id: "messages", name: "Messages", description: "Messages from your house", importance: 4 as const, visibility: 1 as const, vibration: true, lights: true },
-  { id: "rent", name: "Rent", description: "Rent reminders and payments", importance: 4 as const, visibility: 0 as const, vibration: true, lights: true },
-];
+export const PUSH_CHANNELS = NATIVE_APP_KIND === "partner"
+  ? [
+    { id: "messages", name: "Messages", description: "Messages from the house team", importance: 4 as const, visibility: 0 as const, vibration: true, lights: true },
+    { id: "beds", name: "Open beds", description: "Bed alerts from the houses you refer to", importance: 3 as const, visibility: 1 as const, vibration: true, lights: true },
+  ]
+  : [
+    { id: "messages", name: "Messages", description: "Messages from your house", importance: 4 as const, visibility: 1 as const, vibration: true, lights: true },
+    { id: "rent", name: "Rent", description: "Rent reminders and payments", importance: 4 as const, visibility: 0 as const, vibration: true, lights: true },
+  ];
 
 /** A notification that arrived while the app was open (Android shows none then): a window event. */
 export const APP_NOTIFICATION_EVENT = "cobunk:app-notification";
@@ -31,7 +38,7 @@ let registering: Promise<void> | null = null;
 async function saveToken(token: string): Promise<void> {
   const { auth, functions } = firebase();
   if (!token || !auth.currentUser) return;
-  await httpsCallable(functions, "registerAppDevice")({ token, platform: nativePlatform() }).catch((e: unknown) => {
+  await httpsCallable(functions, "registerAppDevice")({ token, platform: nativePlatform(), app: NATIVE_APP_KIND }).catch((e: unknown) => {
     console.warn("[app push] could not save this phone:", (e as Error)?.message ?? e);
   });
 }

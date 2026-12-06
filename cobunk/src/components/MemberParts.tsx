@@ -9,6 +9,8 @@ import { useMember } from "@/lib/member";
 import { brandName } from "@/lib/member-pay";
 import { memberRent, planText, type MemberDue, type PortalRepair } from "@/lib/portal";
 import { rentRing } from "@/lib/member-home";
+import { isNativeApp, openExternal } from "@/lib/native-app";
+import { rentLinkUrl } from "@/lib/rent-link";
 import type { RentStatus } from "@/lib/money";
 import { fmtDate, money } from "./ui";
 import { StoredImage } from "./Files";
@@ -51,12 +53,15 @@ export function RentCard({ more = true }: { more?: boolean }) {
   const rent = memberRent(portal, today);
   if (!rent || !portal.account) {
     return (
-      <section className="mp-card pad mp-rise flex items-center gap-4" aria-label="Rent">
-        <span className="mp-ico n h-12 w-12"><MIcon name="wallet" size={22} /></span>
-        <div>
-          <h3 className="text-[16px]">Rent</h3>
-          <p className="text-[13.5px] text-[var(--muted)]">Your rent plan isn&apos;t set up here yet. Ask your house manager.</p>
+      <section className="mp-card pad mp-rise flex flex-col gap-4" aria-label="Rent">
+        <div className="flex items-center gap-4">
+          <span className="mp-ico n h-12 w-12"><MIcon name="wallet" size={22} /></span>
+          <div>
+            <h3 className="text-[16px]">Rent</h3>
+            <p className="text-[13.5px] text-[var(--muted)]">{portal.rentLink ? "Pay your rent here. Your payments show on this page once your house records them." : "Your rent plan isn't set up here yet. Ask your house manager."}</p>
+          </div>
         </div>
+        <RentLinkButton always />
       </section>
     );
   }
@@ -95,6 +100,7 @@ export function RentCard({ more = true }: { more?: boolean }) {
       ) : null}
       {byAgency ? <p className="rounded-[14px] bg-[var(--mint)] px-3 py-2 text-[13.5px] text-[var(--acc-ink)]">Your agency pays your rent. You don&apos;t need to do anything unless your house manager asks.</p> : null}
       {!byAgency ? <PayButton /> : null}
+      {!byAgency ? <RentLinkButton owed={rent.owedTotal} /> : null}
       {more ? <Link className="mp-link self-start" href="/my/rent">Rent and payments <MIcon name="right" size={15} /></Link> : null}
     </section>
   );
@@ -134,6 +140,35 @@ export function PayButton({ light }: { light?: boolean }) {
         By card or bank, through Stripe. The money goes straight to {portal.orgName}.{online.test ? " Test mode: no money moves." : ""}{rent.pay.some((p) => p.charge) ? " Includes fees on your account." : ""}
       </p>
       {note ? <p role={note.bad ? "alert" : "status"} className={`text-[13.5px] font-semibold ${tone(note.bad)}`}>{note.text}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * Pay rent with the company's own pay link (Settings › Business setup › Link to pay), such as a
+ * Stripe Payment Link where the member types the amount. Shows when the house has that link and
+ * doesn't take rent through CoBunk's own online payments (PayButton), unless `always`. The link
+ * carries the member's email and id when Stripe allows it (rent-link.ts), so the payment matches up.
+ * Opens in a new tab on the website, and in the phone's browser sheet in the app.
+ */
+export function RentLinkButton({ owed = 0, always }: { owed?: number; always?: boolean }) {
+  const { portal, online, account } = useMember();
+  const url = rentLinkUrl(portal.rentLink, { email: account?.email, memberId: portal.personId });
+  if (!url || (online.ready && !always)) return null;
+  const open = (e: React.MouseEvent) => {
+    if (!isNativeApp()) return; // a normal link: a new tab
+    e.preventDefault();
+    void openExternal(url);
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <a className="mp-big mp-tap no-underline" href={url} target="_blank" rel="noopener noreferrer" onClick={open}>
+        <MIcon name="card" size={18} />
+        Pay rent
+      </a>
+      <p className="text-[12px] text-[var(--faint)]">
+        Opens {portal.orgName}&apos;s secure payment page. Type in the amount you owe{owed > 0 ? ` (${money(owed)})` : ""}. The money goes straight to {portal.orgName}.
+      </p>
     </div>
   );
 }

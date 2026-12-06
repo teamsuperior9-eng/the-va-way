@@ -14,7 +14,10 @@ Firebase project, so rent, repairs, messages and documents are always the live o
 | iOS project | `ios/App/App.xcodeproj` (Xcode on a Mac only; Swift Package Manager) |
 | Icons and splash | `npm run mobile:icons` (drawn from CoBunk's mark, `scripts/make-app-icons.mjs`) |
 | Hosted Mac builds | `codemagic.yaml` |
-| Firebase apps | not registered yet (needs the owner's OK, see "Before the stores") |
+| Firebase apps | member app: not registered yet (needs the owner's OK, see "Before the stores"). Partner app: registered 2026-12-06 |
+
+There is a second app built the same way from the same code: **CoBunk Partners**, the partner portal (`/partner`)
+for caseworkers and other referral partners. See section 4.
 
 ---
 
@@ -208,6 +211,66 @@ Nothing below has been done. Each item needs your OK or your own account.
 3. **App Links:** serve `https://app.cobunk.com/.well-known/assetlinks.json` with the app-signing key's SHA-256
    (from Play Console), so links open the app without asking.
 4. **Data safety** form (same answers as Apple's App Privacy).
+
+## 4. The partner app (CoBunk Partners)
+
+The partner portal (`/partner`) ships as its own app, so caseworkers and other referral partners download something
+made for them and members never see partner screens. Same Capacitor setup, same code, same Firebase project.
+
+| | Member app | Partner app |
+|---|---|---|
+| App name | CoBunk | CoBunk Partners (iPhone may shorten it on the home screen) |
+| Bundle / package id, link scheme | `com.cobunk.member` | `com.cobunk.partner` |
+| Screens | `npm run build:mobile` → `mobile/out/` | `npm run build:partner` → `mobile/out-partner/` |
+| Copy into the native projects | `npm run mobile:sync` | `npm run partner:sync` (or `node scripts/cap.mjs partner sync`) |
+| Android / iOS projects | `android/`, `ios/` | `partner-app/android/`, `partner-app/ios/` |
+| Icons and splash | `npm run mobile:icons` (mark on ink) | `npm run partner:icons` (mark on deep green) |
+| Codemagic workflows | `ios-simulator`, `android-debug`, `android-release`, `ios-release` | the same with `partner-` in front |
+| Links that open it | app.cobunk.com `/my`, `/pay/…`, `/sign/…` | app.cobunk.com `/partner…` |
+
+How it works:
+- `capacitor.config.ts` reads `COBUNK_APP=partner` (which `scripts/cap.mjs partner …` sets) for the partner app's id,
+  name, screens folder, splash colour and native project folders. Plain `npx cap …` is still the member app.
+- `scripts/build-mobile.mjs --partner` builds every screen in `src/app/(partner)`, plus `/pay`, `/sign` and the front
+  door. It sets `NEXT_PUBLIC_NATIVE_APP_KIND=partner`, which `src/lib/native-app.ts` reads (`NATIVE_APP_KIND`).
+- A client's page is `/partner/clients/{id}` on the website and `/partner/client?id=` in the app (one fixed address,
+  like `/pay?token=`). The page reads either (`useRouteParam`).
+- The front door (`AppGate`) is the same with partner wording: sign in, accept a partner invite, or "This app is for
+  referral partners".
+- Links inside both apps (`NativeAppShell`): a link to one of the app's own screens opens in the app, even one written
+  for a new tab or for the website's address; anything else (the Member Application, house tours, the website) opens
+  in the phone's browser sheet over the app.
+- Notifications: each phone is saved with which app it is (`appDevices/{id}.app`; older phones count as member app
+  phones), so member news only goes to the member app and partner news only to the partner app.
+  `partnerChatPush` (on `orgs/{orgId}/partnerPages/{personId}`) sends a notification for a new message from the
+  team (opens Messages) and for a new bed alert, if the partner kept "in the app" on for bed alerts (opens Open
+  beds). Android channels in the partner app: Messages and Open beds.
+
+Before the stores, the partner app needs the same owner steps as the member app (section 3), once more for
+`com.cobunk.partner`:
+1. Done 2026-12-06: Android and iOS apps `com.cobunk.partner` are registered in Firebase (cobunk-app), and
+   `partner-app/android/app/google-services.json` and `partner-app/ios/App/App/GoogleService-Info.plist` are in
+   the repository (public settings). iPhones still need the APNs key uploaded in Firebase (section 3).
+2. Done 2026-12-06: `partnerChatPush` is deployed.
+3. Its own store listings, screenshots and reviewer login (a test caseworker with a client and an open bed).
+4. Its own upload key (`partner-app/android/keystore.properties`, or Codemagic's `cobunk_partner_upload_key`).
+5. Links: add `<TeamID>.com.cobunk.partner` for `/partner*` to `apple-app-site-association`, and a second entry for
+   `com.cobunk.partner` to `assetlinks.json`.
+
+## 5. Paying rent with the house's own pay link
+
+Members can pay rent from the member app (and the website) with the company's own pay link: Settings › Business setup ›
+"Link to pay" (`profile.payLink`). Usually that is a Stripe Payment Link on the company's own Stripe account, where the
+member types the amount they owe.
+- The team app copies the link into each member's page (`Portal.rentLink`, `src/lib/portal.ts`).
+- The Rent card shows **Pay rent** (`RentLinkButton`, `src/components/MemberParts.tsx`) when the house has that link
+  and doesn't take rent through CoBunk's own Stripe payments (then the existing Pay button shows instead). It also
+  shows when the member has no rent plan in CoBunk yet. Agency-paid members don't see it.
+- For a `buy.stripe.com` link, the button adds `prefilled_email` (the member's sign-in email) and
+  `client_reference_id` (the member's id in CoBunk) so the payment matches up in Stripe (`src/lib/rent-link.ts`). Other
+  links open as they are.
+- It opens in a new tab on the website and in the phone's browser sheet in the app. A payment made this way isn't
+  recorded in CoBunk by itself: the team records it as today (Stripe shows the member id on each payment).
 
 ## Not in this version
 - Live updates of the screens without a new store build (Cycle Leads added Capgo later). Today a change to the member

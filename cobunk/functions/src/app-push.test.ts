@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { deviceId, fcmMessage, memberPush, newAppMessages, readDevice } from "./app-push";
+import { deviceApp, deviceId, fcmMessage, memberPush, newAppMessages, newBedAlerts, partnerPush, readDevice } from "./app-push";
 import { checkoutParams } from "./stripe";
 
 describe("member app notifications", () => {
   it("checks the token and phone type from the app", () => {
     expect(readDevice({ token: "x", platform: "ios" })).toMatch(/isn't valid/);
     expect(readDevice({ token: "a".repeat(40), platform: "web" })).toMatch(/kind of phone/);
-    expect(readDevice({ token: ` ${"a:b_c-".repeat(5)} `, platform: "android" })).toEqual({ token: "a:b_c-".repeat(5), platform: "android" });
+    expect(readDevice({ token: ` ${"a:b_c-".repeat(5)} `, platform: "android" })).toEqual({ token: "a:b_c-".repeat(5), platform: "android", app: "member" });
+    expect(readDevice({ token: "a".repeat(40), platform: "ios", app: "partner" })).toMatchObject({ app: "partner" });
+    expect(readDevice({ token: "a".repeat(40), platform: "ios", app: "team" })).toMatch(/Which app/);
+  });
+
+  it("treats phones saved before the partner app as member app phones", () => {
+    expect(deviceApp({})).toBe("member");
+    expect(deviceApp({ app: "member" })).toBe("member");
+    expect(deviceApp({ app: "partner" })).toBe("partner");
   });
 
   it("keeps one record per phone, whatever the token's spacing", () => {
@@ -52,5 +60,23 @@ describe("rent paid from the app", () => {
     const p = checkoutParams({ ...base, app: true });
     expect(p.success_url).toBe("https://app.cobunk.com/back-to-app?to=%2Fmy%2Frent&paid={CHECKOUT_SESSION_ID}");
     expect(p.cancel_url).toBe("https://app.cobunk.com/back-to-app?to=%2Fmy%2Frent&paid=cancelled");
+  });
+});
+
+describe("partner app notifications", () => {
+  it("finds bed alerts that are new on the page", () => {
+    const a1 = { title: "Bed open on Oak St", at: "2026-12-01T10:00:00Z" };
+    const a2 = { title: "Bed open on Elm St", body: "From Dec 9", at: "2026-12-02T10:00:00Z" };
+    expect(newBedAlerts(undefined, { bedAlerts: [a1] })).toEqual([]);
+    expect(newBedAlerts({ bedAlerts: [a1] }, { bedAlerts: [a1] })).toEqual([]);
+    expect(newBedAlerts({ bedAlerts: [a1] }, { bedAlerts: [a1, a2] })).toEqual([{ title: "Bed open on Elm St", body: "From Dec 9" }]);
+    expect(newBedAlerts({}, { bedAlerts: [{ title: " ", at: "x" }] })).toEqual([]);
+  });
+
+  it("opens Messages for a message and Open beds for a bed alert", () => {
+    expect(partnerPush("Sunrise", { kind: "message", text: "Can you send her ID?", count: 1 })).toEqual({ title: "Message from Sunrise", body: "Can you send her ID?", url: "/partner/messages", channel: "messages" });
+    expect(partnerPush("Sunrise", { kind: "message", text: "Hi", count: 2 })).toMatchObject({ body: "2 new messages. Hi" });
+    expect(partnerPush("", { kind: "beds", title: "Bed open on Elm St", body: "From Dec 9", count: 1 })).toEqual({ title: "Open beds · The house", body: "Bed open on Elm St. From Dec 9", url: "/partner/beds", channel: "beds" });
+    expect(partnerPush("Sunrise", { kind: "message", text: "x".repeat(300), count: 1 }).body.length).toBe(158);
   });
 });

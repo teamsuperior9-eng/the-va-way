@@ -1,4 +1,6 @@
-# The CoBunk member app on Codemagic's hosted machines (docs/MEMBER_APP.md). Same approach as Cycle Leads'
+# CoBunk's two phone apps on Codemagic's hosted machines (docs/MEMBER_APP.md): the member app
+# (com.cobunk.member, android/ and ios/) and the partner app for referral partners (com.cobunk.partner,
+# partner-app/android and partner-app/ios). Same approach as Cycle Leads'
 # Cleaner app. Nothing here runs by itself: there is no triggering section, so a person starts a workflow by
 # hand in Codemagic (pick the branch and the workflow).
 #
@@ -10,13 +12,17 @@
 #   android-debug      a debug APK for testers (Firebase App Distribution), no signing key needed.
 #   android-release    the signed Play Store bundle (.aab). Needs the upload key in Codemagic (see below).
 #   ios-release        signed and uploaded to TestFlight. Needs the Apple Developer account (see below).
+#   partner-*          the same four for the partner app.
 #
 # Before the release workflows can run (owner, in Codemagic → Teams → Integrations / Code signing):
-#   - Android: upload the upload keystore as "cobunk_upload_key" (Code signing identities → Android keystores).
+#   - Android: upload the upload keystores as "cobunk_upload_key" (member app) and "cobunk_partner_upload_key"
+#     (partner app) (Code signing identities → Android keystores).
 #   - iOS: add an App Store Connect API key integration named "CoBunk App Store Connect", and let Codemagic
-#     fetch or create the distribution certificate and the App Store profile for com.cobunk.member.
+#     fetch or create the distribution certificate and the App Store profiles for com.cobunk.member and
+#     com.cobunk.partner.
 #   - Both: GoogleService-Info.plist / google-services.json come from Firebase once the apps are registered
-#     there; commit them (they're public settings) or add them as the base64 variables below.
+#     there (one pair per app); commit them (they're public settings) or add them as the base64 variables
+#     below (PARTNER_... for the partner app).
 
 definitions:
   app: &app
@@ -40,6 +46,14 @@ definitions:
     - &build_web
       name: Build the member screens (live Firebase project, .env.production)
       script: npm run build:mobile
+    - &partner_firebase_files
+      name: Firebase settings for the partner app (if given as variables)
+      script: |
+        if [ -n "$PARTNER_GOOGLE_SERVICES_JSON_B64" ]; then echo "$PARTNER_GOOGLE_SERVICES_JSON_B64" | base64 --decode > partner-app/android/app/google-services.json; fi
+        if [ -n "$PARTNER_GOOGLE_SERVICE_INFO_PLIST_B64" ]; then echo "$PARTNER_GOOGLE_SERVICE_INFO_PLIST_B64" | base64 --decode > partner-app/ios/App/App/GoogleService-Info.plist; fi
+    - &partner_build_web
+      name: Build the partner screens (live Firebase project, .env.production)
+      script: npm run build:partner
 
 workflows:
   ios-simulator:
@@ -161,6 +175,114 @@ workflows:
         working_directory: cobunk/ios/App
       - name: Build the signed app
         script: xcode-project build-ipa --project ios/App/App.xcodeproj --scheme App
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
+  # ---------- the partner app (com.cobunk.partner) ----------
+
+  partner-ios-simulator:
+    <<: *app
+    name: iOS partner app (simulator build)
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      <<: *env
+      xcode: latest
+    scripts:
+      - *install
+      - *partner_firebase_files
+      - *partner_build_web
+      - name: Copy into the iOS project
+        script: node scripts/cap.mjs partner sync ios
+      - name: Build for the iPhone simulator (unsigned)
+        script: |
+          set -o pipefail
+          xcodebuild -project partner-app/ios/App/App.xcodeproj -scheme App -configuration Debug             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'             -derivedDataPath build/partner-ios CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Package the simulator app
+        script: |
+          cd build/partner-ios/Build/Products/Debug-iphonesimulator
+          zip -qry "$CM_BUILD_DIR/cobunk/CoBunk-Partners-iOS-simulator.zip" App.app
+    artifacts:
+      - CoBunk-Partners-iOS-simulator.zip
+
+  partner-android-debug:
+    <<: *app
+    name: Android partner app (debug APK)
+    instance_type: linux_x2
+    max_build_duration: 40
+    environment:
+      <<: *env
+      java: 21
+    scripts:
+      - *install
+      - *partner_firebase_files
+      - *partner_build_web
+      - name: Copy into the Android project
+        script: node scripts/cap.mjs partner sync android
+      - name: Build the debug APK
+        script: cd partner-app/android && ./gradlew assembleDebug -PcbVersionCode=$BUILD_NUMBER -PcbVersionName=1.0.$BUILD_NUMBER
+    artifacts:
+      - partner-app/android/app/build/outputs/apk/debug/*.apk
+
+  partner-android-release:
+    <<: *app
+    name: Android partner app (Play Store bundle)
+    instance_type: linux_x2
+    max_build_duration: 40
+    environment:
+      <<: *env
+      java: 21
+      android_signing:
+        - cobunk_partner_upload_key
+    scripts:
+      - *install
+      - *partner_firebase_files
+      - *partner_build_web
+      - name: Copy into the Android project
+        script: node scripts/cap.mjs partner sync android
+      - name: Signing settings from Codemagic's keystore
+        script: |
+          cat > partner-app/android/keystore.properties <<EOF
+          storeFile=$CM_KEYSTORE_PATH
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          keyPassword=$CM_KEY_PASSWORD
+          EOF
+      - name: Build the signed bundle
+        script: cd partner-app/android && ./gradlew bundleRelease -PcbVersionCode=$BUILD_NUMBER -PcbVersionName=1.0.$BUILD_NUMBER
+    artifacts:
+      - partner-app/android/app/build/outputs/bundle/release/*.aab
+
+  partner-ios-release:
+    <<: *app
+    name: iOS partner app (TestFlight)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: CoBunk App Store Connect
+    environment:
+      <<: *env
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.cobunk.partner
+    scripts:
+      - *install
+      - *partner_firebase_files
+      - *partner_build_web
+      - name: Copy into the iOS project
+        script: node scripts/cap.mjs partner sync ios
+      - name: Use the signing profiles
+        script: xcode-project use-profiles
+      - name: Build number
+        script: agvtool new-version -all $BUILD_NUMBER
+        working_directory: cobunk/partner-app/ios/App
+      - name: Build the signed app
+        script: xcode-project build-ipa --project partner-app/ios/App/App.xcodeproj --scheme App
     artifacts:
       - build/ios/ipa/*.ipa
     publishing:

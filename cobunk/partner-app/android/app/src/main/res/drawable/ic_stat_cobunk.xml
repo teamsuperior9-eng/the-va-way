@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon for notifications: CoBunk's roof and four windows in white on transparent (Android tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M5,18 L20,6 L35,18" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M11.6,18h5.8a1.6,1.6 0 0 1 1.6,1.6v4.8a1.6,1.6 0 0 1 -1.6,1.6h-5.8a1.6,1.6 0 0 1 -1.6,-1.6v-4.8a1.6,1.6 0 0 1 1.6,-1.6z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M22.6,18h5.8a1.6,1.6 0 0 1 1.6,1.6v4.8a1.6,1.6 0 0 1 -1.6,1.6h-5.8a1.6,1.6 0 0 1 -1.6,-1.6v-4.8a1.6,1.6 0 0 1 1.6,-1.6z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M11.6,28h5.8a1.6,1.6 0 0 1 1.6,1.6v4.8a1.6,1.6 0 0 1 -1.6,1.6h-5.8a1.6,1.6 0 0 1 -1.6,-1.6v-4.8a1.6,1.6 0 0 1 1.6,-1.6z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M22.6,28h5.8a1.6,1.6 0 0 1 1.6,1.6v4.8a1.6,1.6 0 0 1 -1.6,1.6h-5.8a1.6,1.6 0 0 1 -1.6,-1.6v-4.8a1.6,1.6 0 0 1 1.6,-1.6z" />
+</vector>
