@@ -221,11 +221,17 @@ function onFacebookTab(msg, sender, reply) {
     return false;
   }
   if (type === 'm-hello') {
-    get(['key', 'jobTab']).then(({ key, jobTab: t }) => reply({ paired: !!key, helperTab: sender.tab.id === (jobTabId || t) }));
+    // filters: the company's search, from the last time CoBunk was open (Marketplace's panel sorts results by it).
+    get(['key', 'jobTab', 'zconfig']).then(({ key, jobTab: t, zconfig }) => reply({ paired: !!key, helperTab: sender.tab.id === (jobTabId || t), filters: (zconfig && zconfig.filters) || null }));
     return true;
   }
   if (type === 'm-action') {
     api('post-action', { action: msg.action, post: msg.post }).then((r) => reply({ ok: !!r.success, message: r.message || (r.success ? 'Done.' : 'That didn\'t work.'), openPath: r.openPath || null }));
+    return true;
+  }
+  if (type === 'm-market') {
+    if (sender.tab.id === jobTabId) return false;
+    api('market-save', { listings: Array.isArray(msg.listings) ? msg.listings.slice(0, 40) : [] }).then((r) => reply({ ok: !!r.success, message: r.message || (r.success ? 'Saved.' : 'That didn\'t work.') }));
     return true;
   }
   if (type === 'm-open') {
