@@ -913,3 +913,8 @@ export { facebookConnect, facebookDisconnect, facebookDraft, facebookOAuth, face
 //   connectLookup, disconnectLookup   an owner connects the company's own Hunter or Apollo account
 //   lookupContacts, revealContact      a team member asks Hunter or Apollo who works at a place, and for an email
 export { connectLookup, disconnectLookup, lookupContacts, revealContact } from "./contact-lookup";
+
+// ---------- the ring finder (ring-zips.ts, ring-zips-model.ts) ----------
+//   ringZips     a city's ZIP codes as the book's rings: Census year built, rent, houses, renters (cached 30 days)
+//   ringCities   city names as you type
+export { ringCities, ringZips } from "./ring-zips";
