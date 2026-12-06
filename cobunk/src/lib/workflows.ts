@@ -1501,7 +1501,9 @@ export const RUN_LABEL: Record<WorkflowRun["status"], { text: string; tone: stri
 export function liveOverlap(s: AppState, w: Pick<Workflow, "id" | "trigger">): string | null {
   const same = (t: Trigger) => t.kind === w.trigger.kind && (t.source ?? "") === (w.trigger.source ?? "") && (t.answer ?? "") === (w.trigger.answer ?? "") && (t.template ?? "") === (w.trigger.template ?? "");
   const others = s.workflows.filter((x) => x.id !== w.id && x.status === "live" && x.published && same(x.published.trigger) && flatSteps(x.published.steps).some((y) => isMessage(y.type) || y.type === "send_document"));
-  if (!others.length) return null;
+  // Owner nudges (follow-ups.ts) start on the same first message.
+  const nudges = w.trigger.kind === "lead_messaged" && !s.settings.automations?.nudges?.off;
+  if (!others.length) return nudges ? "Owner nudges (built in) are on too and start on the same first message, so an owner can get both. Turn one off in Plans if that's not what you want." : null;
   return `“${others.map((x) => x.name).join("”, “")}” ${others.length === 1 ? "is" : "are"} live and start${others.length === 1 ? "s" : ""} the same way, so contacts go through both. A message both would send goes once; the rest of each still goes. Pause one if that's not what you want.`;
 }
 
@@ -1878,7 +1880,6 @@ function referralBuiltIn(seq: ReferralSequence): Template {
 
 /** Built-in automations that are part of CoBunk itself, shown in the list so you know they run. */
 export const CORE_AUTOMATIONS: { name: string; what: string; href: string }[] = [
-  { name: "Owner nudges, 2 and 5 days", what: "Two nudge tasks after a first message to an owner, each with a draft", href: "/today" },
   { name: "Move-in and rent messages", what: "Rent due and late lists, and reminders you send from Money", href: "/money" },
   { name: "Repair requests", what: "From the member app straight to Upkeep", href: "/upkeep" },
   { name: "Signed documents", what: "Signed agreements update Documents by themselves", href: "/documents" },

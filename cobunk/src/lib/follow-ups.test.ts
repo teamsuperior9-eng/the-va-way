@@ -126,3 +126,25 @@ describe("helpers", () => {
     expect(listingUrlOf({ listingUrl: "" } as House)).toBeUndefined();
   });
 });
+
+describe("owner nudges as a built-in plan", () => {
+  const withNudges = (nudges: { off?: boolean; days?: [number, number] }): AppState => {
+    const s = clean();
+    return { ...s, settings: { ...s.settings, automations: { ...s.settings.automations!, nudges } } };
+  };
+
+  it("turned off in Plans, a first message adds no nudges", () => {
+    expect(nudges(startFollowUps(withNudges({ off: true }), { leadId: "l-aspen", via: "text" }, SENT))).toHaveLength(0);
+  });
+
+  it("uses the days set in Plans, still moving a weekend to Monday", () => {
+    const s = startFollowUps(withNudges({ days: [1, 3] }), { leadId: "l-aspen", via: "text" }, SENT);
+    // Thursday 26 Nov: +1 is Friday, +3 is Sunday, which moves to Monday.
+    expect(nudges(s).map((t) => t.due).sort()).toEqual(["2026-11-27", "2026-11-30"]);
+  });
+
+  it("ignores days that don't make sense", () => {
+    const s = startFollowUps(withNudges({ days: [5, 2] }), { leadId: "l-aspen", via: "text" }, SENT);
+    expect(nudges(s).map((t) => t.due).sort()).toEqual([nudgeDay("2026-11-26", 1), nudgeDay("2026-11-26", 2)].sort());
+  });
+});
