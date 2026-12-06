@@ -257,6 +257,8 @@ export type ToSend = {
 export type AutomationSettings = {
   paused?: boolean;
   pausedAt?: ISO;
+  /** Owner nudges after a first message (follow-ups.ts), shown in Plans as a built-in: off, and the days each is due. */
+  nudges?: { off?: boolean; days?: [number, number] };
   /** The AI rewrites workflow drafts in your voice. */
   aiDrafts: boolean;
   tone: string;

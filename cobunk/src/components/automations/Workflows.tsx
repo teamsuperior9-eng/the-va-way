@@ -13,12 +13,13 @@ import {
   AUDIENCES, BUILT_INS, CORE_AUTOMATIONS, runId, startByHand, flatSteps, RUN_LABEL, TEMPLATES, builtInId, automationSettings, checkWorkflow, describeStep, describeTrigger, liveOverlap, findStep, flowStats, insertStep, newStep, removeStep, testRun, updateStep,
   type Place, type TestLine, type TestOptions,
 } from "@/lib/workflows";
-import { addWorkflow, duplicateWorkflow, publishWorkflow, removeWorkflow, resumeWorkflow, saveWorkflowDraft, setBuiltIn, setWorkflowStatus, type WorkflowDraft } from "@/lib/ops-automations";
+import { addWorkflow, updateAutomationSettings, duplicateWorkflow, publishWorkflow, removeWorkflow, resumeWorkflow, saveWorkflowDraft, setBuiltIn, setWorkflowStatus, type WorkflowDraft } from "@/lib/ops-automations";
 import { RunControls, RunHistory, runNext } from "./RunControls";
 import { companyValues } from "@/lib/company-profile";
 import { AUDIENCE_LABEL, audiencePeople } from "@/lib/grow";
 import type { Audience } from "@/lib/types";
 import { todayString } from "@/lib/money";
+import { followTarget, nudgeSettings } from "@/lib/follow-ups";
 import { workflowGaps } from "@/lib/provider-gaps";
 import { useConnected } from "./useConnected";
 import { ago, fmtDate, useToast } from "@/components/ui";
@@ -44,7 +45,14 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
   const drafts = mine.filter((w) => w.status === "draft");
   const archived = state.workflows.filter((w) => w.status === "archived" && fits(w));
   const current = state.workflows.find((w) => w.id === open) ?? (gallery || preview ? undefined : mine[0]);
-  const builtOn = builtIns.filter((b) => state.workflows.find((w) => w.id === builtInId(b.key))?.status === "live").length;
+  const nudgesHere = triggerInScope(scope, { kind: "lead_messaged" });
+  const nudges = nudgeSettings(state);
+  const nudgesWaiting = state.tasks.filter((t) => t.followUp && !t.done && !t.followUp.closed).length;
+  const builtOn = builtIns.filter((b) => state.workflows.find((w) => w.id === builtInId(b.key))?.status === "live").length + (nudgesHere && nudges.on ? 1 : 0);
+  const setNudgesOn = (on: boolean) => {
+    act((s) => updateAutomationSettings(s, { nudges: { ...s.settings.automations?.nudges, off: !on } }));
+    toast.show(on ? "Owner nudges are on. Every first message to an owner adds two nudges, each with a draft." : "Owner nudges are off. No new nudges; the ones already on Today stay until you send or close them.");
+  };
 
   const toggle = (key: string, on: boolean) => {
     let problems: string[] = [];
@@ -99,7 +107,16 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
           {live.map(item)}
           {drafts.length ? <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Drafts · {drafts.length}</div> : null}
           {drafts.map(item)}
-          <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Built in · {builtOn} of {builtIns.length} on</div>
+          <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Built in · {builtOn} of {builtIns.length + (nudgesHere ? 1 : 0)} on</div>
+          {nudgesHere ? (
+            <div className={`au-li flex items-start gap-2 ${preview === NUDGES ? "on" : ""}`}>
+              <button className="min-w-0 flex-1 text-left" onClick={() => { setGallery(false); setOpen(null); setPreview(NUDGES); }}>
+                <div className="text-[13px] font-bold leading-snug">Owner nudges, {nudges.days[0]} and {nudges.days[1]} days</div>
+                <div className="mt-0.5 text-[12px] text-[var(--muted)]">Your first message to an owner{nudgesWaiting ? ` · ${nudgesWaiting} waiting` : ""}</div>
+              </button>
+              <Toggle label={`Owner nudges: ${nudges.on ? "on" : "off"}`} on={nudges.on} onChange={setNudgesOn} />
+            </div>
+          ) : null}
           {builtIns.map((b) => {
             const w = state.workflows.find((x) => x.id === builtInId(b.key));
             const on = w?.status === "live";
@@ -124,7 +141,8 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
           {archived.length ? <div className="mt-2 text-[11px] font-bold uppercase tracking-[.08em] text-[var(--faint)]">Archived · {archived.length}</div> : null}
           {archived.map(item)}
         </div>
-        {preview && !current ? <BuiltInPreview k={preview} onOn={() => toggle(preview, true)} />
+        {preview === NUDGES ? <NudgesPanel onOn={setNudgesOn} />
+          : preview && !current ? <BuiltInPreview k={preview} onOn={() => toggle(preview, true)} />
           : gallery || !current ? <Gallery onPick={create} onCancel={mine.length ? () => setGallery(false) : undefined} />
           : <Editor key={current.id} w={current} onGone={() => setOpen(null)} onOpen={setOpen} />}
       </div>
@@ -134,6 +152,84 @@ export function WorkflowsView({ open, setOpen }: { open: string | null; setOpen:
 }
 
 /** A built-in that hasn't been turned on yet: what it does, step by step. */
+const NUDGES = "owner-nudges";
+
+/** Owner nudges (follow-ups.ts) as a built-in plan: how it goes, its days, and who's waiting on one. */
+function NudgesPanel({ onOn }: { onOn: (on: boolean) => void }) {
+  const { state, act } = useStore();
+  const toast = useToast();
+  const set = nudgeSettings(state);
+  const [a, setA] = useState(String(set.days[0]));
+  const [b, setB] = useState(String(set.days[1]));
+  const d1 = parseInt(a, 10), d2 = parseInt(b, 10);
+  const valid = d1 >= 1 && d2 > d1 && d2 <= 30;
+  const changed = valid && (d1 !== set.days[0] || d2 !== set.days[1]);
+  const both = state.workflows.filter((w) => w.status === "live" && w.published?.trigger.kind === "lead_messaged" && flatSteps(w.published.steps).some((x) => x.type.startsWith("draft_") || x.type.startsWith("send_")));
+  const pending = state.tasks.filter((t) => t.followUp && !t.done && !t.followUp.closed).sort((x, y) => (x.due ?? "").localeCompare(y.due ?? ""));
+  const rows = [...new Map(pending.map((t) => [t.followUp!.leadId ?? t.followUp!.postId ?? t.id, t])).values()];
+  const today = todayString();
+  const save = () => {
+    act((s) => updateAutomationSettings(s, { nudges: { ...s.settings.automations?.nudges, days: [d1, d2] } }));
+    toast.show(`Saved. New nudges come ${d1} and ${d2} days after the first message. Ones already made keep their day.`);
+  };
+  const chip = "rounded-full px-3 py-1 text-[12.5px] font-semibold";
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="card flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="mr-auto text-[17px]">Owner nudges</h3>
+          <span className={`chip ${set.on ? "g" : ""}`}>{set.on ? "On" : "Off"}</span>
+          <button className={`btn sm ${set.on ? "" : "pri"}`} onClick={() => onOn(!set.on)}>{set.on ? "Turn off" : "Turn on"}</button>
+        </div>
+        <p className="muted text-[13.5px]">Most owners don&apos;t answer the first message. After yours (a text, email, call, a message on the listing site or on Facebook), CoBunk adds two nudges, each with a draft ready to send. A person sends each one.</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={`${chip} bg-[var(--night)] text-white`}>You message an owner</span>
+          <span className="text-[var(--faint)]">→</span>
+          <span className={`${chip} border border-dashed border-[var(--line)] text-[var(--muted)]`}>⏱ {set.days[0]} days</span>
+          <span className="text-[var(--faint)]">→</span>
+          <span className={`${chip} bg-[var(--blue-l)] text-[var(--blue-ink)]`}>Nudge 1</span>
+          <span className="text-[var(--faint)]">→</span>
+          <span className={`${chip} border border-dashed border-[var(--line)] text-[var(--muted)]`}>⏱ {set.days[1] - set.days[0]} more days</span>
+          <span className="text-[var(--faint)]">→</span>
+          <span className={`${chip} bg-[var(--blue-l)] text-[var(--blue-ink)]`}>Nudge 2</span>
+        </div>
+        <p className="faint text-[12.5px]">A weekend moves a nudge to Monday. Nudges close by themselves when the owner replies, answers (Interested, Not interested, a deal), opts out, or the lead is gone.</p>
+        <div className="flex flex-wrap items-end gap-3 border-t border-[var(--line)] pt-3">
+          <label className="text-[13px] font-semibold">Nudge 1 after<input className="input mt-1 block w-[90px]" inputMode="numeric" value={a} onChange={(e) => setA(e.target.value)} aria-label="Days until nudge 1" /></label>
+          <label className="text-[13px] font-semibold">Nudge 2 after<input className="input mt-1 block w-[90px]" inputMode="numeric" value={b} onChange={(e) => setB(e.target.value)} aria-label="Days until nudge 2" /></label>
+          <span className="pb-2 text-[13px] text-[var(--muted)]">days</span>
+          <button className="btn sm pri mb-1" disabled={!changed} onClick={save}>Save days</button>
+          {!valid ? <span className="pb-2 text-[12.5px] text-[#9b1c1c]">Nudge 2 has to come after nudge 1, within 30 days.</span> : null}
+        </div>
+        {set.on && both.length ? (
+          <div role="status" className="rounded-[14px] bg-[var(--gold-l)] px-4 py-2.5 text-[13px] text-[var(--gold-ink)]">
+            “{both.map((w) => w.name).join("”, “")}” {both.length === 1 ? "is" : "are"} live and also start{both.length === 1 ? "s" : ""} on your first message, so an owner can get both. Turn one off if that&apos;s not what you want.
+          </div>
+        ) : null}
+      </div>
+      <div className="card flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2"><h3 className="mr-auto">Owners waiting on a nudge · {rows.length}</h3><Link className="btn sm" href="/today">Send them from Today</Link></div>
+        {!rows.length ? <p className="muted text-[13.5px]">No one right now.</p> : (
+          <div className="overflow-x-auto">
+            <table className="tbl text-[13px]">
+              <thead><tr><th>Owner</th><th>Next</th><th>Due</th></tr></thead>
+              <tbody>
+                {rows.slice(0, 50).map((t) => (
+                  <tr key={t.id}>
+                    <td className="font-semibold">{t.followUp!.leadId ? <Link href={`/leads?sel=${t.followUp!.leadId}`}>{followTarget(state, t.followUp!).name}</Link> : followTarget(state, t.followUp!).name}</td>
+                    <td>Nudge {t.followUp!.n} of 2</td>
+                    <td>{t.due ? (t.due < today ? <span className="chip r">{fmtDate(t.due)}</span> : t.due === today ? <span className="chip y">Today</span> : fmtDate(t.due)) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function BuiltInPreview({ k, onOn }: { k: string; onOn: () => void }) {
   const b = BUILT_INS.find((x) => x.key === k);
   const steps = useMemo(() => b?.steps((n) => `${builtInId(k)}-${n}`) ?? [], [b, k]);

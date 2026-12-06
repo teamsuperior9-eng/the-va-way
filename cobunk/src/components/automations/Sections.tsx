@@ -15,6 +15,7 @@ import { companyValues } from "@/lib/company-profile";
 import { DETAILS, OWNER_DAY_CAP, RUN_LABEL, automationSettings, draftFlags, problems } from "@/lib/workflows";
 import { setAutomationsPaused, updateAutomationSettings } from "@/lib/ops-automations";
 import { CONTACT_RULES } from "@/lib/automation-rules";
+import { nudgeSettings } from "@/lib/follow-ups";
 import { liveGaps } from "@/lib/provider-gaps";
 import { useConnected } from "./useConnected";
 import { prettyPhone, STOP_LINE } from "../../../functions/src/sms";
@@ -71,7 +72,7 @@ export function SetupCard({ go }: { go: Go }) {
     { label: "Mailing address for emails to a list", done: !!state.settings.outreach.mailingAddress.trim(), href: "#mailing-address" },
     { label: "A lead source bringing in leads", done: state.leads.length > 0, href: "/leads/find#lead-sources" },
     { label: "Rent reminders on", done: state.workflows.some((w) => w.status === "live" && w.published?.trigger.kind === "rent_due_soon"), to: "plans" },
-    { label: "Owner follow-up plan live", done: state.workflows.some((w) => w.status === "live" && w.published?.trigger.kind === "lead_messaged"), to: "plans" },
+    { label: "Owner nudges on", done: nudgeSettings(state).on || state.workflows.some((w) => w.status === "live" && w.published?.trigger.kind === "lead_messaged"), to: "plans" },
     { label: "Your phone and links for CoBunk's messages", done: DETAILS.every((d) => !!companyValues(state)[d.key]), href: "/settings/business#company-profile" },
   ];
   const left = steps.filter((x) => !x.done).length;

@@ -30,9 +30,17 @@ export const CLOSED_LABEL: Record<FollowUpClosed, string> = { sent: "sent", repl
 
 const weekday = (day: string) => new Date(`${day}T12:00:00`).getDay();
 
+/** Owner nudges as Plans shows them: on unless turned off there, and the days after the first message each is due. */
+export function nudgeSettings(s: Pick<AppState, "settings">): { on: boolean; days: [number, number] } {
+  const n = s.settings.automations?.nudges;
+  const d = n?.days;
+  const ok = !!d && d[0] >= 1 && d[1] > d[0] && d[1] <= 30;
+  return { on: !n?.off, days: ok ? [d[0], d[1]] : [FOLLOW_UP_DAYS[0], FOLLOW_UP_DAYS[1]] };
+}
+
 /** The day nudge `n` (1 or 2) is due after a first message sent on `sentDay` (yyyy-mm-dd, your own day). */
-export function nudgeDay(sentDay: string, n: number): string {
-  const d = addDays(sentDay, FOLLOW_UP_DAYS[Math.min(Math.max(n, 1), FOLLOW_UP_DAYS.length) - 1]);
+export function nudgeDay(sentDay: string, n: number, days: readonly number[] = FOLLOW_UP_DAYS): string {
+  const d = addDays(sentDay, days[Math.min(Math.max(n, 1), days.length) - 1]);
   const w = weekday(d);
   return w === 6 ? addDays(d, 2) : w === 0 ? addDays(d, 1) : d;
 }
@@ -79,6 +87,8 @@ export function dueFollowUps(s: AppState, now: string): Task[] {
  */
 export function startFollowUps(s: AppState, i: { leadId?: string; postId?: string; via: FollowVia; at?: string }, now: string): AppState {
   const at = i.at ?? now;
+  const set = nudgeSettings(s);
+  if (!set.on) return s;
   const t = followTarget(s, i);
   if (!t.lead && !t.post) return s;
   if (t.lead && ANSWERED.includes(t.lead.status)) return s;
@@ -88,12 +98,12 @@ export function startFollowUps(s: AppState, i: { leadId?: string; postId?: strin
   if (s.tasks.some((x) => x.followUp && belongs(s, x, key) && (isPending(x) || dayString(new Date(x.followUp.sentAt)) > recent))) return s;
   const sentDay = dayString(new Date(at));
   let state = s;
-  FOLLOW_UP_DAYS.forEach((days, k) => {
+  set.days.forEach((_, k) => {
     const n = k + 1;
     state = task(state, {
-      title: `Nudge ${first(t.name)} (${n} of ${FOLLOW_UP_DAYS.length}): no answer to your ${VIA_WORD[i.via]} yet`,
+      title: `Nudge ${first(t.name)} (${n} of ${set.days.length}): no answer to your ${VIA_WORD[i.via]} yet`,
       owner: "VA",
-      due: nudgeDay(sentDay, n),
+      due: nudgeDay(sentDay, n, set.days),
       houseId: t.house?.id,
       personId: t.person?.id,
       fromWorkflow: FOLLOW_UP_WORKFLOW,
