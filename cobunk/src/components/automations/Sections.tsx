@@ -66,9 +66,7 @@ export function ProblemsCard({ go }: { go: Go }) {
 /** What's left to set up. Gone once everything is done. */
 export function SetupCard({ go }: { go: Go }) {
   const { state } = useStore();
-  const set = automationSettings(state);
   const steps: { label: string; done: boolean; to?: SectionKey; href?: string }[] = [
-    { label: "Your AI's voice and sign-off", done: !!set.signOff.trim() && !!set.personality, href: "#ai-voice" },
     { label: "Mailing address for emails to a list", done: !!state.settings.outreach.mailingAddress.trim(), href: "#mailing-address" },
     { label: "A lead source bringing in leads", done: state.leads.length > 0, href: "/leads/find#lead-sources" },
     { label: "Rent reminders on", done: state.workflows.some((w) => w.status === "live" && w.published?.trigger.kind === "rent_due_soon"), to: "plans" },
