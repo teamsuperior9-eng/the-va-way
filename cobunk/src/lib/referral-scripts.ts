@@ -25,6 +25,10 @@ export type ReferralScript = {
   qa?: ReferralQA[];
   /** Phone scripts: what to capture before hanging up. */
   checklist?: string[];
+  /** The heading over the checklist, when it isn't "Before you hang up". */
+  checklistTitle?: string;
+  /** Words that go out by hand (a mailed letter) or by fax: CoBunk shows them to copy, never sends them. */
+  delivery?: "mail" | "fax";
   /** Email and text scripts. */
   subject?: string;
   body?: string;
@@ -32,11 +36,22 @@ export type ReferralScript = {
   followUpDays?: number;
 };
 
+/** A plan step can also be a mailed letter, a fax or a visit: things a person does outside CoBunk. */
+export type SequenceChannel = ReferralChannel | "mail" | "fax" | "visit";
+export const SEQUENCE_CHANNEL_LABEL: Record<SequenceChannel, string> = {
+  phone: "Call",
+  email: "Email",
+  text: "Text",
+  mail: "Letter",
+  fax: "Fax",
+  visit: "Visit",
+};
+
 export type ReferralSequence = {
   id: string;
   title: string;
   when: string;
-  steps: { day: number; channel: ReferralChannel; title: string; scriptId: string }[];
+  steps: { day: number; channel: SequenceChannel; title: string; scriptId: string }[];
 };
 
 export type ReferralContext = {
@@ -101,6 +116,7 @@ function referralValues(c: ReferralContext): Record<string, string> {
     "[City/Area]": c.area || c.city || "your area",
     "[City/Neighborhood]": c.area || c.city || "your area",
     "[Client First Name]": "your client",
+    "[coordinator’s name]": c.contactName || "the housing coordinator",
     "[Referring contact]": "A colleague",
     "[1–2]": "one or two",
     "[accurate housing description]": "furnished shared housing",
@@ -190,21 +206,91 @@ export const PHONE_SCRIPTS: ReferralScript[] = [
     channel: "phone",
     category: "first-contact",
     title: "The Key Person Call",
-    when: "The first call to an agency. Use it before you pitch the rooms.",
-    goal: "A name, a direct email, a direct phone number, and permission to follow up.",
-    followUpDays: 2,
+    when: "The first call to an agency. The phone is not for pitching: it is for finding the right person. Stick to this script exactly.",
+    goal: "The right person’s name, direct email, direct phone and mailing address. Then get off the phone.",
+    followUpDays: 1,
     steps: [
-      { label: "Open", say: "“Hi, my name is [Your Name]. I have an Independent Living Program in [City] and I want to make sure we are a resource for your clients who need housing.”" },
+      { label: "Open", say: "“Hi, my name is [Your Name]. I have an Independent Living Program here in [City] and I want to make sure we are a resource for your clients who need housing.”" },
       { label: "Ask", say: "“Who at your agency handles housing placements or works with clients looking for a place to live?”" },
-      { label: "Capture", say: "“Perfect — what is the best email to reach them at? And do you have their direct phone number?”" },
-      { label: "If they do not place", say: "“No problem — do you know which agency in the area does handle housing placements for adults? Can I get their phone number?”" },
+      { label: "If they give you a name", say: "“Perfect — what is the best email to reach them at? And do you have their direct phone number?”" },
+      { label: "If they say “we don’t do that”", say: "“No problem — do you know which agency in the area does handle housing placements for adults? Can I get their phone number?”" },
+      { label: "If they ask what you want", say: "“I’m not selling anything — I operate a housing program and I just want to make sure the right person at your agency has our information in case they ever have a client who needs a placement.”" },
     ],
     qa: [
-      { q: "What kind of housing do you offer?", a: "Furnished shared homes with private and shared rooms. Utilities and Wi-Fi are included, and the house has written rules and a manager." },
-      { q: "Who do you serve?", a: "Independent adults who can live in a shared home. I can send the written criteria so your team can see whether someone is a fit." },
-      { q: "What does it cost?", a: "Our current room prices are on the one-page sheet I can send. VA benefits, SSI, SSDI and program payments are all considered." },
+      { q: "What do you do?", a: "“We operate an Independent Living Program. We provide furnished shared housing for adults who need a safe, stable place to rebuild their independence. We work with local nonprofits and agencies for referrals, and we master-lease properties from landlords in the area.”" },
+      { q: "What are you selling?", a: "“I’m not selling anything — I operate a housing program and I just want to make sure the right person at your agency has our information in case they ever have a client who needs a placement.”" },
     ],
-    checklist: ["The housing contact’s name and title", "Their direct email", "Their direct phone", "The best day and time to follow up", "Whether they want the one-page sheet"],
+    checklist: [
+      "The housing contact’s name and title",
+      "Their direct email",
+      "Their direct phone",
+      "The mailing address (the letter goes out within 24 hours)",
+      "The fax number",
+      "If they don’t place: the agency that does, and its number",
+    ],
+  },
+  {
+    id: "program-description",
+    channel: "phone",
+    category: "first-contact",
+    title: "Your Program Description & Why",
+    when: "Every time someone asks what you do. Same description, every time.",
+    goal: "A caseworker who remembers who you are and why you do this.",
+    steps: [
+      { label: "Say this every time someone asks what you do", say: "“We operate an Independent Living Program. We provide furnished shared housing for adults who need a safe, stable place to rebuild their independence. We work with local nonprofits and agencies for referrals, and we master-lease properties from landlords in the area.”" },
+      { label: "Open with your why", say: "“Hi, my name is [Your Name]. I operate an Independent Living Program here in [City].”" },
+      { label: "Your why", say: "Say your own why in one or two sentences: who you are and why you started this program." },
+      { label: "Then", say: "“I wanted to come introduce myself because I know you work with people who need exactly what we offer.”" },
+    ],
+  },
+  {
+    id: "in-person",
+    channel: "phone",
+    category: "first-contact",
+    title: "In-Person Visit",
+    when: "After the letter and email have gone out, or walk in cold. Especially good for smaller agencies.",
+    goal: "A face they remember, the housing coordinator’s name, and something left behind.",
+    followUpDays: 7,
+    steps: [
+      { label: "Walking in", say: "“Hi, my name is [Your Name] with [Program Name]. We operate an Independent Living Program for adults in [City]. We work with case managers to provide fast, stable housing placements — furnished rooms, utilities included, 24 to 48 hours to move in after approval. Is there someone here who handles housing placements for your clients? I would love to introduce myself and get on your referral list.”" },
+      { label: "If they can’t meet with you today", say: "“No problem at all — could I leave this with you?” Hand over a flyer and your card. “My name and contact info are on the card. What is the best way to follow up with [coordinator’s name]?”" },
+    ],
+    checklistTitle: "Before you leave",
+    checklist: [
+      "Bring at least five flyers and your business cards",
+      "Leave a flyer and a card with every person you speak to: front desk, receptionist, coordinator",
+      "Write down every name you heard and add them the same day",
+      "Set a follow-up for 7 to 10 days",
+      "Send the “great to stop by” email the same day",
+      "Come back at least once every 60 days",
+    ],
+  },
+  {
+    id: "language",
+    channel: "phone",
+    category: "relationship",
+    title: "Never Say / Always Say",
+    when: "Before any call, visit or email to an agency. Caseworkers hear how you talk and decide whether your program is safe for their clients.",
+    goal: "Warm, clear and direct. Never a salesperson.",
+    steps: [
+      { label: "Never “My clients”", say: "Always say “The adults we serve” or “our residents”" },
+      { label: "Never “Homeless people” or “the homeless”", say: "Always say “Adults transitioning into stable housing”" },
+      { label: "Never “Group home”", say: "Always say “Independent Living Program” or “structured shared housing”" },
+      { label: "Never “Beds available” as the opener", say: "Always say “We have availability this week and can move someone in within 24-48 hours”" },
+      { label: "Never “We take anyone”", say: "Always say “We serve adults who are ready for independent living”" },
+      { label: "Never “Cheap housing”", say: "Always say “Affordable structured housing with utilities included”" },
+      { label: "Never “They just need a place to sleep”", say: "Always say “We provide a structured, supportive environment for adults rebuilding stability”" },
+      { label: "Never “We’re just getting started”", say: "Always say “We’re growing our program in this area”" },
+    ],
+    checklistTitle: "Words that build trust",
+    checklist: [
+      "Structured: rules, accountability, safety",
+      "Furnished: move-in ready, no barriers",
+      "24-48 hours: speed, a real problem solved",
+      "Agency-referred: you work within their system",
+      "House rules: program standards",
+      "Documentation: professional and protected",
+    ],
   },
   {
     id: "gatekeeper",
@@ -295,20 +381,14 @@ export const PHONE_SCRIPTS: ReferralScript[] = [
     channel: "phone",
     category: "follow-up",
     title: "Follow-Up Call",
-    when: "7–10 business days after the introduction email, or when a task says to call back.",
-    goal: "A real conversation, a question answered, or a clear no for now.",
-    followUpDays: 7,
+    when: "7 to 10 business days after the letter. Then every 2 to 3 weeks if there is no response.",
+    goal: "Confirm they received it and ask to set a meeting. Not a pitch call.",
+    followUpDays: 14,
     steps: [
-      { label: "Remind", say: "“Hi, this is [Your Name]. I sent [Contact Name] a letter and email last week about our Independent Living Program. I just wanted to make sure it arrived.”" },
-      { label: "Offer help", say: "“Is there any question I can answer, or anything your team needs before you would consider a referral?”" },
-      { label: "Close", say: "“Would a ten-minute call or a quick tour be useful? I’m flexible — what works for you this week?”" },
+      { label: "After the letter and email", say: "“Hi, this is [Your Name]. I sent [Contact Name] a letter and email last week about our Independent Living Program. I just wanted to make sure it arrived and see if there are any questions I can answer.”" },
+      { label: "If they ask a question", say: "“That is a great question. Would it be easier to meet for a few minutes so I can show you what we offer? I am flexible — what works for you this week?”" },
     ],
-    qa: [
-      { q: "We already have housing providers.", a: "That makes sense. I’m not asking you to replace anyone. I’d like to be an additional option when your usual beds are full or someone needs a quick move-in." },
-      { q: "Send me information.", a: "I will send the one-page overview today. May I follow up on [date] to make sure it reached the right person?" },
-      { q: "We do not have anyone right now.", a: "No problem. May I check in monthly with current availability so you have it when someone does need a placement?" },
-    ],
-    checklist: ["Did they receive the email?", "Any objection to answer", "Best next step", "Follow-up date"],
+    checklist: ["Did the letter and email arrive?", "A meeting time this week", "If no answer: call again in 2 to 3 weeks"],
   },
   {
     id: "difficult-placement",
@@ -319,9 +399,9 @@ export const PHONE_SCRIPTS: ReferralScript[] = [
     goal: "Transparency, a shared plan, and a relationship protected through a hard week.",
     followUpDays: 2,
     steps: [
-      { label: "Open honestly", say: "“Hi [Name], this is [Your Name]. I wanted to reach out because [Client First Name] has been having some challenges, and I want to keep you in the loop.”" },
-      { label: "State the facts", say: "“Here is what happened, in facts: what I saw, what I did about it, and what we agreed to next.”" },
-      { label: "Ask for the plan", say: "“I want to handle this the right way and make sure [Client First Name] gets the support they need. Do you have recommendations on how we should proceed?”" },
+      { label: "Call first", say: "“Hi [Name], this is [Your Name]. I wanted to reach out because [Client First Name] has been having some challenges and I want to keep you in the loop.”" },
+      { label: "Describe the situation", say: "Describe the situation briefly and factually." },
+      { label: "Ask how to proceed", say: "“I want to handle this the right way and make sure [Client First Name] gets the support they need. Do you have any recommendations on how we should proceed?”" },
     ],
     checklist: ["What happened, in facts", "What you already did", "What the resident agreed to", "What the caseworker will do", "Next check-in"],
   },
@@ -330,14 +410,36 @@ export const PHONE_SCRIPTS: ReferralScript[] = [
     channel: "phone",
     category: "relationship",
     title: "Agency Objections",
-    when: "A caseworker pushes back on price, speed, rules or fit.",
-    goal: "Answer calmly, without arguing or overpromising.",
+    when: "A caseworker pushes back. They are protecting their clients, so every concern is about whether their clients will be safe and well-served.",
+    goal: "Empathize. Agree. Reframe. Solve. Then move toward the next step.",
     steps: [
-      { label: "Acknowledge", say: "“That’s a fair concern. Let me make sure I understand what your team needs.”" },
-      { label: "Answer with facts", say: "Use the written program details. If you do not know, say you will verify and call back." },
-      { label: "Return to the next step", say: "“Would it help if I sent the written overview, or would a short tour answer it better?”" },
+      { label: "Empathize", say: "Show them you understand why they are hesitant." },
+      { label: "Agree", say: "Validate their concern without arguing." },
+      { label: "Reframe", say: "Open the door to a different way of seeing it." },
+      { label: "Solve", say: "Give them the answer and move toward the next step." },
     ],
     qa: [
+      {
+        q: "“We do not do housing placements.”",
+        a: "Empathize: “That makes complete sense — not every agency handles direct housing.”\nAgree: “You know your clients and your services better than anyone.”\nReframe: “I am not asking you to change what you do. I just want to make sure you have our information for the moments when housing comes up for a client — whether that is a referral, a resource you mention, or a conversation with another agency.”\nSolve: “Could I leave you our program overview so you have it on file? If a client ever needs a placement, you can pass along our contact info.”",
+      },
+      {
+        q: "“We already have housing partners.”",
+        a: "Empathize: “That is great — it means your clients already have some options.”\nAgree: “Having strong housing partners is exactly what good case management looks like.”\nReframe: “We are not trying to replace anyone. We just want to be an option when your regular partners are full, or when a client has a need that is not quite the right fit for your current resources.”\nSolve: “Could I send you our program overview so you have us on file as a backup? We can move clients in within 24 to 48 hours, which is helpful when timing is tight.”",
+      },
+      {
+        q: "“What is your license or certification?”",
+        a: "Empathize: “That is a fair question and I am glad you asked it.”\nAgree: “Licensing requirements vary a lot depending on the type of housing program and the state.”\nReframe: “We operate as an Independent Living Program — structured shared housing for adults who are capable of managing their own daily lives. We are not a licensed care facility and we do not provide clinical services, which is exactly why we can move quickly and keep costs low.”\nSolve: “Most of our referral relationships come from case managers who have toured our homes and seen how we operate. Would you like to schedule a quick tour so you can see the program firsthand?”",
+      },
+      {
+        q: "“We will keep you in mind.”",
+        a: "Empathize: “I appreciate that — and I believe you mean it.”\nAgree: “The challenge is that case managers work with dozens of resources and it is easy for new contacts to get lost in the shuffle.”\nReframe: “The best way I have found to stay on your radar is to send a short weekly email on Monday mornings with our current bed availability — so when you have a client who needs housing, you already know what we have open.”\nSolve: “Would it be helpful if I added you to that list? It is just one short email a week — no sales pitch, just availability. You can unsubscribe anytime.”",
+      },
+      {
+        q: "“I am not sure your program is the right fit for my clients.”",
+        a: "Empathize: “That is completely fair — you know your clients better than anyone.”\nAgree: “Not every program is the right fit for every client, and that is okay.”\nReframe: “Our program is designed for adults who are ready for independent living — meaning they can manage their own daily activities, follow house rules, and maintain shared living with others. If that describes some of the adults you work with, we may be a good option for those individuals specifically.”\nSolve: “Would it help if I walked you through our intake process and house rules so you can see exactly what we expect from residents? That way you will know quickly whether we are a match for your clients.”",
+      },
+      // More objections, below the five most common ones.
       { q: "Your rooms are too expensive.", a: "I understand. The price includes [confirmed inclusions]. I can also tell you whether any current program or voucher may apply, but I will not promise funding I have not confirmed." },
       { q: "We need something today.", a: "I can check current availability and tell you honestly whether a room is ready. I will not hold a room before the referral and screening steps are complete." },
       { q: "We do not refer to shared housing.", a: "That’s your call. If your written policy allows an exception for a specific client, I can send the house rules and room details for review. If not, I understand." },
@@ -412,7 +514,7 @@ export const EMAIL_SCRIPTS: ReferralScript[] = [
     title: "Initial Outreach to a Caseworker",
     when: "When introducing yourself for the first time.",
     goal: "A reply, a call, or a referral to the right colleague.",
-    subject: "Housing Support Available — Let’s Connect",
+    subject: "Housing Availability for Your Clients — [City]",
     followUpDays: 4,
     body: `Hi [First Name],
 
@@ -423,7 +525,6 @@ We currently have rooms available and wanted to connect with you in case you are
 • Fully furnished rooms
 • Utilities and Wi-Fi included
 • Located in [City/Neighborhood]
-• Move-in ready — no deposit required
 
 We have helped place [veterans / reentry clients / shelter referrals] from [insert organization if applicable], and we would love to be a resource for you and your clients.
 
@@ -431,6 +532,83 @@ Let me know if you would like more information or a quick call to see if we are 
 
 Warmly,
 [Your Name]
+[Phone] | [Email]`,
+  },
+  {
+    id: "letter",
+    channel: "email",
+    delivery: "mail",
+    category: "first-contact",
+    title: "Handwritten Introduction Letter",
+    when: "Within 24 hours of the Key Person call, while you are still top of mind. Enclose your program overview.",
+    goal: "A letter that gets opened and remembered: it says a real person took real time.",
+    followUpDays: 7,
+    body: `Dear [First Name],
+
+My name is [Your Name] and I operate [Program Name], an Independent Living Program here in [City].
+
+We provide safe, furnished shared housing for adults who need stable placement. We work with case managers and social workers across the area and would love to be a resource for your clients when they need housing fast.
+
+I have enclosed our program overview. I will follow up by email and phone this week.
+
+Thank you for the important work you do.
+
+Warm regards,
+[Your Name]
+[Program Name]
+[Phone] | [Email]`,
+    checklistTitle: "Addressing and sending it",
+    checklist: [
+      "Address it to a specific person, first and last name, handwritten. Never “To Whom It May Concern”",
+      "Include a return address with your personal name, not the company name, so it doesn’t look like junk mail",
+      "Use a real stamp, not a metered one",
+      "Two to three weeks later, send a postcard: program name, what you offer, move-in timeline, contact info",
+      "Postcard: five bullet points at most, and your photo if you can",
+      "Print it double-sided: program info on one side, a handwritten note on the other",
+    ],
+  },
+  {
+    id: "fax",
+    channel: "email",
+    delivery: "fax",
+    category: "first-contact",
+    title: "One-Page Program Overview (Fax)",
+    when: "The same week as the letter. Many government-funded agencies, hospitals and older nonprofits check their fax more reliably than email.",
+    goal: "Your program on file with the agencies that still use fax, especially hospital discharge planning.",
+    followUpDays: 7,
+    body: `To: [Contact Name], [Agency Name]
+From: [Your Name], [Program Name]
+
+We operate an Independent Living Program. We provide furnished shared housing for adults who need a safe, stable place to rebuild their independence. We work with local nonprofits and agencies for referrals, and we master-lease properties from landlords in the area.
+
+• Furnished rooms, utilities included
+• Move-in timeline: 24 to 48 hours after approval
+• We accept clients on SSI, SSDI, and fixed income
+
+To refer a client, call or text us. We respond same day.
+[Phone] | [Email]`,
+  },
+  {
+    id: "visit-thanks",
+    channel: "email",
+    category: "follow-up",
+    title: "Same-Day Email After a Visit",
+    when: "The same day you stop by an agency.",
+    goal: "Your program info on file with everyone you met.",
+    subject: "Great to Stop By Today — [Program Name]",
+    followUpDays: 7,
+    body: `Hi [First Name],
+
+It was great to stop by today. I wanted to make sure you had our program info on file.
+
+We operate an Independent Living Program. We provide furnished shared housing for adults who need a safe, stable place to rebuild their independence. We work with local nonprofits and agencies for referrals, and we master-lease properties from landlords in the area.
+
+To refer a client: call or text [Your Phone], or reply to this email. We respond same day.
+
+Thank you for the important work you do.
+
+[Your Name]
+[Program Name]
 [Phone] | [Email]`,
   },
   {
@@ -784,7 +962,7 @@ Best,
     title: "Weekly Bed Availability",
     when: "Every Monday, 7:30–9:00 AM, even when full.",
     goal: "Stay the first name a caseworker thinks of when a bed opens.",
-    subject: "Open Beds This Week — [Organization] | [Date]",
+    subject: "Open Beds This Week — [Program Name] | [Date]",
     followUpDays: 7,
     body: `Hi [First Name],
 
@@ -792,15 +970,15 @@ Quick update on our availability this week:
 
 • Shared rooms available: [shared rooms]
 • Private rooms available: [private rooms]
-• Move-in timeline: 24–48 hours after approval
-• We accept clients on SSI, SSDI and fixed income
+• Move-in timeline: 24 to 48 hours after approval
+• We accept clients on SSI, SSDI, and fixed income
 
-To refer a client: call or text [Phone], or reply to this email. We respond the same day.
+To refer a client: call or text [Your Phone], or reply to this email.
+We respond same day.
 
 Thank you for partnering with us.
-
 [Your Name]
-[Organization]
+[Program Name]
 [Phone] | [Email]`,
   },
   {
@@ -808,9 +986,9 @@ Thank you for partnering with us.
     channel: "email",
     category: "relationship",
     title: "When You Have No Beds Available",
-    when: "Every Monday, even when the home is full.",
+    when: "Every Monday, even when the home is full. Send it anyway. Keep the relationship warm.",
     goal: "Keep the relationship warm so you are the first call when a room opens.",
-    subject: "Still Here When You Need Us — [Organization]",
+    subject: "Open Beds This Week — [Program Name] | [Date]",
     followUpDays: 7,
     body: `Hi [First Name],
 
@@ -818,10 +996,8 @@ Just a quick update — we are currently fully occupied. I expect availability t
 
 If you have a client who needs placement sooner, please reach out and I will do my best to help connect them with another resource.
 
-Thank you for the work you do.
-
 [Your Name]
-[Organization]
+[Program Name]
 [Phone] | [Email]`,
   },
   {
@@ -835,13 +1011,10 @@ Thank you for the work you do.
     followUpDays: 30,
     body: `Hi [First Name],
 
-I wanted to confirm that [Client First Name] moved in successfully today. Everything went smoothly.
+Just wanted to confirm that [Client First Name] moved in successfully today. Everything went smoothly.
 
-Thank you for the referral. Please do not hesitate to reach out if you need to check in on them or if anything comes up. We will keep you in the loop.
+Thank you for the referral — please do not hesitate to reach out if you need to check in on them or if anything comes up. We will keep you in the loop.
 
-If you have others who need housing, we currently have [confirmed availability].
-
-Best,
 [Your Name]
 [Organization]
 [Phone] | [Email]`,
@@ -942,13 +1115,22 @@ export const REFERRAL_SEQUENCES: ReferralSequence[] = [
   {
     id: "first-contact",
     title: "First contact to first referral",
-    when: "A new agency with no relationship yet.",
+    when: "A new agency with no relationship yet. Most referral relationships start on the third or fourth contact.",
     steps: [
-      { day: 0, channel: "phone", title: "Call and ask who handles housing", scriptId: "key-person" },
-      { day: 0, channel: "email", title: "Send the introduction email", scriptId: "intro" },
-      { day: 3, channel: "email", title: "Send the short follow-up", scriptId: "follow-up" },
-      { day: 7, channel: "phone", title: "Call the housing contact", scriptId: "follow-up-call" },
-      { day: 14, channel: "email", title: "Add them to the weekly bed update", scriptId: "weekly-beds" },
+      // Week 1: Key Person call, then the letter, the email and the fax.
+      { day: 0, channel: "phone", title: "Key Person call: get the name, email, phone and mailing address", scriptId: "key-person" },
+      { day: 1, channel: "mail", title: "Mail the handwritten letter", scriptId: "letter" },
+      { day: 1, channel: "email", title: "Send the introduction email", scriptId: "intro" },
+      { day: 1, channel: "fax", title: "Fax the one-page program overview", scriptId: "fax" },
+      // Week 2: the follow-up call about the letter.
+      { day: 9, channel: "phone", title: "Follow-up call about the letter", scriptId: "follow-up-call" },
+      // Week 3: visit in person if there's been no response.
+      { day: 16, channel: "visit", title: "Visit in person if there’s no response", scriptId: "in-person" },
+      { day: 16, channel: "email", title: "Email them the same day you visit", scriptId: "visit-thanks" },
+      // Week 4, then ongoing: the Monday bed email, and a visit every 60 days.
+      { day: 23, channel: "email", title: "Follow-up email with updated bed availability", scriptId: "weekly-beds" },
+      { day: 30, channel: "email", title: "Add them to the Monday bed email, every week", scriptId: "weekly-beds" },
+      { day: 76, channel: "visit", title: "Visit again (every 60 days)", scriptId: "in-person" },
     ],
   },
   {
