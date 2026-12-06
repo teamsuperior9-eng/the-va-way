@@ -1,12 +1,17 @@
-// Notifications on members' phones: the CoBunk member app for iPhone and Android
+// Notifications on phones: the CoBunk member app and the CoBunk Partners app for iPhone and Android
 // (docs/MEMBER_APP.md), through Firebase Cloud Messaging. Built the way Cycle Leads' Cleaner app does it.
 //
-//   registerAppDevice   the app saves this phone's FCM token for the signed-in member
+//   registerAppDevice   the app saves this phone's FCM token for whoever is signed in, and which app it is
 //   removeAppDevice     the app removes it (the caller's own only)
 //   pushToMember()      the house emailed a member (sendMail) or an automation sent them something,
 //                       such as a rent reminder (automations.ts deliver): the same news, on their phone
 //   memberChatPush      the house answered in the member app's Messages (a new "out" message on the
 //                       member's page, orgs/{orgId}/portal/{personId}): a notification that opens Messages
+//   partnerChatPush     the same for a referral partner (orgs/{orgId}/partnerPages/{personId}): a new
+//                       message from the team opens Messages, and a new bed alert opens Open beds
+//
+// A phone gets only its own app's news: member news goes to member app phones, partner news to
+// partner app phones (phones saved before there were two apps are member app phones).
 //
 // Phones are kept in appDevices/{sha256("app:" + token)}, which no rule in firestore.rules opens to
 // the app. A token belongs to one phone: signing in as someone else there moves it to them, and the
@@ -25,10 +30,14 @@ export const MAX_PHONES = 10;
 export const GONE_CODES = new Set(["messaging/registration-token-not-registered", "messaging/invalid-registration-token"]);
 const TOKEN_RE = /^[A-Za-z0-9_:\-]{20,4096}$/;
 
+export type AppKind = "member" | "partner";
+
 export type AppDevice = {
   uid: string;
   token: string;
   platform: "ios" | "android";
+  /** Which app the phone runs. Unset on phones saved before the partner app: the member app. */
+  app?: AppKind;
   createdAt: string;
   updatedAt: string;
   disabledAt: string | null;
@@ -36,18 +45,22 @@ export type AppDevice = {
   lastError?: string | null;
 };
 
-export type MemberPush = { title: string; body: string; url: string; channel: "messages" | "rent" };
+export type MemberPush = { title: string; body: string; url: string; channel: "messages" | "rent" | "beds" };
 
 export const deviceId = (token: string) => createHash("sha256").update(`app:${token}`, "utf8").digest("hex");
 
-/** A token and phone type from the app, or the reason they can't be saved. */
-export function readDevice(data: unknown): { token: string; platform: "ios" | "android" } | string {
-  const d = (data ?? {}) as { token?: unknown; platform?: unknown };
+/** A token, phone type and app from the app, or the reason they can't be saved. */
+export function readDevice(data: unknown): { token: string; platform: "ios" | "android"; app: AppKind } | string {
+  const d = (data ?? {}) as { token?: unknown; platform?: unknown; app?: unknown };
   const token = typeof d.token === "string" ? d.token.trim() : "";
   if (!TOKEN_RE.test(token)) return "That notification token isn't valid.";
   if (d.platform !== "ios" && d.platform !== "android") return "Which kind of phone is this?";
-  return { token, platform: d.platform };
+  if (d.app !== undefined && d.app !== "member" && d.app !== "partner") return "Which app is this?";
+  return { token, platform: d.platform, app: d.app === "partner" ? "partner" : "member" };
 }
+
+/** The app a saved phone runs. */
+export const deviceApp = (d: { app?: unknown }): AppKind => (d.app === "partner" ? "partner" : "member");
 
 /**
  * What a member's phone shows for a message the house sent them. A rent reminder (by its words or
@@ -97,7 +110,7 @@ export const registerAppDevice = onCall({ maxInstances: 10, timeoutSeconds: 20 }
   const before = await ref.get();
   const now = new Date().toISOString();
   const same = before.exists && before.get("uid") === uid;
-  const device: AppDevice = { uid, token: d.token, platform: d.platform, createdAt: same ? String(before.get("createdAt")) : now, updatedAt: now, disabledAt: null, lastError: null };
+  const device: AppDevice = { uid, token: d.token, platform: d.platform, app: d.app, createdAt: same ? String(before.get("createdAt")) : now, updatedAt: now, disabledAt: null, lastError: null };
   await ref.set(device);
   return { ok: true };
 });
@@ -123,17 +136,29 @@ export function setPushSender(fn: typeof sendOverride) { sendOverride = fn; }
  * company (orgs/{orgId}/residents where personId matches). Returns how many phones FCM took it for.
  * In the emulator, it only logs.
  */
-export async function pushToMember(orgId: string, personId: string, p: MemberPush): Promise<number> {
+export function pushToMember(orgId: string, personId: string, p: MemberPush): Promise<number> {
+  return pushTo("member", orgId, personId, p);
+}
+
+/**
+ * The same for a referral partner: the partner app phones of whoever is linked to this person record
+ * as a caseworker in this company (orgs/{orgId}/caseworkers where personId matches).
+ */
+export function pushToPartner(orgId: string, personId: string, p: MemberPush): Promise<number> {
+  return pushTo("partner", orgId, personId, p);
+}
+
+async function pushTo(app: AppKind, orgId: string, personId: string, p: MemberPush): Promise<number> {
   try {
     if (!orgId || !personId) return 0;
     const db = getFirestore();
-    const residents = await db.collection(`orgs/${orgId}/residents`).where("personId", "==", personId).get();
-    const uids = [...new Set(residents.docs.map((r) => String(r.get("uid") || r.id)))].slice(0, 10);
+    const people = await db.collection(`orgs/${orgId}/${app === "partner" ? "caseworkers" : "residents"}`).where("personId", "==", personId).get();
+    const uids = [...new Set(people.docs.map((r) => String(r.get("uid") || r.id)))].slice(0, 10);
     if (!uids.length) return 0;
-    const phones = (await db.collection("appDevices").where("uid", "in", uids).get()).docs.filter((x) => !x.get("disabledAt") && x.get("token"));
+    const phones = (await db.collection("appDevices").where("uid", "in", uids).get()).docs.filter((x) => !x.get("disabledAt") && x.get("token") && deviceApp(x.data()) === app);
     if (!phones.length) return 0;
     if (process.env.FUNCTIONS_EMULATOR === "true" && !sendOverride) {
-      logger.info("App notification not sent (emulator)", { orgId, personId, phones: phones.length, ...p });
+      logger.info("App notification not sent (emulator)", { app, orgId, personId, phones: phones.length, ...p });
       return 0;
     }
     const send = sendOverride ?? ((msg: ReturnType<typeof fcmMessage>) => getMessaging().send(msg));
@@ -187,3 +212,51 @@ export const memberChatPush = onDocumentWritten({ document: "orgs/{orgId}/portal
   await pushToMember(orgId, personId, { ...p, url: "/my/messages", channel: "messages", ...(fresh.length > 1 ? { body: `${fresh.length} new messages. ${p.body}`.slice(0, 160) } : {}) });
 });
 
+
+// ---------- the partner app ----------
+
+type BedAlert = { title?: unknown; body?: unknown; at?: unknown };
+
+/** Bed alerts that are new on a partner's page (by time and title). None when the page is new. */
+export function newBedAlerts(before: { bedAlerts?: BedAlert[] } | undefined, after: { bedAlerts?: BedAlert[] } | undefined): { title: string; body?: string }[] {
+  if (!before || !after) return [];
+  const key = (a: BedAlert) => `${String(a.at)}|${String(a.title)}`;
+  const seen = new Set((before.bedAlerts ?? []).map(key));
+  return (after.bedAlerts ?? [])
+    .filter((a) => typeof a.title === "string" && a.title.trim() && !seen.has(key(a)))
+    .slice(-3)
+    .map((a) => ({ title: String(a.title), ...(typeof a.body === "string" && a.body.trim() ? { body: a.body } : {}) }));
+}
+
+/** What a partner's phone shows: a message from the team, or open beds. */
+export function partnerPush(orgName: string, m: { kind: "message"; text: string; subject?: string; count: number } | { kind: "beds"; title: string; body?: string; count: number }): MemberPush {
+  const clean = (x: string) => x.replace(/\s+/g, " ").trim();
+  const from = clean(orgName) || "The house";
+  const cut = (x: string) => (x.length > 160 ? `${x.slice(0, 157)}…` : x);
+  if (m.kind === "beds") {
+    const text = clean([m.title, m.body ?? ""].filter(Boolean).join(". "));
+    return { title: `Open beds · ${from}`, body: cut(m.count > 1 ? `${m.count} new bed alerts. ${text}` : text || "A bed is open."), url: "/partner/beds", channel: "beds" };
+  }
+  const text = clean(m.subject ? m.subject : m.text) || "You have a new message.";
+  return { title: `Message from ${from}`, body: cut(m.count > 1 ? `${m.count} new messages. ${text}` : text), url: "/partner/messages", channel: "messages" };
+}
+
+export const partnerChatPush = onDocumentWritten({ document: "orgs/{orgId}/partnerPages/{personId}", maxInstances: 5, timeoutSeconds: 30 }, async (event) => {
+  const before = event.data?.before.exists ? event.data.before.data() : undefined;
+  const after = event.data?.after.exists ? event.data.after.data() : undefined;
+  const fresh = newAppMessages(before as { messages?: PageMessage[] } | undefined, after as { messages?: PageMessage[] } | undefined);
+  // Bed alerts only for a partner who chose to get them in the app (alerts.app, on unless they turned it off).
+  const appAlerts = (after as { alerts?: { app?: unknown } } | undefined)?.alerts?.app !== false;
+  const beds = appAlerts ? newBedAlerts(before as { bedAlerts?: BedAlert[] } | undefined, after as { bedAlerts?: BedAlert[] } | undefined) : [];
+  if (!fresh.length && !beds.length) return;
+  const { orgId, personId } = event.params;
+  const org = String((after as { orgName?: unknown } | undefined)?.orgName ?? "") || String((await getFirestore().doc(`orgs/${orgId}`).get()).get("name") ?? "");
+  if (fresh.length) {
+    const last = fresh[fresh.length - 1];
+    await pushToPartner(orgId, personId, partnerPush(org, { kind: "message", text: last.body, subject: last.subject, count: fresh.length }));
+  }
+  if (beds.length) {
+    const last = beds[beds.length - 1];
+    await pushToPartner(orgId, personId, partnerPush(org, { kind: "beds", title: last.title, body: last.body, count: beds.length }));
+  }
+});

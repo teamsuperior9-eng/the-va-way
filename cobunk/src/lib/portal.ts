@@ -13,6 +13,8 @@ import { placementStage, type StageKey } from "./stages";
 import { portalCleaning, type PortalCleaning } from "./cleaning";
 import { toSignFor } from "./signing";
 import type { PayKind, PayLink } from "./pay-links";
+import { profileOf } from "./company-profile";
+import { rentLinkOk } from "./rent-link";
 import { currentAccount as current, dueRows, liveCharges, toPay, total, type DueRow } from "../../functions/src/rent";
 
 export type PortalRepair = { id: string; title: string; where?: string; note?: string; photos?: string[]; status: RepairStatus; when?: string; doneOn?: string; createdAt: string };
@@ -27,6 +29,8 @@ export type Portal = {
   manager?: { name: string; phone?: string };
   rules: { t: string; d: string }[];
   payHow: string;
+  /** The company's own pay-rent link (Settings › Business setup › Link to pay), opened by Pay rent (rent-link.ts). */
+  rentLink?: string;
   graceDays: number;
   lateFee: number;
   account?: PortalAccount;
@@ -122,6 +126,7 @@ export function buildPortal(s: AppState, personId: string, links: PayLink[] = []
     .slice(-30)
     .map((m) => portalMessage(m));
   const payLinks = portalPayLinks(links, s.org.id, personId, new Date().toISOString());
+  const rentLink = profileOf(s).payLink;
   return clean({
     personId,
     name: p.name,
@@ -130,6 +135,7 @@ export function buildPortal(s: AppState, personId: string, links: PayLink[] = []
     manager: mgr ? { name: mgr.name, phone: mgr.phone } : undefined,
     rules: s.settings.houseRules.filter((r) => r.on).map((r) => ({ t: r.t, d: r.d })),
     payHow: s.settings.memberApp.payHow,
+    rentLink: rentLinkOk(rentLink) ? rentLink.trim() : undefined,
     graceDays: s.settings.money.graceDays,
     lateFee: s.settings.money.lateFee,
     account: a ? { id: a.id, plan: a.plan, amount: a.amount, dueDay: a.dueDay, startOn: a.startOn, first: a.first, endOn: a.endOn, payer: a.payer, autopay: a.autopay, charges: liveCharges(a).length ? liveCharges(a).map(({ id, kind, label, amount, due, forDue, addedAt }) => ({ id, kind, label, amount, due, forDue, addedAt })) : undefined } : undefined,

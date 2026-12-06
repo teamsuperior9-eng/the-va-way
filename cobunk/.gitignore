@@ -9,9 +9,11 @@ next-env.d.ts
 /mobile/app/
 /mobile/.next/
 /mobile/out/
+/mobile/out-partner/
 /mobile/next-env.d.ts
 # Release signing keys and their passwords stay with the owner.
 /android/keystore.properties
+/partner-app/android/keystore.properties
 *.jks
 *.keystore
 

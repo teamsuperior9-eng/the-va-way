@@ -39,8 +39,21 @@ export function nativePlatform(): "ios" | "android" | "web" {
 /** The app's public address: links in the app open here, and Stripe sends people back here. */
 export const PUBLIC_APP_ORIGIN = "https://app.cobunk.com";
 
-/** The app's own link scheme (com.cobunk.member://open?to=/my/rent): pages in the browser sheet use it to come back. */
+/** The member app's own link scheme (com.cobunk.member://open?to=/my/rent): pages in the browser sheet use it to come back. */
 export const APP_SCHEME = "com.cobunk.member";
+
+/**
+ * Two apps are built from these screens (scripts/build-mobile.mjs): the member app (/my) and the
+ * partner app for referral partners (/partner). The build says which; the website is neither.
+ */
+export type NativeAppKind = "member" | "partner";
+export const NATIVE_APP_KIND: NativeAppKind = process.env.NEXT_PUBLIC_NATIVE_APP_KIND === "partner" ? "partner" : "member";
+
+/** Each app's id, which is also its link scheme. */
+export const APP_IDS: Record<NativeAppKind, string> = { member: APP_SCHEME, partner: "com.cobunk.partner" };
+
+/** Each app's home screen. */
+export const APP_HOME: Record<NativeAppKind, string> = { member: "/my", partner: "/partner" };
 
 /** What Stripe hands back that the member screens read: ?paid= (rent paid) and ?card= (card saved). */
 const BACK_PARAMS = ["paid", "card"] as const;
@@ -90,42 +103,72 @@ export async function openExternal(url: string): Promise<void> {
  * in the app's built-in screens these pages have a fixed address and the token comes as ?token=.
  */
 export function useLinkToken(): string {
-  const params = useParams<{ token?: string }>();
-  const search = useSearchParams();
-  return (typeof params?.token === "string" && params.token) || search.get("token") || "";
+  return useRouteParam("token");
 }
 
 /**
- * The app screen for a link that opened the app, or null when it isn't one of ours.
- *   https://app.cobunk.com/my/...          the same member screen
- *   https://app.cobunk.com/pay/{token}     a pay link   -> /pay?token={token}
- *   https://app.cobunk.com/sign/{token}    a signing link -> /sign?token={token}
- *   https://app.cobunk.com/signin          sign-in
- *   com.cobunk.member://open?to=/my/rent   back from Stripe (/back-to-app)
- * The app's built-in pay and signing screens have one fixed address each, so the token moves into
- * the query (useLinkToken reads it); any other query (?paid=, ?packet=, ?copy=) is kept.
+ * A part of the address a page reads, such as a client's id: /partner/clients/{id} on the website;
+ * in the app's built-in screens the page has a fixed address and it comes as ?id= (appHref).
  */
-export function inAppPathFor(url: string): string | null {
+export function useRouteParam(name: string): string {
+  const params = useParams<Record<string, string | string[] | undefined>>();
+  const search = useSearchParams();
+  const v = params?.[name];
+  return (typeof v === "string" && v ? decodeURIComponent(v) : "") || search.get(name) || "";
+}
+
+/**
+ * The address to link to: as it is on the website; in the app, the app's own screen for it
+ * (/pay/{token} becomes /pay?token=, /partner/clients/{id} becomes /partner/client?id=). Links the
+ * app has no screen for stay as they are (NativeAppShell opens them in the browser sheet).
+ */
+export function appHref(href: string): string {
+  if (!isNativeApp() || !href.startsWith("/") || href.startsWith("//")) return href;
+  return inAppPathFor(`${PUBLIC_APP_ORIGIN}${href}`) ?? href;
+}
+
+/**
+ * The app screen for a link that opened the app (or a link inside it), or null when it isn't one of
+ * this app's screens.
+ *   https://app.cobunk.com/my/...                 the same member screen (member app)
+ *   https://app.cobunk.com/partner/...            the same partner screen (partner app)
+ *   https://app.cobunk.com/partner/clients/{id}   a client  -> /partner/client?id={id}
+ *   https://app.cobunk.com/pay/{token}            a pay link   -> /pay?token={token}
+ *   https://app.cobunk.com/sign/{token}           a signing link -> /sign?token={token}
+ *   https://app.cobunk.com/signin                 sign-in
+ *   com.cobunk.member://open?to=/my/rent          back from Stripe (/back-to-app, member app)
+ * The app's built-in pay, signing and client screens have one fixed address each, so the token or id
+ * moves into the query (useRouteParam reads it); any other query (?paid=, ?packet=, ?h=) is kept.
+ */
+export function inAppPathFor(url: string, kind: NativeAppKind = NATIVE_APP_KIND): string | null {
   let u: URL;
   try {
     u = new URL(url);
   } catch {
     return null;
   }
-  if (u.protocol === `${APP_SCHEME}:`) {
+  if (u.protocol === `${APP_IDS[kind]}:`) {
+    if (kind === "partner") return APP_HOME.partner;
     return u.hostname === "open" || u.pathname.replace(/^\/+/, "") === "open" ? openTarget(u.searchParams.get("to")) : "/my";
   }
   if (u.origin !== PUBLIC_APP_ORIGIN) return null;
   const path = u.pathname.replace(/\/+$/, "") || "/";
-  if (path === "/my" || /^\/my\/[a-z-]+(\/[a-z-]+)*$/.test(path)) return `${path}${u.search}`;
+  const withQuery = (base: string, key: string, value: string) => {
+    const q = new URLSearchParams(u.search);
+    q.delete(key);
+    const rest = q.toString();
+    return `${base}?${key}=${value}${rest ? `&${rest}` : ""}`;
+  };
+  // Before the partner screens: /partner/clients/{id} would look like one.
+  const client = kind === "partner" ? /^\/partner\/clients\/([A-Za-z0-9_-]{1,200})$/.exec(path) : null;
+  if (client) return withQuery("/partner/client", "id", client[1]);
+  const home = APP_HOME[kind];
+  if (path === home || new RegExp(`^${home}/[a-z-]+(/[a-z-]+)*$`).test(path)) return `${path}${u.search}`;
   if (path === "/signin" || path === "/start" || path === "/") return path === "/" ? "/" : "/signin";
   const link = /^\/(pay|sign)\/([A-Za-z0-9_-]{8,200})$/.exec(path);
-  if (link) {
-    const q = new URLSearchParams(u.search);
-    q.delete("token");
-    const rest = q.toString();
-    return `/${link[1]}?token=${link[2]}${rest ? `&${rest}` : ""}`;
-  }
+  if (link) return withQuery(`/${link[1]}`, "token", link[2]);
+  // Already the app's own pay or signing screen (payLinkHref).
+  if ((path === "/pay" || path === "/sign") && /^[A-Za-z0-9_-]{8,200}$/.test(u.searchParams.get("token") ?? "")) return `${path}${u.search}`;
   return null;
 }
 
