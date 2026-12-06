@@ -14,6 +14,15 @@ function member(s: AppState) {
 }
 
 describe("a member's portal", () => {
+  it("carries the company's pay-rent link, when it is an https link", () => {
+    const s = seed();
+    const { id } = member(s);
+    const withLink = { ...s, settings: { ...s.settings, profile: { ...s.settings.profile, payLink: " https://buy.stripe.com/test_rent " } } };
+    expect(buildPortal(withLink, id)!.rentLink).toBe("https://buy.stripe.com/test_rent");
+    const bad = { ...s, settings: { ...s.settings, profile: { ...s.settings.profile, payLink: "buy.stripe.com/x" } } };
+    expect(buildPortal(bad, id)!.rentLink).toBeUndefined();
+  });
+
   it("holds only their own room, rent and requests", () => {
     const s = seed();
     const { a, id } = member(s);
