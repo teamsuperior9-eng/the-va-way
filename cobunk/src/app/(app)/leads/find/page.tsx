@@ -5,9 +5,10 @@ import { AddListing } from "@/components/leads/AddPost";
 import { HuntHero } from "@/components/leads/hunt/HuntHero";
 import { SearchSummary } from "@/components/leads/hunt/SearchPanel";
 import { FreshFinds } from "@/components/leads/hunt/FreshFinds";
+import { LeadSources } from "@/components/leads/LeadSources";
 import "@/components/leads/hunt/hunt.css";
 
-/** Leads › Find leads: today's hunt, what came in, and any listing by hand. The search and the helpers are in What to look for. */
+/** Leads › Find leads: today's hunt, what came in, any listing by hand, and where leads come from. The search and the helpers are in What to look for. */
 export default function FindLeadsPage() {
   const toast = useToast();
   return (
@@ -28,6 +29,7 @@ export default function FindLeadsPage() {
         </div>
         <p className="hn-hint">CoBunk never visits these sites by itself, and never calls, texts or messages anyone by itself.</p>
       </section>
+      <LeadSources />
       {toast.node}
     </div>
   );

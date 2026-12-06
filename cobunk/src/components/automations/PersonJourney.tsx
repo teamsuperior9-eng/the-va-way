@@ -82,7 +82,7 @@ export function PersonJourney({ p }: { p: Person }) {
               <span className="faint flex-none">{t.status === "sent" ? (t.replyTo ? "AI answered" : t.auto ? "went by itself" : "sent") : t.status === "queued" ? "going out" : t.status === "waiting" ? "waiting for you" : t.status === "failed" ? "didn't send" : "skipped"} · {ago(t.doneAt ?? t.createdAt)}</span>
             </div>
           ))}
-          <Link className="text-[12.5px] font-semibold" href="/automations?s=tosend">Open To send</Link>
+          <Link className="text-[12.5px] font-semibold" href="/automations?s=waiting">Open To send</Link>
         </div>
       ) : null}
     </section>

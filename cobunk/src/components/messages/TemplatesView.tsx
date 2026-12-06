@@ -176,7 +176,7 @@ function TemplateRow({ x, onToast }: { x: Snippet; onToast: (m: string) => void 
           {edited ? <span className="mc-pill a">Edited</span> : null}
         </div>
         <div className="tv-meta">
-          {uses.length ? uses.map((u) => <Link key={u.workflow.id} href="/automations?s=workflows" className={`mc-pill ${u.live ? "g" : ""}`}>{u.workflow.name}{u.live ? "" : " (off)"}</Link>) : <span className="faint">Not in a workflow</span>}
+          {uses.length ? uses.map((u) => <Link key={u.workflow.id} href="/automations?s=plans" className={`mc-pill ${u.live ? "g" : ""}`}>{u.workflow.name}{u.live ? "" : " (off)"}</Link>) : <span className="faint">Not in a workflow</span>}
           {sends.auto || sends.byHand ? <span className="faint">Last 30 days: {sends.auto} by itself · {sends.byHand} by hand</span> : null}
         </div>
         {open ? <div className="tv-body">{x.subject ? <b className="mb-1 block">{x.subject}</b> : null}{x.body}</div> : null}
