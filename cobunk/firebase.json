@@ -3,7 +3,8 @@
     "source": ".",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "functions/**", "rules/**"],
     "frameworksBackend": {
-      "region": "us-central1"
+      "region": "us-central1",
+      "secrets": ["VA_API_KEY"]
     }
   },
   "firestore": {
