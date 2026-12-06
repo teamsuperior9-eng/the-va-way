@@ -10,12 +10,15 @@ import { useAccount } from "@/lib/cloud/auth";
 import { uid } from "@/lib/ops";
 import type { Workflow, WorkflowStep } from "@/lib/workflow-types";
 import {
-  BUILT_INS, CORE_AUTOMATIONS, flatSteps, RUN_LABEL, TEMPLATES, builtInId, automationSettings, checkWorkflow, describeStep, describeTrigger, liveOverlap, findStep, flowStats, insertStep, newStep, removeStep, testRun, updateStep,
+  AUDIENCES, BUILT_INS, CORE_AUTOMATIONS, runId, startByHand, flatSteps, RUN_LABEL, TEMPLATES, builtInId, automationSettings, checkWorkflow, describeStep, describeTrigger, liveOverlap, findStep, flowStats, insertStep, newStep, removeStep, testRun, updateStep,
   type Place, type TestLine, type TestOptions,
 } from "@/lib/workflows";
 import { addWorkflow, duplicateWorkflow, publishWorkflow, removeWorkflow, resumeWorkflow, saveWorkflowDraft, setBuiltIn, setWorkflowStatus, type WorkflowDraft } from "@/lib/ops-automations";
 import { RunControls, RunHistory, runNext } from "./RunControls";
 import { companyValues } from "@/lib/company-profile";
+import { AUDIENCE_LABEL, audiencePeople } from "@/lib/grow";
+import type { Audience } from "@/lib/types";
+import { todayString } from "@/lib/money";
 import { workflowGaps } from "@/lib/provider-gaps";
 import { useConnected } from "./useConnected";
 import { ago, fmtDate, useToast } from "@/components/ui";
@@ -172,7 +175,7 @@ function Gallery({ onPick, onCancel }: { onPick: (key: string | null) => void; o
   );
 }
 
-type Panel = "none" | "test" | "people" | "versions";
+type Panel = "none" | "add" | "test" | "people" | "versions";
 
 function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen: (id: string) => void }) {
   const { state, act } = useStore();
@@ -227,6 +230,7 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
         {dirty ? <span className="chip y">Not saved</span> : w.published && differs ? <span className="chip y">Draft differs from live</span> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {d.trigger.kind === "added_by_hand" ? <button className={`btn sm ${panel === "add" ? "pri" : ""}`} onClick={() => setPanel(panel === "add" ? "none" : "add")}>+ Add contacts</button> : null}
         <button className={`btn sm ${panel === "test" ? "pri" : ""}`} onClick={() => setPanel(panel === "test" ? "none" : "test")}>Test run</button>
         <button className={`btn sm ${panel === "people" ? "pri" : ""}`} onClick={() => setPanel(panel === "people" ? "none" : "people")}>Contacts{stats ? ` · ${stats.active}` : ""}{stats?.paused ? ` · ${stats.paused} paused` : ""}</button>
         <button className={`btn sm ${panel === "versions" ? "pri" : ""}`} onClick={() => setPanel(panel === "versions" ? "none" : "versions")}>Versions</button>
@@ -256,6 +260,7 @@ function Editor({ w, onGone, onOpen }: { w: Workflow; onGone: () => void; onOpen
         </div>
       ) : null}
 
+      {panel === "add" ? <AddContactsPanel w={w} onDone={() => setPanel("people")} /> : null}
       {panel === "test" ? <TestPanel w={{ ...w, ...d }} /> : null}
       {panel === "people" ? <PeoplePanel w={w} /> : null}
       {panel === "versions" ? (
@@ -329,6 +334,74 @@ function TestPanel({ w }: { w: Workflow }) {
           ))}
         </ol>
       ) : null}
+    </div>
+  );
+}
+
+const LISTS: { key: string; label: string; who: (s: ReturnType<typeof useStore>["state"], today: string) => { id: string }[] }[] = [
+  ...(["landlords", "caseworkers", "applicants", "members"] as Audience[]).map((a) => ({ key: `a:${a}`, label: `All ${AUDIENCE_LABEL[a].toLowerCase()}`, who: (s: ReturnType<typeof useStore>["state"]) => audiencePeople(s, a) })),
+  ...AUDIENCES.filter((a) => a.key !== "members" && a.key !== "partners"),
+];
+
+/** For plans that start with "You add contacts": pick a list or contacts one by one, then add them. */
+function AddContactsPanel({ w, onDone }: { w: Workflow; onDone: () => void }) {
+  const { state, act } = useStore();
+  const toast = useToast();
+  const today = todayString();
+  const [list, setList] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [q, setQ] = useState("");
+  const counts = useMemo(() => new Map(LISTS.map((l) => [l.key, l.who(state, today).length])), [state, today]);
+  const fromList = useMemo(() => (list ? LISTS.find((l) => l.key === list)?.who(state, today).map((p) => p.id) ?? [] : []), [list, state, today]);
+  const ids = [...new Set([...fromList, ...picked])];
+  const inIt = (id: string) => state.workflowRuns.some((r) => r.id === runId(w.id, `hand:${id}`));
+  const why = (id: string) => {
+    const p = state.people.find((x) => x.id === id);
+    return !p ? "Gone" : p.unsubscribed ? "Unsubscribed" : inIt(id) ? "Already in it" : null;
+  };
+  const skip = ids.filter((id) => why(id));
+  const add = ids.length - skip.length;
+  const found = q.trim().length < 2 ? [] : state.people.filter((p) => `${p.name} ${p.email ?? ""} ${p.phone ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8);
+  const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const go = () => {
+    let r = { added: 0, skipped: 0 };
+    act((s, now) => { const out = startByHand(s, w.id, ids, now); r = out; return out.state; });
+    toast.show(r.added ? `Added ${r.added} ${r.added === 1 ? "contact" : "contacts"}. Their first step runs on the next check.${r.skipped ? ` ${r.skipped} skipped.` : ""}` : "No one new to add.");
+    setList(null); setPicked(new Set()); setQ("");
+    if (r.added) onDone();
+  };
+
+  if (!w.published) return <div className="card"><h3>Add contacts</h3><p className="muted text-[13.5px]">Publish this plan first. Then add contacts here and it starts with each of them.</p></div>;
+  return (
+    <div className="card flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline gap-2"><h3 className="mr-auto">Add contacts</h3><span className="faint text-[12.5px]">Each one starts at step 1. No one is added twice, and no one who unsubscribed.</span></div>
+      <div>
+        <div className="mb-1.5 text-[12px] font-extrabold uppercase tracking-wide text-[var(--faint)]">1 · Pick a list</div>
+        <div className="flex flex-wrap gap-1.5">
+          {LISTS.map((l) => (
+            <button key={l.key} className={`btn sm ${list === l.key ? "pri" : ""}`} disabled={!counts.get(l.key)} onClick={() => setList(list === l.key ? null : l.key)}>
+              {l.label} <span className="opacity-70">· {counts.get(l.key) ?? 0}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="mb-1.5 text-[12px] font-extrabold uppercase tracking-wide text-[var(--faint)]">2 · Or add them one by one</div>
+        <input className="input w-full max-w-[420px]" placeholder="Search by name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search contacts" />
+        {found.length ? (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {found.map((p) => <button key={p.id} className={`btn sm ${picked.has(p.id) ? "pri" : "ghost"}`} onClick={() => toggle(p.id)}>{picked.has(p.id) ? "✓ " : "+ "}{p.name}</button>)}
+          </div>
+        ) : null}
+        {picked.size ? <div className="faint mt-1.5 text-[12.5px]">Picked: {[...picked].map((id) => state.people.find((p) => p.id === id)?.name).filter(Boolean).join(", ")}</div> : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-3 rounded-[14px] bg-[var(--paper)] px-4 py-3">
+        <div className="min-w-0 flex-1 text-[13.5px]">
+          <div className="mb-1 text-[12px] font-extrabold uppercase tracking-wide text-[var(--faint)]">3 · Add them</div>
+          {ids.length ? <><b>{add}</b> will start{skip.length ? <span className="muted"> · {skip.length} skipped ({[...new Set(skip.map(why))].join(", ").toLowerCase()})</span> : null}</> : <span className="muted">Pick a list or contacts above.</span>}
+        </div>
+        <button className="btn pri" disabled={!add} onClick={go}>Add {add || ""} {add === 1 ? "contact" : "contacts"}</button>
+      </div>
     </div>
   );
 }

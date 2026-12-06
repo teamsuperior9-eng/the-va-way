@@ -699,6 +699,8 @@ export type Campaign = {
   /** Due emails and texts go out by themselves (through To send) instead of being copied and sent by hand. */
   autoSend?: boolean;
   steps: CampaignStep[];
+  /** The plan it became (campaign-plans.ts). A moved campaign stays paused and never sends again. */
+  movedTo?: ID;
   createdAt: ISO;
 };
 /** One person going through one sequence. Stops when they reply or unsubscribe. */
