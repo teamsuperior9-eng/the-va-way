@@ -9,7 +9,9 @@
 //                   /submit        may it press Post now? Yes once per approved job
 //                   /report        how the job went; a Facebook warning stops the company
 //                   /post-action   the "CoBunk ▾" menu on a Facebook post
-//                   /market-save   the Marketplace panel's "Save to Leads" (src/lib/marketplace.ts)
+//                   /market-search the company's search, for the Marketplace panel's counts
+//                   /market-save   the Marketplace panel's "Check and save the owners": reads each listing the
+//                                  helper opened and saves only the owners (src/lib/marketplace.ts)
 //                   /profile       which Facebook profile is signed in on that computer
 //                   /unpair        the helper forgets its key
 //   helperOffice  onCall, from CoBunk: code, remove, stop, resume, runNow, queue, cancel
@@ -38,7 +40,10 @@ import {
 } from "../../src/lib/helper-core";
 import { DEFAULT_CAPS, addGroup, haltPosting, postingOf, recordPublish, resumePosting, updateGroup, type FbPostKind } from "../../src/lib/fb-posting";
 import { addPastedPost } from "../../src/lib/ops-grow";
-import { fileMarketListings, readMarketListings } from "../../src/lib/marketplace";
+import { fileMarketListings, judgeMarket, marketMessage, marketRead, marketUrl, readMarketListings, type MarketListing } from "../../src/lib/marketplace";
+import { siteSearchOf } from "../../src/lib/site-search";
+import { LISTING_SCHEMA, LISTING_SYSTEM, listingUserText, parseListingAi, type ListingRead } from "./listing-read";
+import { askAi, takeAi } from "./outreach";
 import { task } from "../../src/lib/ops";
 import { profileOf } from "../../src/lib/company-profile";
 import type { AppState } from "../../src/lib/types";
@@ -393,18 +398,52 @@ async function postAction(db: Firestore, w: Who, b: Rec) {
 }
 
 /** The Marketplace panel's "Save to Leads": whole houses that fit the search, as New finds. */
+/** The company's search as it is now (Leads › What to look for), in the numbers the Marketplace panel sorts by. */
+async function marketSearch(db: Firestore, w: Who) {
+  const d = (await db.doc(`orgs/${w.orgId}/meta/settings`).get()).data() as { settings?: AppState["settings"] } | undefined;
+  const f = siteSearchOf({ settings: d?.settings ?? {} } as AppState).filters;
+  const nr = (v: string) => (Number(v) > 0 ? Number(v) : undefined);
+  return { success: true, filters: { minBeds: nr(f.minBeds), minSqft: nr(f.minSqft), maxRent: nr(f.maxRent), housesOnly: f.housesOnly !== false, ownersOnly: f.ownersOnly !== false, exactBeds: f.exactBeds === true } };
+}
+
+/**
+ * The AI's read of a listing whose own words didn't say who lists it (no "realty", no "by owner"). Off in the
+ * emulator, and past the company's daily AI allowance or after 30 seconds the instant reader's answer stands.
+ */
+async function aiRead(orgId: string, l: MarketListing): Promise<ListingRead | null> {
+  if (process.env.FUNCTIONS_EMULATOR === "true" || !l.text) return null;
+  try {
+    await takeAi(orgId);
+    const url = marketUrl(l.id);
+    const raw = await Promise.race([askAi(LISTING_SYSTEM, listingUserText(l.text, url), LISTING_SCHEMA), new Promise<string>((_, no) => setTimeout(() => no(new Error("slow")), 30_000))]);
+    const r = parseListingAi(raw, l.text, url);
+    const base = marketRead(l);
+    return { ...base, who: r.who, whoFrom: r.whoFrom, posterName: r.posterName ?? base.posterName, address: r.address ?? base.address, zip: r.zip ?? base.zip, phone: r.phone ?? base.phone, email: r.email ?? base.email, sqft: r.sqft ?? base.sqft };
+  } catch {
+    return null;
+  }
+}
+
 async function marketSave(w: Who, b: Rec) {
   const list = readMarketListings(b.listings);
   if (!list.length) return { success: false, message: "CoBunk couldn't read those listings." };
-  let added = 0, already = 0;
+  const settings = (await getFirestore().doc(`orgs/${w.orgId}/meta/settings`).get()).data() as { settings?: AppState["settings"] } | undefined;
+  const f = siteSearchOf({ settings: settings?.settings ?? {} } as AppState).filters;
+  // The instant reader first; the AI only for the owners' houses whose words didn't say who lists them.
+  const reads: Record<string, ListingRead> = {};
+  await Promise.all(list.map(async (l) => {
+    const r = marketRead(l);
+    if (judgeMarket(l, r, f).outcome !== "saved" || r.whoFrom) return;
+    const ai = await aiRead(w.orgId, l);
+    if (ai) reads[l.id] = ai;
+  }));
+  let results: ReturnType<typeof fileMarketListings>["results"] = [];
   await onRecords(w.orgId, (s, now) => {
-    const r = fileMarketListings(s, list, now);
-    added = r.added;
-    already = r.already;
+    const r = fileMarketListings(s, list, f, now, reads);
+    results = r.results;
     return r.state;
   });
-  const message = added ? `Saved ${added} to Leads › Find leads${already ? ` (${already} were there already)` : ""}.` : "They're in Leads › Find leads already.";
-  return { success: true, message, openPath: "/leads/find" };
+  return { success: true, message: marketMessage(results), results, openPath: "/leads/find" };
 }
 
 async function profile(db: Firestore, w: Who, b: Rec, now: Date) {
@@ -460,6 +499,7 @@ export function helperApiHandler(deps: { salt: () => Promise<string> }) {
         case "submit": res.json(await submit(db, w, b, now)); return;
         case "report": { const r = await report(db, w, b, now); res.status(r.status).json(r.body); return; }
         case "post-action": res.json(await postAction(db, w, b)); return;
+        case "market-search": res.json(await marketSearch(db, w)); return;
         case "market-save": res.json(await marketSave(w, b)); return;
         case "profile": res.json(await profile(db, w, b, now)); return;
         case "unpair": res.json(await unpair(db, w, now)); return;
