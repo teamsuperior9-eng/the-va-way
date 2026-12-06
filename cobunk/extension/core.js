@@ -212,6 +212,30 @@ async function submitFor(jobId, tabId) {
 }
 
 /** Messages from a Facebook tab: the "CoBunk ▾" menu (m-…) anywhere, the job's page (a-…) only in the job's tab. */
+/** Marketplace listings the helper opened to read for the panel (market.js): tab id → hands back what it read. */
+const readers = new Map();
+
+/** Opens one Marketplace listing in a tab behind the person's, waits for market.js there to read it, and closes it. */
+async function lookAt(id, from) {
+  if (!/^\d{5,25}$/.test(id)) return { ok: false };
+  let tabId = null;
+  try {
+    const tab = await chrome.tabs.create({ url: `https://www.facebook.com/marketplace/item/${id}/`, active: false, windowId: from.windowId, index: from.index + 1 });
+    tabId = tab.id;
+    return await new Promise((resolve) => {
+      readers.set(tabId, resolve);
+      setTimeout(() => resolve({ ok: false }), 35000);
+    });
+  } catch {
+    return { ok: false };
+  } finally {
+    if (tabId != null) {
+      readers.delete(tabId);
+      chrome.tabs.remove(tabId).catch(() => {});
+    }
+  }
+}
+
 function onFacebookTab(msg, sender, reply) {
   const type = String(msg.type);
   if (type.startsWith('a-')) {
@@ -221,9 +245,24 @@ function onFacebookTab(msg, sender, reply) {
     return false;
   }
   if (type === 'm-hello') {
-    // filters: the company's search, from the last time CoBunk was open (Marketplace's panel sorts results by it).
-    get(['key', 'jobTab', 'zconfig']).then(({ key, jobTab: t, zconfig }) => reply({ paired: !!key, helperTab: sender.tab.id === (jobTabId || t), filters: (zconfig && zconfig.filters) || null }));
+    // filters: the company's search as it is now in CoBunk (Marketplace's panel sorts results by it); the copy from
+    // the last time CoBunk was open if the server can't be reached.
+    Promise.all([get(['key', 'jobTab', 'zconfig']), api('market-search', {})]).then(([{ key, jobTab: t, zconfig }, r]) => reply({
+      paired: !!key, helperTab: sender.tab.id === (jobTabId || t) || readers.has(sender.tab.id), filters: (r && r.success && r.filters) || (zconfig && zconfig.filters) || null,
+    }));
     return true;
+  }
+  if (type === 'm-look') {
+    if (sender.tab.id === jobTabId || readers.has(sender.tab.id)) return false;
+    lookAt(String(msg.id || ''), sender.tab).then(reply);
+    return true;
+  }
+  if (type === 'm-reader') { reply({ read: readers.has(sender.tab.id) }); return false; }
+  if (type === 'm-read') {
+    const done = readers.get(sender.tab.id);
+    if (done) done({ ok: true, text: String(msg.text || '').slice(0, 8000), seller: String(msg.seller || '').slice(0, 80) });
+    reply({ ok: true });
+    return false;
   }
   if (type === 'm-action') {
     api('post-action', { action: msg.action, post: msg.post }).then((r) => reply({ ok: !!r.success, message: r.message || (r.success ? 'Done.' : 'That didn\'t work.'), openPath: r.openPath || null }));
@@ -231,7 +270,7 @@ function onFacebookTab(msg, sender, reply) {
   }
   if (type === 'm-market') {
     if (sender.tab.id === jobTabId) return false;
-    api('market-save', { listings: Array.isArray(msg.listings) ? msg.listings.slice(0, 40) : [] }).then((r) => reply({ ok: !!r.success, message: r.message || (r.success ? 'Saved.' : 'That didn\'t work.') }));
+    api('market-save', { listings: Array.isArray(msg.listings) ? msg.listings.slice(0, 40) : [] }).then((r) => reply({ ok: !!r.success, message: r.message || (r.success ? 'Saved.' : 'That didn\'t work.'), results: Array.isArray(r.results) ? r.results : [] }));
     return true;
   }
   if (type === 'm-open') {

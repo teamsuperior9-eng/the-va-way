@@ -1,12 +1,17 @@
 /*
- * CoBunk helper on Facebook Marketplace rental searches: a small CoBunk panel in the corner.
+ * CoBunk helper on Facebook Marketplace rentals: a small CoBunk panel in the corner of a rentals search
+ * ("3 Bedroom Houses", "Houses for Rent" or a /propertyrentals search).
  *
  * Marketplace's own "House" and bedroom filters let private rooms through, so the panel reads the results as you
- * scroll (each one's title, rent and town), counts the whole houses that fit your CoBunk search, and saves those to
- * Leads › Find leads in one press. You open each one and message the owner on Facebook yourself.
+ * scroll (each one's title, rent and town) and counts the whole houses that fit your CoBunk search. One press then
+ * opens each of those houses in a background tab, one at a time at a person's pace, reads the whole listing (the
+ * description behind "See more" and the seller), and closes it. CoBunk's server reads who really lists each one and
+ * saves only the owners to Leads › Find leads; a realtor, broker, manager or rental company, or a room, is skipped
+ * with the words that gave it away. You open each saved one and message the owner on Facebook yourself.
  *
- * It reads only the result links on the page and presses nothing on Facebook. It shows only in your own tabs once
- * this computer is paired with CoBunk, never in the helper's job window.
+ * In those background tabs this same script is the reader: it waits for the listing, presses "See more" on the
+ * description, and hands the text back. It presses nothing else on Facebook. The panel shows only in your own tabs
+ * once this computer is paired with CoBunk, never in the helper's job window.
  */
 (function () {
   'use strict';
@@ -18,19 +23,50 @@
   const ask = (msg) => new Promise((resolve) => {
     try { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; resolve(r || null); }); } catch { resolve(null); }
   });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ---------- the reader, in a listing tab the helper opened ----------
+
+  /** The listing's title, from the tab's title ("Marketplace - 3 Beds 2 Baths - House | Facebook"). */
+  const itemTitle = () => (/^(?:\(\d+\)\s*)?Marketplace - (.+?) \| Facebook$/.exec(document.title) || [])[1] || '';
+
+  async function readThisListing(id) {
+    // Facebook draws the listing after the page loads: wait for its description or seller box.
+    for (let i = 0; i < 40 && !/\n(?:Description|Seller details)\n/.test(document.body.innerText); i += 1) await sleep(500);
+    for (const b of document.querySelectorAll('[role="button"]')) {
+      if (b.textContent.trim() === 'See more') { try { b.click(); } catch { /* keep going */ } }
+    }
+    await sleep(900);
+    const r = R.readItem(document.body.innerText, itemTitle());
+    await ask({ type: 'm-read', id, text: r.text, seller: r.seller });
+  }
+
+  let readerAsked = 0;
+  async function readerTick() {
+    const id = R.itemId(location.href);
+    if (!id || readerAsked > 3) return false;
+    readerAsked += 1;
+    const r = await ask({ type: 'm-reader' });
+    if (r && r.read) { readerAsked = 99; await readThisListing(id); }
+    return true;
+  }
+
+  // ---------- the panel, on a rentals search ----------
 
   let host = null;
   let ui = null;
   let hello = null;
   let pageUrl = '';
   let seen = new Map();
-  let saved = new Set();
+  /** id → what happened when it was read: saved, already, agent, room, miss, unread. */
+  const done = new Map();
   let note = null;
   let busy = false;
+  let stopAsked = false;
 
   const STYLE = `
     :host { all: initial; }
-    .box { position: fixed; right: 18px; bottom: 18px; z-index: 2147483646; width: 290px; background: #14252e; color: #fff; border-radius: 14px; box-shadow: 0 10px 34px rgba(0,0,0,.3); font: 500 13px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; }
+    .box { position: fixed; right: 18px; bottom: 18px; z-index: 2147483646; width: 300px; background: #14252e; color: #fff; border-radius: 14px; box-shadow: 0 10px 34px rgba(0,0,0,.3); font: 500 13px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; }
     .head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: #3ecf8e; flex: none; }
     .name { font-weight: 700; margin-right: auto; }
@@ -46,7 +82,10 @@
     .note { color: #bcd2cf; font-size: 12px; }
     .msg { background: rgba(255,255,255,.08); border-radius: 8px; padding: 7px 9px; font-size: 12.5px; }
     .msg.err { background: rgba(240,106,93,.18); }
-    button.b { all: unset; box-sizing: border-box; text-align: center; cursor: pointer; border-radius: 9px; padding: 8px 10px; font-weight: 700; background: #ffd45e; color: #14252e; }
+    .skips { margin: 4px 0 0; padding-left: 16px; font-size: 12px; color: #bcd2cf; }
+    .row { display: flex; gap: 6px; }
+    button.b { all: unset; box-sizing: border-box; flex: 1; text-align: center; cursor: pointer; border-radius: 9px; padding: 8px 10px; font-weight: 700; background: #ffd45e; color: #14252e; }
+    button.b.ghost { flex: none; background: rgba(255,255,255,.12); color: #fff; }
     button.b[disabled] { opacity: .45; cursor: default; }
     button.b:focus-visible, .x:focus-visible { outline: 2px solid #ffd45e; outline-offset: 2px; }
   `;
@@ -99,7 +138,7 @@
     body.textContent = '';
     const f = hello && hello.filters;
     const t = R.tally([...seen.values()], f);
-    const fresh = t.fits.filter((l) => !saved.has(l.id));
+    const fresh = t.fits.filter((l) => !done.has(l.id));
     if (t.seen) {
       const bars = el('div', 'bars');
       for (const [cls, n] of [['fit', t.fits.length], ['other', t.other], ['room', t.rooms]]) {
@@ -113,42 +152,85 @@
       const key = el('div', 'key');
       for (const [cls, label] of [['fit', `${t.fits.length} fit`], ['other', `${t.other} miss the search`], ['room', `${t.rooms} rooms`]]) {
         const s = el('span');
-        const b = el('b', cls);
-        s.append(b, document.createTextNode(label));
+        s.append(el('b', cls), document.createTextNode(label));
         key.append(s);
       }
       body.append(key);
     } else {
       body.append(el('div', 'facts', 'Reading the listings…'));
     }
-    body.append(el('div', 'note', 'Scroll down to read more. Facebook adds them as you go.'));
-    // The book messages owners only: with "Private owners" on in CoBunk, Marketplace's own owners filter must be on too.
-    const needOwners = !(f && f.ownersOnly === false) && !R.ownersOnly(location.href);
-    const save = el('button', 'b', needOwners ? 'Turn on owners only first' : fresh.length ? `Save ${fresh.length === 1 ? 'it' : `the ${fresh.length}`} to Leads` : t.fits.length ? 'All saved' : 'Nothing fits yet');
-    if (needOwners || !fresh.length || busy) save.disabled = true;
-    save.addEventListener('click', () => saveFits(fresh));
-    body.append(save);
-    if (needOwners) body.append(el('div', 'note', 'Your CoBunk search is private owners only. Turn on "Listings from individuals only" in Facebook\'s filters, then save.'));
-    if (note) body.append(el('div', `msg${note.err ? ' err' : ''}`, note.text));
+    if (!busy) body.append(el('div', 'note', 'Scroll down to read more. Facebook adds them as you go.'));
+    const n = Math.min(fresh.length, R.READ_MAX);
+    const row = el('div', 'row');
+    const go = el('button', 'b', busy ? 'Reading…' : n ? `Check ${n === 1 ? 'it' : `the ${n}`} and save the owners` : t.fits.length ? 'All checked' : 'Nothing fits yet');
+    if (!n || busy) go.disabled = true;
+    go.addEventListener('click', () => checkAndSave(fresh.slice(0, R.READ_MAX)));
+    row.append(go);
+    if (busy) {
+      const stop = el('button', 'b ghost', stopAsked ? 'Stopping…' : 'Stop');
+      if (stopAsked) stop.disabled = true;
+      stop.addEventListener('click', () => { stopAsked = true; render(); });
+      row.append(stop);
+    }
+    body.append(row);
+    if (!busy && n) body.append(el('div', 'note', 'CoBunk opens each one in a tab behind this one, reads the whole listing, and saves only the ones the owner lists.'));
+    if (note) {
+      const m = el('div', `msg${note.err ? ' err' : ''}`, note.text);
+      if (note.skips && note.skips.length) {
+        const ul = el('ul', 'skips');
+        for (const s of note.skips.slice(0, 6)) ul.append(el('li', null, s));
+        m.append(ul);
+      }
+      body.append(m);
+    }
   }
 
-  async function saveFits(list) {
+  async function checkAndSave(list) {
     if (!list.length || busy) return;
     busy = true;
-    note = { text: 'Saving to CoBunk…' };
+    stopAsked = false;
+    const read = [];
+    const unread = [];
+    for (let i = 0; i < list.length && !stopAsked; i += 1) {
+      const l = list[i];
+      note = { text: `Reading ${i + 1} of ${list.length}: ${l.title}, $${(l.rent || 0).toLocaleString('en-US')}.` };
+      render();
+      const r = await ask({ type: 'm-look', id: l.id });
+      if (r && r.ok && r.text) read.push({ ...l, text: r.text, seller: r.seller || '' });
+      else unread.push(l);
+      if (i < list.length - 1 && !stopAsked) await sleep(R.pause());
+    }
+    unread.forEach((l) => done.set(l.id, 'unread'));
+    if (!read.length) {
+      busy = false;
+      note = { text: stopAsked ? 'Stopped. Nothing was saved.' : 'CoBunk couldn\'t open those listings. Try again in a minute.', err: !stopAsked };
+      render();
+      return;
+    }
+    note = { text: 'Saving the owners to CoBunk…' };
     render();
     const owners = R.ownersOnly(location.href);
-    const r = await ask({ type: 'm-market', listings: list.slice(0, 40).map((l) => ({ ...l, owners })) });
+    const r = await ask({ type: 'm-market', listings: read.map((l) => ({ ...l, owners })) });
     busy = false;
-    if (r && r.ok) list.slice(0, 40).forEach((l) => saved.add(l.id));
-    note = { text: (r && r.message) || 'CoBunk didn\'t answer. Try again in a minute.', err: !(r && r.ok) };
+    if (r && r.ok) {
+      for (const v of r.results || []) done.set(String(v.id), String(v.outcome));
+      const skips = (r.results || []).filter((v) => v.outcome !== 'saved' && v.outcome !== 'already').map((v) => {
+        const l = seen.get(String(v.id));
+        return `${l ? l.title : 'A listing'}: ${v.why || 'skipped'}`;
+      });
+      if (unread.length) skips.push(`${unread.length} didn't open in time, so they weren't checked.`);
+      note = { text: r.message || 'Saved.', skips };
+    } else {
+      note = { text: (r && r.message) || 'CoBunk didn\'t answer. Try again in a minute.', err: true };
+    }
     render();
   }
 
   async function tick() {
+    if (await readerTick()) return;
     const url = location.href;
-    if (!R.isRentalsPage(url)) { if (host) unmount(); pageUrl = ''; return; }
-    if (url !== pageUrl) {
+    if (!R.isRentalsPage(url)) { if (host && !busy) unmount(); pageUrl = ''; return; }
+    if (url !== pageUrl && !busy) {
       // A new search (Facebook changes the link without loading a page): start over.
       pageUrl = url;
       seen = new Map();
