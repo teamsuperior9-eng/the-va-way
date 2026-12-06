@@ -19,7 +19,7 @@ import { useStore } from "@/lib/store";
 import { callStats, doneLine } from "@/lib/call-stats";
 import { AGENCY_CALL_LABEL, logAgencyCall } from "@/lib/ops-fill";
 import {
-  CATEGORY_LABEL, EMAIL_SCRIPTS, PHONE_SCRIPTS, REFERRAL_SEQUENCES, TEXT_SCRIPTS, fillReferral, scriptById, suggestedForAgency,
+  CATEGORY_LABEL, EMAIL_SCRIPTS, PHONE_SCRIPTS, REFERRAL_SEQUENCES, SEQUENCE_CHANNEL_LABEL, TEXT_SCRIPTS, fillReferral, scriptById, suggestedForAgency,
   type ReferralSequence, type ReferralScript,
 } from "@/lib/referral-scripts";
 import { caseworkerFor, messageHref, referralContext } from "@/lib/referral-context";
@@ -138,7 +138,8 @@ export function CallSession() {
   const fallback = stage === "call" ? suggested?.phone : channel === "email" ? suggested?.email : suggested?.text;
   const script = list.find((s) => s.id === scriptId) ?? list.find((s) => s.id === fallback) ?? list[0];
   const merged = filled(script, ctx);
-  const sendHref = contact && script && script.channel !== "phone" && (script.channel === "email" ? contact.email : contact.textOk)
+  // A letter or a fax goes out by hand, never from the Message center.
+  const sendHref = contact && script && script.channel !== "phone" && !script.delivery && (script.channel === "email" ? contact.email : contact.textOk)
     ? messageHref({ channel: script.channel, ...merged }, contact.id, merged)
     : "";
   const chosen = OUTCOMES.find((o) => o.v === outcome);
@@ -399,7 +400,7 @@ export function CallSession() {
                 {script.checklist?.length || script.qa?.length ? (
                   <div className="cs-call-extra">
                     {script.checklist?.length ? (
-                      <section className="cs-note"><h4>Before you hang up</h4><ul>{script.checklist.map((x) => <li key={x}>{x}</li>)}</ul></section>
+                      <section className="cs-note"><h4>{script.checklistTitle ?? "Before you hang up"}</h4><ul>{script.checklist.map((x) => <li key={x}>{x}</li>)}</ul></section>
                     ) : null}
                     {script.qa?.length ? (
                       <details className="cs-qa">
@@ -440,9 +441,9 @@ export function CallSession() {
 
             {stage === "followup" && script ? (
               <div className="cs-panel">
-                <PanelHead kicker={`Step 2 · ${channel === "email" ? "Email" : "Text"} · ${CATEGORY_LABEL[script.category]}`} title={script.title} headingRef={headingRef}
+                <PanelHead kicker={`Step 2 · ${script.delivery === "mail" ? "Letter" : script.delivery === "fax" ? "Fax" : channel === "email" ? "Email" : "Text"} · ${CATEGORY_LABEL[script.category]}`} title={script.title} headingRef={headingRef}
                   sub={saved ? `Because you logged “${AGENCY_CALL_LABEL[saved]}”: ${script.when}` : script.when}
-                  pick={{ label: channel === "email" ? "Email template" : "Text template", value: script.id, options: channel === "email" ? EMAIL_SCRIPTS : TEXT_SCRIPTS, onChange: chooseScript }} />
+                  pick={{ label: channel === "email" ? "Email, letter or fax" : "Text template", value: script.id, options: channel === "email" ? EMAIL_SCRIPTS : TEXT_SCRIPTS, onChange: chooseScript }} />
 
                 <div className="cs-channels">
                   <div role="group" aria-label="How to send it">
@@ -457,12 +458,18 @@ export function CallSession() {
                   <div className={channel === "email" ? "cs-letter" : "cs-bubble"}>{merged.body}</div>
                 </article>
 
+                {script.checklist?.length ? (
+                  <section className="cs-note"><h4>{script.checklistTitle ?? "Before you send it"}</h4><ul>{script.checklist.map((x) => <li key={x}>{x}</li>)}</ul></section>
+                ) : null}
+
                 <div className="cs-actions">
-                  {sendHref
+                  {script.delivery
+                    ? <span className="cs-actions-note">{script.delivery === "mail" ? "Write it by hand and mail it. CoBunk doesn’t send letters." : "Print it on one page and fax it. CoBunk doesn’t send faxes."}</span>
+                    : sendHref
                     ? <Link className="btn pri" href={sendHref}>Open in Message center</Link>
                     : <span className="btn">{contact ? (channel === "email" ? "Add an email to the caseworker" : "The contact hasn’t agreed to texts") : "Add a caseworker first"}</span>}
                   <button className="btn" onClick={copy}>Copy the words</button>
-                  <span className="cs-actions-note">A person sends every message. The AI can adapt it in the Message center.</span>
+                  {script.delivery ? null : <span className="cs-actions-note">A person sends every message. The AI can adapt it in the Message center.</span>}
                 </div>
 
                 <PanelFoot back={{ label: "Back to the call", onClick: () => go("call") }} next={{ label: "Plan the next touch", onClick: () => show("plan") }} />
@@ -498,7 +505,7 @@ export function CallSession() {
                               {seq.steps.map((s) => (
                                 <li key={`${seq.id}-${s.day}-${s.scriptId}`}>
                                   <span className="cs-when">{s.day === 0 ? "Day 0" : s.day > 0 ? `+${s.day}d` : `${s.day}d`}</span>
-                                  <span className={`cs-ch ${s.channel}`}>{s.channel === "phone" ? "Call" : s.channel === "email" ? "Email" : "Text"}</span>
+                                  <span className={`cs-ch ${s.channel}`}>{SEQUENCE_CHANNEL_LABEL[s.channel]}</span>
                                   <span>{s.title}</span>
                                 </li>
                               ))}
