@@ -2,11 +2,11 @@
 
 // The step drawer: what the selected step (or the trigger) does, and its settings.
 
-import type { CheckKind, DateField, DraftAudience, Goal, LeadMove, OwnerAnswer, SourceKey, StepConfig, StepType, Trigger, TriggerKind, WaitForEvent, WaitUnit, WorkflowStep } from "@/lib/workflow-types";
+import type { AgencyOutcome, CheckKind, DateField, DraftAudience, Goal, LeadMove, OwnerAnswer, SourceKey, StepConfig, StepType, Trigger, TriggerKind, WaitForEvent, WaitUnit, WorkflowStep } from "@/lib/workflow-types";
 import type { LeadStatus, TaskOwner } from "@/lib/types";
 import { OUTCOME_LABEL } from "@/lib/ops";
 import {
-  ADDABLE, ANSWER_LABEL, AUDIENCE_LABEL, CHECK_LABEL, DATE_LABEL, DOC_TRIGGERS, GOAL_LABEL, MOVE_LABEL, OWNERS, SOURCE_LABEL, STEP_INFO, TOKENS, TRIGGERS, WAIT_FOR_LABEL, WEEKDAYS, describeStep, draftFlags, isMessage,
+  ADDABLE, AGENCY_OUTCOME_LABEL, ANSWER_LABEL, AUDIENCE_LABEL, CHECK_LABEL, DATE_LABEL, DOC_TRIGGERS, GOAL_LABEL, MOVE_LABEL, OWNERS, SOURCE_LABEL, STEP_INFO, TOKENS, TRIGGERS, WAIT_FOR_LABEL, WEEKDAYS, describeStep, draftFlags, isMessage,
 } from "@/lib/workflows";
 import { LINK_FIELD, docChoice, docChoices } from "@/lib/auto-docs";
 import { useStore } from "@/lib/store";
@@ -123,6 +123,9 @@ export function TriggerDrawer({ trigger, goals, onTrigger, onGoals }: { trigger:
         <Select<SourceKey | "any"> label="From" value={trigger.source ?? "any"} options={[["any", "Any source"], ...(Object.entries(SOURCE_LABEL) as [SourceKey, string][])]} onChange={(v) => onTrigger({ ...trigger, source: v === "any" ? undefined : v })} />
       ) : null}
       {DOC_TRIGGERS.includes(trigger.kind) ? <DocPick label="Which document" value={trigger.template} any="Any document" onPick={(k) => onTrigger({ ...trigger, template: k })} /> : null}
+      {trigger.kind === "agency_called" ? (
+        <Select<AgencyOutcome | "any"> label="How the call went" value={trigger.outcome ?? "any"} options={[["any", "Any outcome but Not now"], ...(Object.entries(AGENCY_OUTCOME_LABEL) as [AgencyOutcome, string][])]} onChange={(v) => onTrigger({ ...trigger, outcome: v === "any" ? undefined : v })} />
+      ) : null}
       {trigger.kind === "owner_answered" ? (
         <Select<OwnerAnswer | "any"> label="Answer" value={trigger.answer ?? "any"} options={[["any", "Any answer"], ...(Object.entries(ANSWER_LABEL) as [OwnerAnswer, string][])]} onChange={(v) => onTrigger({ ...trigger, answer: v === "any" ? undefined : v })} />
       ) : null}

@@ -23,7 +23,9 @@ import {
   type ReferralSequence, type ReferralScript,
 } from "@/lib/referral-scripts";
 import { caseworkerFor, messageHref, referralContext } from "@/lib/referral-context";
-import { scheduleFollowUp, scheduleMeeting, startReferralSequence } from "@/lib/referral-actions";
+import { scheduleFollowUp, scheduleMeeting } from "@/lib/referral-actions";
+import { startReferralPlan } from "@/lib/ops-automations";
+import { builtInId, referralBuiltInKey, runId } from "@/lib/workflows";
 import { nextAgency, sessionAgency, sessionQueue } from "@/lib/call-queue";
 import type { Agency, AgencyCall } from "@/lib/types";
 
@@ -290,9 +292,12 @@ export function CallSession() {
 
   const startSequence = (seq: ReferralSequence) => {
     if (!agency) return;
-    startReferralSequence(act, seq, agency, contact);
+    let r: { problems: string[]; already?: boolean } = { problems: [] };
+    act((s, now) => { const out = startReferralPlan(s, seq.id, agency.id, s.org.ownerName, now); r = out; return out.state; });
+    if (r.problems.length) { toast.show(`Couldn’t start it: ${r.problems[0]}`); return; }
+    if (r.already) { toast.show(`${agency.name} is already in “${seq.title}”. It’s in Automations & AI › Plans.`); return; }
     setNextTouches((c) => c + seq.steps.length);
-    toast.show(`Started “${seq.title}” for ${agency.name}. ${seq.steps.length} follow-ups are on Calendar & tasks.`);
+    toast.show(`Started “${seq.title}” for ${agency.name}. Each step comes up on its day, in Automations & AI › Plans.`);
   };
 
   const copy = () => {
@@ -494,7 +499,7 @@ export function CallSession() {
 
                   <section className="cs-plan-card">
                     <h4>A cadence for the relationship</h4>
-                    <p>Start one and every step becomes a task with a due date.</p>
+                    <p>Each one runs as a plan. Calls, letters and visits come up on Calendar &amp; tasks on their day; emails wait in Waiting for you, written for this agency. The first one starts by itself when you log a call.</p>
                     <ul className="cs-cads">
                       {REFERRAL_SEQUENCES.map((seq) => (
                         <li key={seq.id}>
@@ -511,7 +516,9 @@ export function CallSession() {
                               ))}
                             </ol>
                           </div>
-                          <button className="btn sm" onClick={() => startSequence(seq)}>Start</button>
+                          {agency && state.workflowRuns.some((r) => r.id === runId(builtInId(referralBuiltInKey(seq.id)), `agency:${agency.id}`) && r.status !== "done" && r.status !== "exited" && r.status !== "failed")
+                            ? <Link className="btn sm" href="/automations?s=plans">Running</Link>
+                            : <button className="btn sm" onClick={() => startSequence(seq)}>Start</button>}
                         </li>
                       ))}
                     </ul>

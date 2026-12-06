@@ -1,8 +1,8 @@
 // What the script library does to the calendar and tasks, shared by the combined calls workspace.
 // A person still makes every call and sends every message.
 
-import type { Agency, AppState, Person } from "./types";
-import type { ReferralScript, ReferralSequence } from "./referral-scripts";
+import type { Agency, AppState } from "./types";
+import type { ReferralScript } from "./referral-scripts";
 import { activity, addDays, task } from "./ops";
 import { addEvent } from "./ops-launch";
 
@@ -39,23 +39,5 @@ export function scheduleMeeting(act: Act, script: ReferralScript, agency: Agency
     }, now);
     out = activity(out, { at: now, kind: "note", text: `Booked a referral meeting with ${agency?.name ?? "a partner"} on ${date} at 10:00.`, ...(agency ? { agencyId: agency.id } : {}), ...(personId ? { personId } : {}) });
     return out;
-  });
-}
-
-export function startReferralSequence(act: Act, seq: ReferralSequence, agency: Agency, contact?: Person) {
-  act((s, now) => {
-    let out = s;
-    for (const step of seq.steps) {
-      out = task(out, {
-        title: `${step.title} · ${agency.name}`,
-        owner: "VA",
-        due: addDays(now, Math.max(0, step.day)),
-        agencyId: agency.id,
-        ...(contact ? { personId: contact.id } : {}),
-        fromWorkflow: `Referral sequence · ${seq.title}`,
-        cal: "care",
-      }, now);
-    }
-    return activity(out, { at: now, kind: "note", text: `Started “${seq.title}” for ${agency.name}: ${seq.steps.length} follow-ups scheduled.`, agencyId: agency.id, ...(contact ? { personId: contact.id } : {}) });
   });
 }

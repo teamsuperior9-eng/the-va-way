@@ -8,7 +8,7 @@ import { logMessage } from "./ops-run";
 import { sampleEmail, sampleText } from "./ops-contact";
 import { companyValues } from "./company-profile";
 import { cantReach } from "./automation-rules";
-import { BUILT_INS, TEMPLATES, automationSettings, builtInId, checkWorkflow, describeStep, draftFlags, findStep, fromTemplate, nextStepId } from "./workflows";
+import { BUILT_INS, TEMPLATES, automationSettings, builtInId, referralBuiltInKey, startForAgency, checkWorkflow, describeStep, draftFlags, findStep, fromTemplate, nextStepId } from "./workflows";
 import { snippetFor } from "./template-library";
 
 /** A new draft workflow, blank or from a template. */
@@ -88,6 +88,21 @@ function withCompanyWords(steps: WorkflowStep[], s: AppState): WorkflowStep[] {
 
 /** Turns one of CoBunk's built-in workflows on: made and published the first time, live again after.
  * Only what happens from now on starts it, with the company's own wording for each template. */
+/** The call screen's Start: turns the referral plan on if it isn't, then starts it for this agency. */
+export function startReferralPlan(s: AppState, seqId: string, agencyId: string, by: string | undefined, now: string): { state: AppState; problems: string[]; already?: boolean } {
+  const key = referralBuiltInKey(seqId);
+  const id = builtInId(key);
+  const w = s.workflows.find((x) => x.id === id);
+  let state = s;
+  if (!w || w.status !== "live" || !w.published) {
+    const on = setBuiltIn(s, key, true, by, now);
+    if (on.problems.length) return { state: s, problems: on.problems };
+    state = on.state;
+  }
+  const r = startForAgency(state, id, agencyId, now);
+  return r.started ? { state: r.state, problems: [] } : { state, problems: [], already: true };
+}
+
 export function setBuiltIn(s: AppState, key: string, on: boolean, by: string | undefined, now: string): { state: AppState; problems: string[] } {
   const t = BUILT_INS.find((b) => b.key === key);
   if (!t) return { state: s, problems: ["That built-in workflow isn't there."] };

@@ -10,9 +10,9 @@ export const MANUAL_PAUSE_DAYS = 2;
 
 /** The rules, as Automations › Settings and rules shows them. */
 export const CONTACT_RULES: { when: string; does: "Stops" | "Pauses" | "Skips" | "Holds"; detail: string }[] = [
-  { when: "They opt out (unsubscribe, or say stop contacting me)", does: "Stops", detail: "Every workflow and campaign for them, for good. Nothing more goes, from anyone." },
+  { when: "They opt out (unsubscribe, or say stop contacting me)", does: "Stops", detail: "Every plan for them, for good. Nothing more goes, from anyone." },
   { when: "They text STOP", does: "Stops", detail: "Workflows that text them. Emails can still go if they have an email and didn't unsubscribe." },
-  { when: "They reply", does: "Stops", detail: "Workflows with the goal “They reply” on, and every campaign they're in. A Wait for a reply step takes the yes path instead." },
+  { when: "They reply", does: "Stops", detail: "Plans with the goal “They reply” on. A Wait for a reply step takes the yes path instead." },
   { when: "You call them, or write to them yourself", does: "Pauses", detail: `Their running workflows for ${MANUAL_PAUSE_DAYS} days from your last call or message, then each picks up at the step it was on. Messages already queued wait too.` },
   { when: "You send a message they're about to get", does: "Skips", detail: "The same template, or an email with the same subject, isn't sent again for 14 days, by any workflow." },
   { when: "Another workflow already sent it", does: "Skips", detail: "The same template or subject from a different workflow within 14 days." },

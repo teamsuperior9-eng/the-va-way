@@ -31,9 +31,9 @@
 //   - No AI phone calls.
 
 import { companyValues } from "./company-profile";
-import type { Activity, AppState, AutoMode, Doc, House, Lead, LeadStatus, Person, Task, TaskOwner } from "./types";
+import type { Activity, Agency, AppState, AutoMode, Doc, House, Lead, LeadStatus, Person, Task, TaskOwner } from "./types";
 import type {
-  AutomationSettings, CheckKind, DateField, DetailKey, DraftAudience, Goal, GoalKind, LeadMove, OwnerAnswer, PublishedVersion, RunSubject, SourceKey, StepConfig, StepType,
+  AgencyOutcome, AutomationSettings, CheckKind, DateField, DetailKey, DraftAudience, Goal, GoalKind, LeadMove, OwnerAnswer, PublishedVersion, RunSubject, SourceKey, StepConfig, StepType,
   TemplateMode, ToSend, ToSendFlag, Trigger, TriggerKind, WaitForEvent, Workflow, WorkflowRun, WorkflowStep,
 } from "./workflow-types";
 import { addDays, bedsOf, dayString, OUTCOME_LABEL } from "./ops";
@@ -50,6 +50,8 @@ import { APP_HOST } from "./hosts";
 import { firstName } from "./names";
 import { placeholderProblem, placeholdersIn } from "./placeholders";
 import { inCampaign, pauseEnds, pauseFor, pauseWhy, statusStop } from "./automation-rules";
+import { caseworkerFor as agencyContact, referralContext } from "./referral-context";
+import { REFERRAL_SEQUENCES, fillReferral, scriptById, type ReferralSequence } from "./referral-scripts";
 
 export const OWNER_DAY_CAP = 20;
 export const WINDOW = { from: "8 AM", to: "9 PM" };
@@ -83,6 +85,7 @@ export const TRIGGERS: Record<TriggerKind, { label: string; group: string; audie
   room_opens: { label: "A room opens", group: "Houses", audience: "house", hint: "A bed at an open house is open again." },
   house_opening_soon: { label: "A house opens in 14 days", group: "Houses", audience: "house", hint: "From the open date in the house launch." },
   partner_added: { label: "A caseworker or partner is added", group: "Partners", audience: "partner", hint: "A person with the caseworker role." },
+  agency_called: { label: "You log a call with an agency", group: "Partners", audience: "partner", hint: "On the call screen in Referral partners. Any outcome but Not now, or the one you pick. Once per agency." },
   member_30_days: { label: "A member has been in 30 days", group: "Members", audience: "member", hint: "In good standing: rent isn't late." },
   applicant_approved: { label: "An applicant is approved", group: "Rooms", audience: "applicant", hint: "The placement's decision is Approved." },
   applicant_declined: { label: "An applicant is declined", group: "Rooms", audience: "applicant", hint: "The decision is Declined, by a written rule. A person writes to them." },
@@ -170,6 +173,7 @@ export const TOKENS: { key: string; label: string }[] = [
   { key: "pay_via", label: "How they pay" },
   { key: "application_link", label: "Link to apply" },
   { key: "open_beds", label: "Open beds today" },
+  { key: "agency_name", label: "Their agency" },
   { key: "sender_name", label: "Your name" },
 ];
 
@@ -282,6 +286,7 @@ export function describeTrigger(t: Trigger, s?: AppState): string {
   }
   if (t.kind === "lead_added" && t.source) return `${base} from ${SOURCE_LABEL[t.source]}`;
   if (t.kind === "owner_answered" && t.answer) return `An owner answers ${ANSWER_LABEL[t.answer]}`;
+  if (t.kind === "agency_called" && t.outcome) return `You log an agency call: ${AGENCY_OUTCOME_LABEL[t.outcome]}`;
   return base;
 }
 
@@ -428,14 +433,18 @@ const dateOk = (k: TriggerKind, d: DateField) => (d === "move_in" ? ["move_in_se
 
 // ---------- who a run is about ----------
 
-export type Facts = { person?: Person; lead?: Lead; house?: House; first: string; name: string; address: string };
+export type Facts = { person?: Person; lead?: Lead; house?: House; agency?: Agency; first: string; name: string; address: string };
+
+/** How a logged agency call went, as the call screen says it. */
+export const AGENCY_OUTCOME_LABEL: Record<AgencyOutcome, string> = { partner: "They’ll refer people", meeting: "Meeting booked", talked: "Talked, send info", call_back: "Call back", voicemail: "Left voicemail" };
 
 export function factsFor(s: AppState, sub: RunSubject): Facts {
   const lead = sub.leadId ? s.leads.find((l) => l.id === sub.leadId) : undefined;
   const person = s.people.find((p) => p.id === (sub.personId ?? lead?.personId));
   const house = s.houses.find((h) => h.id === (sub.houseId ?? lead?.houseId));
   const name = person && !/^Owner of |^Unknown number/.test(person.name) ? person.name : "there";
-  return { person, lead, house, name, first: name === "there" ? name : firstName(name), address: house?.address ?? "the house" };
+  const agency = sub.agencyId ? s.agencies.find((a) => a.id === sub.agencyId) : undefined;
+  return { person, lead, house, ...(agency ? { agency } : {}), name, first: name === "there" ? name : firstName(name), address: house?.address ?? "the house" };
 }
 
 /** Fills `{{token}}` (workflow fields) and `{merge_field}` (CoBunk's messages). What it can't fill stays as it is, and Send waits until a person fills it in. */
@@ -447,6 +456,7 @@ export function fill(text: string, s: AppState, f: Facts, extra: Record<string, 
     first_name: f.first, owner_name: f.name, address: f.address, company: s.org.name, sign_off: set.signOff, move_in: "", rent_due: "", amount: "",
     sender_name: s.org.ownerName || set.signOff, open_beds: String(openBedCount(s)), late_fee: `$${s.settings.money.lateFee.toLocaleString("en-US")}`,
     ...(f.house ? { house_address: f.house.address, house_area: f.house.city || s.org.city } : {}),
+    agency_name: f.agency?.name ?? f.person?.company ?? "their agency",
     ...details,
     // The house's own two-minute tour video (house plan) before the company's video tour link.
     ...(f.house?.plan?.tour?.url ? { tour_link: f.house.plan.tour.url } : {}),
@@ -736,6 +746,20 @@ export function eventsFor(s: AppState, t: Trigger, now: string): TriggerEvent[] 
         out.push({ key: `toured:${e.id}`, at, subject: { personId: e.personId, houseId: e.houseId }, label: `${pname(e.personId)}${e.houseId ? ` · ${addr(e.houseId)}` : ""}` });
       }
       break;
+    case "agency_called": {
+      // One run per agency: the first logged call that matches starts it.
+      const seen = new Set<string>();
+      for (const a of [...s.activities].sort((x, y) => x.at.localeCompare(y.at))) {
+        if (a.kind !== "call" || !a.agencyId || !a.outcome || a.outcome === "not_now" || seen.has(a.agencyId)) continue;
+        if (t.outcome && a.outcome !== t.outcome) continue;
+        const ag = s.agencies.find((x) => x.id === a.agencyId);
+        if (!ag) continue;
+        seen.add(ag.id);
+        const cw = agencyContact(s, ag);
+        out.push({ key: `agency:${ag.id}`, at: a.at, subject: { agencyId: ag.id, ...(cw ? { personId: cw.id } : {}) }, label: ag.name });
+      }
+      break;
+    }
     case "partner_added":
       for (const p of s.people) if (p.roles.includes("caseworker")) out.push({ key: `partner:${p.id}`, at: p.createdAt, subject: { personId: p.id }, label: `${p.name}${p.company ? ` · ${p.company}` : ""}` });
       break;
@@ -904,6 +928,7 @@ function goalHit(s: AppState, run: WorkflowRun, goals: Goal[], f: Facts, at?: Wo
   if (on("opted_out") && sendsTexts && f.person?.textOptOut) return "They texted STOP.";
   if (on("replied") && waitingFor !== "reply" && replied(s, f.person?.id, run.startedAt)) return "They replied. Goal reached.";
   if (on("interested") && waitingFor !== "interested" && (f.lead?.status === "interested" || f.lead?.status === "deal") && f.lead && run.subject.leadId) return "The lead moved to Interested. Goal reached.";
+  if (on("interested") && f.agency?.call === "partner") return `${f.agency.name} said they'll refer people. Goal reached.`;
   return null;
 }
 
@@ -1098,8 +1123,10 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
       if (!todo.length) return { s, run: after(run), stop: false };
       const items: ToSend[] = todo.flatMap(({ p, channel, id }): ToSend[] => {
         const pf: Facts = many || cw ? { ...f, person: p, name: p.name, first: firstName(p.name) } : f;
-        const body = fill(c.body ?? "", s, pf, fields) + (list && channel === "email" ? listFooter(s) : "");
-        const subject = channel === "email" ? fill(c.subject || `About ${f.address}`, s, pf, fields) : undefined;
+        // A referral plan's words use the playbook's [Agency Name]-style slots: fill those from the agency first.
+        const ref = (t: string) => (f.agency ? fillReferral(t, referralContext(s, f.agency, p)) : t);
+        const body = fill(ref(c.body ?? ""), s, pf, fields) + (list && channel === "email" ? listFooter(s) : "");
+        const subject = channel === "email" ? fill(ref(c.subject || `About ${f.address}`), s, pf, fields) : undefined;
         const hand = sentByHand(s, p.id, channel, now, { template: c.snippet, subject });
         if (hand) { skipped.push(`${p.name} already got it from your team on ${shortDay(hand.at)}`); return []; }
         const other = sentByOther(s, p.id, channel, now, run.id, { template: c.snippet, subject });
@@ -1191,6 +1218,7 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
           due: addDays(dayString(new Date(now)), x.type === "notify" ? 0 : Math.max(0, c.dueDays ?? 1)),
           ...(f.house ? { houseId: f.house.id } : {}), ...(f.person ? { personId: f.person.id } : {}),
           ...(run.subject.dealId ? { dealId: run.subject.dealId } : {}), ...(run.subject.placementId ? { placementId: run.subject.placementId } : {}),
+          ...(f.agency ? { agencyId: f.agency.id, cal: "care" as const } : {}),
           fromWorkflow: `Automation · ${wf.name}`, createdAt: now,
         };
         s = { ...s, tasks: [...s.tasks, t] };
@@ -1289,9 +1317,21 @@ export function startByHand(s: AppState, workflowId: string, personIds: string[]
     if (!p || p.unsubscribed || have.has(runId(wf.id, key))) { skipped++; continue; }
     // Their house (one they own, or the one they live in) fills {address}, like a campaign's {street}.
     const house = s.houses.find((h) => h.ownerId === id) ?? s.houses.find((h) => h.rooms.some((r) => r.beds.some((x) => x.memberId === id)));
-    runs.push(startRun(s, wf, { key, at: now, subject: { personId: id, ...(house ? { houseId: house.id } : {}) }, label: p.name }, now));
+    runs.push(startRun(s, wf, { key, at: now, subject: { personId: id, ...(house ? { houseId: house.id } : {}), ...(p.agencyId ? { agencyId: p.agencyId } : {}) }, label: p.name }, now));
   }
   return { state: runs.length ? { ...s, workflowRuns: [...runs, ...s.workflowRuns] } : s, added: runs.length, skipped };
+}
+
+/** Starts a published plan for one agency (the call screen's Start), its caseworker as the contact. Once per agency. */
+export function startForAgency(s: AppState, workflowId: string, agencyId: string, now: string): { state: AppState; started: boolean; why?: string } {
+  const wf = s.workflows.find((w) => w.id === workflowId);
+  const ag = s.agencies.find((a) => a.id === agencyId);
+  if (!wf?.published || !ag) return { state: s, started: false, why: "That plan isn't live." };
+  const key = `agency:${ag.id}`;
+  if (s.workflowRuns.some((r) => r.id === runId(wf.id, key))) return { state: s, started: false, why: `${ag.name} is already in it.` };
+  const cw = agencyContact(s, ag);
+  const run = startRun(s, wf, { key, at: now, subject: { agencyId: ag.id, ...(cw ? { personId: cw.id } : {}) }, label: ag.name }, now);
+  return { state: { ...s, workflowRuns: [run, ...s.workflowRuns] }, started: true };
 }
 
 /** Open beds at open houses today, for {open_beds}. */
@@ -1336,6 +1376,7 @@ function runReady(s: AppState, r: WorkflowRun, wf: Workflow, now: string): boole
   const goals = wf.published?.goals ?? [];
   if (goals.some((g) => g.on && g.kind === "replied") && !(x?.type === "wait_for" && x.config.event === "reply") && replied(s, f.person?.id, r.startedAt)) return true;
   if (goals.some((g) => g.on && g.kind === "interested") && r.subject.leadId && (f.lead?.status === "interested" || f.lead?.status === "deal") && !(x?.type === "wait_for" && x.config.event === "interested")) return true;
+  if (goals.some((g) => g.on && g.kind === "interested") && f.agency?.call === "partner") return true;
   return false;
 }
 
@@ -1577,6 +1618,15 @@ export function fromSnippet(key: string, more: StepConfig = {}): StepConfig {
 const doc = (key: string, more: StepConfig = {}): StepConfig => ({ doc: key, subject: "{doc_title} to sign", body: DOC_EMAIL, ...more });
 const reminder: StepConfig = { subject: "Reminder: {doc_title}", body: DOC_REMINDER };
 
+/** The referral playbook's plans (first contact, fill a new home, keep a partner warm) as built-in plans. */
+export const referralBuiltInKey = (seqId: string) => `referral-${seqId}`;
+
+const REFERRAL_STARTS: Record<string, { trigger: Trigger; goals: Goal[]; note: string }> = {
+  "first-contact": { trigger: { kind: "agency_called" }, goals: goals("interested"), note: "Starts the first time you log a call with an agency. Ends when they say they'll refer people." },
+  "partner-keep": { trigger: { kind: "agency_called", outcome: "partner" }, goals: goals(), note: "Starts when you log “They’ll refer people”." },
+  opening: { trigger: { kind: "added_by_hand" }, goals: goals(), note: "Add your caseworkers two weeks before a home opens." },
+};
+
 export const BUILT_INS: Template[] = [
   // ---------- applicants ----------
   {
@@ -1796,9 +1846,35 @@ export const BUILT_INS: Template[] = [
       st(id("s3"), "if_else", { check: "doc_signed" }, { yes: [], no: [st(id("s4"), "task", { title: "Call {first_name}: the {doc_title} still isn't signed", owner: "VA", dueDays: 0 })] }),
     ],
   },
+  ...REFERRAL_SEQUENCES.map(referralBuiltIn),
 ];
 
 export const builtInId = (key: string) => `bi-${key}`;
+
+
+function referralBuiltIn(seq: ReferralSequence): Template {
+  const start = REFERRAL_STARTS[seq.id] ?? { trigger: { kind: "added_by_hand" as const }, goals: goals(), note: "" };
+  // "Fill a new home" counts from the opening (day -14 first): the plan starts on its first day.
+  const first = Math.min(0, ...seq.steps.map((x) => x.day));
+  return {
+    key: referralBuiltInKey(seq.id), name: `Referral: ${seq.title.charAt(0).toLowerCase()}${seq.title.slice(1)}`,
+    description: `${seq.when} ${start.note}`.trim(),
+    trigger: start.trigger, goals: start.goals,
+    steps: (id) => {
+      const out: WorkflowStep[] = [];
+      let prev = first;
+      seq.steps.forEach((x, i) => {
+        const gap = x.day - prev;
+        prev = x.day;
+        if (gap > 0) out.push(st(id(`w${i + 1}`), "wait", { amount: gap, unit: "days" }));
+        const sc = scriptById(x.scriptId);
+        if (x.channel === "email" && sc?.body) out.push(st(id(`s${i + 1}`), "draft_email", { subject: sc.subject ?? x.title, body: sc.body }));
+        else out.push(st(id(`s${i + 1}`), "task", { title: `${x.title} · {agency_name}`, owner: "VA", dueDays: 0 }));
+      });
+      return out;
+    },
+  };
+}
 
 /** Built-in automations that are part of CoBunk itself, shown in the list so you know they run. */
 export const CORE_AUTOMATIONS: { name: string; what: string; href: string }[] = [
