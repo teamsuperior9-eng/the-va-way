@@ -118,6 +118,9 @@ describe("reading a Craigslist listing", () => {
   it("flags what misses the book's search", () => {
     const l = R.parseListing({ ...snap, price: "$2,350", attrs: ["2BR / 1Ba", "900ft2", "apartment"] });
     expect(R.courseMisses(l)).toEqual(["Apartment, not a house", "2 bedrooms (under 3)", "900 sq ft (under 1,100)", "$2,350 rent (over $2,000)"]);
+    const big = R.parseListing({ ...snap, price: "$1,800", attrs: ["5BR / 2Ba", "2000ft2", "house"] });
+    expect(R.courseMisses(big, { exactBeds: true })).toEqual(["5 bedrooms (over 3)"]);
+    expect(R.courseMisses(big)).toEqual([]);
   });
 
   it("uses a person's first name for Hi [Owner's Name], never a company's", () => {

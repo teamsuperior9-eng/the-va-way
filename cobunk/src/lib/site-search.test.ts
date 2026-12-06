@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seed } from "./seed";
-import { COURSE_FILTERS, addSearchArea, areaName, areaProblem, craigslistSite, craigslistUrl, facebookPlace, facebookUrl, isCourse, markLookStep, removeSearchArea, setSiteFilters, siteLinks, siteSearchOf, updateSearchArea, zillowUrl } from "./site-search";
+import { COURSE_FILTERS, addSearchArea, areaName, bedsText, areaProblem, craigslistSite, craigslistUrl, facebookPlace, facebookUrl, isCourse, markLookStep, removeSearchArea, setSiteFilters, siteLinks, siteSearchOf, updateSearchArea, zillowUrl } from "./site-search";
 import type { SearchArea } from "./types";
 
 const SA: SearchArea = { id: "a1", city: "San Antonio", state: "TX", zip: "" };
@@ -26,6 +26,19 @@ describe("course search links", () => {
     expect(loose.beds).toBeUndefined();
     expect(loose.tow).toBeUndefined();
     expect(loose.frbo).toBeUndefined();
+  });
+
+  it("searches exactly that many bedrooms when the search says exactly", () => {
+    const exact = { ...COURSE_FILTERS, maxRent: "2500", minSqft: "", exactBeds: true };
+    expect(state(zillowUrl(SA, exact)).filterState.beds).toEqual({ min: 3, max: 3 });
+    expect(new URL(craigslistUrl(ZIP, exact)!).searchParams.get("max_bedrooms")).toBe("3");
+    expect(new URL(craigslistUrl(ZIP, COURSE_FILTERS)!).searchParams.get("max_bedrooms")).toBeNull();
+    expect(siteLinks(SA, exact)[1].notes).toContain("Marketplace shows 3 or more bedrooms: skip the bigger homes.");
+    expect(bedsText(exact)).toBe("3 bedrooms");
+    expect(bedsText(COURSE_FILTERS)).toBe("3+ bedrooms");
+    expect(bedsText({ ...exact, minBeds: "" })).toBe("");
+    expect(isCourse(exact)).toBe(false);
+    expect(isCourse({ minBeds: "3", minSqft: "1100", maxRent: "2000", housesOnly: true, ownersOnly: true })).toBe(true);
   });
 
   it("builds Facebook Marketplace's rental search", () => {

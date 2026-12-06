@@ -163,6 +163,10 @@ Built in 0` })!.yearBuilt).toBeUndefined();
     expect(R.courseMisses(all[1], { minBeds: 1, minSqft: 500, housesOnly: false })).toEqual([]);
     expect(R.courseMisses({ ...card, who: "manager" }, { ownersOnly: false })).toEqual([]);
     expect(R.courseMisses({ ...card, who: "manager" })).toEqual(["Listed by a property manager, not the owner"]);
+    // "Exactly 3" turns bigger homes away too.
+    expect(R.courseMisses({ ...card, beds: 4 }, { exactBeds: true })).toEqual(["4 bedrooms (over 3)"]);
+    expect(R.courseMisses({ ...card, beds: 4 })).toEqual([]);
+    expect(R.courseMisses(card, { exactBeds: true })).toEqual([]);
   });
 });
 

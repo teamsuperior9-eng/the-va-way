@@ -250,6 +250,11 @@ path.lk-dot-k { fill: none; }
 .lk-knob .hn-num { font-size: clamp(20px, 1.7vw, 26px); }
 .lk-knob .hn-step { gap: 4px; }
 .lk-pick { display: flex; flex-direction: column; gap: 6px; }
+.lk-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 99px; background: #e8efec; }
+.lk-seg button { padding: 5px 8px; border-radius: 99px; font-size: 12.5px; font-weight: 800; color: var(--faint); transition: background .15s, color .15s, box-shadow .15s; }
+.lk-seg button:hover:not(:disabled) { color: var(--ink); }
+.lk-seg button:disabled { opacity: .45; cursor: default; }
+.lk-seg button[aria-checked="true"] { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 2px var(--acc); }
 .lk-pick button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; font-size: 14px; font-weight: 800; color: var(--faint); text-align: left; transition: background .15s, color .15s, box-shadow .15s; }
 .lk-pick button:hover { color: var(--ink); }
 .lk-pick button[aria-checked="true"] { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 2px var(--acc), 0 6px 14px -10px rgba(11, 93, 67, .7); }

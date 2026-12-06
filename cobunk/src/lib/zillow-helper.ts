@@ -59,7 +59,7 @@ export function zillowConfig(s: AppState) {
   return {
     template: LANDLORD_SCRIPT,
     vars: { company: s.org.name, yourName: s.org.ownerName, contact: "" },
-    filters: { minBeds: n(f.minBeds), minSqft: n(f.minSqft), maxRent: n(f.maxRent), housesOnly: f.housesOnly, ownersOnly: f.ownersOnly },
+    filters: { minBeds: n(f.minBeds), minSqft: n(f.minSqft), maxRent: n(f.maxRent), housesOnly: f.housesOnly, ownersOnly: f.ownersOnly, exactBeds: !!f.exactBeds },
   };
 }
 

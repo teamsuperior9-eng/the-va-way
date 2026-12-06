@@ -18,8 +18,10 @@ export const SITES: { key: Site; label: string }[] = [
 ];
 
 /** The course's search: houses only, 3+ bedrooms, 1,100+ sq ft, rent up to about $2,000, private owners. */
-export const COURSE_FILTERS: SiteFilters = { minBeds: "3", minSqft: "1100", maxRent: "2000", housesOnly: true, ownersOnly: true };
-export const isCourse = (f: SiteFilters) => (Object.keys(COURSE_FILTERS) as (keyof SiteFilters)[]).every((k) => f[k] === COURSE_FILTERS[k]);
+export const COURSE_FILTERS: SiteFilters = { minBeds: "3", minSqft: "1100", maxRent: "2000", housesOnly: true, ownersOnly: true, exactBeds: false };
+/** "3+ bedrooms", or "3 bedrooms" when the search wants exactly 3; "" for any. */
+export const bedsText = (f: SiteFilters, word = " bedrooms") => (n(f.minBeds) ? `${n(f.minBeds)}${f.exactBeds ? "" : "+"}${word}` : "");
+export const isCourse = (f: SiteFilters) => (Object.keys(COURSE_FILTERS) as (keyof SiteFilters)[]).every((k) => (f[k] ?? false) === COURSE_FILTERS[k]);
 
 export function siteSearchOf(s: AppState): SiteSearch {
   const x = s.settings.siteSearch;
@@ -82,7 +84,7 @@ export function zillowUrl(a: SearchArea, f: SiteFilters): string {
   const where = slug([a.city.trim() ? `${a.city} ${a.state}` : "", zip].filter(Boolean).join(" "));
   const term = [city, zip].filter(Boolean).join(" ");
   const fs: Record<string, unknown> = { fr: { value: true }, fsba: { value: false }, fsbo: { value: false }, nc: { value: false }, cmsn: { value: false }, auc: { value: false }, fore: { value: false } };
-  if (n(f.minBeds)) fs.beds = { min: n(f.minBeds) };
+  if (n(f.minBeds)) fs.beds = f.exactBeds ? { min: n(f.minBeds), max: n(f.minBeds) } : { min: n(f.minBeds) };
   if (n(f.maxRent)) fs.mp = { max: n(f.maxRent) };
   if (n(f.minSqft)) fs.sqft = { min: n(f.minSqft) };
   if (f.housesOnly) for (const k of ["tow", "mf", "con", "land", "apa", "manu", "apco"]) fs[k] = { value: false };
@@ -133,6 +135,7 @@ export function craigslistUrl(a: SearchArea, f: SiteFilters): string | null {
     q.set(site ? "search_distance" : "radius", "10");
   }
   if (n(f.minBeds)) q.set("min_bedrooms", String(n(f.minBeds)));
+  if (n(f.minBeds) && f.exactBeds) q.set("max_bedrooms", String(n(f.minBeds)));
   if (n(f.maxRent)) q.set("max_price", String(n(f.maxRent)));
   if (n(f.minSqft)) q.set("minSqft", String(n(f.minSqft)));
   if (f.housesOnly) q.set("housing_type", "6");
@@ -147,6 +150,7 @@ export function siteLinks(a: SearchArea, f: SiteFilters): SiteLink[] {
   if (!a.facebook?.trim()) fb.push(`Searches the location set in your Marketplace. Check it says ${areaName(a)}, or add this area's Facebook place.`);
   const cl: string[] = [];
   if (f.ownersOnly) cl.push("Craigslist can't filter to owners: skip posts by agents or property managers.");
+  if (n(f.minBeds) && f.exactBeds) fb.push(`Marketplace shows ${n(f.minBeds)} or more bedrooms: skip the bigger homes.`);
   const clUrl = craigslistUrl(a, f);
   if (!clUrl) cl.unshift("Add a ZIP or this area's Craigslist site (Edit) for a Craigslist link.");
   else if (a.zip.trim()) cl.push("Within 10 miles of the ZIP.");
