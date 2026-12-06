@@ -48,7 +48,9 @@ export type TriggerKind =
   | "doc_unsigned"
   | "landlord_rent_due"
   | "chores_week"
-  | "monthly_clean_soon";
+  | "monthly_clean_soon"
+  /** You add contacts to it, from a list or one by one: what a campaign used to be. */
+  | "added_by_hand";
 
 export type OwnerAnswer = "interested" | "not_now" | "not_interested";
 /** `template`: doc_signed and doc_declined only for this document (its library key or template id). */

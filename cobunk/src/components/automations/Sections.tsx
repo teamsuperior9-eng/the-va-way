@@ -1,19 +1,16 @@
 "use client";
 
-// Automations & AI pieces other than Plans (Workflows) and To send: problems and setup, campaigns,
-// activity, the rules every plan follows, and the AI's voice.
+// Automations & AI pieces other than Plans (Workflows) and To send: problems and setup, activity,
+// the rules every plan follows, and the AI's voice.
 
-import { AUTO_SCOPE } from "@/lib/auto-scope";
-import { useAutoScope } from "./scope";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { dayString } from "@/lib/ops";
 import type { TwilioStatus } from "@/lib/contact";
 import type { EmojiLevel, Personality } from "@/lib/workflow-types";
 import { DEFAULT_EMOJI, DEFAULT_PERSONALITY, EMOJIS, PERSONALITIES, VOICE_NOTES_MAX } from "@/lib/ai-voice";
 import { AI_REPLIES_PER_DAY } from "@/lib/ai-replies";
-import { AUDIENCE_LABEL, campaignStats, dueSends } from "@/lib/grow";
+import { updateOutreach } from "@/lib/ops-grow";
 import { companyValues } from "@/lib/company-profile";
 import { DETAILS, OWNER_DAY_CAP, RUN_LABEL, automationSettings, draftFlags, problems } from "@/lib/workflows";
 import { setAutomationsPaused, updateAutomationSettings } from "@/lib/ops-automations";
@@ -71,7 +68,7 @@ export function SetupCard({ go }: { go: Go }) {
   const set = automationSettings(state);
   const steps: { label: string; done: boolean; to?: SectionKey; href?: string }[] = [
     { label: "Your AI's voice and sign-off", done: !!set.signOff.trim() && !!set.personality, href: "#ai-voice" },
-    { label: "Mailing address for owner emails", done: !!state.settings.outreach.mailingAddress.trim(), href: "/campaigns" },
+    { label: "Mailing address for emails to a list", done: !!state.settings.outreach.mailingAddress.trim(), href: "#mailing-address" },
     { label: "A lead source bringing in leads", done: state.leads.length > 0, href: "/leads/find#lead-sources" },
     { label: "Rent reminders on", done: state.workflows.some((w) => w.status === "live" && w.published?.trigger.kind === "rent_due_soon"), to: "plans" },
     { label: "Owner follow-up plan live", done: state.workflows.some((w) => w.status === "live" && w.published?.trigger.kind === "lead_messaged"), to: "plans" },
@@ -89,32 +86,6 @@ export function SetupCard({ go }: { go: Go }) {
             : <button className="btn sm" onClick={() => go(x.to!)}>To do</button>}
         </div>
       ))}
-    </div>
-  );
-}
-
-// ---------- Plans: campaigns ----------
-
-export function CampaignsView() {
-  const { state: all } = useStore();
-  const scope = useAutoScope();
-  // In a stage, only the campaigns to that stage's audience.
-  const state = scope ? { ...all, campaigns: all.campaigns.filter((c) => c.audience === AUTO_SCOPE[scope].campaign) } : all;
-  const due = dueSends(all, dayString(new Date())).filter((d) => !scope || d.c.audience === AUTO_SCOPE[scope].campaign).length;
-  return (
-    <div className="card flex flex-col gap-2">
-      <div className="flex items-center gap-2"><h3 className="mr-auto">Campaigns</h3><Link className="btn sm" href="/campaigns">Open Campaigns</Link></div>
-      <p className="muted text-[13px]">Email sequences and one-time emails to a list. Texts to owners stay one at a time.</p>
-      {state.campaigns.length ? state.campaigns.map((c) => {
-        const st = campaignStats(state, c);
-        return (
-          <div key={c.id} className="au-row">
-            <span><b>{c.name}</b><br /><span className="text-[12.5px] text-[var(--muted)]">{AUDIENCE_LABEL[c.audience]} · {c.steps.length} steps · {st.active} in it · {st.sent} sent</span></span>
-            <span className={`chip ${c.status === "running" ? "g" : c.status === "paused" ? "y" : "b"}`}>{c.status === "running" ? "Running" : c.status === "paused" ? "Paused" : "Draft"}</span>
-          </div>
-        );
-      }) : <p className="muted text-[13.5px]">No campaigns yet.</p>}
-      {due ? <p className="text-[13.5px] font-semibold">{due} campaign {due === 1 ? "email is" : "emails are"} due today. Send {due === 1 ? "it" : "them"} from Campaigns.</p> : null}
     </div>
   );
 }
@@ -255,13 +226,36 @@ function withEmoji(text: string, level: EmojiLevel) {
 
 // ---------- Rules & voice: the rules ----------
 
+/** The mailing address at the end of every email a plan sends to a list. The law asks for one. */
+function MailingAddress() {
+  const { state, act } = useStore();
+  const saved = state.settings.outreach.mailingAddress;
+  const [v, setV] = useState(saved);
+  const [edit, setEdit] = useState(!saved.trim());
+  const save = () => { act((s) => updateOutreach(s, { mailingAddress: v.trim() })); setEdit(false); };
+  return (
+    <div id="mailing-address" className="au-row scroll-mt-24 items-start">
+      <span className="min-w-0 flex-1"><b>Mailing address in every email to a list</b><br /><span className="text-[12.5px] text-[var(--muted)]">Required by law for emails to a list. A PO box works.</span>
+        {edit ? (
+          <span className="mt-1.5 flex gap-1.5">
+            <input className="input min-w-0 flex-1" value={v} maxLength={200} placeholder="PO Box 123, City, ST 00000" aria-label="Mailing address" onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && v.trim()) save(); }} />
+            <button className="btn sm pri" disabled={!v.trim() || v.trim() === saved.trim()} onClick={save}>Save</button>
+            {saved.trim() ? <button className="btn sm" onClick={() => { setV(saved); setEdit(false); }}>Cancel</button> : null}
+          </span>
+        ) : <><br /><span className="text-[13px]">{saved}</span></>}
+      </span>
+      {!edit ? <button className="btn sm" onClick={() => setEdit(true)}>Edit</button> : !saved.trim() ? <span className="chip y flex-none">Missing</span> : null}
+    </div>
+  );
+}
+
 export function RulesView({ email, twilio }: { email?: boolean; twilio?: TwilioStatus | null }) {
   const { state, act } = useStore();
   const set = automationSettings(state);
   const [confirm, setConfirm] = useState(false);
   return (
     <>
-      <Head title="Rules">Every plan, campaign and AI answer follows these. A plan can&apos;t turn them off.</Head>
+      <Head title="Rules">Every plan and AI answer follows these. A plan can&apos;t turn them off.</Head>
       <div className="grid items-start gap-3 xl:grid-cols-2">
         <div className="card">
           <h3 className="mb-1">Sending</h3>
@@ -281,11 +275,11 @@ export function RulesView({ email, twilio }: { email?: boolean; twilio?: TwilioS
           <div className="au-row"><span>STOP and do-not-contact</span><span className="font-bold text-[var(--acc)]">Always honored</span></div>
           <div className="au-row"><span>Fair housing check on every message</span><span className="font-bold text-[var(--acc)]">Always on</span></div>
           <div className="au-row"><span>First text to a number ends with “{STOP_LINE}”</span><span className="font-bold text-[var(--acc)]">Always added</span></div>
-          <div className="au-row"><span>Mailing address in every owner email</span><span>{state.settings.outreach.mailingAddress.trim() ? "Set" : <Link href="/campaigns">Add it in Campaigns</Link>}</span></div>
+          <MailingAddress />
         </div>
         <div className="card">
           <h3 className="mb-1">When your team and your contacts act</h3>
-          <p className="faint mb-2 text-[12.5px]">The same rules apply to plans, campaigns and messages your team sends. Each one shows in the contact&apos;s history, with why.</p>
+          <p className="faint mb-2 text-[12.5px]">The same rules apply to plans and messages your team sends. Each one shows in the contact&apos;s history, with why.</p>
           {CONTACT_RULES.map((r) => (
             <div key={r.when} className="au-row items-start">
               <span className="min-w-0"><b>{r.when}</b><br /><span className="text-[12.5px] text-[var(--muted)]">{r.detail}</span></span>

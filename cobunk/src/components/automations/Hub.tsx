@@ -12,11 +12,11 @@ import { useStore } from "@/lib/store";
 import { useResend } from "@/lib/resend-store";
 import { useOutreach, useTwilio } from "@/lib/contact";
 import { automationSettings, problems } from "@/lib/workflows";
-import { dueSends } from "@/lib/grow";
-import { dayString } from "@/lib/ops";
+import { campaignsToMove } from "@/lib/campaign-plans";
+import Link from "next/link";
 import { WorkflowsView } from "./Workflows";
 import { ToSendView } from "./ToSendList";
-import { ActivityView, AiView, CampaignsView, ProblemsCard, RulesView, SetupCard } from "./Sections";
+import { ActivityView, AiView, ProblemsCard, RulesView, SetupCard } from "./Sections";
 
 export type SectionKey = "waiting" | "plans" | "rules";
 
@@ -75,7 +75,7 @@ export function AutomationsHub({ start, scope }: { start?: SectionKey; scope?: A
   const edited = inScope.filter((w) => w.status === "draft" || w.edited).length;
   const inProgress = state.workflowRuns.filter((r) => r.status === "active" || r.status === "waiting" || r.status === "held" || r.status === "paused").length;
   const win = windowNow();
-  const due = dueSends(state, dayString(new Date())).filter((d) => !scope || d.c.audience === AUTO_SCOPE[scope].campaign).length;
+  const toMove = campaignsToMove(state).length;
   const go = (k: SectionKey, wf?: string) => { setSection(k); if (wf) setOpenWorkflow(wf); };
   const runNow = async () => {
     setRunning("busy");
@@ -99,7 +99,7 @@ export function AutomationsHub({ start, scope }: { start?: SectionKey; scope?: A
     },
     plans: {
       n: live,
-      sub: `live · ${inProgress} ${inProgress === 1 ? "contact" : "contacts"} in them${edited ? ` · ${edited} unpublished` : ""}${due ? ` · ${due} campaign ${due === 1 ? "email" : "emails"} due` : ""}`,
+      sub: `live · ${inProgress} ${inProgress === 1 ? "contact" : "contacts"} in them${edited ? ` · ${edited} unpublished` : ""}`,
       tone: edited ? "a" : undefined,
     },
     rules: {
@@ -158,10 +158,13 @@ export function AutomationsHub({ start, scope }: { start?: SectionKey; scope?: A
         {section === "plans" ? (
           <>
             <WorkflowsView open={openWorkflow} setOpen={setOpenWorkflow} />
-            <div className="grid items-start gap-3 xl:grid-cols-2">
-              <div className="flex min-w-0 flex-col gap-3"><CampaignsView /></div>
-              <div className="flex min-w-0 flex-col gap-3"><ActivityView go={go} /></div>
-            </div>
+            {toMove ? (
+              <div role="status" className="flex flex-wrap items-center gap-3 rounded-[14px] bg-[var(--gold-l)] px-4 py-3 text-[13.5px] text-[var(--gold-ink)]">
+                <span className="min-w-0 flex-1"><b>Campaigns are plans now.</b> You have {toMove} {toMove === 1 ? "campaign" : "campaigns"} to move here. Everyone in {toMove === 1 ? "it" : "them"} keeps their place.</span>
+                <Link className="btn sm pri" href="/campaigns">Move {toMove === 1 ? "it" : "them"}</Link>
+              </div>
+            ) : null}
+            <ActivityView go={go} />
           </>
         ) : null}
         {section === "rules" ? (

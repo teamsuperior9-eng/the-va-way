@@ -36,7 +36,7 @@ import type {
   AutomationSettings, CheckKind, DateField, DetailKey, DraftAudience, Goal, GoalKind, LeadMove, OwnerAnswer, PublishedVersion, RunSubject, SourceKey, StepConfig, StepType,
   TemplateMode, ToSend, ToSendFlag, Trigger, TriggerKind, WaitForEvent, Workflow, WorkflowRun, WorkflowStep,
 } from "./workflow-types";
-import { addDays, dayString, OUTCOME_LABEL } from "./ops";
+import { addDays, bedsOf, dayString, OUTCOME_LABEL } from "./ops";
 import { checkAd } from "./listing";
 import { METHOD_LABEL, billsFor, landlordDays, lateRows, remindDays, rentRows } from "./money";
 import { quietFor } from "./ops-contact";
@@ -95,6 +95,7 @@ export const TRIGGERS: Record<TriggerKind, { label: string; group: string; audie
   landlord_rent_due: { label: "Rent to a landlord is due soon", group: "Money", audience: "owner", hint: "Each Rent to landlord bill in Money, not paid yet. How many days before: Money › Plans (5 unless you change it)." },
   chores_week: { label: "A new chore week starts", group: "Members", audience: "member", hint: "Each Monday, for every member with a chore on their house's chore chart (the house page, Cleaning)." },
   monthly_clean_soon: { label: "The monthly cleaning is 3 days away", group: "Members", audience: "member", hint: "For every member, 3 days before the house's monthly cleaning list is due, unless it's already done." },
+  added_by_hand: { label: "You add contacts", group: "By hand", audience: "partner", hint: "From a list (landlords, caseworkers, members…) or one by one, with Add contacts. What a campaign used to be. Every email ends with your mailing address and how to stop." },
 };
 
 /** Triggers that are about a document, so a step can wait for its signature or link to it. */
@@ -168,6 +169,8 @@ export const TOKENS: { key: string; label: string }[] = [
   { key: "pay_link", label: "Link to pay rent" },
   { key: "pay_via", label: "How they pay" },
   { key: "application_link", label: "Link to apply" },
+  { key: "open_beds", label: "Open beds today" },
+  { key: "sender_name", label: "Your name" },
 ];
 
 /** Details a company fills in once, for CoBunk's messages. */
@@ -442,7 +445,7 @@ export function fill(text: string, s: AppState, f: Facts, extra: Record<string, 
   const details = companyValues(s);
   const v: Record<string, string> = {
     first_name: f.first, owner_name: f.name, address: f.address, company: s.org.name, sign_off: set.signOff, move_in: "", rent_due: "", amount: "",
-    sender_name: s.org.ownerName || set.signOff, late_fee: `$${s.settings.money.lateFee.toLocaleString("en-US")}`,
+    sender_name: s.org.ownerName || set.signOff, open_beds: String(openBedCount(s)), late_fee: `$${s.settings.money.lateFee.toLocaleString("en-US")}`,
     ...(f.house ? { house_address: f.house.address, house_area: f.house.city || s.org.city } : {}),
     ...details,
     // The house's own two-minute tour video (house plan) before the company's video tour link.
@@ -694,6 +697,9 @@ export function eventsFor(s: AppState, t: Trigger, now: string): TriggerEvent[] 
       break;
     case "monthly_clean_soon":
       out.push(...monthlyCleanEvents(s, today));
+      break;
+    case "added_by_hand":
+      // Nothing starts it by itself: Add contacts starts each run (startByHand).
       break;
     case "lease_ending":
       for (const h of s.houses) if (h.lease?.end) out.push({ key: `leaseend:${h.id}:${h.lease.end}`, at: morning(addDays(h.lease.end, -60)), subject: { houseId: h.id, personId: h.ownerId }, label: h.address });
@@ -1060,6 +1066,8 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
       const send = x.type === "send_text" || x.type === "send_email";
       if (!people.length) return { s, run: after(log(run, now, `${name}: no one to write to. Skipped.`, x.id)), stop: false };
       const set = automationSettings(s);
+      // A plan you add contacts to is a list send: every email ends with your mailing address and how to stop.
+      const list = ver.trigger.kind === "added_by_hand";
       const plan: { p: Person; channel: "text" | "email"; id: string }[] = [];
       const skipped: string[] = [];
       for (const p of people) {
@@ -1090,7 +1098,7 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
       if (!todo.length) return { s, run: after(run), stop: false };
       const items: ToSend[] = todo.flatMap(({ p, channel, id }): ToSend[] => {
         const pf: Facts = many || cw ? { ...f, person: p, name: p.name, first: firstName(p.name) } : f;
-        const body = fill(c.body ?? "", s, pf, fields);
+        const body = fill(c.body ?? "", s, pf, fields) + (list && channel === "email" ? listFooter(s) : "");
         const subject = channel === "email" ? fill(c.subject || `About ${f.address}`, s, pf, fields) : undefined;
         const hand = sentByHand(s, p.id, channel, now, { template: c.snippet, subject });
         if (hand) { skipped.push(`${p.name} already got it from your team on ${shortDay(hand.at)}`); return []; }
@@ -1103,6 +1111,7 @@ function runStep(s: AppState, run: WorkflowRun, wf: Workflow, ver: PublishedVers
         const missing = placeholderProblem(`${subject ?? ""}\n${body}`, ["signing_link"]);
         // Why a "send" step left this one for a person.
         const why = !send ? undefined
+          : list && channel === "email" && !s.settings.outreach.mailingAddress.trim() ? "Add your mailing address in Automations & AI › Rules & voice first: every email to a list needs it."
           : !inProcess(s, p, now) ? `${p.name} is new to you, so a person sends this one.`
           : autoBlock(p, channel) ? autoBlock(p, channel)!
           : campaign ? `${p.name.split(" ")[0]} is in the campaign “${campaign}”, so a person sends this one.`
@@ -1262,6 +1271,38 @@ function startRun(s: AppState, wf: Workflow, ev: TriggerEvent, now: string): Wor
     status: first ? "active" : "done", stepId: first, startedAt: now, createdAt: now, log: [{ at: now, text: `Started: ${describeTrigger(wf.published?.trigger ?? wf.trigger)}.` }],
   };
   return first ? base : { ...base, endedAt: now };
+}
+
+/**
+ * Starts a plan whose trigger is "You add contacts" for each of them: once each, ever, like a campaign.
+ * Skips anyone already in it, gone from your contacts, or who asked not to be contacted.
+ */
+export function startByHand(s: AppState, workflowId: string, personIds: string[], now: string): { state: AppState; added: number; skipped: number } {
+  const wf = s.workflows.find((w) => w.id === workflowId);
+  if (!wf?.published || wf.published.trigger.kind !== "added_by_hand") return { state: s, added: 0, skipped: personIds.length };
+  const have = new Set(s.workflowRuns.map((r) => r.id));
+  const runs: WorkflowRun[] = [];
+  let skipped = 0;
+  for (const id of new Set(personIds)) {
+    const p = s.people.find((x) => x.id === id);
+    const key = `hand:${id}`;
+    if (!p || p.unsubscribed || have.has(runId(wf.id, key))) { skipped++; continue; }
+    // Their house (one they own, or the one they live in) fills {address}, like a campaign's {street}.
+    const house = s.houses.find((h) => h.ownerId === id) ?? s.houses.find((h) => h.rooms.some((r) => r.beds.some((x) => x.memberId === id)));
+    runs.push(startRun(s, wf, { key, at: now, subject: { personId: id, ...(house ? { houseId: house.id } : {}) }, label: p.name }, now));
+  }
+  return { state: runs.length ? { ...s, workflowRuns: [...runs, ...s.workflowRuns] } : s, added: runs.length, skipped };
+}
+
+/** Open beds at open houses today, for {open_beds}. */
+export function openBedCount(s: AppState): number {
+  return s.houses.filter((h) => h.status === "open" || h.status === "full").reduce((a, h) => a + bedsOf(h).open, 0);
+}
+
+/** The end of every email a plan sends to a list: who it's from, your mailing address, and how to stop. */
+export function listFooter(s: AppState): string {
+  const addr = s.settings.outreach.mailingAddress.trim();
+  return `\n\n—\n${[s.org.ownerName, s.org.name].filter(Boolean).join(", ")}${addr ? `\n${addr}` : ""}\nDon't want these emails? Reply "stop" and we won't send more.`;
 }
 
 const isPaused = (s: AppState) => !!s.settings.automations?.paused;
@@ -1464,6 +1505,24 @@ export const TEMPLATES: Template[] = [
         yes: [st(id("s3"), "notify", { message: "{{owner_name}} replied about {{address}}. Read it in Inbox and answer today.", who: "VA" }), st(id("s4"), "update_lead", { to: "call_back" })],
         no: [st(id("s5"), "draft_text", { body: "Hi {{first_name}}, following up on my message about {{address}}. We lease the whole house for 2 to 3 years, pay on time, and take care of repairs under $200. Open to a quick call this week? {{sign_off}}", ai: true }), st(id("s6"), "task", { title: "Call {{first_name}} about {{address}}", owner: "VA", dueDays: 1 })],
       }),
+    ],
+  },
+  {
+    key: "list-series", name: "Email series to a list", description: "What a campaign used to be. Add landlords, caseworkers or members: an email now, another in 3 weekdays and a last one a week later. It stops the moment they reply.",
+    trigger: { kind: "added_by_hand" }, goals: goals("replied"),
+    steps: (id) => [
+      st(id("s1"), "draft_email", { subject: "A note from {{company}}", body: "Hi {{first_name}},\n\nI'm {{sender_name}} with {{company}}. I wanted to reach out and introduce us.\n\nWould you have a few minutes this week to talk?\n\n{{sign_off}}" }),
+      st(id("s2"), "wait", { amount: 3, unit: "days", weekdaysOnly: true, spread: true }),
+      st(id("s3"), "draft_email", { subject: "Following up", body: "Hi {{first_name}},\n\nJust following up on my last note. Is there a good time to talk?\n\n{{sign_off}}" }),
+      st(id("s4"), "wait", { amount: 7, unit: "days", weekdaysOnly: true, spread: true }),
+      st(id("s5"), "draft_email", { subject: "One last note", body: "Hi {{first_name}},\n\nI'll leave it here for now. If the timing is better later, just reply to this email.\n\n{{sign_off}}" }),
+    ],
+  },
+  {
+    key: "list-once", name: "One email to a list", description: "One email to everyone you add, like an announcement. Add a list or pick contacts one by one.",
+    trigger: { kind: "added_by_hand" }, goals: goals("replied"),
+    steps: (id) => [
+      st(id("s1"), "draft_email", { subject: "News from {{company}}", body: "Hi {{first_name}},\n\nA quick update from {{company}}: we have {{open_beds}} open beds right now.\n\nReply here with any questions.\n\n{{sign_off}}" }),
     ],
   },
   {
