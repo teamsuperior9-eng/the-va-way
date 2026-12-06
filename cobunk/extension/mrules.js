@@ -137,6 +137,8 @@
   /** The most listings one press opens and reads, and the pause between two (milliseconds), so it goes at a person's pace. */
   const READ_MAX = 15;
   const pause = () => 4000 + Math.floor(Math.random() * 5000);
+  /** How long a listing tab behind yours gets to draw the listing; core.js gives the whole look 15 seconds more. */
+  const READ_WAIT_MS = 60000;
 
-  root.CoBunkMarketRules = { isRentalsPage, itemId, ownersOnly, kindOf, parseCard, courseMisses, tally, readItem, READ_MAX, pause };
+  root.CoBunkMarketRules = { isRentalsPage, itemId, ownersOnly, kindOf, parseCard, courseMisses, tally, readItem, READ_MAX, READ_WAIT_MS, pause };
 })(globalThis);

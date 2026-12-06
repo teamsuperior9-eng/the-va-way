@@ -134,6 +134,15 @@ describe("checking and saving Marketplace houses", () => {
     expect(judgeMarket({ ...card, owners: false, kind: "House" }, marketRead({ ...card, owners: false, kind: "House" }), FILTERS)).toMatchObject({ outcome: "unread" });
   });
 
+  it("skips a house for sale that shows up among the rentals", () => {
+    const text = "3 Beds 2.5 Baths - House\n$1,067\nHome sales\n3416 Sample Ct, Charlotte, NC\nProperty Details\nHouse\n3 beds · 2 baths\nHome Location\nCharlotte, NC, 28216\nDescription\nYou deserve a quality home that you can shape to fit your personality.\nSeller information\nSeller details\nPat Lee";
+    const l = readMarketListings([{ ...card, kind: "House", text, seller: "Pat Lee" }])[0];
+    expect(judgeMarket(l, marketRead(l), FILTERS)).toMatchObject({ outcome: "miss", why: "for sale, not for rent" });
+    const rental = text.replace("$1,067\nHome sales", "$1,067 / Month\nRentals").replace("Home Location", "Rental Location");
+    const r = readMarketListings([{ ...card, kind: "House", text: rental, seller: "Pat Lee" }])[0];
+    expect(judgeMarket(r, marketRead(r), FILTERS)).toMatchObject({ outcome: "saved" });
+  });
+
   it("files only the owners, with the listing's words, once per link", () => {
     const list = readMarketListings([
       listing("I'm the owner. Quiet street, fenced yard."),

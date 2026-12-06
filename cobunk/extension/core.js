@@ -224,7 +224,7 @@ async function lookAt(id, from) {
     tabId = tab.id;
     return await new Promise((resolve) => {
       readers.set(tabId, resolve);
-      setTimeout(() => resolve({ ok: false }), 35000);
+      setTimeout(() => resolve({ ok: false }), 75000);
     });
   } catch {
     return { ok: false };

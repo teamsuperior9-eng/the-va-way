@@ -31,8 +31,10 @@
   const itemTitle = () => (/^(?:\(\d+\)\s*)?Marketplace - (.+?) \| Facebook$/.exec(document.title) || [])[1] || '';
 
   async function readThisListing(id) {
-    // Facebook draws the listing after the page loads: wait for its description or seller box.
-    for (let i = 0; i < 40 && !/\n(?:Description|Seller details)\n/.test(document.body.innerText); i += 1) await sleep(500);
+    // Facebook draws the listing after the page loads, and slowly in a tab behind yours (Chrome gives those little
+    // time): wait by the clock, not by count, for its description and seller box.
+    const until = Date.now() + R.READ_WAIT_MS;
+    while (Date.now() < until && !/\nSeller details\n/.test(document.body.innerText)) await sleep(500);
     for (const b of document.querySelectorAll('[role="button"]')) {
       if (b.textContent.trim() === 'See more') { try { b.click(); } catch { /* keep going */ } }
     }
@@ -200,7 +202,7 @@
       else unread.push(l);
       if (i < list.length - 1 && !stopAsked) await sleep(R.pause());
     }
-    unread.forEach((l) => done.set(l.id, 'unread'));
+    // The ones that didn't open in time stay unchecked, so the next press tries them again.
     if (!read.length) {
       busy = false;
       note = { text: stopAsked ? 'Stopped. Nothing was saved.' : 'CoBunk couldn\'t open those listings. Try again in a minute.', err: !stopAsked };
@@ -218,7 +220,7 @@
         const l = seen.get(String(v.id));
         return `${l ? l.title : 'A listing'}: ${v.why || 'skipped'}`;
       });
-      if (unread.length) skips.push(`${unread.length} didn't open in time, so they weren't checked.`);
+      if (unread.length) skips.push(`${unread.length} didn't open in time. Press the button again to check ${unread.length === 1 ? 'it' : 'them'}.`);
       note = { text: r.message || 'Saved.', skips };
     } else {
       note = { text: (r && r.message) || 'CoBunk didn\'t answer. Try again in a minute.', err: true };
