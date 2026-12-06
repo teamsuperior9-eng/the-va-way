@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { kindWords, type FoundPlace } from "@/lib/partner-finder";
-import { VA_API, parseVaFacilities, vaFacilities, vaUrl, vaWanted, withoutCmsVaCopies, type VaResponse } from "./va-facilities";
+import { VA_PRODUCTION, VA_SANDBOX, parseVaFacilities, vaBase, vaFacilities, vaUrl, vaWanted, withoutCmsVaCopies, type VaResponse } from "./va-facilities";
 
 // A fixed search response shaped like the VA Facilities API v1 FacilitiesResponse (its OpenAPI document):
 // data[] with id and attributes, and meta.distances in miles. The medical center uses the document's own
@@ -154,7 +154,7 @@ describe("asking the VA Facilities API", () => {
     const [url, init] = calls[0];
     expect((init.headers as Record<string, string>).apikey).toBe("test-key");
     const u = new URL(url);
-    expect(`${u.origin}${u.pathname}`).toBe(VA_API);
+    expect(`${u.origin}${u.pathname}`).toBe(`${VA_SANDBOX}/facilities`);
     expect(Object.fromEntries(u.searchParams)).toMatchObject({ type: "health", lat: "38.9072", long: "-77.0369", radius: "10", mobile: "false" });
     expect(new URL(calls[1][0]).searchParams.get("type")).toBe("vet_center");
     expect(got?.length).toBe(8);
@@ -163,6 +163,22 @@ describe("asking the VA Facilities API", () => {
   it("names a failed answer so the search can say so and go on", async () => {
     const fetcher = vi.fn(async () => new Response("no", { status: 403 }));
     await expect(vaFacilities({ center: DC, radius: 10 }, ["va"], "2026-12-06", "bad", fetcher)).rejects.toThrow(/403/);
+  });
+
+  it("uses the sandbox until VA_API_BASE says production, and only ever a va.gov address", () => {
+    expect(VA_SANDBOX).toBe("https://sandbox-api.va.gov/services/va_facilities/v1");
+    expect(VA_PRODUCTION).toBe("https://api.va.gov/services/va_facilities/v1");
+    expect(vaBase(undefined)).toBe(VA_SANDBOX);
+    expect(vaBase("")).toBe(VA_SANDBOX);
+    expect(vaBase("sandbox")).toBe(VA_SANDBOX);
+    expect(vaBase("production")).toBe(VA_PRODUCTION);
+    expect(vaBase("https://api.va.gov")).toBe(VA_PRODUCTION);
+    expect(vaBase("api.va.gov/")).toBe(VA_PRODUCTION);
+    expect(vaBase("https://sandbox-api.va.gov/services/va_facilities/v1/")).toBe(VA_SANDBOX);
+    expect(vaBase("https://evil.example.com")).toBe(VA_SANDBOX);
+    expect(vaBase("http://api.va.gov")).toBe(VA_SANDBOX);
+    expect(vaBase("https://api.va.gov.evil.com")).toBe(VA_SANDBOX);
+    expect(vaUrl("health", { state: "NC" }, VA_PRODUCTION)).toMatch(/^https:\/\/api\.va\.gov\/services\/va_facilities\/v1\/facilities\?/);
   });
 
   it("asks a whole state for a name search", () => {

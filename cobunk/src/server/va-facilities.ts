@@ -1,17 +1,38 @@
 // Find partners' VA source: the VA Facilities API (VA Lighthouse, developer.va.gov, v1). One request per kind
 // of VA place, around the searched point, sorted by distance:
 //
-//   GET https://api.va.gov/services/va_facilities/v1/facilities?lat=&long=&radius=&type=&per_page=
+//   GET {VA_API_BASE}/facilities?lat=&long=&radius=&type=&per_page=
 //   header  apikey: <VA_API_KEY>
 //   type    health (medical centers and clinics), vet_center, benefits (VA regional and benefits offices)
 //
-// The key is read on the server from the VA_API_KEY environment variable (README: "VA facilities in Find
-// partners"). With no key the source is skipped and the search says so in one line; the rest still runs.
+// Both settings are read on the server from environment variables (README: "VA facilities in Find partners"):
+//   VA_API_KEY   the key. With none, the source is skipped and the search says so in one line; the rest still runs.
+//   VA_API_BASE  sandbox or production. A sandbox key only works on the sandbox and a production key only on
+//                production, so this follows the key. Until production access is granted it defaults to the
+//                sandbox; set it to "production" (or https://api.va.gov) once the production key is saved.
 // Pure parsing is kept apart from the request so tests can use a fixed response.
 
 import { milesBetween, tidyName, tidyPhone, type FinderCategory, type FinderCenter, type FoundPlace } from "@/lib/partner-finder";
 
-export const VA_API = "https://api.va.gov/services/va_facilities/v1/facilities";
+const VA_PATH = "/services/va_facilities/v1";
+export const VA_SANDBOX = `https://sandbox-api.va.gov${VA_PATH}`;
+export const VA_PRODUCTION = `https://api.va.gov${VA_PATH}`;
+
+/**
+ * The API's base address from VA_API_BASE: "sandbox" (the default), "production", or a va.gov address, with
+ * or without the /services/va_facilities/v1 path. Anything that isn't an https va.gov host falls back to the
+ * sandbox, so the key is never sent anywhere else.
+ */
+export function vaBase(setting: string | undefined = process.env.VA_API_BASE): string {
+  const v = (setting ?? "").trim().replace(/\/+$/, "");
+  if (/^prod(uction)?$/i.test(v)) return VA_PRODUCTION;
+  if (!v || /^sandbox$/i.test(v)) return VA_SANDBOX;
+  let u: URL;
+  try { u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`); } catch { return VA_SANDBOX; }
+  if (u.protocol !== "https:" || !/(^|\.)va\.gov$/i.test(u.hostname)) return VA_SANDBOX;
+  const path = u.pathname.replace(/\/+$/, "");
+  return `${u.origin}${path.includes("/services/") ? path : VA_PATH}`;
+}
 
 /** The kinds of place the VA Facilities API gives, and its facility type for each. Cemeteries aren't asked for. */
 export const VA_TYPES = { va: "health", vetcenter: "vet_center", vabenefits: "benefits" } as const satisfies Partial<Record<FinderCategory, string>>;
@@ -128,14 +149,14 @@ export function parseVaFacilities(j: VaResponse, center: FinderCenter | null, ra
 }
 
 /** The request for one kind of VA place around a point, or across a state for a name search. */
-export function vaUrl(type: (typeof VA_TYPES)[VaCategory], where: { center: FinderCenter; radius: number } | { state: string }): string {
+export function vaUrl(type: (typeof VA_TYPES)[VaCategory], where: { center: FinderCenter; radius: number } | { state: string }, base: string = vaBase()): string {
   const qs = new URLSearchParams({ type, mobile: "false", per_page: "100", page: "1" });
   if ("center" in where) {
     qs.set("lat", String(where.center.lat));
     qs.set("long", String(where.center.lng));
     qs.set("radius", String(where.radius));
   } else qs.set("state", where.state);
-  return `${VA_API}?${qs}`;
+  return `${base}/facilities?${qs}`;
 }
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;

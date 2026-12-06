@@ -27,7 +27,7 @@ const fetchStub = vi.fn(async (input: string | URL | Request) => {
   }
   if (url.startsWith("https://nominatim.openstreetmap.org/")) return json([]);
   if (url.startsWith("https://www.irs.gov/")) return text(IRS_CSV);
-  if (url.startsWith("https://api.va.gov/services/va_facilities/v1/facilities")) {
+  if (url.startsWith("https://sandbox-api.va.gov/services/va_facilities/v1/facilities")) {
     const type = new URL(url).searchParams.get("type");
     const rec = (id: string, name: string, facilityType: string, lat: number, long: number, zip: string, health: { name: string; serviceId: string }[] = []) =>
       ({ id, attributes: { name, facilityType, lat, long, address: { physical: { address1: "1 Main St", city: "Raleigh", state: "NC", zip } }, phone: { main: "919-555-0100" }, services: { health }, operatingStatus: { code: "NORMAL" } } });
@@ -145,7 +145,7 @@ describe("VA facilities in an area search", () => {
     vi.stubEnv("VA_API_KEY", "");
     fetchStub.mockClear();
     const result = await resultOf({ where: "27610", state: "NC", radius: 10, categories: ["va", "vetcenter"] });
-    expect(fetchStub.mock.calls.some(([u]) => String(u).startsWith("https://api.va.gov/"))).toBe(false);
+    expect(fetchStub.mock.calls.some(([u]) => /va_facilities/.test(String(u)))).toBe(false);
     expect(result.notes.filter((n) => /VA facility key/.test(n))).toHaveLength(1);
     expect(result.notes.some((n) => /No Vet Centers within/.test(n))).toBe(false);
     expect(result.places.map((p) => p.name).sort()).toEqual(["Raleigh CBOC", "Raleigh II CBOC"]);
@@ -154,6 +154,7 @@ describe("VA facilities in an area search", () => {
 
   it("with a key, lists the VA's own places, marks the referral desks, and skips the CSV list", async () => {
     vi.stubEnv("VA_API_KEY", "test-key");
+    vi.stubEnv("VA_API_BASE", "");
     fetchStub.mockClear();
     const result = await resultOf({ where: "27610", state: "NC", radius: 10, categories: ["va", "vetcenter"] });
     expect(fetchStub.mock.calls.some(([u]) => String(u).startsWith("https://www.data.va.gov/"))).toBe(false);
