@@ -412,6 +412,26 @@ export function checklist(s: MailStatusDoc | null, boxes: MailboxDoc[]): Checkli
   ];
 }
 
+/**
+ * The address to send Zillow alerts (or anything else meant for CoBunk) to, or null when nothing
+ * receives yet. A verified receiving mailbox first; then the default sending address, when an
+ * email already reached it or its domain receives through Resend; then that address's name on the
+ * company's own receiving subdomain. Any address on a receiving domain of the company's comes in.
+ */
+export function inboundAddress(s: MailStatusDoc | null | undefined, boxes: MailboxDoc[]): string | null {
+  const route = receivingRoute(boxes);
+  if (route) return route.address;
+  const sender = boxes.find((b) => b.kind === "identity" && b.isDefault) ?? boxes.find((b) => b.kind === "identity");
+  const own = ownDomains(boxes, s?.setup);
+  const recv = s ? receivingDomains(s).filter((d) => verified(d.status) && own.includes(d.name)).map((d) => d.name) : [];
+  if (sender && (sender.receivesAt || recv.includes(sender.domain))) return sender.address;
+  if (sender && recv.length) {
+    const sub = recv.find((d) => d === s?.setup?.receivingDomain) ?? recv[0];
+    return `${sender.address.slice(0, sender.address.lastIndexOf("@")).split("+")[0]}@${sub}`;
+  }
+  return null;
+}
+
 // ---------- threading and replies ----------
 
 /** "<abc@x>" or "abc@x" as "abc@x". Message-IDs keep their case. */
