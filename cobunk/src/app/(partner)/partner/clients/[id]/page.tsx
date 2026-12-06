@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useRouteParam } from "@/lib/native-app";
 import { usePartner } from "@/lib/partner-app";
 import { CLIENT_STEPS, shortDay } from "@/lib/partner-clients";
 import { EmptyState, MIcon, Pill, Ring, SectionTitle, usd } from "@/components/member/kit";
@@ -10,8 +10,9 @@ import { PayArt } from "@/components/partner/art";
 
 export default function ClientPage() {
   const p = usePartner();
-  const { id } = useParams<{ id: string }>();
-  const c = p.clients.find((x) => x.id === decodeURIComponent(id));
+  // /partner/clients/{id} on the website; ?id= in the partner app (useRouteParam).
+  const id = useRouteParam("id");
+  const c = p.clients.find((x) => x.id === id);
 
   if (!c) {
     return (

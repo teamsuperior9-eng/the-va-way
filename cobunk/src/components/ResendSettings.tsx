@@ -13,7 +13,7 @@ import { useResend } from "@/lib/resend-store";
 import { useStore } from "@/lib/store";
 import { profileOf } from "@/lib/company-profile";
 import {
-  checklist, cleanDomain, isRootDomain, okLocalPart, ownDomains, receivingRecords, registrableDomain, sendingRecords, setupRecords, setupStage, verified,
+  checklist, cleanDomain, inboundAddress, isRootDomain, okLocalPart, ownDomains, receivingRecords, registrableDomain, sendingRecords, setupRecords, setupStage, verified,
   type DnsRecord, type MailboxDoc, type MailDomain, type MailStatusDoc, type SetupRecord,
 } from "../../functions/src/mail-model";
 
@@ -26,9 +26,23 @@ const DOCS = {
   resendApp: "https://resend.com/docs/dashboard/receiving/introduction",
 };
 
-function Copy({ text }: { text: string }) {
+export function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
-  return <button type="button" className="btn sm" onClick={() => navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }, () => undefined)}>{done ? "Copied" : "Copy"}</button>;
+  return <button type="button" className="btn sm" onClick={() => navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }, () => undefined)}>{done ? "Copied" : label}</button>;
+}
+
+export const ZILLOW_HOW = "In Zillow, save your search and turn on instant email alerts. Use this address for your Zillow login, or forward Zillow emails here with a Gmail filter.";
+
+/** Where Zillow alerts go: the company address that already receives, with Copy and the how-to. */
+function AlertsAddress({ address }: { address: string | null }) {
+  if (!address) return <p className="rounded-[12px] border border-[#f1d9a8] bg-[#fffaf0] p-2.5 text-[13px]"><b>Zillow alerts:</b> nothing receives email here yet. Once your DNS records are in, or you turn on receiving under Advanced, the address to use shows here.</p>;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-[12px] border border-[#bfe3d2] bg-[#f6fcf9] p-2.5 text-[13px]">
+      <b>Send Zillow alerts to</b>
+      <span className="flex items-center gap-1.5"><code className="min-w-0 flex-1 font-bold [overflow-wrap:anywhere]">{address}</code><Copy text={address} /></span>
+      <span className="muted text-[12.5px]">{ZILLOW_HOW} Each new listing lands in Leads as a New find.</span>
+    </div>
+  );
 }
 
 function Records({ list }: { list: DnsRecord[] }) {
@@ -81,6 +95,7 @@ export function ResendSettings() {
       </div>
       {r.local ? <p className="chip y self-start !h-auto !whitespace-normal">Sample mode: nothing is connected, looked up, received or sent</p> : null}
       {st === undefined ? <p className="muted text-[13.5px]">Checking…</p> : <EmailSetup key={st?.setup?.at ?? (st?.connected ? "on" : "off")} r={r} owner={owner} st={st} />}
+      {st?.connected ? <AlertsAddress address={inboundAddress(st, r.boxes)} /> : null}
       <details className="rounded-[12px] border border-[var(--line)] p-3">
         <summary className="cursor-pointer text-[14px] font-semibold">Advanced: domains, receiving, webhook and mailboxes</summary>
         <div className="mt-3"><AdvancedEmail r={r} owner={owner} /></div>
@@ -263,7 +278,7 @@ function Connected({ r, owner, st, home }: { r: R; owner: boolean; st: MailStatu
     try { const msg = await fn(); if (msg) setNote({ text: msg }); } catch (e) { setNote({ text: (e as Error).message, bad: true }); } finally { setBusy(null); }
   };
   const hook = st.webhook?.state;
-  const recv = st.domains.some((d) => own.includes(d.name) && d.receiving === "enabled" && verified(d.status)) || r.boxes.some((b) => b.kind === "receiving" && b.verifiedAt);
+  const recv = !!inboundAddress(st, r.boxes);
   const tiles = [
     { label: "Sending", on: domains.length > 0, text: domains.length ? `From ${domains.join(", ")}` : "No verified domain sends yet" },
     { label: "Replies in", on: recv, text: recv ? "Land in Inbox → Email" : "Go to your usual inbox" },
@@ -368,7 +383,7 @@ function AdvancedEmail({ r, owner }: { r: R; owner: boolean }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="max-w-[75ch] text-[13.5px]">The setup above does all of this for you. Use these only to change something by hand. Emails to a receiving address (owners&apos; replies forwarded from Zillow and the like) land in Inbox → Email, and a reply from a lead counts on that lead.</p>
+      <p className="max-w-[75ch] text-[13.5px]">The setup above does all of this for you. Use these only to change something by hand. Email that reaches your company address (owners&apos; replies, Zillow alerts, anything you forward) lands in Inbox → Email, a reply from a lead counts on that lead, and each listing in a Zillow alert becomes a New find in Leads.</p>
 
       <ol className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4" aria-label="Setup steps">
         {steps.map((s, i) => (
@@ -444,7 +459,7 @@ function AdvancedEmail({ r, owner }: { r: R; owner: boolean }) {
                 <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); run("route", async () => { await r.saveMailbox({ action: "add", kind: "receiving", address: route }); setRoute(""); return "Receiving address added. Send it a test email to verify it."; }); }}>
                   <b className="text-[13px]">Add a receiving address</b>
                   <input className="input" aria-label="Receiving address" placeholder="replies@<id>.resend.app or an address on a receiving domain" value={route} onChange={(e) => setRoute(e.target.value)} />
-                  <span className="faint text-[12px]">Forward owners&apos; replies from your own email (a Gmail filter on zillow.com, for example) to this address.</span>
+                  <span className="faint text-[12px]">Only needed when your domain doesn&apos;t receive here. Forward owners&apos; replies and Zillow alerts from your own email (a Gmail filter on zillow.com, for example) to this address.</span>
                   <button className="btn sm self-start" disabled={!!busy || !route.trim()}>Add</button>
                 </form>
               </div>

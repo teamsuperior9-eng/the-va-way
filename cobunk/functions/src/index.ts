@@ -897,7 +897,7 @@ export { sendEmail, sendEmailReply } from "./mail-reply";
 export { readListing } from "./listing";
 export { answerEmail, answerText, autoSend, runAutomations, runAutomationsNow, sendToSendNow, suggestReply } from "./automations";
 export { setPartnerAlerts } from "./alerts-send";
-export { memberChatPush, registerAppDevice, removeAppDevice } from "./app-push";
+export { memberChatPush, partnerChatPush, registerAppDevice, removeAppDevice } from "./app-push";
 //   signingIntake      finishes a document once everyone signs: the signed PDF, Files, each signer's copy by email
 //   noteSigningDevice  the browser and IP address of each signing step, for the audit trail
 export { noteSigningDevice, signingIntake } from "./esign";

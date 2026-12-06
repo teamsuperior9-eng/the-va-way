@@ -1,13 +1,14 @@
 "use client";
 
-// The iPhone / Android app's front door (docs/MEMBER_APP.md): its own sign-in, since the app holds
-// only the member screens. The app's build shows it at /, /signin, /start, /today and /partner, so
-// every place the shared code sends someone lands here.
+// The iPhone / Android apps' front door (docs/MEMBER_APP.md): their own sign-in, since each app holds
+// only its own screens. The member app's build shows it at /, /signin, /start, /today and /partner;
+// the partner app's at /, /signin, /start, /today and /my, so every place the shared code sends
+// someone lands here. NATIVE_APP_KIND says which app this is.
 //
-//   signed out          sign in, create an account (members are invited by email) or reset the password
-//   a member            straight to their member app (/my)
-//   invited             confirm the email if needed, then "Open my member app"
-//   anyone else         "This app is for members", with a link to CoBunk on the web
+//   signed out          sign in, create an account (members and partners are invited by email) or reset the password
+//   a member / partner  straight to their screens (/my or /partner)
+//   invited             confirm the email if needed, then "Open my member app" / "Open my partner portal"
+//   anyone else         "This app is for members" (or referral partners), with a link to CoBunk on the web
 //
 // Email and password only: Google's pop-up sign-in can't run inside an app.
 
@@ -22,13 +23,43 @@ import {
 } from "firebase/auth";
 import { cloudEnabled, firebase } from "@/lib/cloud/firebase";
 import { AuthProvider, useAuth } from "@/lib/cloud/auth";
-import { acceptResidentInvite, deleteResidentInvite } from "@/lib/cloud/sync";
+import { acceptCaseworkerInvite, acceptResidentInvite, deleteCaseworkerInvite, deleteResidentInvite } from "@/lib/cloud/sync";
 import { validEmail } from "@/lib/cloud/team";
 import { Logo } from "@/components/Icon";
-import { PUBLIC_APP_ORIGIN, inAppPathFor, openExternal } from "@/lib/native-app";
+import { APP_HOME, NATIVE_APP_KIND, PUBLIC_APP_ORIGIN, inAppPathFor, openExternal } from "@/lib/native-app";
 import "@/app/globals.css";
 
 type Mode = "signin" | "create" | "reset";
+
+const PARTNER = NATIVE_APP_KIND === "partner";
+const HOME = APP_HOME[NATIVE_APP_KIND];
+
+/** The words that differ between the member app and the partner app. */
+const COPY = PARTNER
+  ? {
+    name: "CoBunk Partners",
+    tagline: "Refer clients, follow each step to a home, and see open beds.",
+    invitedEmail: "Use the email the house invited.",
+    inviteSub: "Referrals, your clients and open beds",
+    open: "Open my partner portal",
+    opening: "Opening your partner portal…",
+    notForYou: "This app is for referral partners",
+    notForYouText: "It's for caseworkers and others who refer clients to a CoBunk house.",
+    askInvite: "Ask the house you work with to invite this email to the partner portal.",
+    noInviteFor: "There's no partner invite for",
+  }
+  : {
+    name: "CoBunk",
+    tagline: "Your rent, house rules and repairs, in one place.",
+    invitedEmail: "Use the email your house invited.",
+    inviteSub: "Your rent, house rules and repairs",
+    open: "Open my member app",
+    opening: "Opening your member app…",
+    notForYou: "This app is for members",
+    notForYouText: "It's for people renting a room in a CoBunk house.",
+    askInvite: "Ask your house manager to invite this email to the member app.",
+    noInviteFor: "There's no member invite for",
+  };
 
 function authMessage(e: unknown) {
   const code = (e as { code?: string })?.code ?? "";
@@ -62,7 +93,7 @@ function Frame({ children }: { children: React.ReactNode }) {
       <div className="mx-auto flex w-full max-w-[460px] flex-col gap-6">
         <div className="flex items-center gap-3 self-center">
           <Logo />
-          <span className="h text-[22px]">CoBunk</span>
+          <span className="h text-[22px]">{COPY.name}</span>
         </div>
         {children}
       </div>
@@ -75,25 +106,28 @@ function Gate() {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Somewhere this app's screens can open: a member's homes, or a partner's.
+  const mine = PARTNER ? acc.partnerHomes.length > 0 : acc.homes.length > 0;
 
   // The app serves its start page for any address it has no file for, so a page reloaded at, say,
   // /my/rent opens here first: go on to the screen that was asked for.
   useEffect(() => {
     const { pathname, search } = window.location;
     // /pay and /sign are the app's own pages; /pay/{token} (a link written for the website) moves to /pay?token=.
-    const target = /^\/(pay|sign)$/.test(pathname) ? `${pathname}${search}` : /^\/(my|pay|sign)\//.test(`${pathname}/`) ? inAppPathFor(`${PUBLIC_APP_ORIGIN}${pathname}${search}`) : null;
+    const target = /^\/(pay|sign)$/.test(pathname) ? `${pathname}${search}` : /^\/(my|partner|pay|sign)\//.test(`${pathname}/`) ? inAppPathFor(`${PUBLIC_APP_ORIGIN}${pathname}${search}`) : null;
     if (target) router.replace(target);
   }, [router]);
 
   useEffect(() => {
-    if (acc.ready && acc.user && acc.homes.length && !/^\/(my|pay|sign)(\/|$)/.test(window.location.pathname)) router.replace("/my");
-  }, [acc.ready, acc.user, acc.homes.length, router]);
+    if (acc.ready && acc.user && mine && !/^\/(my|partner|pay|sign)(\/|$)/.test(window.location.pathname)) router.replace(HOME);
+  }, [acc.ready, acc.user, mine, router]);
 
   if (!acc.ready) return <section className="card muted text-center text-[14.5px]" role="status">Checking your account…</section>;
   if (!acc.user) return <SignIn />;
-  if (acc.homes.length) return <section className="card muted text-center text-[14.5px]" role="status">Opening your member app…</section>;
+  if (mine) return <section className="card muted text-center text-[14.5px]" role="status">{COPY.opening}</section>;
 
-  const { user, me, memberInvites, refresh, signOut } = acc;
+  const { user, me, refresh, signOut } = acc;
+  const invites = PARTNER ? acc.partnerInvites : acc.memberInvites;
   const needsVerify = !user.emailVerified && user.providerData.some((p) => p.providerId === "password");
   const run = async (key: string, fn: () => Promise<void>) => {
     setError(null);
@@ -102,14 +136,14 @@ function Gate() {
       await fn();
     } catch (e) {
       setError((e as { code?: string })?.code === "permission-denied"
-        ? needsVerify ? "Confirm your email first, then open your member app." : "That didn't work. Ask your house to check the invite."
+        ? needsVerify ? `Confirm your email first, then open your ${PARTNER ? "partner portal" : "member app"}.` : "That didn't work. Ask the house to check the invite."
         : "Something went wrong. Try again.");
     } finally {
       setBusy(null);
     }
   };
 
-  if (memberInvites.length && me) {
+  if (invites.length && me) {
     return (
       <section className="card flex flex-col gap-3">
         <h2>Your invite</h2>
@@ -122,19 +156,25 @@ function Gate() {
             </div>
           </div>
         ) : null}
-        {memberInvites.map((i) => (
+        {invites.map((i) => (
           <div key={i.orgId} className="flex flex-wrap items-center gap-3 rounded-[12px] border border-[var(--line)] p-3">
             <div className="min-w-0 flex-1">
               <b className="block">{i.orgName}</b>
-              <span className="muted text-[13px]">Your rent, house rules and repairs</span>
+              <span className="muted text-[13px]">{COPY.inviteSub}</span>
             </div>
-            <button className="btn sm" disabled={!!busy} onClick={() => run(`no-${i.orgId}`, async () => { await deleteResidentInvite(firebase().db, i.orgId, i.email); await refresh(); })}>Decline</button>
+            <button className="btn sm" disabled={!!busy} onClick={() => run(`no-${i.orgId}`, async () => {
+              await (PARTNER ? deleteCaseworkerInvite(firebase().db, i.orgId, i.email) : deleteResidentInvite(firebase().db, i.orgId, i.email));
+              await refresh();
+            })}>Decline</button>
             <button className="btn sm pri" disabled={!!busy || needsVerify} onClick={() => run(`join-${i.orgId}`, async () => {
-              await acceptResidentInvite(firebase().db, me, i);
-              localStorage.setItem(`cobunk:home:${user.uid}`, i.orgId);
+              if (PARTNER) await acceptCaseworkerInvite(firebase().db, me, i as (typeof acc.partnerInvites)[number]);
+              else {
+                await acceptResidentInvite(firebase().db, me, i as (typeof acc.memberInvites)[number]);
+                localStorage.setItem(`cobunk:home:${user.uid}`, i.orgId);
+              }
               await refresh();
             })}>
-              {busy === `join-${i.orgId}` ? "Opening…" : "Open my member app"}
+              {busy === `join-${i.orgId}` ? "Opening…" : COPY.open}
             </button>
           </div>
         ))}
@@ -146,12 +186,12 @@ function Gate() {
 
   return (
     <section className="card flex flex-col gap-3">
-      <h2>This app is for members</h2>
+      <h2>{COPY.notForYou}</h2>
       <p className="muted text-[14.5px]">
-        It&apos;s for people renting a room in a CoBunk house. {me?.email ? <>There&apos;s no member invite for <b>{me.email}</b> yet. </> : null}
-        Ask your house manager to invite this email to the member app.
+        {COPY.notForYouText} {me?.email ? <>{COPY.noInviteFor} <b>{me.email}</b> yet. </> : null}
+        {COPY.askInvite}
       </p>
-      {acc.memberships.length || acc.partnerHomes.length ? (
+      {acc.memberships.length || (PARTNER ? acc.homes.length : acc.partnerHomes.length) ? (
         <button className="btn self-start" onClick={() => openExternal(`${PUBLIC_APP_ORIGIN}/signin`)}>Open CoBunk on the web</button>
       ) : null}
       <div className="flex flex-wrap gap-2">
@@ -215,7 +255,7 @@ function SignIn() {
       <div>
         <h2>{mode === "create" ? "Create your account" : mode === "reset" ? "Reset your password" : "Sign in"}</h2>
         <p className="muted text-[14px]">
-          {mode === "create" ? "Use the email your house invited." : mode === "reset" ? "We'll email you a link to choose a new password." : "Your rent, house rules and repairs, in one place."}
+          {mode === "create" ? COPY.invitedEmail : mode === "reset" ? "We'll email you a link to choose a new password." : COPY.tagline}
         </p>
       </div>
       <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
