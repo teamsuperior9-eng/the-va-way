@@ -57,6 +57,9 @@ export const marketUrl = (id: string) => `https://www.facebook.com/marketplace/i
  */
 const COMPANY = /\b(?:invitation homes|progress residential|american homes 4 rent|ah4r|tricon|main street renewal|firstkey homes|vinebrook|home partners of america|pathlight|mynd|rently|showmojo|tenant turner|property manager|leasing (?:specialist|consultant)|self[-\s]?(?:guided\s+)?(?:tour|showing)s?)\b/i;
 
+/** Facebook's own label on a house for sale: its category line ("Home sales") and its "Home Location" heading. */
+const FOR_SALE = /(?:^|\n)\s*(?:Home sales|Homes for sale|Home Location)\s*(?:\n|$)/i;
+
 /** What CoBunk reads in the listing: the instant reader on its whole text, with the card's facts where the text lacks them. */
 export function marketRead(l: MarketListing): ListingRead {
   const r = readListingText(l.text ?? "", marketUrl(l.id));
@@ -72,6 +75,8 @@ const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 export function judgeMarket(l: MarketListing, r: ListingRead, f: SiteFilters): MarketResult {
   const id = l.id;
   if (!l.text || l.text.length < 40) return { id, outcome: "unread", why: "CoBunk couldn't read the listing." };
+  // A house for sale that showed up among the rentals (Facebook files it under "Home sales"; its price is no rent).
+  if (FOR_SALE.test(l.text)) return { id, outcome: "miss", why: "for sale, not for rent" };
   if (l.kind === "Room" || r.who === "not_house") return { id, outcome: "room", why: r.whoFrom ? `a room: it says "${r.whoFrom}"` : "a room, not a whole home" };
   const co = l.text.match(COMPANY)?.[0];
   if (r.who === "agent" || co) {
