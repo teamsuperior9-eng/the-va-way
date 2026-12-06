@@ -1,7 +1,8 @@
 "use client";
 
 // Find partners' map: every place as a dot, colored by kind, with your search area as a circle and your
-// spot in gold. Tap a dot to jump to its card. Google Maps JavaScript is used when NEXT_PUBLIC_GOOGLE_MAPS_KEY
+// spot in gold. VA referral desks (Vet Centers, and VA places with a homeless program or social work office)
+// get a gold ring. Tap a dot to jump to its card. Google Maps JavaScript is used when NEXT_PUBLIC_GOOGLE_MAPS_KEY
 // is set and allowed on this web address; otherwise a keyless OpenStreetMap map draws all the same places.
 
 import { useEffect, useRef, useState } from "react";
@@ -43,7 +44,7 @@ function loadMaps(): Promise<Maps> {
 }
 
 const US = { lat: 39.5, lng: -98.35 };
-const dot = (maps: Maps, color: string, big: boolean) => ({ path: maps.SymbolPath.CIRCLE, scale: big ? 9 : 6.5, fillColor: color, fillOpacity: 1, strokeColor: "#fff", strokeWeight: big ? 3 : 2 });
+const dot = (maps: Maps, color: string, big: boolean, desk = false) => ({ path: maps.SymbolPath.CIRCLE, scale: big ? 9 : desk ? 7.5 : 6.5, fillColor: color, fillOpacity: 1, strokeColor: desk ? "#ffd45e" : "#fff", strokeWeight: big || desk ? 3 : 2 });
 
 /** The last-resort Google embed: one place when Google's JavaScript API cannot load. */
 function embedUrl(center: FinderCenter | null, radius: number, places: FoundPlace[], focus: string | null): string {
@@ -155,7 +156,7 @@ function LeafletMap({ center, radius, places, colors, focus, visit, onPick, capt
       if (p.lat == null || p.lng == null) continue;
       const on = p.id === focus || visit.includes(p.id);
       const icon = leaflet.divIcon({
-        className: `pf-pin${on ? " on" : ""}`,
+        className: `pf-pin${on ? " on" : ""}${p.referralDesk ? " desk" : ""}`,
         html: `<i style="background:${colors[p.category] ?? "#33474b"}"></i>`,
         iconSize: on ? [22, 22] : [18, 18],
         iconAnchor: on ? [11, 11] : [9, 9],
@@ -195,7 +196,7 @@ export function PartnerMap({ center, radius, places, colors, focus, visit, onPic
   const [maps, setMaps] = useState<Maps | null>(null);
   const [map, setMap] = useState<GMap | null>(null);
   const [failed, setFailed] = useState(false);
-  const markers = useRef<Map<string, { m: GMarker; color: string }>>(new Map());
+  const markers = useRef<Map<string, { m: GMarker; color: string; desk: boolean }>>(new Map());
 
   useEffect(() => {
     if (!MAPS_KEY) return;
@@ -228,9 +229,10 @@ export function PartnerMap({ center, radius, places, colors, focus, visit, onPic
     for (const p of places) {
       if (p.lat == null || p.lng == null) continue;
       const color = colors[p.category] ?? "#33474b";
-      const m = new maps.Marker({ map, position: { lat: p.lat, lng: p.lng }, title: `${p.name}${p.miles != null ? ` · ${p.miles} mi` : ""}`, icon: dot(maps, color, false) });
+      const desk = !!p.referralDesk;
+      const m = new maps.Marker({ map, position: { lat: p.lat, lng: p.lng }, title: `${p.name}${desk ? " · Referral desk" : ""}${p.miles != null ? ` · ${p.miles} mi` : ""}`, icon: dot(maps, color, false, desk), zIndex: desk ? 100 : 1 });
       m.addListener("click", () => onPick(p.id));
-      markers.current.set(p.id, { m, color });
+      markers.current.set(p.id, { m, color, desk });
       drawn.push(m);
       bounds.extend({ lat: p.lat, lng: p.lng });
     }
@@ -243,10 +245,10 @@ export function PartnerMap({ center, radius, places, colors, focus, visit, onPic
   // The place you picked, and the ones on your visit day, stand out.
   useEffect(() => {
     if (!maps) return;
-    markers.current.forEach(({ m, color }, id) => {
+    markers.current.forEach(({ m, color, desk }, id) => {
       const on = id === focus || visit.includes(id);
-      m.setIcon(dot(maps, color, on));
-      m.setZIndex(on ? 500 : 1);
+      m.setIcon(dot(maps, color, on, desk));
+      m.setZIndex(on ? 500 : desk ? 100 : 1);
     });
   }, [maps, focus, visit, places]);
 

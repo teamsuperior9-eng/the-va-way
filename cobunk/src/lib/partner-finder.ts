@@ -2,6 +2,7 @@
 // The search runs on the server (app/api/partners/find, server/partner-sources.ts) over public directories:
 //   SAMHSA's treatment locator   treatment and behavioral health programs
 //   CMS's hospital list          hospitals and VA medical centers
+//   The VA Facilities API        VA medical centers and clinics, Vet Centers and VA benefits offices (needs VA_API_KEY)
 //   The NPI Registry             case management and social service agencies, with an authorized official
 //   The IRS nonprofit list       veteran groups, shelters and housing programs, reentry, job programs, churches
 // What's found is a lead, not a partner: "Add to partners" puts it in the Referral network, where the book's
@@ -13,11 +14,13 @@ import type { LookupContact, LookupPlace } from "../../functions/src/contact-loo
 import { activity, addDays, task } from "./ops";
 import { addAgency, updateAgency } from "./ops-fill";
 
-export type FinderCategory = "va" | "hospital" | "treatment" | "veterans" | "shelter" | "reentry" | "services" | "jobs" | "faith" | "furniture" | "food" | "clothing" | "benefits";
+export type FinderCategory = "va" | "vetcenter" | "vabenefits" | "hospital" | "treatment" | "veterans" | "shelter" | "reentry" | "services" | "jobs" | "faith" | "furniture" | "food" | "clothing" | "benefits";
 
 /** Each kind of place: who to ask for there, and why they refer. Government and health first, as in the book. */
 export const FINDER_CATEGORIES: Record<FinderCategory, { label: string; kind: AgencyKind; ask: string; why: string }> = {
   va: { label: "VA medical centers & clinics", kind: "government", ask: "HUD-VASH social worker", why: "Veterans leaving the hospital or waiting on a housing voucher." },
+  vetcenter: { label: "Vet Centers", kind: "government", ask: "Vet Center counselor or outreach specialist", why: "Veterans and families in counseling who need a steady place to live." },
+  vabenefits: { label: "VA benefits offices", kind: "government", ask: "Homeless or outreach coordinator", why: "Veterans whose disability pay or pension just started and can now afford a room." },
   hospital: { label: "Hospitals", kind: "health", ask: "Discharge planner", why: "Patients who can't go home and need a room fast." },
   treatment: { label: "Treatment programs", kind: "health", ask: "Discharge or aftercare coordinator", why: "Clients finishing a program who are ready to live on their own." },
   veterans: { label: "Veteran groups", kind: "nonprofit", ask: "Program or case manager", why: "Veterans who need housing, often with rental help." },
@@ -41,6 +44,14 @@ export const LOOKUP_TITLES: Record<FinderCategory, string[]> = {
     "HUD-VASH social worker", "HUD-VASH case manager", "Social worker", "Homeless program social worker", "HCHV social worker", "Housing specialist",
     "Case manager", "Discharge planner", "Veterans Justice Outreach specialist", "Grant and Per Diem liaison", "Peer support specialist",
     "Homeless program coordinator", "Homeless program manager", "Social work supervisor",
+  ],
+  vetcenter: [
+    "Vet Center counselor", "Outreach specialist", "Readjustment counseling therapist", "Social worker", "Peer support specialist",
+    "Office manager", "Vet Center director",
+  ],
+  vabenefits: [
+    "Homeless veterans outreach coordinator", "Outreach coordinator", "Veterans service representative", "Public contact representative",
+    "Veterans service center manager", "Assistant service center manager",
   ],
   hospital: [
     "Discharge planner", "Social worker", "Medical social worker", "Case manager", "RN case manager", "Care coordinator", "Transitional care coordinator",
@@ -82,7 +93,7 @@ export const LOOKUP_TITLES: Record<FinderCategory, string[]> = {
   benefits: ["Benefits counselor", "Intake specialist", "Resource navigator", "Community services"],
 };
 
-export const FINDER_ORDER: FinderCategory[] = ["va", "hospital", "treatment", "veterans", "shelter", "reentry", "services", "jobs", "faith", "furniture", "food", "clothing", "benefits"];
+export const FINDER_ORDER: FinderCategory[] = ["va", "vetcenter", "vabenefits", "hospital", "treatment", "veterans", "shelter", "reentry", "services", "jobs", "faith", "furniture", "food", "clothing", "benefits"];
 export const RADII = [5, 10, 25, 50, 100] as const;
 
 export type FinderSource = "SAMHSA" | "CMS" | "VA" | "NPI" | "IRS" | "OSM" | "PDF" | "COMMUNITY";
@@ -121,6 +132,8 @@ export type FoundPlace = {
   tags: string[];
   /** A named person the source lists (the NPI Registry's authorized official). */
   contact?: { name: string; title?: string; phone?: string };
+  /** A VA place whose service list shows a homeless program or social work office, or a Vet Center: the referral desk. */
+  referralDesk?: boolean;
   /** The role to ask for when the source names one more precisely than its category. */
   askFor?: string;
   /** Listed for the whole state, not tied to a street address or distance. */
@@ -158,7 +171,7 @@ export function findProblem(q: Partial<FinderQuery>): string | null {
 }
 
 /** A kind of place inside a sentence: "VA medical centers", "treatment programs". */
-export const kindWords = (c: FinderCategory) => FINDER_CATEGORIES[c].label.replace(/^(?!VA\b)./, (ch) => ch.toLowerCase());
+export const kindWords = (c: FinderCategory) => FINDER_CATEGORIES[c].label.replace(/^(?!VA\b|Vet\b)./, (ch) => ch.toLowerCase());
 
 /** Miles between two points (haversine). */
 export function milesBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {

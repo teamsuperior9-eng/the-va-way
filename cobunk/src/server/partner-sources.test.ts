@@ -27,6 +27,14 @@ const fetchStub = vi.fn(async (input: string | URL | Request) => {
   }
   if (url.startsWith("https://nominatim.openstreetmap.org/")) return json([]);
   if (url.startsWith("https://www.irs.gov/")) return text(IRS_CSV);
+  if (url.startsWith("https://api.va.gov/services/va_facilities/v1/facilities")) {
+    const type = new URL(url).searchParams.get("type");
+    const rec = (id: string, name: string, facilityType: string, lat: number, long: number, zip: string, health: { name: string; serviceId: string }[] = []) =>
+      ({ id, attributes: { name, facilityType, lat, long, address: { physical: { address1: "1 Main St", city: "Raleigh", state: "NC", zip } }, phone: { main: "919-555-0100" }, services: { health }, operatingStatus: { code: "NORMAL" } } });
+    if (type === "health") return json({ data: [rec("vha_558GA", "Raleigh VA Clinic", "va_health_facility", 35.7765, -78.5832, "27610", [{ name: "Homeless Veteran care", serviceId: "homeless" }])], meta: { distances: [] } });
+    if (type === "vet_center") return json({ data: [rec("vc_0420V", "Raleigh Vet Center", "vet_center", 35.79, -78.6, "27609")], meta: {} });
+    return json({ data: [], meta: {} });
+  }
   throw new Error(`Unexpected directory request in VA finder test: ${url}`);
 });
 
@@ -129,5 +137,32 @@ describe("VA partner finder name search", () => {
       zip: "27603",
       website: "https://www.va.gov/find-locations/facility/vha_558",
     });
+  });
+});
+
+describe("VA facilities in an area search", () => {
+  it("without a key, skips the VA Facilities API and says so once, keeping the VA's public clinic list", async () => {
+    vi.stubEnv("VA_API_KEY", "");
+    fetchStub.mockClear();
+    const result = await resultOf({ where: "27610", state: "NC", radius: 10, categories: ["va", "vetcenter"] });
+    expect(fetchStub.mock.calls.some(([u]) => String(u).startsWith("https://api.va.gov/"))).toBe(false);
+    expect(result.notes.filter((n) => /VA facility key/.test(n))).toHaveLength(1);
+    expect(result.notes.some((n) => /No Vet Centers within/.test(n))).toBe(false);
+    expect(result.places.map((p) => p.name).sort()).toEqual(["Raleigh CBOC", "Raleigh II CBOC"]);
+    vi.unstubAllEnvs();
+  });
+
+  it("with a key, lists the VA's own places, marks the referral desks, and skips the CSV list", async () => {
+    vi.stubEnv("VA_API_KEY", "test-key");
+    fetchStub.mockClear();
+    const result = await resultOf({ where: "27610", state: "NC", radius: 10, categories: ["va", "vetcenter"] });
+    expect(fetchStub.mock.calls.some(([u]) => String(u).startsWith("https://www.data.va.gov/"))).toBe(false);
+    expect(result.notes.some((n) => /VA facility key/.test(n))).toBe(false);
+    expect(result.places.map((p) => [p.name, p.category, p.referralDesk])).toEqual([
+      ["Raleigh VA Clinic", "va", true],
+      ["Raleigh Vet Center", "vetcenter", true],
+    ]);
+    expect(result.places[0]).toMatchObject({ phone: "(919) 555-0100", miles: 3, askFor: "HUD-VASH or HCHV social worker" });
+    vi.unstubAllEnvs();
   });
 });
