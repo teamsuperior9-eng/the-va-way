@@ -28,6 +28,7 @@ import { GOOD_STATUSES, access, bedsIn, planOf, planProblem, priceKey, type Bill
 import { FORM_MESSAGES, IP_HOUR_LIMIT, ORG_DAY_LIMIT, dayOf, formProblem, hourOf, ipHashInput, isBot, newInquiry, nextWindowCount, readForm, readInput, tooQuick } from "./webform";
 
 import { memberApplicationHandler } from "./member-application-fn";
+import { voucherRentsHandler } from "./hud-fmr";
 import { helperApiHandler } from "./helper-fn";
 import { memberPush, pushToMember } from "./app-push";
 import { onSchedule } from "firebase-functions/scheduler";
@@ -913,3 +914,10 @@ export { facebookConnect, facebookDisconnect, facebookDraft, facebookOAuth, face
 //   connectLookup, disconnectLookup   an owner connects the company's own Hunter or Apollo account
 //   lookupContacts, revealContact      a team member asks Hunter or Apollo who works at a place, and for an email
 export { connectLookup, disconnectLookup, lookupContacts, revealContact } from "./contact-lookup";
+
+// ---------- what a housing voucher pays near a house lead (hud-fmr.ts, hud-fmr-model.ts) ----------
+//   voucherRents   HUD's Fair Market Rents by ZIP (Small Area FMRs where HUD sets them), cached a year in hudFmr/.
+//                  HUD_API_TOKEN: a free token from huduser.gov. Until one is saved (or it's "none"), it answers
+//                  configured: false and the app shows nothing.
+const HUD_API_TOKEN = defineSecret("HUD_API_TOKEN");
+export const voucherRents = onCall({ secrets: [HUD_API_TOKEN], maxInstances: 5, timeoutSeconds: 60, memory: "256MiB" }, voucherRentsHandler(() => HUD_API_TOKEN.value()));
