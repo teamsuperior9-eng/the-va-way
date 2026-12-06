@@ -258,6 +258,24 @@ Caseworkers at agencies that refer residents get their own sign-in, at `/partner
 
 **Sample mode**: Caseworker portal shows the portal as any sample caseworker, and you can send a referral as them.
 
+## VA facilities in Find partners
+
+Find partners (Referral network › Find partners) lists the VA places near a city or ZIP from the VA's own facility list, the VA Facilities API: medical centers and clinics, Vet Centers and VA benefits offices, each with its address, phone, website and distance. Vet Centers, and VA places that list a homeless program or social work office, are marked **Referral desk** with a gold ring on the map: start there and ask for the HUD-VASH or HCHV social worker.
+
+It needs a free key from the VA, kept on the server as `VA_API_KEY`. Without it the VA Facilities API is skipped and the results say so in one line; VA clinics still come from the VA's public list, and every other directory runs as usual.
+
+**Getting the key**
+1. Sign up at [developer.va.gov](https://developer.va.gov), pick the **VA Facilities API**, and request sandbox access. The sandbox key arrives by email.
+2. Request production access for the VA Facilities API from the same site (the "Request production access" form). The VA reviews it and sends a production key, which works with `https://api.va.gov`.
+
+**Sandbox or production** (`VA_API_BASE`): a sandbox key only works on `sandbox-api.va.gov`, and a production key only on `api.va.gov`. The app uses the sandbox unless `VA_API_BASE` says `production`. The VA calls the sandbox's data "test data", "not guaranteed to be up-to-date", so treat its places as leads to confirm by phone. When the production key arrives, replace the `VA_API_KEY` secret with it and set `VA_API_BASE=production` (in `.env.production` for a Hosting deploy, or `.env.local` on your computer). `VA_API_BASE` also takes a full `https://….va.gov` address; anything that isn't an https va.gov address falls back to the sandbox, so the key never goes anywhere else.
+
+**Where the key goes**
+- Running it on your computer: add `VA_API_KEY=...` to `.env.local` (not tracked) and restart `npm run dev`.
+- Running it on your computer: also add `VA_API_BASE=production` there once you use the production key.
+- The live site (`cobunk-app`): the Next.js server runs as the Hosting function, which takes its options from `frameworksBackend` in `firebase.json`. That lists `"secrets": ["VA_API_KEY"]`, so the deploy mounts the Secret Manager secret `VA_API_KEY` as an environment variable on the function and gives the function access to it. Save the key with `firebase functions:secrets:set VA_API_KEY` before deploying Hosting: a deploy stops if the secret doesn't exist. After changing the secret, deploy Hosting again so the function picks up the new version.
+- Only `src/server/va-facilities.ts` reads the key, and it is only ever sent to the VA, in the `apikey` header.
+
 ## E-signing
 
 Send a document from **Documents → Send for signature**:

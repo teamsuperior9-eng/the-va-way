@@ -5,6 +5,8 @@
 //   CMS hospital list          data.cms.gov provider data, Hospital General Information (by state)
 //   NPI Registry               npiregistry.cms.hhs.gov/api (organizations, by taxonomy and ZIP prefix)
 //   IRS nonprofit list         irs.gov/pub/irs-soi/eo_{state}.csv (by NTEE code), kept for a day
+//   VA Facilities API          api.va.gov va_facilities v1 (by point and radius), when VA_API_KEY is set (server/va-facilities.ts);
+//                              without it, VA clinics come from the VA's public CSV list (data.va.gov) instead
 // Missing phones are checked against the NPI Registry and the organization's website when one is known.
 //
 // places.json: the Census Bureau's 2024 Gazetteer (cities, towns, counties and ZIP code areas, with their
@@ -18,6 +20,7 @@ import {
 } from "@/lib/partner-finder";
 import { PDF_ORGS } from "./pdf-directory";
 import { COMMUNITY_ORGS } from "./community-directory";
+import { VA_NO_KEY_NOTE, vaFacilities, vaKey, vaWanted, withoutCmsVaCopies } from "./va-facilities";
 
 type Pt = [number, number];
 const DATA = placesData as unknown as { places: Record<string, Record<string, Pt>>; counties: Record<string, Record<string, Pt>>; zips: Record<string, Pt> };
@@ -714,22 +717,28 @@ async function findByName(q: FinderQuery, queryName: string, today: string): Pro
   const jobs: [string, FinderCategory[], Promise<FoundPlace[]>][] = [
     ["OpenStreetMap", [], nominatim(null, 0, queryName, want, today, q.state)],
     ["CMS hospital list", ["va", "hospital"], cmsByName(queryName, want, today)],
-    ["VA facility directory", ["va"], vaByName(queryName, q.state ?? "", want, today)],
     ["NPI Registry", ["services"], npiByName(queryName, today)],
     ["Partner PDFs", PDF_CATEGORIES, Promise.resolve(pdfDirectory(q.state ?? "", want, queryName))],
     ["Community resources", COMMUNITY_CATEGORIES, Promise.resolve(communityDirectory(q.state ?? "", want, queryName))],
   ];
   if (q.state) jobs.push(["IRS nonprofit list", irsKinds, irsByName(queryName, q.state, want, today)]);
+  // The VA Facilities API searches a state, not a name: its places in the state are matched by name here.
+  const vaKinds = vaWanted(want);
+  const key = vaKey();
+  if (vaKinds.length && key && q.state) jobs.push(["VA facility directory", vaKinds, vaFacilities({ state: q.state }, vaKinds, today, key).then((r) => (r ?? []).filter((p) => matchesName(queryName, p.name)))]);
+  else if (vaKinds.includes("va")) jobs.push(["VA facility directory", ["va"], vaByName(queryName, q.state ?? "", want, today)]);
+  if (vaKinds.length && !key) notes.push(VA_NO_KEY_NOTE);
   const got = await Promise.allSettled(jobs.map(([, , p]) => p));
   const all: FoundPlace[] = [];
   got.forEach((g, i) => {
     if (g.status === "fulfilled") all.push(...g.value);
     else notes.push(`The ${jobs[i][0]} didn't answer just now, so those matches are missing. Try again in a minute.`);
   });
-  const places = keepNearest(await enrichPlaces(dedupe(withoutDirectoryDuplicates(all)), 6));
+  const places = keepNearest(await enrichPlaces(dedupe(withoutCmsVaCopies(withoutDirectoryDuplicates(all))), 6));
   if (places.some((p) => p.source === "PDF")) notes.push("Partner PDF contacts are listed by city and state, not by street address; some are shown for the whole state.");
   if (places.some((p) => p.source === "COMMUNITY")) notes.push("Everyday-needs resources are national networks; use Find site or Look it up to reach the branch near you.");
   if (places.some((p) => p.source === "VA")) notes.push("VA clinics come from the VA facility directory; call the clinic to confirm the right social-work contact.");
+  if (places.some((p) => p.referralDesk)) notes.push("Referral desk: a Vet Center, or a VA place that lists a homeless program or social work office. Start there.");
   if (!places.length) notes.push(`No public directory matched "${queryName}". Check the spelling, try fewer words, or add a city or ZIP.`);
   if (want.has("treatment")) notes.push("Treatment programs are searched by area. Add a city or ZIP to include SAMHSA.");
   return { center: centerOf(places), places, notes, nameOnly: true, queryName };
@@ -752,13 +761,22 @@ export async function findPlaces(q: FinderQuery, today: string): Promise<FinderR
   const jobs: [string, FinderCategory[], Promise<FoundPlace[]>][] = [];
   if (!want.size || want.has("treatment")) jobs.push(["SAMHSA treatment locator", ["treatment"], samhsa(center, q.radius, today, queryName)]);
   if (!want.size || want.has("va") || want.has("hospital")) jobs.push(["CMS hospital list", ["va", "hospital"], cms(center, q.radius, state, want, today, queryName)]);
-  if (!want.size || want.has("va")) jobs.push(["VA facility directory", ["va"], vaClinics(center, q.radius, state, want, today, queryName)]);
+  // The VA's own facility list when its key is set (clinics, medical centers, Vet Centers, benefits offices);
+  // without the key, the clinics from the VA's public CSV list, and one line saying the rest is skipped.
+  const vaKinds = vaWanted(want);
+  const key = vaKey();
+  const failed = new Set<FinderCategory>();
+  if (vaKinds.length && key) jobs.push(["VA facility directory", vaKinds, vaFacilities({ center, radius: q.radius }, vaKinds, today, key).then((r) => (r ?? []).filter((p) => matchesName(queryName, p.name)))]);
+  else if (vaKinds.includes("va")) jobs.push(["VA facility directory", ["va"], vaClinics(center, q.radius, state, want, today, queryName)]);
+  if (vaKinds.length && !key) {
+    notes.push(VA_NO_KEY_NOTE);
+    vaKinds.filter((c) => c !== "va").forEach((c) => failed.add(c));
+  }
   if (!want.size || want.has("services")) jobs.push(["NPI Registry", ["services"], npi(center, q.radius, state, today, queryName)]);
   if (!want.size || irsKinds.some((c) => want.has(c))) jobs.push(["IRS nonprofit list", irsKinds, irs(center, q.radius, [state], want, today, queryName)]);
   if (queryName) jobs.push(["OpenStreetMap", [], nominatim(center, q.radius, queryName, want, today, state)]);
   const got = await Promise.allSettled(jobs.map(([, , p]) => p));
   const all: FoundPlace[] = [];
-  const failed = new Set<FinderCategory>();
   got.forEach((g, i) => {
     if (g.status === "fulfilled") all.push(...g.value);
     else {
@@ -766,7 +784,7 @@ export async function findPlaces(q: FinderQuery, today: string): Promise<FinderR
       jobs[i][1].forEach((c) => failed.add(c));
     }
   });
-  const places = await enrichPlaces(dedupe(withoutDirectoryDuplicates(all)), 8);
+  const places = await enrichPlaces(dedupe(withoutCmsVaCopies(withoutDirectoryDuplicates(all))), 8);
   const kept = keepNearest(places);
   if (kept.length < places.length) notes.push(`Showing the nearest ${PER_CATEGORY} of each kind. Make the distance smaller to see a closer list.`);
   // A kind you asked for with nothing inside the distance says so, without quietly adding a far result.
@@ -776,5 +794,6 @@ export async function findPlaces(q: FinderQuery, today: string): Promise<FinderR
   }
   if (kept.some((p) => p.source === "IRS")) notes.push("The IRS list has no phone numbers or websites. OpenStreetMap and the NPI Registry fill them when they can.");
   if (kept.some((p) => p.source === "VA")) notes.push("VA clinics come from the VA facility directory; call the clinic to confirm the right social-work contact.");
+  if (kept.some((p) => p.referralDesk)) notes.push("Referral desk: a Vet Center, or a VA place that lists a homeless program or social work office. Start there.");
   return { center, places: kept, notes };
 }

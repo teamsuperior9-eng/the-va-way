@@ -19,6 +19,8 @@ import { fmtDate, useToast } from "@/components/ui";
 
 const CAT: Record<FinderCategory, { color: string; soft: string }> = {
   va: { color: "#3b6fe0", soft: "#e4ebfc" },
+  vetcenter: { color: "#1c2f6b", soft: "#e1e6f3" },
+  vabenefits: { color: "#5f6fc4", soft: "#e9ebf8" },
   hospital: { color: "#e0566a", soft: "#fde4e7" },
   treatment: { color: "#c2477f", soft: "#fbe3ee" },
   veterans: { color: "#2f8fb3", soft: "#dff1f8" },
@@ -127,7 +129,7 @@ export default function FindPartnersPage() {
         <form className="pf-form" onSubmit={(e) => { e.preventDefault(); void search(); }} noValidate>
           <p className="pp-eyebrow">Find partners</p>
           <h2>Who near you can help?</h2>
-          <p className="pp-hero-sub">Hospitals, VA medical centers and clinics, treatment programs, veteran groups, shelters and reentry programs near you, from public directories, plus everyday needs like furniture, food and clothing. Add the ones you want and start calling.</p>
+          <p className="pp-hero-sub">Hospitals, VA medical centers and clinics, Vet Centers, VA benefits offices, treatment programs, veteran groups, shelters and reentry programs near you, from public directories, plus everyday needs like furniture, food and clothing. Add the ones you want and start calling.</p>
           <label className="pf-field">Organization name <span className="pf-hint">Search a name across public directories, or leave it blank to browse the area.</span>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Like: Westchester Medical Center" maxLength={100} />
           </label>
@@ -193,6 +195,7 @@ export default function FindPartnersPage() {
                     <span className="pf-badge" aria-hidden="true">{initialsOf(p.name)}</span>
                     <div className="pf-head">
                       <h4>{p.name}</h4>
+                      {p.referralDesk ? <span className="pf-desk">Referral desk</span> : null}
                       {p.nationwide ? <span className="pf-far">Nationwide</span> : p.statewide ? <span className="pf-far">Listed statewide</span> : null}
                     </div>
                     <p className="pf-type">{c.label} · {p.type}{distance != null ? ` · ${p.milesApprox ? "about " : ""}${distance} mi away` : ""}</p>
@@ -269,6 +272,7 @@ function MapLegend({ places }: { places: FoundPlace[] }) {
       {kinds.map((c) => (
         <span key={c}><i style={{ background: CAT[c].color }} aria-hidden="true" />{FINDER_CATEGORIES[c].label} <b>{counts.get(c)}</b></span>
       ))}
+      {places.some((p) => p.referralDesk) ? <span className="pf-map-desk"><i aria-hidden="true" />Referral desk</span> : null}
       <span className="pf-map-you"><i aria-hidden="true" />Your area</span>
     </div>
   );
