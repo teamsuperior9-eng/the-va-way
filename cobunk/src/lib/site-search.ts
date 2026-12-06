@@ -159,7 +159,7 @@ export function siteLinks(a: SearchArea, f: SiteFilters): SiteLink[] {
 
 // ---------- changes (settings.siteSearch) ----------
 
-const MAX_AREAS = 20;
+export const MAX_AREAS = 20;
 
 function save(s: AppState, x: SiteSearch): AppState {
   return { ...s, settings: { ...s.settings, siteSearch: x } };

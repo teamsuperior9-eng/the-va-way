@@ -7,8 +7,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FinderCenter, FoundPlace } from "@/lib/partner-finder";
+import { MAPS_KEY, loadMaps } from "@/lib/google-maps";
 
-export const MAPS_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ?? "";
+export { MAPS_KEY };
 
 // Just the parts of the Maps JavaScript API used here.
 type LatLng = { lat: number; lng: number };
@@ -23,25 +24,8 @@ type Maps = {
   LatLngBounds: new () => GBounds;
   SymbolPath: { CIRCLE: number };
 };
-type MapsWindow = Window & { google?: { maps: Maps }; __cobunkMaps?: Promise<Maps>; __cobunkMapsReady?: () => void; gm_authFailure?: () => void };
+type MapsWindow = Window & { gm_authFailure?: () => void };
 type Leaflet = typeof import("leaflet");
-
-/** Loads the Maps JavaScript API once per page. */
-function loadMaps(): Promise<Maps> {
-  const w = window as MapsWindow;
-  if (w.google?.maps?.Map) return Promise.resolve(w.google.maps);
-  if (!w.__cobunkMaps) {
-    w.__cobunkMaps = new Promise<Maps>((resolve, reject) => {
-      w.__cobunkMapsReady = () => resolve(w.google!.maps);
-      const s = document.createElement("script");
-      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(MAPS_KEY)}&v=weekly&callback=__cobunkMapsReady`;
-      s.async = true;
-      s.onerror = () => { w.__cobunkMaps = undefined; reject(new Error("Google Maps didn't load.")); };
-      document.head.appendChild(s);
-    });
-  }
-  return w.__cobunkMaps;
-}
 
 const US = { lat: 39.5, lng: -98.35 };
 const dot = (maps: Maps, color: string, big: boolean, desk = false) => ({ path: maps.SymbolPath.CIRCLE, scale: big ? 9 : desk ? 7.5 : 6.5, fillColor: color, fillOpacity: 1, strokeColor: desk ? "#ffd45e" : "#fff", strokeWeight: big || desk ? 3 : 2 });
@@ -204,7 +188,7 @@ export function PartnerMap({ center, radius, places, colors, focus, visit, onPic
     const w = window as MapsWindow;
     const onAuthFailure = () => { if (live) setFailed(true); };
     w.gm_authFailure = onAuthFailure;
-    loadMaps().then((g) => {
+    loadMaps<Maps>().then((g) => {
       if (!live || !box.current) return;
       setMaps(g);
       setMap(new g.Map(box.current, { center: US, zoom: 4, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false, gestureHandling: "cooperative" }));

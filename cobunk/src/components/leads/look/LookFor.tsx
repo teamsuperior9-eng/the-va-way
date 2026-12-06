@@ -1,11 +1,11 @@
 "use client";
 
-// Leads › What to look for: five steps in order, from the part of town to every site opened already set.
-//   1 Find your ring       the book's three classes (Chapter 2.2), and a year-built check     ticked by hand
-//   2 Pin your ZIP codes   the areas Zillow and Facebook search                                done with one area
-//   3 Shape the house      bedrooms, size, rent, home type, who lists it                       ticked by hand
-//   4 Turn on your helpers the CoBunk helper in Chrome, Zillow and Facebook                    done when it's on, or ticked
-//   5 Open the hunt        each area's searches, one click each                                done on the first open
+// Leads › What to look for: four steps in order, from the part of town to every site opened already set.
+//   1 Find your ring       type a city: its ZIP codes on the book's rings (Chapter 2.2), class B
+//                          ticked, then pinned. Plus the year-built check, and areas by hand     done with one area
+//   2 Shape the house      bedrooms, size, rent, home type, who lists it                       ticked by hand
+//   3 Turn on your helpers the CoBunk helper in Chrome, Zillow and Facebook                    done when it's on, or ticked
+//   4 Open the hunt        each area's searches, one click each                                done on the first open
 // The ticks are saved with the search (settings.siteSearch.done), so they follow the company.
 
 import Link from "next/link";
@@ -17,14 +17,13 @@ import { areaName, isCourse, markLookStep, setSiteFilters, siteSearchOf, type Lo
 import type { SiteFilters } from "@/lib/types";
 import { HelperRows, HELPERS_LEDE } from "../hunt/HelperRows";
 import { HelperFlow, Icon } from "./art";
-import { HouseStep, HuntStep, PinStep, RingStep, num, rentText } from "./steps";
+import { HouseStep, HuntStep, RingStep, num, rentText } from "./steps";
 import "../hunt/hunt.css";
 import "./look.css";
 
-type Key = "ring" | "pins" | "house" | "helpers" | "hunt";
-const STEPS: { key: Key; icon: "ring" | "pin" | "house" | "plug" | "rocket"; title: string; sub: string; lede: string }[] = [
-  { key: "ring", icon: "ring", title: "Find your ring", sub: "Which part of town", lede: "Which ZIP codes? Start with the part of town the book searches." },
-  { key: "pins", icon: "pin", title: "Pin your ZIP codes", sub: "Where to search", lede: "Each ZIP you pin gets its own Zillow and Facebook search." },
+type Key = "ring" | "house" | "helpers" | "hunt";
+const STEPS: { key: Key; icon: "ring" | "house" | "plug" | "rocket"; title: string; sub: string; lede: string }[] = [
+  { key: "ring", icon: "ring", title: "Find your ring", sub: "Your city's class B ZIPs", lede: "Type your city. CoBunk finds its ZIP codes, puts them on the book's rings and ticks the class B ones. Pin them, and each gets its own Zillow and Facebook search." },
   { key: "house", icon: "house", title: "Shape the house", sub: "Beds, size, rent, owner", lede: "Change anything here. Zillow and Facebook open already set to it, and the helper uses it to flag listings that miss it." },
   { key: "helpers", icon: "plug", title: "Turn on your helpers", sub: "Save in one click", lede: HELPERS_LEDE },
   { key: "hunt", icon: "rocket", title: "Open the hunt", sub: "Every site, already set", lede: "One click opens each site with your search filled in. Save the houses you like with the CoBunk helper." },
@@ -40,8 +39,7 @@ export function LookFor() {
   const helperOn = helper.ready || office.paired;
 
   const done: Record<Key, boolean> = {
-    ring: ticked.includes("ring"),
-    pins: areas.length > 0,
+    ring: areas.length > 0,
     house: ticked.includes("house"),
     helpers: helperOn || ticked.includes("helpers"),
     hunt: ticked.includes("hunt"),
@@ -73,12 +71,12 @@ export function LookFor() {
   };
   // A tick keeps you on the step (the rail would otherwise follow the first open one).
   const tick = (k: Key, on: boolean) => {
-    if (k === "pins") return;
+    if (k === "ring") return;
     setPicked(active);
     act((s) => markLookStep(s, k as LookStep, on));
   };
   const finish = () => {
-    if (!done[active] && active !== "pins") tick(active, true);
+    if (!done[active] && active !== "ring") tick(active, true);
     if (next) go(next.key);
   };
 
@@ -102,7 +100,7 @@ export function LookFor() {
         <div className="lk-hero-t">
           <p className="lk-eyebrow">Your search</p>
           <h2>{all ? "Your search is ready" : "What to look for"}</h2>
-          <p>{all ? "Every step is done. Open the hunt from step 5 any time, or change a step and every site follows." : "Five steps, in order: the part of town, the ZIP codes, the house, your helpers, then every site opens already set. Each step saves as you go."}</p>
+          <p>{all ? "Every step is done. Open the hunt from step 4 any time, or change a step and every site follows." : "Four steps, in order: your city's class B ZIP codes, the house, your helpers, then every site opens already set. Each step saves as you go."}</p>
         </div>
         <div className="lk-meter" role="img" aria-label={`${count} of ${STEPS.length} steps done`}>
           <svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true">
@@ -133,22 +131,21 @@ export function LookFor() {
               <h3 id="lk-step-h">{step.title}</h3>
               <p>{step.lede}</p>
             </div>
-            <StepCheck k={active} done={done[active]} auto={active === "pins" || (active === "helpers" && helperOn)} areas={areas.length} onTick={(on) => tick(active, on)} />
+            <StepCheck k={active} done={done[active]} auto={active === "ring" || (active === "helpers" && helperOn)} areas={areas.length} onTick={(on) => tick(active, on)} />
           </div>
 
           <div className="lk-stage-b">
             {active === "ring" ? <RingStep /> : null}
-            {active === "pins" ? <PinStep /> : null}
             {active === "house" ? <HouseStep save={save} saved={saved} /> : null}
             {active === "helpers" ? (<><HelperFlow on={helperOn} /><HelperRows office={office} helper={helper} bare /></>) : null}
-            {active === "hunt" ? <HuntStep toPins={() => go("pins")} /> : null}
+            {active === "hunt" ? <HuntStep toPins={() => go("ring")} /> : null}
           </div>
 
           <div className="lk-stage-f">
             {prev ? <button type="button" className="btn ghost" onClick={() => go(prev.key)}>← {prev.title}</button> : <span />}
             {next ? (
               <button type="button" className="btn pri" onClick={finish}>
-                {done[active] || active === "pins" ? `Next: ${next.title}` : active === "helpers" ? `Done for now, next: ${next.title}` : `Done, next: ${next.title}`} →
+                {done[active] || active === "ring" ? `Next: ${next.title}` : active === "helpers" ? `Done for now, next: ${next.title}` : `Done, next: ${next.title}`} →
               </button>
             ) : <Link className="btn pri" href="/leads/find">Go to Find leads →</Link>}
           </div>
@@ -160,14 +157,14 @@ export function LookFor() {
   );
 }
 
-/** The step's tick: by hand for most, by itself once there's an area (2) or the helper is on (4). */
+/** The step's tick: by hand for most, by itself once there's an area (1) or the helper is on (3). */
 function StepCheck({ k, done, auto, areas, onTick }: { k: Key; done: boolean; auto: boolean; areas: number; onTick: (on: boolean) => void }) {
-  if (auto && done) return <span className="lk-check on auto"><Icon name="check" size={16} />{k === "pins" ? `${areas} ${areas === 1 ? "area" : "areas"} pinned` : "Helper is on"}</span>;
-  if (k === "pins") return <span className="lk-check">Done when you pin one ZIP</span>;
+  if (auto && done) return <span className="lk-check on auto"><Icon name="check" size={16} />{k === "ring" ? `${areas} ${areas === 1 ? "area" : "areas"} pinned` : "Helper is on"}</span>;
+  if (k === "ring") return <span className="lk-check">Done when you pin one ZIP</span>;
   return (
     <button type="button" role="checkbox" aria-checked={done} className={`lk-check ${done ? "on" : ""}`} onClick={() => onTick(!done)}>
       <span className="lk-box" aria-hidden="true">{done ? <Icon name="check" size={14} /> : null}</span>
-      {k === "ring" ? "I know my class B area" : k === "house" ? "This is my house" : k === "helpers" ? "Done for now" : "I opened my search"}
+      {k === "house" ? "This is my house" : k === "helpers" ? "Done for now" : "I opened my search"}
     </button>
   );
 }
@@ -188,7 +185,7 @@ function Ticket({ filters: f, areas, saved, count, onStep }: { filters: SiteFilt
         <span className={`hn-saved ${saved ? "show" : ""}`} role="status">{saved ? "✓ Saved" : ""}</span>
       </div>
       {isCourse(f) ? <span className="lk-stamp">The book&apos;s search</span> : null}
-      <button type="button" className="lk-ticket-rows" onClick={() => onStep("house")} aria-label="Change the house (step 3)">
+      <button type="button" className="lk-ticket-rows" onClick={() => onStep("house")} aria-label="Change the house (step 2)">
         {rows.map((r) => (
           <span key={r.l} className="lk-trow"><span className="lk-trow-i"><Icon name={r.icon} size={16} /></span><span className="lk-trow-l">{r.l}</span><b>{r.v}</b></span>
         ))}
@@ -196,11 +193,11 @@ function Ticket({ filters: f, areas, saved, count, onStep }: { filters: SiteFilt
       <div className="lk-perf" aria-hidden="true" />
       <div className="lk-ticket-where">
         <span className="hn-label">Where</span>
-        {areas.length ? <ul>{areas.map((a) => <li key={a}><Icon name="pin" size={13} />{a}</li>)}</ul> : <button type="button" className="hn-link" onClick={() => onStep("pins")}>Pin your first ZIP →</button>}
+        {areas.length ? <ul>{areas.map((a) => <li key={a}><Icon name="pin" size={13} />{a}</li>)}</ul> : <button type="button" className="hn-link" onClick={() => onStep("ring")}>Pin your first ZIP →</button>}
       </div>
       <div className="lk-ticket-f">
         <span className="lk-dots" aria-hidden="true">{STEPS.map((s, i) => <i key={s.key} className={i < count ? "on" : ""} />)}</span>
-        <span>{count === STEPS.length ? "All five steps done" : `${count} of ${STEPS.length} steps done`}</span>
+        <span>{count === STEPS.length ? "All four steps done" : `${count} of ${STEPS.length} steps done`}</span>
       </div>
     </aside>
   );

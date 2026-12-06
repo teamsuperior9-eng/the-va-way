@@ -1,16 +1,19 @@
 "use client";
 
-// The five steps of Leads › What to look for. Each one changes the real search (settings.siteSearch):
+// The four steps of Leads › What to look for. Each one changes the real search (settings.siteSearch):
 // the same filters and areas Zillow, Facebook and the CoBunk helper use.
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { areaClass } from "@/lib/area-class";
-import { COURSE_FILTERS, addSearchArea, areaName, areaProblem, isCourse, markLookStep, removeSearchArea, siteLinks, siteSearchOf, updateSearchArea } from "@/lib/site-search";
+import { COURSE_FILTERS, MAX_AREAS, addSearchArea, areaName, areaProblem, isCourse, markLookStep, removeSearchArea, siteLinks, siteSearchOf, updateSearchArea } from "@/lib/site-search";
 import type { SearchArea, SiteFilters } from "@/lib/types";
 import { useMinute } from "../hunt/parts";
-import { HouseScene, Icon, PinMap, RingCity, type Ring } from "./art";
+import { preTicked, ringBands, scoreZips, zipLine, type RingZip } from "@/lib/ring-zips";
+import { useCityNames, useRingFinder } from "@/lib/ring-finder";
+import { HouseScene, Icon, RingCity, type Ring, type RingDot } from "./art";
+import { RingMap } from "./RingMap";
 
 // The book's table (Chapter 2.2), word for word.
 export const RINGS: { cls: Ring; age: string; see: string }[] = [
@@ -28,26 +31,211 @@ export function searchBits(f: SiteFilters): string[] {
   return [f.housesOnly ? "Houses" : "Any home", num(f.minBeds) ? `${num(f.minBeds)}+ bedrooms` : "", num(f.minSqft) ? `${num(f.minSqft).toLocaleString("en-US")}+ sq ft` : "", num(f.maxRent) ? `up to $${num(f.maxRent).toLocaleString("en-US")}` : "", f.ownersOnly ? "private owners" : ""].filter(Boolean);
 }
 
-/* ---------------- 1 · Find your ring ---------------- */
+/* ---------------- 1 · Find your ring: a city, its class B ZIP codes, pinned ---------------- */
+
+const CLASS_NAME: Record<Ring, string> = { B: "Class B · the ring you search", A: "Class A · the core downtown", C: "Class C · older, farther out" };
+const AGES_NOTE = {
+  ok: (y?: number) => `From the Census (${y ? `ACS ${y}` : "ACS"} 5-year). Each ZIP's class goes by how new its homes are first, then by how far it is from downtown.`,
+  "no-key": () => "The Census housing numbers aren't switched on yet (they need a free Census key on the server), so these ZIPs go by distance from downtown only.",
+  unavailable: () => "The Census housing numbers didn't load this time, so these ZIPs go by distance from downtown only. Try again later.",
+} as const;
 
 export function RingStep() {
+  const { state, act } = useStore();
+  const { areas } = siteSearchOf(state);
+  const { ready, find, go } = useRingFinder();
+  const [city, setCity] = useState("");
+  const [st, setSt] = useState("");
+  const [suggest, setSuggest] = useState(false);
+  const names = useCityNames(suggest ? city : "", st);
+  const result = find.status === "done" ? find.result : null;
+
+  // The ZIPs as scored from downtown: the city's center, or a ZIP the person says is downtown.
+  const [downtown, setDowntown] = useState<string | null>(null);
+  const zips = useMemo(() => {
+    if (!result) return [];
+    const d = downtown ? result.zips.find((z) => z.zip === downtown) : undefined;
+    return d ? scoreZips(result.zips, d, result.center.cityMiles) : result.zips;
+  }, [result, downtown]);
+  const pinnedZips = new Set(areas.map((a) => a.zip.trim()).filter(Boolean));
+  const room = Math.max(0, MAX_AREAS - areas.length);
+  const fresh = (list: RingZip[]) => new Set(preTicked(list.filter((z) => !pinnedZips.has(z.zip)), Math.min(10, room)));
+
+  // Class B comes ticked: when a new city comes back, and again when downtown moves.
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [seen, setSeen] = useState<typeof result>(null);
+  if (result !== seen) { setSeen(result); setDowntown(null); setTicked(result ? fresh(result.zips) : new Set()); }
+  const recenter = (zip: string | null) => {
+    if (!result) return;
+    setDowntown(zip);
+    const d = zip ? result.zips.find((z) => z.zip === zip) : undefined;
+    setTicked(fresh(d ? scoreZips(result.zips, d, result.center.cityMiles) : result.zips));
+  };
+
   const [sel, setSel] = useState<Ring>("B");
+  const [hot, setHot] = useState<string | null>(null);
+  const [open, setOpen] = useState<Record<Ring, boolean>>({ A: false, B: true, C: false });
+  const toPin = zips.filter((z) => ticked.has(z.zip) && !pinnedZips.has(z.zip));
+  const full = toPin.length >= room;
+  const toggle = (zip: string) => {
+    if (pinnedZips.has(zip)) return;
+    setTicked((t) => {
+      const n = new Set(t);
+      if (n.has(zip)) n.delete(zip); else if (n.size < room) n.add(zip);
+      return n;
+    });
+  };
+  const [pinned, setPinned] = useState<number | null>(null);
+  const pinAll = () => {
+    if (!result || !toPin.length) return;
+    const { center } = result;
+    act((s) => toPin.reduce((acc, z) => addSearchArea(acc, { city: z.city ?? center.city, state: z.state ?? center.state, zip: z.zip, craigslist: "", facebook: "" }), s));
+    setPinned(toPin.length);
+    setTicked(new Set());
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSuggest(false);
+    setPinned(null);
+    if (city.trim().length >= 2 && /^[A-Za-z]{2}$/.test(st.trim())) go(city, st);
+  };
+  const busy = find.status === "busy";
+  const counts = { A: 0, B: 0, C: 0 } as Record<Ring, number>;
+  zips.forEach((z) => { counts[z.cls]++; });
+  const dots: RingDot[] = zips.map((z) => ({ zip: z.zip, cls: z.cls, miles: z.miles, bearing: z.bearing, on: ticked.has(z.zip), pinned: pinnedZips.has(z.zip) }));
+  const center = result?.center;
+  const dtZip = downtown ? zips.find((z) => z.zip === downtown) : undefined;
+  const drawnLabel = center ? `${center.city}, ${center.state}: ${counts.A} class A, ${counts.B} class B and ${counts.C} class C ZIP codes.` : undefined;
+  // The drawn rings: before a city is found, while it's being found, and in place of the map when Google Maps can't load.
+  const drawing = (
+    <RingCity sel={sel} onPick={setSel} dots={dots} bands={center ? ringBands(center.cityMiles) : undefined} far={result?.radius}
+      onDot={toggle} hot={hot} onHot={setHot} scanning={busy} label={drawnLabel} />
+  );
+
+  return (
+    <div className="lk-rf">
+      <form className="lk-find" onSubmit={submit} aria-label="Find a city's ZIP codes">
+        <span className="lk-sn" aria-hidden="true">1</span>
+        <div className="lk-find-city">
+          <label className="hn-field">Your city
+            <input value={city} autoComplete="off" placeholder="Riverside" disabled={!ready} role="combobox" aria-controls="lk-cities" aria-autocomplete="list" aria-expanded={suggest && names.length > 0}
+              onChange={(e) => { setCity(e.target.value); setSuggest(true); }} onBlur={() => setTimeout(() => setSuggest(false), 150)} />
+          </label>
+          {suggest && names.length ? (
+            <ul id="lk-cities" className="lk-suggest" role="listbox" aria-label="Cities">
+              {names.map((n) => (
+                <li key={`${n.city}-${n.state}`} role="option" aria-selected={false}>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setCity(n.city); setSt(n.state); setSuggest(false); setPinned(null); go(n.city, n.state); }}>
+                    <Icon name="pin" size={14} /> {n.city}, <b>{n.state}</b>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <label className="hn-field lk-find-st">State<input value={st} maxLength={2} placeholder="CA" disabled={!ready} onChange={(e) => setSt(e.target.value.replace(/[^a-z]/gi, "").toUpperCase())} /></label>
+        <button type="submit" className="btn pri" disabled={!ready || busy || city.trim().length < 2 || !/^[A-Za-z]{2}$/.test(st.trim())}>
+          <Icon name="search" size={16} /> {busy ? "Finding…" : "Find its ZIP codes"}
+        </button>
+        {!ready ? <p className="lk-fine full">The ZIP finder works once you&apos;re signed in to your company. You can still pin ZIP codes by hand below.</p> : null}
+        {find.status === "error" ? <p className="lk-fine full err" role="alert">{find.error}</p> : null}
+      </form>
+
+      <div className="lk-two rf">
+        <div className="lk-art">
+          {result && center ? (
+            <RingMap zips={zips} shapes={result.shapes} downtown={dtZip ?? center} ticked={ticked} pinned={pinnedZips} hot={hot} sel={sel}
+              onToggle={toggle} onHot={setHot} fallback={drawing} label={drawnLabel ?? ""} />
+          ) : drawing}
+          {result && center ? (
+            <div className="lk-legend" role="group" aria-label="The book's three classes of real estate (Chapter 2.2)">
+              {(["B", "A", "C"] as Ring[]).map((r) => {
+                const row = RINGS.find((x) => x.cls === r)!;
+                return (
+                  <button key={r} type="button" className={`lk-leg c${r} ${sel === r ? "on" : ""}`} aria-pressed={sel === r} onClick={() => { setSel(r); setOpen((o) => ({ ...o, [r]: true })); }}>
+                    <i aria-hidden="true">{r}</i>
+                    <span className="lk-leg-t"><b>Class {r} · {row.age}</b><small>{row.see}</small></span>
+                    <em>{counts[r]} {counts[r] === 1 ? "ZIP" : "ZIPs"}</em>
+                  </button>
+                );
+              })}
+              <span className="lk-dt-l">
+                <i aria-hidden="true" /> Downtown: {dtZip ? `ZIP ${dtZip.zip}` : `${center.city}'s center`}
+                {downtown ? <button type="button" className="hn-txt" onClick={() => recenter(null)}>Back to the city center</button> : null}
+              </span>
+            </div>
+          ) : busy ? <p className="lk-fine center">Reading the Census for {find.city}, {find.state.toUpperCase()}…</p> : null}
+        </div>
+
+        <div className="lk-side">
+          {result && center ? (
+            <>
+              <h4 className="lk-sub"><span className="lk-sn" aria-hidden="true">2</span> Tick the ZIP codes to search</h4>
+              <p className={`lk-fine ${result.ages === "ok" ? "" : "warn"}`}>{AGES_NOTE[result.ages](result.acsYear)}</p>
+              {zips.length ? (["B", "A", "C"] as Ring[]).map((r) => {
+                const list = zips.filter((z) => z.cls === r);
+                if (!list.length) return null;
+                return (
+                  <section key={r} className={`lk-zgroup c${r}`} aria-label={CLASS_NAME[r]}>
+                    <button type="button" className="lk-zgroup-h" aria-expanded={open[r]} onClick={() => setOpen((o) => ({ ...o, [r]: !o[r] }))}>
+                      <span className={`lk-zl c${r}`}>{r}</span>{CLASS_NAME[r]}<small>{list.length} {list.length === 1 ? "ZIP" : "ZIPs"}</small><span className="lk-chev" aria-hidden="true">{open[r] ? "−" : "+"}</span>
+                    </button>
+                    {open[r] ? (
+                      <ul className="lk-zcards">
+                        {list.map((z) => {
+                          const isPinned = pinnedZips.has(z.zip), on = ticked.has(z.zip);
+                          return (
+                            <li key={z.zip} className={`lk-zc c${z.cls} ${on ? "on" : ""} ${isPinned ? "pinned" : ""} ${hot === z.zip ? "hot" : ""}`} onMouseEnter={() => setHot(z.zip)} onMouseLeave={() => setHot(null)}>
+                              <button type="button" role="checkbox" aria-checked={on || isPinned} disabled={isPinned || (!on && full)} className="lk-zc-t" onClick={() => toggle(z.zip)} onFocus={() => setHot(z.zip)}>
+                                <span className="lk-box" aria-hidden="true">{on || isPinned ? <Icon name="check" size={14} /> : null}</span>
+                                <span className="lk-zc-b">
+                                  <b>{z.zip}<small>{isPinned ? "Pinned" : z.city && z.city !== center.city ? `${z.city}, ${z.state}` : ""}</small></b>
+                                  <span>{zipLine(z).split(" · ").slice(1).join(" · ")}</span>
+                                  {z.since2010 != null ? <i className="lk-zc-bar" aria-hidden="true" style={{ ["--p" as string]: `${Math.min(100, Math.round(z.since2010 * 200))}%` }} /> : null}
+                                </span>
+                              </button>
+                              <button type="button" className={`lk-zc-dt ${downtown === z.zip ? "on" : ""}`} aria-pressed={downtown === z.zip} onClick={() => recenter(downtown === z.zip ? null : z.zip)} title="Score every ZIP from here instead">
+                                {downtown === z.zip ? "Downtown" : "This is downtown"}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
+                  </section>
+                );
+              }) : <p className="lk-empty"><Icon name="pin" size={18} /> The Census has no ZIP codes around there. Pin them by hand below.</p>}
+              <div className="lk-pinbar">
+                <span className="lk-sn" aria-hidden="true">3</span>
+                <button type="button" className="btn pri" disabled={!toPin.length} onClick={pinAll}><Icon name="pin" size={16} /> {toPin.length ? `Pin these ${toPin.length} ZIP${toPin.length === 1 ? "" : "s"}` : "Tick a ZIP to pin it"}</button>
+                <span className="lk-fine" role="status">{pinned ? `✓ Pinned ${pinned}. Each one gets its own Zillow and Facebook search.` : !room ? `You've pinned ${MAX_AREAS}, the most there's room for. Remove one below to add another.` : full ? `That's all there's room for (${MAX_AREAS} areas in all).` : ""}</span>
+              </div>
+            </>
+          ) : <BookRings sel={sel} setSel={setSel} />}
+        </div>
+      </div>
+
+      {result ? <BookRings sel={sel} setSel={setSel} band /> : null}
+      <PinnedAreas />
+    </div>
+  );
+}
+
+/** The book's table (Chapter 2.2) and the year-built check: what A, B and C mean. */
+function BookRings({ sel, setSel, band }: { sel: Ring; setSel: (r: Ring) => void; band?: boolean }) {
   const [year, setYear] = useState("");
   const now = useMinute();
   const hit = now && /^\d{4}$/.test(year.trim()) ? areaClass(year.trim(), now) : null;
   const row = RINGS.find((r) => r.cls === sel)!;
-  const pick = (r: Ring) => setSel(r);
   return (
-    <div className="lk-two">
-      <div className="lk-art">
-        <RingCity sel={sel} onPick={pick} hit={hit?.cls ?? null} />
-      </div>
-      <div className="lk-side">
+    <div className={`lk-book ${band ? "band" : ""}`}>
+      {band ? null : <div className="lk-book-t">
         <p className="lk-kicker">The book&apos;s three classes of real estate (Chapter 2.2)</p>
-        <p className="lk-big">Picture your city as rings around downtown. You search class B.</p>
+        <p className="lk-big">Picture your city as rings around downtown. You search class B. Type your city above to see its real ZIP codes on a map.</p>
         <div className="lk-seg" role="tablist" aria-label="Class of real estate">
           {RINGS.map((r) => (
-            <button key={r.cls} type="button" role="tab" aria-selected={sel === r.cls} className={r.cls === "B" ? "b" : ""} onClick={() => pick(r.cls)}>Class {r.cls}</button>
+            <button key={r.cls} type="button" role="tab" aria-selected={sel === r.cls} className={r.cls === "B" ? "b" : ""} onClick={() => setSel(r.cls)}>Class {r.cls}</button>
           ))}
         </div>
         <div className={`lk-classcard c${sel}`} role="tabpanel" aria-label={`Class ${sel}`}>
@@ -58,25 +246,24 @@ export function RingStep() {
             {sel === "B" ? <span className="lk-you"><Icon name="check" size={14} /> You search here</span> : <span className="lk-skip">Not your ring</span>}
           </div>
         </div>
-        <div className="lk-year">
-          <label htmlFor="lk-year">Check a house by the year it was built</label>
-          <div className="lk-year-row">
-            <input id="lk-year" inputMode="numeric" maxLength={4} value={year} placeholder="2018" onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setYear(v); const c = now && v.length === 4 ? areaClass(v, now)?.cls : undefined; if (c) setSel(c); }} />
-            <output htmlFor="lk-year" className={`lk-year-out ${hit ? `c${hit.cls}` : ""}`} aria-live="polite">{hit ? hit.tag : "Type a year"}</output>
-          </div>
-          <p className="lk-fine">When the helper saves a Zillow house, Leads shows the year it was built and the class that points to, like &ldquo;Built 2018 · class B&rdquo;.</p>
+      </div>}
+      <div className="lk-year">
+        <label htmlFor="lk-year">Check a house by the year it was built</label>
+        <div className="lk-year-row">
+          <input id="lk-year" inputMode="numeric" maxLength={4} value={year} placeholder="2018" onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setYear(v); const c = now && v.length === 4 ? areaClass(v, now)?.cls : undefined; if (c) setSel(c); }} />
+          <output htmlFor="lk-year" className={`lk-year-out ${hit ? `c${hit.cls}` : ""}`} aria-live="polite">{hit ? hit.tag : "Type a year"}</output>
         </div>
+        <p className="lk-fine">When the helper saves a Zillow house, Leads shows the year it was built and the class that points to, like &ldquo;Built 2018 · class B&rdquo;.</p>
       </div>
     </div>
   );
 }
 
-/* ---------------- 2 · Pin your ZIP codes ---------------- */
-
+/** The areas pinned so far, and adding, changing or removing one by hand (for any ZIP the finder misses). */
 type Draft = Omit<SearchArea, "id">;
 const blank = (): Draft => ({ city: "", state: "", zip: "", craigslist: "", facebook: "" });
 
-export function PinStep() {
+function PinnedAreas() {
   const { state, act } = useStore();
   const { areas } = siteSearchOf(state);
   const [draft, setDraft] = useState<Draft>(blank);
@@ -92,29 +279,25 @@ export function PinStep() {
     setEditing(null);
   }
   return (
-    <div className="lk-two pins">
-      <div className="lk-art">
-        <PinMap pins={areas.map((a) => ({ id: a.id, label: a.zip || a.city }))} />
-      </div>
-      <div className="lk-side">
-        <p className="lk-big">Add the ZIP codes of your class B area: Zillow searches the ZIP.</p>
-        {areas.length ? (
-          <ol className="lk-areas">
-            {areas.map((a, i) => (
-              <li key={a.id} className={editing === a.id ? "editing" : ""}>
-                <span className="lk-areas-n">{i + 1}</span>
-                <div className="min-w-0">
-                  <b>{areaName(a)}</b>
-                  <span className={!a.city.trim() ? "warn" : ""}>{!a.city.trim() ? "Add this ZIP's city and state (Edit) so Zillow finds it" : a.facebook ? `Facebook: ${a.facebook}` : "Facebook uses your Marketplace location"}</span>
-                </div>
-                <button type="button" className="hn-txt" onClick={() => { setEditing(a.id); setDraft({ city: a.city, state: a.state, zip: a.zip, craigslist: a.craigslist ?? "", facebook: a.facebook ?? "" }); cityRef.current?.focus(); }}>Edit</button>
-                <button type="button" className="hn-txt mute" aria-label={`Remove ${areaName(a)}`} onClick={() => act((s) => removeSearchArea(s, a.id))}>Remove</button>
-              </li>
-            ))}
-          </ol>
-        ) : <p className="lk-empty"><Icon name="pin" size={18} /> No ZIP pinned yet. Add your first one below.</p>}
-      </div>
-      <form className="lk-addarea" onSubmit={saveArea} aria-label={editing ? "Edit the area" : "Add an area"}>
+    <div className="lk-pinned">
+      <h4 className="lk-sub"><Icon name="pin" size={16} /> Pinned {areas.length ? <small>{areas.length} {areas.length === 1 ? "area" : "areas"}</small> : null}</h4>
+      {areas.length ? (
+        <ol className="lk-areas">
+          {areas.map((a, i) => (
+            <li key={a.id} className={editing === a.id ? "editing" : ""}>
+              <span className="lk-areas-n">{i + 1}</span>
+              <div className="min-w-0">
+                <b>{areaName(a)}</b>
+                <span className={!a.city.trim() ? "warn" : ""}>{!a.city.trim() ? "Add this ZIP's city and state (Edit) so Zillow finds it" : a.facebook ? `Facebook: ${a.facebook}` : "Facebook uses your Marketplace location"}</span>
+              </div>
+              <button type="button" className="hn-txt" onClick={() => { setEditing(a.id); setDraft({ city: a.city, state: a.state, zip: a.zip, craigslist: a.craigslist ?? "", facebook: a.facebook ?? "" }); cityRef.current?.focus(); }}>Edit</button>
+              <button type="button" className="hn-txt mute" aria-label={`Remove ${areaName(a)}`} onClick={() => act((s) => removeSearchArea(s, a.id))}>Remove</button>
+            </li>
+          ))}
+        </ol>
+      ) : <p className="lk-empty"><Icon name="pin" size={18} /> No ZIP pinned yet. Find your city above, or add one by hand.</p>}
+      <form className="lk-addarea" onSubmit={saveArea} aria-label={editing ? "Edit the area" : "Add an area by hand"}>
+        <p className="lk-addarea-h full">{editing ? "Change this area" : "Add a ZIP by hand, for any the finder missed"}</p>
         <label className="hn-field">City<input ref={cityRef} value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} placeholder="Riverside" /></label>
         <label className="hn-field">State<input value={draft.state} maxLength={2} onChange={(e) => setDraft({ ...draft, state: e.target.value })} placeholder="CA" /></label>
         <label className="hn-field">ZIP<input value={draft.zip} maxLength={5} inputMode="numeric" onChange={(e) => setDraft({ ...draft, zip: e.target.value })} placeholder="92501" /></label>
@@ -131,7 +314,7 @@ export function PinStep() {
   );
 }
 
-/* ---------------- 3 · Shape the house ---------------- */
+/* ---------------- 2 · Shape the house ---------------- */
 
 export function HouseStep({ save, saved }: { save: (p: Partial<SiteFilters>) => void; saved: boolean }) {
   const { state } = useStore();
@@ -213,7 +396,7 @@ export function HouseStep({ save, saved }: { save: (p: Partial<SiteFilters>) => 
   );
 }
 
-/* ---------------- 5 · Open the hunt ---------------- */
+/* ---------------- 4 · Open the hunt ---------------- */
 
 export function HuntStep({ toPins }: { toPins: () => void }) {
   const { state, act } = useStore();
@@ -224,7 +407,7 @@ export function HuntStep({ toPins }: { toPins: () => void }) {
     return (
       <div className="lk-launch-empty">
         <Icon name="pin" size={28} />
-        <p>Pin a ZIP code in step 2, and its Zillow and Marketplace searches show here.</p>
+        <p>Pin a ZIP code in step 1, and its Zillow and Marketplace searches show here.</p>
         <button type="button" className="btn pri" onClick={toPins}>Pin a ZIP code</button>
       </div>
     );
