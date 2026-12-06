@@ -16,11 +16,11 @@ import { useResend } from "@/lib/resend-store";
 import { useTwilio } from "@/lib/contact";
 import { useStripeAccount } from "@/lib/stripe";
 import { loadPublicForm } from "@/lib/web-form-store";
-import { checklist, setupRecords, setupStage } from "../../../functions/src/mail-model";
+import { checklist, inboundAddress, setupRecords, setupStage } from "../../../functions/src/mail-model";
 import { TEXT_DAY_LIMIT, prettyPhone } from "../../../functions/src/sms";
 import { AI_DAY_LIMIT } from "../../../functions/src/ai";
 import { LOOKUP_DAY_LIMIT } from "../../../functions/src/contact-lookup-model";
-import { ResendSettings } from "@/components/ResendSettings";
+import { Copy, ResendSettings, ZILLOW_HOW } from "@/components/ResendSettings";
 import { TwilioConnect } from "@/components/contact/TwilioConnect";
 import { StripeConnect } from "@/components/StripeConnect";
 import { WebFormSettings } from "@/components/WebFormSettings";
@@ -49,6 +49,8 @@ type Conn = {
   workspace?: Workspace;
   href?: string;
   cta?: string;
+  /** Something to copy from the card, with a line on what to do with it. */
+  copy?: { text: string; label: string; how: string };
 };
 
 const GROUPS: { key: Group; title: string }[] = [
@@ -158,10 +160,10 @@ export function IntegrationsHub() {
 
   const steps = useMemo(() => checklist(resend.status ?? null, resend.boxes), [resend.status, resend.boxes]);
   const stepsDone = steps.filter((s) => s.done).length;
-  const receiving = steps.find((s) => s.id === "receiving")?.done ?? false;
   const sending = steps.find((s) => s.id === "sending")?.done ?? false;
   const sender = resend.boxes.find((b) => b.kind === "identity" && b.isDefault) ?? resend.boxes.find((b) => b.kind === "identity");
-  const route = resend.boxes.find((b) => b.kind === "receiving");
+  // Where Zillow alerts go: a receiving mailbox, or the sending address once it (or its domain) receives.
+  const alertsTo = useMemo(() => inboundAddress(resend.status, resend.boxes), [resend.status, resend.boxes]);
   const finderOn = state.settings.finder.filter((f) => f.on).length;
   const fbGroups = postingOf(state).groups.filter((g) => g.on).length;
 
@@ -184,7 +186,7 @@ export function IntegrationsHub() {
     return [
       {
         key: "email", name: "Email", short: "Email", tag: "Resend", group: "talk", ...(st?.setup && stage !== "ready" ? { tone: "warn" as const, label: "Action req." } : email), workspace: "email",
-        does: "Send and receive from your own domain: inbox replies, compose, invites and reminders. Zillow alerts that reach your receiving address become leads.",
+        does: "Send and receive from your own domain: inbox replies, compose, invites and reminders. Zillow alerts sent to your company address become leads.",
         facts: [["Domain", domain ? `${domain.name} · ${domain.status === "verified" ? "verified" : domain.status.replace(/_/g, " ")}` : "Not added"], ["Sends as", sender?.address ?? "Not set"], ["Setup", setupFact]],
         logo: { text: "Re", bg: "#ffffff", fg: "#111" },
       },
@@ -226,9 +228,10 @@ export function IntegrationsHub() {
         logo: { text: "f", bg: "#0b4fa8", fg: "#fff" }, href: "/listings", cta: "Post on Facebook",
       },
       {
-        key: "zillow", name: "Zillow by email", short: "Zillow", tag: "Email alerts", group: "leads", tone: receiving ? "on" : st?.connected ? "warn" : "off", label: receiving ? "Active" : st?.connected ? "Needs receiving" : "Needs email",
-        does: "Save a Zillow rental search with email alerts sent to your receiving address. Each new listing in an alert lands in Leads, ready to look at.",
-        facts: [["Send alerts to", route?.address ?? "Turn on receiving first"], ["Lands in", "Leads"], ["Sends anything", "No"]],
+        key: "zillow", name: "Zillow by email", short: "Zillow", tag: "Email alerts", group: "leads", tone: alertsTo ? "on" : st?.connected ? "warn" : "off", label: alertsTo ? "Active" : st?.connected ? "Needs receiving" : "Needs email",
+        does: "Save a Zillow rental search with email alerts sent to your company address. Each new listing in an alert lands in Leads, ready to look at.",
+        facts: [["Send alerts to", alertsTo ?? "Turn on receiving first"], ["Lands in", "Leads"], ["Sends anything", "No"]],
+        ...(alertsTo ? { copy: { text: alertsTo, label: "Copy address", how: ZILLOW_HOW } } : {}),
         logo: { text: "Z", bg: "#006aff", fg: "#fff" }, workspace: "email",
       },
       {
@@ -256,7 +259,7 @@ export function IntegrationsHub() {
         };
       }),
     ];
-  }, [resend.status, twilio.status, twilio.counts.texts, stripe.account, form, sending, receiving, sender, route, steps, stepsDone, finderOn, state.settings.finder.length, fbPage.status, fbGroups, lookup.status, lookup.usedToday]);
+  }, [resend.status, twilio.status, twilio.counts.texts, stripe.account, form, sending, alertsTo, sender, steps, stepsDone, finderOn, state.settings.finder.length, fbPage.status, fbGroups, lookup.status, lookup.usedToday]);
 
   const openWorkspace = (w: Workspace) => {
     setOpen((cur) => (cur === w ? null : w));
@@ -450,6 +453,12 @@ function Card({ c, open, onOpen }: { c: Conn; open: Workspace | null; onOpen: (w
               </div>
             ))}
           </dl>
+        ) : null}
+        {c.copy ? (
+          <div className="mb-4 flex flex-col gap-1.5">
+            <span className="self-start"><Copy text={c.copy.text} label={c.copy.label} /></span>
+            <p className="faint text-[11.5px] leading-relaxed">{c.copy.how}</p>
+          </div>
         ) : null}
       </div>
       <div className="mt-1 flex flex-col gap-2">{action}</div>

@@ -898,7 +898,7 @@ export { sendEmail, sendEmailReply } from "./mail-reply";
 export { readListing } from "./listing";
 export { answerEmail, answerText, autoSend, runAutomations, runAutomationsNow, sendToSendNow, suggestReply } from "./automations";
 export { setPartnerAlerts } from "./alerts-send";
-export { memberChatPush, registerAppDevice, removeAppDevice } from "./app-push";
+export { memberChatPush, partnerChatPush, registerAppDevice, removeAppDevice } from "./app-push";
 //   signingIntake      finishes a document once everyone signs: the signed PDF, Files, each signer's copy by email
 //   noteSigningDevice  the browser and IP address of each signing step, for the audit trail
 export { noteSigningDevice, signingIntake } from "./esign";
@@ -921,3 +921,8 @@ export { connectLookup, disconnectLookup, lookupContacts, revealContact } from "
 //                  configured: false and the app shows nothing.
 const HUD_API_TOKEN = defineSecret("HUD_API_TOKEN");
 export const voucherRents = onCall({ secrets: [HUD_API_TOKEN], maxInstances: 5, timeoutSeconds: 60, memory: "256MiB" }, voucherRentsHandler(() => HUD_API_TOKEN.value()));
+
+// ---------- the ring finder (ring-zips.ts, ring-zips-model.ts) ----------
+//   ringZips     a city's ZIP codes as the book's rings: Census year built, rent, houses, renters (cached 30 days)
+//   ringCities   city names as you type
+export { ringCities, ringZips } from "./ring-zips";

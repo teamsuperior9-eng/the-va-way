@@ -3,7 +3,7 @@ import {
   WEBHOOK_EVENTS, baseAddress, checklist, findMailbox, forCompany, ownDomains, friendlyResend, isRootDomain, messageIdsIn, nextStatus, normalizeMessageId, okResendKey, okSigningSecret,
   receivingName, receivingRecords, replyHeaders, replySubject, replyToFor, retryDelay, sendingRecords, suspicious, tagged, threadTokenOf, toDomain, verifyTokenIn,
   webhookEndpoint, webhookPlan, composeProblem, forwardSubject, newThreadId, quoteOf, replyRecipients, splitAddresses, type MailboxDoc,
-  cleanDomain, dnsHostOf, hostIn, okLocalPart, receivingChoice, registrableDomain, resendMx, setupDomains, setupRecords, setupStage,
+  cleanDomain, dnsHostOf, hostIn, inboundAddress, okLocalPart, receivingChoice, registrableDomain, resendMx, setupDomains, setupRecords, setupStage,
   type MailDomain, type MailSetup, type MailStatusDoc,
 } from "./mail-model";
 
@@ -71,6 +71,44 @@ describe("the checklist", () => {
     const steps = checklist(status, [box({}), route]);
     expect(steps.map((s) => [s.id, s.done])).toEqual([["key", true], ["domain", true], ["dns", true], ["sending", true], ["receiving", true], ["webhook", true], ["mailboxes", true]]);
     expect(checklist(status, [box({})]).find((s) => s.id === "receiving")?.done).toBe(false);
+  });
+});
+
+describe("where Zillow alerts go", () => {
+  const dom = (name: string, receiving: "enabled" | "disabled", status = "verified"): MailDomain => ({ id: `d-${name}`, name, status, sending: "enabled", receiving, records: [] });
+  const st = (domains: MailDomain[], setup?: Partial<MailSetup>): MailStatusDoc => ({ connected: true, domains, ...(setup ? { setup: { domain: "sunrise.test", address: "ana@sunrise.test", name: "Sunrise", receiving: "same", at: "x", ...setup } } : {}) });
+  const sender = box({ isDefault: true });
+
+  it("uses a verified receiving mailbox first", () => {
+    const route = box({ id: "mb-2", kind: "receiving", address: "in@abc123.resend.app", domain: "abc123.resend.app", verifiedAt: "x" });
+    expect(inboundAddress(st([dom("sunrise.test", "enabled")]), [sender, route])).toBe("in@abc123.resend.app");
+    // Not verified yet: it doesn't count, and nothing else receives.
+    expect(inboundAddress(st([dom("sunrise.test", "disabled")]), [sender, { ...route, verifiedAt: undefined }])).toBeNull();
+  });
+
+  it("uses the sending address when its domain receives, with no mailbox", () => {
+    const other = box({ id: "mb-3", address: "bo@sunrise.test" });
+    expect(inboundAddress(st([dom("sunrise.test", "enabled")]), [other, sender])).toBe("ana@sunrise.test");
+    // Receiving on but the domain isn't verified yet.
+    expect(inboundAddress(st([dom("sunrise.test", "enabled", "pending")]), [sender])).toBeNull();
+    // A domain in the same Resend account that isn't this company's doesn't count.
+    expect(inboundAddress(st([dom("sunrise.test", "disabled"), dom("other.test", "enabled")]), [sender])).toBeNull();
+  });
+
+  it("uses a sending address an email already reached", () => {
+    expect(inboundAddress(st([dom("sunrise.test", "disabled")]), [box({ isDefault: true, receivesAt: "x" })])).toBe("ana@sunrise.test");
+    expect(inboundAddress(null, [box({ receivesAt: "x" })])).toBe("ana@sunrise.test");
+  });
+
+  it("uses the company's receiving subdomain when the sending domain keeps its own email", () => {
+    const s = st([dom("sunrise.test", "disabled"), dom("reply.sunrise.test", "enabled")], { receiving: "subdomain", receivingDomain: "reply.sunrise.test" });
+    expect(inboundAddress(s, [sender])).toBe("ana@reply.sunrise.test");
+  });
+
+  it("is null when nothing receives", () => {
+    expect(inboundAddress(null, [])).toBeNull();
+    expect(inboundAddress(undefined, [sender])).toBeNull();
+    expect(inboundAddress(st([dom("sunrise.test", "disabled")]), [sender])).toBeNull();
   });
 });
 
