@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { areaClass } from "@/lib/area-class";
-import { COURSE_FILTERS, MAX_AREAS, addSearchArea, areaName, areaProblem, isCourse, markLookStep, removeSearchArea, siteLinks, siteSearchOf, updateSearchArea } from "@/lib/site-search";
+import { COURSE_FILTERS, MAX_AREAS, addSearchArea, areaName, bedsText, areaProblem, isCourse, markLookStep, removeSearchArea, siteLinks, siteSearchOf, updateSearchArea } from "@/lib/site-search";
 import type { SearchArea, SiteFilters } from "@/lib/types";
 import { useMinute } from "../hunt/parts";
 import { preTicked, ringBands, scoreZips, zipLine, type RingZip } from "@/lib/ring-zips";
@@ -28,7 +28,7 @@ export const rentText = (f: SiteFilters) => (num(f.maxRent) ? `$${num(f.maxRent)
 
 /** The search as short chips: Houses, 3+ bedrooms, 1,100+ sq ft, up to $2,000, private owners. */
 export function searchBits(f: SiteFilters): string[] {
-  return [f.housesOnly ? "Houses" : "Any home", num(f.minBeds) ? `${num(f.minBeds)}+ bedrooms` : "", num(f.minSqft) ? `${num(f.minSqft).toLocaleString("en-US")}+ sq ft` : "", num(f.maxRent) ? `up to $${num(f.maxRent).toLocaleString("en-US")}` : "", f.ownersOnly ? "private owners" : ""].filter(Boolean);
+  return [f.housesOnly ? "Houses" : "Any home", bedsText(f), num(f.minSqft) ? `${num(f.minSqft).toLocaleString("en-US")}+ sq ft` : "", num(f.maxRent) ? `up to $${num(f.maxRent).toLocaleString("en-US")}` : "", f.ownersOnly ? "private owners" : ""].filter(Boolean);
 }
 
 /* ---------------- 1 · Find your ring: a city, its class B ZIP codes, pinned ---------------- */
@@ -347,15 +347,18 @@ export function HouseStep({ save, saved }: { save: (p: Partial<SiteFilters>) => 
         </div>
       </div>
       <div className="lk-knobs">
-        <div className={`lk-knob ${book("minBeds") ? "book" : ""}`}>
+        <div className={`lk-knob ${book("minBeds") && !filters.exactBeds ? "book" : ""}`}>
           <span className="lk-knob-i"><Icon name="bed" /></span>
           <span className="hn-label" id="lk-beds">Bedrooms</span>
           <div className="hn-step" role="group" aria-labelledby="lk-beds">
-            <button type="button" aria-label="Fewer bedrooms" disabled={!beds} onClick={() => save({ minBeds: beds > 1 ? String(beds - 1) : "" })}>−</button>
-            <b className="hn-num" aria-live="polite">{beds ? `${beds}+` : "Any"}</b>
+            <button type="button" aria-label="Fewer bedrooms" disabled={!beds} onClick={() => save(beds > 1 ? { minBeds: String(beds - 1) } : { minBeds: "", exactBeds: false })}>−</button>
+            <b className="hn-num" aria-live="polite">{beds ? `${beds}${filters.exactBeds ? "" : "+"}` : "Any"}</b>
             <button type="button" aria-label="More bedrooms" disabled={beds >= 8} onClick={() => save({ minBeds: String(Math.max(1, beds + 1)) })}>+</button>
           </div>
-          <span className="hn-c-h">at least</span>
+          <div className="lk-seg" role="radiogroup" aria-label="How many bedrooms">
+            <button type="button" role="radio" aria-checked={!filters.exactBeds} onClick={() => save({ exactBeds: false })}>at least</button>
+            <button type="button" role="radio" aria-checked={!!filters.exactBeds} disabled={!beds} onClick={() => save({ exactBeds: true })}>exactly</button>
+          </div>
         </div>
         <div className={`lk-knob ${book("minSqft") ? "book" : ""}`}>
           <span className="lk-knob-i"><Icon name="ruler" /></span>

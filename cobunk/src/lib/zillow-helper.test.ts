@@ -74,7 +74,7 @@ describe("the landlord message and today's owners", () => {
     const c = zillowConfig(clean());
     expect(c.template).toBe("Hi, I run an organization that houses veterans. This property looks perfect for our needs. Are you open to an organization being the leaseholder?");
     expect(c.vars.company).toBe(seed().org.name);
-    expect(c.filters).toEqual({ minBeds: 3, minSqft: 1100, maxRent: 2000, housesOnly: true, ownersOnly: true });
+    expect(c.filters).toEqual({ minBeds: 3, minSqft: 1100, maxRent: 2000, housesOnly: true, ownersOnly: true, exactBeds: false });
   });
 
   it("marks the lead messaged, counts it in today's owners and sets the nudges, once", () => {

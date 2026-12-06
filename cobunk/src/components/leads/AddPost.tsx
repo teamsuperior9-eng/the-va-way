@@ -17,6 +17,7 @@ function courseMisses(r: ListingRead, f: ReturnType<typeof siteSearchOf>["filter
   const out: string[] = [];
   if (f.housesOnly && r.propertyType && r.propertyType !== "House") out.push(`${r.propertyType}, not a house`);
   if (r.bedrooms && num(f.minBeds) && r.bedrooms < num(f.minBeds)) out.push(`${r.bedrooms} bedrooms (under ${num(f.minBeds)})`);
+  if (r.bedrooms && num(f.minBeds) && f.exactBeds && r.bedrooms > num(f.minBeds)) out.push(`${r.bedrooms} bedrooms (over ${num(f.minBeds)})`);
   if (r.sqft && num(f.minSqft) && r.sqft < num(f.minSqft)) out.push(`${r.sqft.toLocaleString("en-US")} sq ft (under ${num(f.minSqft).toLocaleString("en-US")})`);
   if (r.rent && num(f.maxRent) && r.rent > num(f.maxRent) * 1.1) out.push(`${money(r.rent)} rent (over ${money(num(f.maxRent))})`);
   return out;

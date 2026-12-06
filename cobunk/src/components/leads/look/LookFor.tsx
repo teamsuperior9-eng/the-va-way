@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useZillowHelper } from "@/lib/zillow-bridge";
 import { useHelperOffice } from "@/lib/helper-office";
-import { areaName, isCourse, markLookStep, setSiteFilters, siteSearchOf, type LookStep } from "@/lib/site-search";
+import { areaName, bedsText, isCourse, markLookStep, setSiteFilters, siteSearchOf, type LookStep } from "@/lib/site-search";
 import type { SiteFilters } from "@/lib/types";
 import { HelperRows, HELPERS_LEDE } from "../hunt/HelperRows";
 import { HelperFlow, Icon } from "./art";
@@ -173,7 +173,7 @@ function StepCheck({ k, done, auto, areas, onTick }: { k: Key; done: boolean; au
 function Ticket({ filters: f, areas, saved, count, onStep }: { filters: SiteFilters; areas: string[]; saved: boolean; count: number; onStep: (k: Key) => void }) {
   const rows: { icon: "house" | "building" | "bed" | "ruler" | "dollar" | "key" | "search"; l: string; v: string }[] = [
     { icon: f.housesOnly ? "house" : "building", l: "Home", v: f.housesOnly ? "Houses" : "Any home" },
-    { icon: "bed", l: "Bedrooms", v: num(f.minBeds) ? `${num(f.minBeds)}+` : "Any" },
+    { icon: "bed", l: "Bedrooms", v: bedsText(f, "") || "Any" },
     { icon: "ruler", l: "Size", v: num(f.minSqft) ? `${num(f.minSqft).toLocaleString("en-US")}+ sq ft` : "Any" },
     { icon: "dollar", l: "Rent", v: num(f.maxRent) ? `up to ${rentText(f)}` : "Any rent" },
     { icon: f.ownersOnly ? "key" : "search", l: "Listed by", v: f.ownersOnly ? "Private owners" : "Anyone" },

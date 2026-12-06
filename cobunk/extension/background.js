@@ -323,7 +323,7 @@ function onZillowCobunk(msg, sender, reply) {
       await set({ zconfig: {
         template: okText(c.template, 1500),
         vars: { company: okText(vars.company, 120), yourName: okText(vars.yourName, 120), contact: okText(vars.contact, 200) },
-        filters: { minBeds: nr(f.minBeds), minSqft: nr(f.minSqft), maxRent: nr(f.maxRent), housesOnly: f.housesOnly !== false, ownersOnly: f.ownersOnly !== false },
+        filters: { minBeds: nr(f.minBeds), minSqft: nr(f.minSqft), maxRent: nr(f.maxRent), housesOnly: f.housesOnly !== false, ownersOnly: f.ownersOnly !== false, exactBeds: f.exactBeds === true },
         craigslist: { template: okText(c.craigslist && c.craigslist.template, 3000), subject: okText(c.craigslist && c.craigslist.subject, 120) },
         linkedin: linkedInConfig(c.linkedin),
       } });

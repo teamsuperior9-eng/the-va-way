@@ -183,6 +183,7 @@
     if (!l) return ['Not a listing'];
     if (l.homeType && l.homeType !== 'House' && filters.housesOnly !== false) out.push(`${l.homeType}, not a house`);
     if (l.beds && filters.minBeds && l.beds < filters.minBeds) out.push(`${l.beds} bedrooms (under ${filters.minBeds})`);
+    if (l.beds && filters.minBeds && filters.exactBeds === true && l.beds > filters.minBeds) out.push(`${l.beds} bedrooms (over ${filters.minBeds})`);
     if (l.sqft && filters.minSqft && l.sqft < filters.minSqft) out.push(`${l.sqft.toLocaleString('en-US')} sq ft (under ${filters.minSqft.toLocaleString('en-US')})`);
     if (l.rent && filters.maxRent && l.rent > filters.maxRent) out.push(`$${l.rent.toLocaleString('en-US')} rent (over $${filters.maxRent.toLocaleString('en-US')})`);
     if (l.who === 'manager' && filters.ownersOnly !== false) out.push('Posted by a company or manager, not the owner');

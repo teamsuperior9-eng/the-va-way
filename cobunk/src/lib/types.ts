@@ -720,8 +720,8 @@ export type OutreachSettings = { mailingAddress: string; dailyLimit: number; sen
 
 
 export type FinderSearch = { id: ID; words: string; where: "marketplace" | "groups"; area: string; on: boolean };
-/** Course search links: filters as typed (numbers stay text), and where to search. */
-export type SiteFilters = { minBeds: string; minSqft: string; maxRent: string; housesOnly: boolean; ownersOnly: boolean };
+/** Course search links: filters as typed (numbers stay text), and where to search. exactBeds: exactly minBeds bedrooms, not "or more". */
+export type SiteFilters = { minBeds: string; minSqft: string; maxRent: string; housesOnly: boolean; ownersOnly: boolean; exactBeds?: boolean };
 /** One area: a city and state, or a ZIP. craigslist: the site's subdomain (inlandempire); facebook: the Marketplace place in its links (sanantonio). */
 export type SearchArea = { id: ID; city: string; state: string; zip: string; craigslist?: string; facebook?: string };
 /** done: the steps of Leads › What to look for the person ticked ("ring", "house", "helpers", "hunt"). */
