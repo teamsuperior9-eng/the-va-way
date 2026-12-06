@@ -36,6 +36,8 @@ export type TriggerKind =
   | "tour_booked"
   | "tour_done"
   | "partner_added"
+  // You log a call with an agency on the call screen (Referral partners). Starts the referral plans.
+  | "agency_called"
   | "member_30_days"
   | "house_opening_soon"
   | "applicant_approved"
@@ -54,7 +56,9 @@ export type TriggerKind =
 
 export type OwnerAnswer = "interested" | "not_now" | "not_interested";
 /** `template`: doc_signed and doc_declined only for this document (its library key or template id). */
-export type Trigger = { kind: TriggerKind; source?: SourceKey; answer?: OwnerAnswer; template?: string };
+/** How a logged agency call went, for "agency_called" (Not now never starts a plan). */
+export type AgencyOutcome = "call_back" | "voicemail" | "talked" | "meeting" | "partner";
+export type Trigger = { kind: TriggerKind; source?: SourceKey; answer?: OwnerAnswer; template?: string; outcome?: AgencyOutcome };
 
 /** Goals end a run early. "opted_out" (they said stop) is always on. */
 export type GoalKind = "replied" | "interested" | "opted_out";
@@ -167,7 +171,7 @@ export type RunStatus = "active" | "waiting" | "held" | "paused" | "done" | "exi
 
 /** Who or what a run is about. */
 /** `billId` + `month` (yyyy-mm): the bill a run is about, for "Rent to a landlord is due soon". */
-export type RunSubject = { personId?: ID; leadId?: ID; houseId?: ID; dealId?: ID; placementId?: ID; accountId?: ID; repairId?: ID; bedId?: ID; docId?: ID; billId?: ID; month?: string };
+export type RunSubject = { agencyId?: ID; personId?: ID; leadId?: ID; houseId?: ID; dealId?: ID; placementId?: ID; accountId?: ID; repairId?: ID; bedId?: ID; docId?: ID; billId?: ID; month?: string };
 
 export type WorkflowRun = {
   /** `${workflowId}~${event key}`: the same thing never starts the same workflow twice. */
