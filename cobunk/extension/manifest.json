@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CoBunk helper",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "description": "Does CoBunk's Facebook work on a paired computer, slowly: posts the room ads your team approved, checks and joins groups, reads comments. Fills in Marketplace and Craigslist for you to publish, and saves Zillow, Craigslist and LinkedIn finds to CoBunk.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "tabs", "scripting", "alarms"],
@@ -17,7 +17,7 @@
     {
       "matches": ["https://www.facebook.com/*"],
       "exclude_matches": ["https://www.facebook.com/login*", "https://www.facebook.com/checkpoint/*", "https://www.facebook.com/messages/*", "https://www.facebook.com/settings*", "https://www.facebook.com/marketplace/create/*"],
-      "js": ["arules.js", "postmenu.js"],
+      "js": ["arules.js", "postmenu.js", "mrules.js", "market.js"],
       "run_at": "document_idle"
     },
     {

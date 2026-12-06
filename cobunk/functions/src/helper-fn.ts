@@ -9,6 +9,7 @@
 //                   /submit        may it press Post now? Yes once per approved job
 //                   /report        how the job went; a Facebook warning stops the company
 //                   /post-action   the "CoBunk ▾" menu on a Facebook post
+//                   /market-save   the Marketplace panel's "Save to Leads" (src/lib/marketplace.ts)
 //                   /profile       which Facebook profile is signed in on that computer
 //                   /unpair        the helper forgets its key
 //   helperOffice  onCall, from CoBunk: code, remove, stop, resume, runNow, queue, cancel
@@ -37,6 +38,7 @@ import {
 } from "../../src/lib/helper-core";
 import { DEFAULT_CAPS, addGroup, haltPosting, postingOf, recordPublish, resumePosting, updateGroup, type FbPostKind } from "../../src/lib/fb-posting";
 import { addPastedPost } from "../../src/lib/ops-grow";
+import { fileMarketListings, readMarketListings } from "../../src/lib/marketplace";
 import { task } from "../../src/lib/ops";
 import { profileOf } from "../../src/lib/company-profile";
 import type { AppState } from "../../src/lib/types";
@@ -390,6 +392,21 @@ async function postAction(db: Firestore, w: Who, b: Rec) {
   return { success: true, message: "Sent to CoBunk. Pick the groups and approve it under Rooms › Facebook.", openPath: "/rooms/facebook" };
 }
 
+/** The Marketplace panel's "Save to Leads": whole houses that fit the search, as New finds. */
+async function marketSave(w: Who, b: Rec) {
+  const list = readMarketListings(b.listings);
+  if (!list.length) return { success: false, message: "CoBunk couldn't read those listings." };
+  let added = 0, already = 0;
+  await onRecords(w.orgId, (s, now) => {
+    const r = fileMarketListings(s, list, now);
+    added = r.added;
+    already = r.already;
+    return r.state;
+  });
+  const message = added ? `Saved ${added} to Leads › Find leads${already ? ` (${already} were there already)` : ""}.` : "They're in Leads › Find leads already.";
+  return { success: true, message, openPath: "/leads/find" };
+}
+
 async function profile(db: Firestore, w: Who, b: Rec, now: Date) {
   const id = String(b.id ?? "").replace(/\D/g, "").slice(0, 40);
   if (!id) return { success: false, message: "No profile read." };
@@ -443,6 +460,7 @@ export function helperApiHandler(deps: { salt: () => Promise<string> }) {
         case "submit": res.json(await submit(db, w, b, now)); return;
         case "report": { const r = await report(db, w, b, now); res.status(r.status).json(r.body); return; }
         case "post-action": res.json(await postAction(db, w, b)); return;
+        case "market-save": res.json(await marketSave(w, b)); return;
         case "profile": res.json(await profile(db, w, b, now)); return;
         case "unpair": res.json(await unpair(db, w, now)); return;
         default: res.status(404).json({ success: false, message: "No such step." });
