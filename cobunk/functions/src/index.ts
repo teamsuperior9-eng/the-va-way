@@ -926,3 +926,8 @@ export const voucherRents = onCall({ secrets: [HUD_API_TOKEN], maxInstances: 5, 
 //   ringZips     a city's ZIP codes as the book's rings: Census year built, rent, houses, renters (cached 30 days)
 //   ringCities   city names as you type
 export { ringCities, ringZips } from "./ring-zips";
+
+// ---------- the RentCast feed (rentcast-feed.ts, rentcast-feed-fn.ts) ----------
+//   rentcastFeed  every morning, houses newly listed for rent in each company's pinned ZIPs, into Find leads.
+//                 RENTCAST_API_KEY: the key from app.rentcast.io; RENTCAST_MONTHLY: requests a month (45).
+export { rentcastFeed } from "./rentcast-feed-fn";
