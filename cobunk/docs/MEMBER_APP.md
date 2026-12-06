@@ -14,7 +14,7 @@ Firebase project, so rent, repairs, messages and documents are always the live o
 | iOS project | `ios/App/App.xcodeproj` (Xcode on a Mac only; Swift Package Manager) |
 | Icons and splash | `npm run mobile:icons` (drawn from CoBunk's mark, `scripts/make-app-icons.mjs`) |
 | Hosted Mac builds | `codemagic.yaml` |
-| Firebase apps | not registered yet (needs the owner's OK, see "Before the stores") |
+| Firebase apps | member app: not registered yet (needs the owner's OK, see "Before the stores"). Partner app: registered 2026-12-06 |
 
 There is a second app built the same way from the same code: **CoBunk Partners**, the partner portal (`/partner`)
 for caseworkers and other referral partners. See section 4.
@@ -248,9 +248,10 @@ How it works:
 
 Before the stores, the partner app needs the same owner steps as the member app (section 3), once more for
 `com.cobunk.partner`:
-1. Register an Android app and an iOS app `com.cobunk.partner` in Firebase; `google-services.json` →
-   `partner-app/android/app/`, `GoogleService-Info.plist` → `partner-app/ios/App/App/`.
-2. Deploy the functions (adds `partnerChatPush`).
+1. Done 2026-12-06: Android and iOS apps `com.cobunk.partner` are registered in Firebase (cobunk-app), and
+   `partner-app/android/app/google-services.json` and `partner-app/ios/App/App/GoogleService-Info.plist` are in
+   the repository (public settings). iPhones still need the APNs key uploaded in Firebase (section 3).
+2. Done 2026-12-06: `partnerChatPush` is deployed.
 3. Its own store listings, screenshots and reviewer login (a test caseworker with a client and an open bed).
 4. Its own upload key (`partner-app/android/keystore.properties`, or Codemagic's `cobunk_partner_upload_key`).
 5. Links: add `<TeamID>.com.cobunk.partner` for `/partner*` to `apple-app-site-association`, and a second entry for
