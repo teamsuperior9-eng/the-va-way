@@ -113,6 +113,8 @@ export const ANSWER_LABEL: Record<OwnerAnswer, string> = { interested: "Interest
 const ANSWER_STATUS: Record<OwnerAnswer, LeadStatus> = { interested: "interested", not_now: "call_back", not_interested: "not_interested" };
 
 export const GOAL_LABEL: Record<GoalKind, string> = { replied: "The owner replies", interested: "The lead moves to Interested", opted_out: "They say stop" };
+/** A goal as it reads for this plan: for an agency plan, "interested" is the agency saying they'll refer people. */
+export const goalLabel = (k: GoalKind, t: Pick<Trigger, "kind">) => (k === "interested" && t.kind === "agency_called" ? "They say they'll refer people" : GOAL_LABEL[k]);
 
 /** How each step looks on the canvas: its kind label, colour and icon. */
 export type StepTone = "trig" | "wait" | "send" | "office" | "lead" | "task" | "check" | "end";
@@ -313,7 +315,7 @@ export function describeStep(x: WorkflowStep, s?: AppState): { title: string; su
       return t(`Send ${d ? `the ${d.title}` : "a document"} to sign`, "Emailed by itself with its private signing link.");
     }
     case "notify": return t("Notify the team", c.message ?? "");
-    case "task": return t(c.title || "Create a task", `For the ${c.owner ?? "VA"}, due in ${unitWord(c.dueDays ?? 1, "days")}`);
+    case "task": return t(c.title || "Create a task", `For the ${c.owner ?? "VA"}, ${(c.dueDays ?? 1) === 0 ? "due that day" : `due in ${unitWord(c.dueDays ?? 1, "days")}`}`);
     case "update_lead": return t(`Move the lead to ${MOVE_LABEL[c.to ?? "call_back"]}`, c.to === "standby" ? `Check back in ${unitWord(c.checkBackDays ?? 60, "days")}` : "");
     case "end": return t("End the workflow");
   }

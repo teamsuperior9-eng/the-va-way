@@ -5,7 +5,7 @@
 
 import { Fragment } from "react";
 import type { Goal, Trigger, WorkflowStep } from "@/lib/workflow-types";
-import { GOAL_LABEL, STEP_INFO, TRIGGERS, describeStep, describeTrigger, type FlowStats, type Place, type StepTone } from "@/lib/workflows";
+import { STEP_INFO, goalLabel, TRIGGERS, describeStep, describeTrigger, type FlowStats, type Place, type StepTone } from "@/lib/workflows";
 import { useStore } from "@/lib/store";
 
 const TONE: Record<StepTone, [string, string, string]> = {
@@ -81,7 +81,7 @@ export function Canvas({ trigger, goals, steps, sel, onSelect, onAdd, stats }: P
     const parts = [here ? `${here} here now` : "", done ? `${done} done` : ""].filter(Boolean);
     return parts.length ? parts.join(" · ") : "No one yet";
   };
-  const on = goals.filter((g) => g.on).map((g) => GOAL_LABEL[g.kind].toLowerCase());
+  const on = goals.filter((g) => g.on).map((g) => goalLabel(g.kind, trigger).toLowerCase());
 
   const list = (items: WorkflowStep[], parentId?: string, path?: "yes" | "no") => (
     <>

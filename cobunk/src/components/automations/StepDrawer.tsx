@@ -6,7 +6,7 @@ import type { AgencyOutcome, CheckKind, DateField, DraftAudience, Goal, LeadMove
 import type { LeadStatus, TaskOwner } from "@/lib/types";
 import { OUTCOME_LABEL } from "@/lib/ops";
 import {
-  ADDABLE, AGENCY_OUTCOME_LABEL, ANSWER_LABEL, AUDIENCE_LABEL, CHECK_LABEL, DATE_LABEL, DOC_TRIGGERS, GOAL_LABEL, MOVE_LABEL, OWNERS, SOURCE_LABEL, STEP_INFO, TOKENS, TRIGGERS, WAIT_FOR_LABEL, WEEKDAYS, describeStep, draftFlags, isMessage,
+  ADDABLE, AGENCY_OUTCOME_LABEL, ANSWER_LABEL, AUDIENCE_LABEL, CHECK_LABEL, DATE_LABEL, DOC_TRIGGERS, GOAL_LABEL, goalLabel, MOVE_LABEL, OWNERS, SOURCE_LABEL, STEP_INFO, TOKENS, TRIGGERS, WAIT_FOR_LABEL, WEEKDAYS, describeStep, draftFlags, isMessage,
 } from "@/lib/workflows";
 import { LINK_FIELD, docChoice, docChoices } from "@/lib/auto-docs";
 import { useStore } from "@/lib/store";
@@ -132,7 +132,7 @@ export function TriggerDrawer({ trigger, goals, onTrigger, onGoals }: { trigger:
       <div className="flex flex-col gap-2 border-t border-[var(--line)] pt-3">
         <div className="text-[13px] font-bold">Goals: stop early when</div>
         {owner ? <Check label={GOAL_LABEL.replied} checked={goal("replied")} onChange={(v) => setGoal("replied", v)} /> : null}
-        {owner ? <Check label={GOAL_LABEL.interested} checked={goal("interested")} onChange={(v) => setGoal("interested", v)} /> : null}
+        {owner || trigger.kind === "agency_called" ? <Check label={goalLabel("interested", trigger)} checked={goal("interested")} onChange={(v) => setGoal("interested", v)} /> : null}
         <Check label={`${GOAL_LABEL.opted_out} (always on)`} checked disabled onChange={() => undefined} />
       </div>
     </div>
