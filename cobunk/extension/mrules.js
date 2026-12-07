@@ -140,5 +140,22 @@
   /** How long a listing tab behind yours gets to draw the listing; core.js gives the whole look 15 seconds more. */
   const READ_WAIT_MS = 60000;
 
-  root.CoBunkMarketRules = { isRentalsPage, itemId, ownersOnly, kindOf, parseCard, courseMisses, tally, readItem, READ_MAX, READ_WAIT_MS, pause };
+  /**
+   * The houses this computer already checked, as kept between visits: id → { o: what happened, t: when (ms) }. Drops
+   * the ones older than 30 days (a listing can change hands or words) and keeps at most the newest 3000.
+   */
+  const CHECKED_DAYS = 30;
+  const CHECKED_MAX = 3000;
+  function keepChecked(raw, now) {
+    const list = [];
+    for (const [id, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+      if (!/^\d{5,25}$/.test(id) || !v || typeof v.o !== 'string' || v.o === 'unread' || !Number.isFinite(v.t)) continue;
+      if (now - v.t > CHECKED_DAYS * 86400000 || v.t > now + 86400000) continue;
+      list.push([id, { o: v.o, t: v.t }]);
+    }
+    list.sort((a, b) => b[1].t - a[1].t);
+    return Object.fromEntries(list.slice(0, CHECKED_MAX));
+  }
+
+  root.CoBunkMarketRules = { isRentalsPage, itemId, ownersOnly, kindOf, parseCard, courseMisses, tally, readItem, keepChecked, READ_MAX, READ_WAIT_MS, pause };
 })(globalThis);
