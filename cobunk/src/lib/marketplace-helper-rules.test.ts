@@ -16,6 +16,7 @@ type Rules = {
   courseMisses: (l: Partial<Card>, f?: unknown) => string[];
   tally: (list: Card[], f?: unknown) => { seen: number; fits: Card[]; rooms: number; other: number };
   readItem: (pageText: string, title: string) => { text: string; seller: string };
+  keepChecked: (raw: unknown, now: number) => Record<string, { o: string; t: number }>;
 };
 let R: Rules;
 
@@ -160,5 +161,33 @@ describe("checking and saving Marketplace houses", () => {
     const again = fileMarketListings(r.state, list.slice(0, 1), FILTERS, "2026-12-07T12:00:00.000Z");
     expect(again.results).toEqual([{ id: card.id, outcome: "already" }]);
     expect(marketMessage(again.results)).toBe("No new owners. 1 was saved before.");
+  });
+});
+
+describe("the houses the panel already checked", () => {
+  const DAY = 86400000;
+  const now = Date.UTC(2026, 11, 7);
+
+  it("keeps them between visits, but not ones that didn't open, old ones, or junk", () => {
+    const kept = R.keepChecked({
+      "1162735772865416": { o: "saved", t: now - DAY },
+      "1657305062657034": { o: "agent", t: now - 29 * DAY },
+      "1000000000000001": { o: "miss", t: now - 31 * DAY },
+      "1000000000000002": { o: "unread", t: now },
+      "not-an-id": { o: "saved", t: now },
+      "1000000000000003": { o: "saved" },
+    }, now);
+    expect(Object.keys(kept).sort()).toEqual(["1162735772865416", "1657305062657034"]);
+    expect(kept["1657305062657034"]).toEqual({ o: "agent", t: now - 29 * DAY });
+    expect(R.keepChecked(null, now)).toEqual({});
+  });
+
+  it("keeps only the newest 3000", () => {
+    const raw: Record<string, { o: string; t: number }> = {};
+    for (let i = 0; i < 3005; i += 1) raw[String(1000000000000000 + i)] = { o: "saved", t: now - i * 1000 };
+    const kept = R.keepChecked(raw, now);
+    expect(Object.keys(kept)).toHaveLength(3000);
+    expect(kept["1000000000000000"]).toBeDefined();
+    expect(kept["1000000000003004"]).toBeUndefined();
   });
 });

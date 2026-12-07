@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CoBunk helper",
-  "version": "2.0.11",
+  "version": "2.0.12",
   "description": "Does CoBunk's Facebook work on a paired computer, slowly: posts the room ads your team approved, checks and joins groups, reads comments. Fills in Marketplace and Craigslist for you to publish, and saves Zillow, Craigslist and LinkedIn finds to CoBunk.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "tabs", "scripting", "alarms"],

@@ -60,8 +60,28 @@
   let hello = null;
   let pageUrl = '';
   let seen = new Map();
-  /** id → what happened when it was read: saved, already, agent, room, miss, unread. */
+  /** id → what happened when it was read: saved, already, agent, room, miss. Kept on this computer between visits. */
   const done = new Map();
+  const CHECKED_KEY = 'mchecked';
+  let checkedLoaded = false;
+
+  async function loadChecked() {
+    try {
+      const got = await chrome.storage.local.get([CHECKED_KEY]);
+      for (const [id, v] of Object.entries(R.keepChecked(got[CHECKED_KEY], Date.now()))) done.set(id, v.o);
+    } catch { /* starts fresh */ }
+    checkedLoaded = true;
+  }
+
+  async function saveChecked(results) {
+    try {
+      const now = Date.now();
+      const got = await chrome.storage.local.get([CHECKED_KEY]);
+      const all = { ...(got[CHECKED_KEY] || {}) };
+      for (const v of results) if (v.outcome !== 'unread') all[String(v.id)] = { o: String(v.outcome), t: now };
+      await chrome.storage.local.set({ [CHECKED_KEY]: R.keepChecked(all, now) });
+    } catch { /* remembered for this visit only */ }
+  }
   let note = null;
   let busy = false;
   let stopAsked = false;
@@ -150,7 +170,8 @@
         bars.append(i);
       }
       body.append(bars);
-      body.append(el('div', 'facts', `${t.seen} listings read. ${t.fits.length} ${t.fits.length === 1 ? 'is a whole house that fits' : 'are whole houses that fit'} your search.`));
+      const before = t.fits.length - fresh.length;
+      body.append(el('div', 'facts', `${t.seen} listings read. ${t.fits.length} ${t.fits.length === 1 ? 'is a whole house that fits' : 'are whole houses that fit'} your search.${before ? ` ${before} checked already.` : ''}`));
       const key = el('div', 'key');
       for (const [cls, label] of [['fit', `${t.fits.length} fit`], ['other', `${t.other} miss the search`], ['room', `${t.rooms} rooms`]]) {
         const s = el('span');
@@ -215,7 +236,8 @@
     const r = await ask({ type: 'm-market', listings: read.map((l) => ({ ...l, owners })) });
     busy = false;
     if (r && r.ok) {
-      for (const v of r.results || []) done.set(String(v.id), String(v.outcome));
+      for (const v of r.results || []) if (v.outcome !== 'unread') done.set(String(v.id), String(v.outcome));
+      await saveChecked(r.results || []);
       const skips = (r.results || []).filter((v) => v.outcome !== 'saved' && v.outcome !== 'already').map((v) => {
         const l = seen.get(String(v.id));
         return `${l ? l.title : 'A listing'}: ${v.why || 'skipped'}`;
@@ -232,6 +254,7 @@
     if (await readerTick()) return;
     const url = location.href;
     if (!R.isRentalsPage(url)) { if (host && !busy) unmount(); pageUrl = ''; return; }
+    if (!checkedLoaded) await loadChecked();
     if (url !== pageUrl && !busy) {
       // A new search (Facebook changes the link without loading a page): start over.
       pageUrl = url;
